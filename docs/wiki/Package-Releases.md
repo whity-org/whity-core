@@ -63,7 +63,7 @@ its own semver.
 
 The packages ride on the core release, so this is how that release runs since
 WHIT-1340. Only a release into `main` needs the owner: their word is the
-approval, and the orchestrator runs one workflow. Everything after it is
+approval, and a maintainer runs one workflow. Everything after it is
 automatic.
 
 ```

@@ -97,7 +97,7 @@ the other OU routes.
 | `OuDetailDrawer` | Show + manage the selected OU (details, roles add/remove, members view); owns its own roles/members fetch | props: `ouId`, `onChanged` |
 | Create/Edit/Delete modals | Existing modals; Edit gains the Move-to picker | existing + `parentOptions` |
 
-`OuTree` and `OuGraph` are interchangeable dumb renderers (same props), so the
+`OuTree` and `OuGraph` are interchangeable presentational renderers (same props), so the
 toggle just swaps the component. The drawer is the only unit that fetches
 per-OU detail. The page owns no OU business logic beyond tree-building.
 

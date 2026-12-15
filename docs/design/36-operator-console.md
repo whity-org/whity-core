@@ -2,9 +2,7 @@
 
 **Status: proposed (WHIT-1351). Waiting for the owner's answers to section 12. Nothing here is built yet.** The register rows in section 11 are proposals. They go into `00-decision-register.md` only once the owner answers.
 
-Owner, 22 November 2026:
-
-> "system shouldn't be treated as a tenant with pages like appointments, etc... it should stay down with essentials needed to manage a whity installation with calendar having things like maintainance schedule, updates schedule etc... messages coming from tenant admins who might be requesting stuff from the system admins, change requests, bugs reports, usage patterns system reports, audits, manage pricings, campaigns of whity for us and for self-hosted their campaigns.. this is different from tenant campaigns"
+The ask (22 November 2026): the System workspace should not be treated as a tenant with business pages such as appointments. It keeps only what is needed to run a Whity installation: a calendar for maintenance and update schedules, messages from workspace admins (requests, change requests, bug reports), usage and system reports, audits, pricing, and the installation's own campaigns, which are separate from workspace campaigns.
 
 This section turns the System workspace (tenant 0) into an **operator console**. It holds only what's needed to run a Whity installation: the workspaces, plugins, pricing, reports, audits and settings, plus three new things:
 
@@ -176,7 +174,7 @@ How access works:
 
 - `LatestReleaseCheck` already knows when a newer release exists. The console's Home and Calendar then offer **Schedule this update**, which makes an Update event with the release notes filled in.
 - On Whity Cloud, the release workflow (WHIT-1340) adds nothing new. The Deployed record is the history. A planned release becomes an Update event that an operator makes from the same button.
-- Nothing in the console runs the upgrade. Upgrading stays with the deploy tooling (whity-local-deploy, `scripts/`, the self-hosted guide). Question 7 asks whether it should.
+- Nothing in the console runs the upgrade. Upgrading stays with the deploy tooling (`scripts/`, the self-hosted guide). Question 7 asks whether it should.
 
 Data: two new columns, `calendar_events.kind` with the four kinds and `calendar_events.operator_meta` (JSON: affects, target version, notice times, messages). They are allowed only in tenant 0. A table `operator_notices_sent` records which notices went out, so none goes twice.
 
@@ -311,11 +309,11 @@ The fix for Whity Pay comes first, because the owner's Polar setup is waiting on
 2. A grant to a name that isn't in `permissions` is refused with 422 and logged, instead of being silently skipped (`RolesApiHandler.php:2154`, `PluginRoleSeeder.php:566-585`).
 3. Whity Pay marks `whity_pay:manage` as operator-only (section 9). Once deployed, an operator grants it to the Operator and Billing roles.
    - On app.whity.dev, until roles exist, it's granted to the owner's tenant-0 admin membership.
-   - That step goes through the orchestrator with the owner's word.
+   - That step goes through the maintainers with the owner's word.
 
 ## 9. Plugins and the console (SDK)
 
-A minor SDK release adds these (the orchestrator gives the number):
+A minor SDK release adds these (the maintainers give the number):
 
 - A frontend feature's **`scope`**: `workspace` (default), `operator` or `both`.
 - A feature's **`placement`**: optional, for an operator feature to appear inside a console page instead of the Plugins group. First value: `operator.pricing`, a tab on Pricing (used by Whity Pay's setup). Later: `operator.reports`, `operator.settings`.
@@ -337,7 +335,7 @@ There is no edition flag. One console, and the differences come from settings th
 | Pricing | Whity's plans, USD, Whity Pay with Polar | Usually none: no base allowance means unlimited. The operator may charge with their own Whity Pay |
 | Updates | `develop` auto-deploys. The calendar records Deployed and announces planned windows | "Update available" from `LatestReleaseCheck`. The operator schedules the window and runs the upgrade with their own tooling |
 | Sign-in | Whity ID only (password sign-in off) | Whatever the installer sets |
-| Backups | whity-local-deploy's backups | The installer's. The page shows the freshness check if it is set up, and otherwise says how to set it up |
+| Backups | The hosted deployment's backups | The installer's. The page shows the freshness check if it is set up, and otherwise says how to set it up |
 
 ## 11. Proposed register rows (OC.*)
 
@@ -362,7 +360,7 @@ A new register section "The operator console", added once the owner answers.
 
 ## 12. Questions for the owner
 
-1. **The Whity Pay permission fix.** Already in hand: WHIT-1352 is fixed by #2412, which catalogues plugin permissions when a plugin loads and backfills them on boot. Once it deploys, may the orchestrator grant `whity_pay:manage` to the owner's tenant-0 admin membership on app.whity.dev, until the operator roles of M2 exist? Recommended: **yes**.
+1. **The Whity Pay permission fix.** Already in hand: WHIT-1352 is fixed by #2412, which catalogues plugin permissions when a plugin loads and backfills them on boot. Once it deploys, may an operator grant `whity_pay:manage` to the owner's tenant-0 admin membership on app.whity.dev, until the operator roles of M2 exist? Recommended: **yes**.
 2. **Who are the operators.** The tenant-0 people who hold the global `admin` today move to the new **Operator** role, and the global `admin` stops carrying operator permissions. Recommended: **yes**.
 3. **Tenant 0's existing data.** On app.whity.dev, anything tenant 0 already holds (bookings, contacts, documents made while testing) is kept hidden, not deleted or moved. Recommended: **keep hidden**. If the owner wants any of it in a real workspace, say which.
 4. **Five roles or one.** Operator, Support, Billing, Marketing and Auditor (section 8.1), or just Operator for now with the others later. Recommended: **all five**. They cost little and keep pricing and campaigns apart.
@@ -377,7 +375,7 @@ A new register section "The operator console", added once the owner answers.
 
 ## 13. Build order (after the answers)
 
-One WHIT-ticketed PR each. The orchestrator gives migration numbers and SDK minors before each PR.
+One WHIT-ticketed PR each. The maintainers give migration numbers and SDK minors before each PR.
 
 | # | Milestone | Needs |
 | --- | --- | --- |
@@ -390,4 +388,4 @@ One WHIT-ticketed PR each. The orchestrator gives migration numbers and SDK mino
 | M6 | Pricing page with meters, the payments tab and catalogue import | Question 8 |
 | M7 | Campaigns | Question 9 |
 
-Screens follow section 21's page patterns until the brand team's cards arrive. The console screens go to the brand team as an ask in `brand-asks/`.
+Screens follow section 21's page patterns until the brand team's cards arrive. The console screens go to the brand team as an ask.

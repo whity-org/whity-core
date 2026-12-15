@@ -2,7 +2,7 @@
 
 **Status: evaluation (WHIT-1378), waiting for the owner's answers (section 9). Nothing here is built and nothing in Whity changes with this section.** The proposed register rows are AU.1–AU.8 (section 8). They go into `00-decision-register.md` only once the owner has answered.
 
-The owner, 22 November 2026: "Follow the steps at https://a2ui.org/quickstart/agent.md to set up the A2UI quickstart web and mobile apps and explain them to me" and "check a2ui and what can we make it help whity".
+The ask (22 November 2026): set up the A2UI quickstart web and mobile apps (https://a2ui.org/quickstart/agent.md), explain them, and judge where A2UI could help Whity.
 
 **The short answer.** A2UI is the same idea as our plugin blocks (section 3), done as an open standard with official renderers for web, Flutter, iOS and Android. It is worth a **pilot**, not adoption. Two places make sense: an agent's proposal that the person can edit before approving, and plugin screens on the Flutter app, which has no blocks renderer today. Plugin blocks stay as they are. Agent-drawn surfaces never get to act on their own. Every press goes through `call_operation` and the agent's mode, exactly like any other agent action.
 
@@ -26,7 +26,7 @@ Maintained in `github.com/a2ui-project/a2ui` (Google copyright on the code, Apac
 
 ## 2. The quickstart, run on this machine
 
-Set up on 22 November 2026 in `D:\Projects\Whity\99-Archive\a2ui-quickstart` (outside every Whity repo), from `a2ui-project/labs` at commit `61e9bcd`, sample `samples/travel-a2ui`.
+Set up on 22 November 2026 in a scratch folder outside every Whity repository, from `a2ui-project/labs` at commit `61e9bcd`, sample `samples/travel-a2ui`.
 
 **What it downloaded:** about 45 Python packages into a local `.venv` (FastAPI, uvicorn, Google's `google-genai`, `a2ui-agent-sdk`, `a2ui-core`), the sample's npm packages (`@a2ui/react`, `@a2ui/web_core`, Vite), and the Flutter packages `a2ui_flutter` and `a2ui_core`. Nothing went in system-wide. Nothing listens beyond `127.0.0.1:8080`.
 
@@ -110,7 +110,7 @@ Today a proposal is always the fixed `ActionProposal` card (section 15): one lin
 - A press inside the surface never runs anything. It edits the data model or sends an A2UI action. Whity turns the action into `call_operation` under the agent's grant, and the usual rules apply: Off refused, Ask first becomes a new proposal, Allowed runs as "agent for person".
 - Only the person the agent works for sees the surface's Approve, as in CH chat rows today.
 
-**Inbox ("the action room", section 37).** The Inbox shows proposals as items, so the same surface shows there. No second design is needed.
+**Inbox ("the action room").** The Inbox shows proposals as items, so the same surface shows there. No second design is needed.
 
 **Chat.** In chat (CH.1/CH.2), an agent reply could carry a read-only surface: a table of results, a stat, a list to pick from. Picking is an A2UI action, which comes back to the agent as its next turn, the way the travel sample works. This is the closest copy of the sample and the least risky use. It shows things and changes nothing.
 

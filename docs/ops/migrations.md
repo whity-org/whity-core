@@ -280,7 +280,7 @@ Migration numbers are three digits and must be unique and in order: the number
 is the order they run in, and every install records each one by its file name.
 
 - **Ask before you number.** Parallel lanes would otherwise pick the same next
-  number. The orchestrator session hands out numbers (and SDK minors) per lane
+  number. The maintainers hand out numbers (and SDK minors) per lane
   before a whity-core PR is opened, and keeps the list of who holds which.
 - **CI checks it.** `scripts/ci-migration-number-collision.php` (the
   history-guards job) fails a branch whose new migration reuses a number
@@ -289,6 +289,6 @@ is the order they run in, and every install records each one by its file name.
   renamed.
 - **A number that will never be used** (reserved and then not needed) is
   listed in `$permanentlySkipped` in `tests/Database/MigrationSchemaTest.php`
-  with its reason, once the orchestrator confirms nothing holds it.
+  with its reason, once the maintainers confirm nothing holds it.
 - **Never renumber or rename a merged migration.** Installs have recorded it
   by name; a new name runs it again.

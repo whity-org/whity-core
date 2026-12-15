@@ -61,7 +61,7 @@ The server and the queue worker need outbound HTTPS to `fcm.googleapis.com`, `oa
 
 | Part | What Whity sets |
 |---|---|
-| Title | "Workspace · what's waiting", e.g. "AAU IRB · Application waiting for pre-check". The workspace's own site name when it set one, else its name. |
+| Title | "Workspace · what's waiting", e.g. "Example University · Application waiting for pre-check". The workspace's own site name when it set one, else its name. |
 | Text | One short line, in the person's language (Arabic or English), right to left for Arabic. |
 | Icon | The workspace's square logo; without one, its initial on its main colour. |
 | Badge | The workspace's initial as a white silhouette (Android draws badges from transparency only, so a colour logo can't be used). |

@@ -19,26 +19,26 @@ fail.** Most of what follows is that sentence applied to a particular tool.
 
 ## 1. Work in a worktree, never the main checkout
 
-`C:\Projects\Whity\whity-core` is a **shared single-HEAD checkout**. Other
+`C:\src\whity-core` is a **shared single-HEAD checkout**. Other
 sessions move its HEAD under you, and its working tree is routinely tens of
 commits stale.
 
 ```bash
-cd /c/Projects/Whity/whity-core
+cd /c/src/whity-core
 git fetch origin develop -q
-git worktree add -b <type>/<slug> "C:/Projects/Whity/wt-<short>" origin/develop
+git worktree add -b <type>/<slug> "C:/src/wt-<short>" origin/develop
 ```
 
 **Use a Windows-style path for the worktree.** With `MSYS_NO_PATHCONV=1` set,
-git takes `/c/Projects/...` literally and creates the worktree at
-`C:\c\Projects\...` while your files go somewhere else entirely.
+git takes `/c/src/...` literally and creates the worktree at
+`C:\c\src\...` while your files go somewhere else entirely.
 
 **Never read the main checkout's files to learn what is on develop.** Read the
 ref:
 
 ```bash
 git show 'origin/develop:path/to/file'          # correct
-cat /c/Projects/Whity/whity-core/path/to/file   # stale, and has caused a
+cat /c/src/whity-core/path/to/file   # stale, and has caused a
                                                 # false "I found a second bug"
 ```
 
@@ -53,8 +53,8 @@ never executing.
 
 ```bash
 MSYS_NO_PATHCONV=1 docker run --rm \
-  -v /c/Projects/Whity/wt-<short>:/app \
-  -v /c/Projects/Whity/whity-core/vendor:/app/vendor \
+  -v /c/src/wt-<short>:/app \
+  -v /c/src/whity-core/vendor:/app/vendor \
   -w /app whity-staging-frankenphp:latest \
   php vendor/bin/phpunit --no-coverage <paths>
 ```
@@ -87,8 +87,8 @@ cannot be confused with staging.
 
 ```bash
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
-CF="C:/Projects/Whity/wt-<short>/docker/ci-local/docker-compose.yml"
-export CI_LOCAL_REPO="C:/Projects/Whity/wt-<short>"
+CF="C:/src/wt-<short>/docker/ci-local/docker-compose.yml"
+export CI_LOCAL_REPO="C:/src/wt-<short>"
 
 docker compose -f "$CF" up -d pg
 # wait for {{.Health}} == healthy, then:

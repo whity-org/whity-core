@@ -2,7 +2,7 @@
 
 **Status: decided by the owner on 25 November 2026 (WHIT-1408): "Accept all", every question in section 13 as recommended, including clinical visit records (Q10) and offering a freed time to the whole waitlist at once (Q12).** The register rows are AP.2–AP.31 (section "Appointments you can rely on"). AP.1 (version 3.1) stays as it is.
 
-The owner, 25 November 2026: "we want FTA rates and better appointment system, something we can rely on for general audiences like clinics, dentists, salons, etc...". FTA is "failed to attend", which most businesses call a no-show. The owner chose four focus areas, in this order:
+The ask (25 November 2026): failed-to-attend (FTA) rates and an appointment system that clinics, dentists, salons and similar businesses can rely on. FTA is "failed to attend", which most businesses call a no-show. The owner chose four focus areas, in this order:
 
 1. **Reliability first.** No double bookings. Rooms, chairs and equipment as resources. Buffers, staff hours and time off. A waitlist. Reminders and no-show tracking that always work.
 2. **Clinic features.** A record for each visit, treatment plans of several visits, chairs and rooms, services that depend on the provider, and intake forms before the visit.
@@ -328,7 +328,7 @@ Calendar › **Front desk** (`/calendar/desk`), for people with `calendar:front_
 
 ## 12. Milestones (after the owner answers)
 
-Reliability first. Each milestone is one PR with its own WHIT id, migration numbers and SDK minor from the orchestrator, and a changelog fragment.
+Reliability first. Each milestone is one PR with its own WHIT id, migration numbers and SDK minor from the maintainers, and a changelog fragment.
 
 | # | Milestone | Migrations (about) | Main pieces |
 | --- | --- | --- | --- |

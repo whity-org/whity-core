@@ -18,7 +18,7 @@ Someone has to be that authorization server: issuing tokens, showing the sign-in
 
 ## Decision
 
-1. **The authorization server is Whity-Auth**, a separate, paid, hosted service rebuilt from Nuqta. whity-core stays free and open source, and durable external services that cost money to run, Whity-Auth here and Almolakhas Pay for payments, are the paid layer.
+1. **The authorization server is Whity-Auth**, a separate, paid, hosted service rebuilt from an existing identity provider. whity-core stays free and open source, and durable external services that cost money to run, Whity-Auth here and a payments service, are the paid layer.
 2. **whity-core is only the resource server.**
    - It serves Protected Resource Metadata at `/.well-known/oauth-protected-resource` and at the path-suffixed `/.well-known/oauth-protected-resource/mcp`, which clients try first.
    - It answers an unauthenticated `/mcp` call with `401` and `WWW-Authenticate: Bearer resource_metadata="…", scope="…"`.
@@ -58,5 +58,5 @@ Scope presets on the authorization server's consent screen (Open item 3) belong 
 ## Alternatives considered
 
 - **whity-core as its own authorization server.** This needs login, consent, token and client-registration endpoints in core. It's identity machinery the scope freeze excludes, and every self-hoster would have to run and secure it.
-- **Nuqta as the authorization server.** Nuqta serves Almolakhas and its own clients under a separate brand, so it can't be the provider every whity-core deployment points at. Whity-Auth reuses its code instead.
+- **An existing, separately branded identity provider as the authorization server.** It serves other products under their own brand, so it can't be the provider every whity-core deployment points at. Whity-Auth reuses its code instead.
 - **A third-party hosted provider (e.g. WorkOS AuthKit) as the default.** Fastest to ship, but it makes a vendor the default dependency of a free, open-source core. It stays possible as configuration.
