@@ -5322,6 +5322,38 @@ final class CoreApiSchemas
                     'checked_at' => self::str(true),
                 ], ['state', 'message']),
             ], ['data']),
+            // WHIT-1623: Connect to Whity ID.
+            'WhityIdConnection' => self::object([
+                'connected' => self::bool(),
+                'whity_id' => array_merge(self::str(), ['description' => 'The Whity ID this installation connects to.']),
+                'return_uri' => array_merge(self::str(), ['description' => 'Where Whity ID returns the operator.']),
+                'set_by_environment' => array_merge(self::bool(), ['description' => 'MCP_OAUTH_ISSUER is set, so it decides the issuer.']),
+                'environment_issuer' => self::str(true),
+                'issuer' => self::str(),
+                'client_id' => self::str(),
+                'instance_id' => self::str(true),
+                'provider_id' => ['type' => 'integer', 'nullable' => true],
+                'connected_at' => self::str(),
+                'status' => array_merge(self::str(true), ['description' => 'Whity ID\'s answer to the last check (connected, '
+                    . 'waiting, check_failed, switched_off), or unreachable / provider_missing from here.']),
+                'reason' => array_merge(self::str(true), ['description' => 'Why, in plain words, when not connected.']),
+                'checked_at' => self::str(true),
+                'switched_off' => array_merge(self::bool(), ['description' => 'After a disconnect: whether Whity ID confirmed it.']),
+            ], ['connected', 'whity_id', 'return_uri', 'set_by_environment']),
+            'WhityIdConnectionResponse' => self::object([
+                'data' => ['$ref' => '#/components/schemas/WhityIdConnection'],
+            ], ['data']),
+            'WhityIdConnectResponse' => self::object([
+                'data' => self::object(['url' => self::str()], ['url']),
+            ], ['data']),
+            'WhityIdConnectCompleteRequest' => self::object([
+                'code' => array_merge(self::str(), [
+                    'description' => 'The one-time code Whity ID sent back to /admin/settings/whity-id/connected.',
+                ]),
+                'state' => array_merge(self::str(), [
+                    'description' => 'The state sent back with the code; it must match the connect this operator started.',
+                ]),
+            ], ['code', 'state']),
             'StoreConnectCompleteRequest' => self::object([
                 'code' => array_merge(self::str(), [
                     'description' => 'The authorization code Whity ID sent back to /admin/plugins/store/connect.',
@@ -5704,7 +5736,7 @@ final class CoreApiSchemas
             // provider_key is constrained to the currently-configurable set; issuer
             // and discovery_url must be https URLs; client_secret is write-only.
             'IdentityProviderCreateRequest' => self::object([
-                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc']],
+                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc', 'whity_id']],
                 'display_name' => self::str(),
                 'client_id' => self::str(),
                 'issuer' => ['type' => 'string', 'format' => 'uri'],
@@ -5719,7 +5751,7 @@ final class CoreApiSchemas
             // All fields optional — a partial patch. Sending `client_secret`
             // re-encrypts and replaces it; omitting it leaves the stored one.
             'IdentityProviderUpdateRequest' => self::object([
-                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc']],
+                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc', 'whity_id']],
                 'display_name' => self::str(),
                 'client_id' => self::str(),
                 'issuer' => ['type' => 'string', 'format' => 'uri'],
@@ -15121,6 +15153,60 @@ final class CoreApiSchemas
                     204 => ['description' => 'Identity provider deleted'],
                     400 => self::errorResponse('Invalid id or missing tenant context'),
                     404 => self::errorResponse('Identity provider not found'),
+                ] + self::authErrors(),
+            ]),
+            // WHIT-1623: Connect to Whity ID (the operator's Sign-in settings).
+            self::permissionRoute('GET', '/api/whity-id/connection', 'auth_providers:manage', [
+                'summary' => 'Whether this installation is connected to Whity ID',
+                'description' => 'Operator only. The Whity ID instance, its client id, the last check and whether the '
+                    . 'server\'s configuration (MCP_OAUTH_ISSUER) decides the issuer. Never returns a secret.',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('The Whity ID connection', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/whity-id/connect', 'auth_providers:manage', [
+                'summary' => 'Begin connecting this installation to Whity ID',
+                'description' => 'Operator only. Returns the Whity ID address to send the operator\'s browser to, with '
+                    . 'PKCE (S256) and state. Whity ID returns them to /admin/settings/whity-id/connected.',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('Where to approve the connection', 'WhityIdConnectResponse'),
+                    403 => self::errorResponse('Not the operator'),
+                    422 => self::errorResponse('This installation cannot connect as configured'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/whity-id/connect/complete', 'auth_providers:manage', [
+                'summary' => 'Finish connecting with the code Whity ID sent back',
+                'description' => 'Operator only. Claims the code with the PKCE verifier, saves the global-trust '
+                    . '`whity_id` single sign-on provider (secret encrypted) and the issuer, then checks. Single use.',
+                'tags' => ['sso'],
+                'request' => 'WhityIdConnectCompleteRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The Whity ID connection', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator who started connecting'),
+                    422 => self::errorResponse('Expired, or not started here'),
+                    502 => self::errorResponse('Whity ID did not connect this installation'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/whity-id/check', 'auth_providers:manage', [
+                'summary' => 'Ask Whity ID again whether this installation is verified',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('The Whity ID connection', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator'),
+                    409 => self::errorResponse('Not connected to Whity ID'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/whity-id/connection', 'auth_providers:manage', [
+                'summary' => 'Disconnect this installation from Whity ID',
+                'description' => 'Operator only. Removes the `whity_id` provider and the saved issuer, then asks Whity ID '
+                    . 'to switch the instance off (best effort).',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('Disconnected', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator'),
                 ] + self::authErrors(),
             ]),
             $ssoProviders,

@@ -65,10 +65,13 @@ final class OAuthWorkspacesHandler
         private readonly PDO $db,
     ) {}
 
-    /** On when {@see ProtectedResource} is (MCP_OAUTH_ISSUER and APP_URL both set). */
-    public static function fromEnv(ProtectedResource $resource, string $appUrl, HttpClient $http, JwksProvider $jwks, PDO $db): self
+    /**
+     * On when {@see ProtectedResource} is (an issuer and APP_URL both set).
+     * Given a resolver (WHIT-1623), the issuer is read on each request.
+     */
+    public static function fromEnv(ProtectedResource $resource, string $appUrl, HttpClient $http, JwksProvider $jwks, PDO $db, ?OAuthIssuer $issuer = null): self
     {
-        $verifier = IssuerJwtVerifier::fromEnv($resource, $http, $jwks);
+        $verifier = IssuerJwtVerifier::fromEnv($resource, $http, $jwks, $issuer);
         return new self($verifier, $verifier === null ? null : self::audienceFor($appUrl), $db);
     }
 
@@ -86,7 +89,8 @@ final class OAuthWorkspacesHandler
      */
     public function list(Request $request, array $params = []): Response
     {
-        if ($this->verifier === null || $this->audience === null) {
+        $issuer = $this->verifier?->issuer();
+        if ($this->verifier === null || $this->audience === null || $issuer === null) {
             return Response::error('Not found', 404);
         }
 
@@ -99,7 +103,7 @@ final class OAuthWorkspacesHandler
         }
 
         $link = (new ExternalIdentityRepository($this->db))
-            ->findGlobalByIssuerSubject($this->verifier->issuer(), $subject);
+            ->findGlobalByIssuerSubject($issuer, $subject);
 
         $body = $link === null
             ? ['linked' => false, 'workspaces' => []]

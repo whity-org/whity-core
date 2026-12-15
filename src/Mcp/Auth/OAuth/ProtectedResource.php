@@ -21,17 +21,22 @@ use Whity\Mcp\Auth\McpScope;
  *
  * Off unless configured: with no issuer the metadata documents answer 404 and
  * the 401 challenge names no metadata, exactly as before.
+ *
+ * WHIT-1623: the issuer can be an {@see OAuthIssuer}, read on each use, so an
+ * operator who connects to Whity ID from the settings turns OAuth on without a
+ * restart. The environment still wins.
  */
 final class ProtectedResource
 {
     public const WELL_KNOWN = '/.well-known/oauth-protected-resource';
 
     /**
-     * @param string|null $issuer   The authorization server's issuer URL, or null when OAuth is off.
-     * @param string|null $resource This server's MCP endpoint, the resource tokens must be for.
+     * @param string|OAuthIssuer|null $issuer   The authorization server's issuer URL (or where to
+     *                                          read it), or null when OAuth is off.
+     * @param string|null             $resource This server's MCP endpoint, the resource tokens must be for.
      */
     public function __construct(
-        private readonly ?string $issuer,
+        private readonly string|OAuthIssuer|null $issuer,
         private readonly ?string $resource,
         private readonly string $resourceName = 'Whity',
     ) {}
@@ -59,12 +64,24 @@ final class ProtectedResource
         );
     }
 
-    /** From MCP_OAUTH_ISSUER and the MCP endpoint (APP_URL + /mcp). */
-    public static function fromEnv(?string $resource): self
+    /**
+     * From MCP_OAUTH_ISSUER (or, given a resolver, the environment else the
+     * saved Whity ID connection) and the MCP endpoint (APP_URL + /mcp).
+     */
+    public static function fromEnv(?string $resource, ?OAuthIssuer $issuer = null): self
     {
-        $issuer = $_ENV['MCP_OAUTH_ISSUER'] ?? getenv('MCP_OAUTH_ISSUER');
-        $issuer = is_string($issuer) ? rtrim(trim($issuer), '/') : '';
-        return new self($issuer === '' ? null : $issuer, $resource);
+        if ($issuer !== null) {
+            return new self($issuer, $resource);
+        }
+        $fromEnv = $_ENV['MCP_OAUTH_ISSUER'] ?? getenv('MCP_OAUTH_ISSUER');
+        $fromEnv = is_string($fromEnv) ? rtrim(trim($fromEnv), '/') : '';
+        return new self($fromEnv === '' ? null : $fromEnv, $resource);
+    }
+
+    /** The issuer as configured now, whether or not the resource is known. */
+    private function currentIssuer(): ?string
+    {
+        return $this->issuer instanceof OAuthIssuer ? $this->issuer->current() : $this->issuer;
     }
 
     /**
@@ -74,13 +91,28 @@ final class ProtectedResource
      */
     public function enabled(): bool
     {
-        return $this->issuer !== null && $this->resource !== null;
+        return $this->resource !== null && $this->currentIssuer() !== null;
+    }
+
+    /**
+     * Whether this server knows its own MCP endpoint (APP_URL is set), so
+     * OAuth can be on whenever an issuer is configured.
+     */
+    public function knowsResource(): bool
+    {
+        return $this->resource !== null;
+    }
+
+    /** This server's MCP endpoint whether or not OAuth is on, or null with no APP_URL. */
+    public function endpoint(): ?string
+    {
+        return $this->resource;
     }
 
     /** The authorization server's issuer, or null when OAuth is off. */
     public function issuer(): ?string
     {
-        return $this->enabled() ? $this->issuer : null;
+        return $this->resource !== null ? $this->currentIssuer() : null;
     }
 
     /** The MCP endpoint tokens must be issued for (their `aud`), or null when OAuth is off. */
@@ -125,12 +157,13 @@ final class ProtectedResource
      */
     public function metadata(Request $request, array $params = []): Response
     {
-        if (!$this->enabled()) {
+        $issuer = $this->issuer();
+        if ($issuer === null) {
             return Response::error('Not found', 404);
         }
         return new Response(200, (string) json_encode([
             'resource'                 => $this->resource,
-            'authorization_servers'    => [$this->issuer],
+            'authorization_servers'    => [$issuer],
             'scopes_supported'         => McpScope::CAPABILITIES,
             'bearer_methods_supported' => ['header'],
             'resource_name'            => $this->resourceName,

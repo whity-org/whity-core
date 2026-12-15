@@ -41,6 +41,10 @@ final class McpConnectHandler
      *                                              deployment does not know its own address.
      * @param SignInConnections|null $signIns       Null when apps cannot sign in here (no
      *                                              authorization server is configured).
+     * @param (\Closure(): bool)|null $signInOn     WHIT-1623: whether an authorization server
+     *                                              is configured now, when that can change
+     *                                              while the worker runs. Null: always, given
+     *                                              $signIns.
      */
     public function __construct(
         private readonly TokenValidator $tokenValidator,
@@ -50,7 +54,13 @@ final class McpConnectHandler
         private readonly bool $serverEnabled,
         private readonly ?string $endpoint,
         private readonly ?SignInConnections $signIns = null,
+        private readonly ?\Closure $signInOn = null,
     ) {}
+
+    private function signInAvailable(): bool
+    {
+        return $this->signIns !== null && ($this->signInOn === null || ($this->signInOn)());
+    }
 
     /**
      * The endpoint for an APP_URL, or null when it is unset.
@@ -84,7 +94,7 @@ final class McpConnectHandler
             'endpoint'      => $this->endpoint,
             'serverEnabled' => $this->serverEnabled,
             'tenantEnabled' => ($this->tenantMcpEnabled)($tenantId),
-            'signIn'        => $this->signIns !== null,
+            'signIn'        => $this->signInAvailable(),
             'presets'       => [
                 'everything' => McpScope::CAPABILITIES,
                 // Without a single read permission this preset would carry no
@@ -162,7 +172,7 @@ final class McpConnectHandler
             return Response::error('Unauthenticated', 401);
         }
         $app = is_string($params['app'] ?? null) ? $params['app'] : '';
-        if ($this->signIns === null || !SignInConnections::knows($app)) {
+        if ($this->signIns === null || !$this->signInAvailable() || !SignInConnections::knows($app)) {
             return Response::error('Not found', 404);
         }
 

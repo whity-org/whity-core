@@ -29,19 +29,21 @@ import {
   type RegistryEntry,
   type SettingsMap,
 } from '../settings-shared';
+import { WhityIdConnectCard } from '@/components/admin/whity-id-connect-card';
 
 /** Only the system tenant (id 0) is the operator/global scope. */
 const SYSTEM_TENANT_ID = 0;
 const AUTH_PROVIDERS_MANAGE = 'auth_providers:manage';
 
 /** Provider keys the backend accepts (IdentityProvidersApiHandler::ALLOWED_PROVIDERS). */
-const PROVIDER_KEYS = ['google', 'microsoft', 'oidc'] as const;
+const PROVIDER_KEYS = ['google', 'microsoft', 'oidc', 'whity_id'] as const;
 type ProviderKey = (typeof PROVIDER_KEYS)[number];
 
 const PROVIDER_LABELS: Record<ProviderKey, string> = {
   google: 'Google',
   microsoft: 'Microsoft',
   oidc: 'Generic OpenID Connect',
+  whity_id: 'Whity ID',
 };
 
 /** Sensible issuer defaults offered when adding a provider (operator can edit). */
@@ -49,6 +51,7 @@ const ISSUER_SUGGESTIONS: Record<ProviderKey, string> = {
   google: 'https://accounts.google.com',
   microsoft: 'https://login.microsoftonline.com/common/v2.0',
   oidc: '',
+  whity_id: 'https://id.whity.dev',
 };
 
 const DEFAULT_SCOPES = 'openid email profile';
@@ -260,6 +263,9 @@ export default function SsoProvidersPage() {
       />
 
       {isSystemTenant && <SsoMasterToggle addToast={addToast} />}
+
+      {/* WHIT-1623: one press registers this installation in Whity ID. */}
+      {isSystemTenant && <WhityIdConnectCard addToast={addToast} onChanged={refetch} />}
 
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <IconShieldLock className="w-4 h-4 text-primary" aria-hidden="true" />

@@ -82,7 +82,9 @@ final class OAuthAccessTokenVerifier
     private readonly IssuerJwtVerifier $jwt;
 
     public function __construct(
-        private readonly string $issuer,
+        // WHIT-1623: or where to read it on each use, so connecting to Whity
+        // ID from the settings turns OAuth on without a restart.
+        private readonly string|OAuthIssuer $issuer,
         private readonly string $resource,
         HttpClient $http,
         JwksProvider $jwks,
@@ -98,15 +100,32 @@ final class OAuthAccessTokenVerifier
 
     /**
      * Built when {@see ProtectedResource} is on, from MCP_OAUTH_JWKS_URI
-     * (optional; discovered otherwise) and MCP_OAUTH_TENANT_CLAIM.
+     * (optional; discovered otherwise) and MCP_OAUTH_TENANT_CLAIM. Given a
+     * resolver (WHIT-1623), built whenever APP_URL is known, and refusing
+     * every token for as long as no issuer is configured.
      */
-    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, PDO $db, ?WorkspaceChoices $choices = null): ?self
+    public static function fromEnv(ProtectedResource $resource, HttpClient $http, JwksProvider $jwks, PDO $db, ?WorkspaceChoices $choices = null, ?OAuthIssuer $issuer = null): ?self
     {
+        $claim = self::env('MCP_OAUTH_TENANT_CLAIM');
+        if ($issuer !== null) {
+            if (!$resource->knowsResource()) {
+                return null;
+            }
+            return new self(
+                $issuer,
+                (string) $resource->endpoint(),
+                $http,
+                $jwks,
+                $db,
+                null,
+                $claim ?? self::DEFAULT_TENANT_CLAIM,
+                $choices,
+            );
+        }
         if (!$resource->enabled()) {
             return null;
         }
         $jwksUri = self::env('MCP_OAUTH_JWKS_URI');
-        $claim   = self::env('MCP_OAUTH_TENANT_CLAIM');
         return new self(
             (string) $resource->issuer(),
             (string) $resource->resource(),
@@ -147,7 +166,10 @@ final class OAuthAccessTokenVerifier
             );
         }
 
-        $link = (new ExternalIdentityRepository($this->db))->findGlobalByIssuerSubject($this->issuer, $subject);
+        $link = (new ExternalIdentityRepository($this->db))->findGlobalByIssuerSubject(
+            is_string($claims['iss'] ?? null) ? $claims['iss'] : (string) $this->jwt->issuer(),
+            $subject,
+        );
         if ($link === null) {
             throw new OAuthTokenRefusedException(
                 'This sign-in is not linked to a Whity account. Sign in to Whity once with the same account, then connect again.'
