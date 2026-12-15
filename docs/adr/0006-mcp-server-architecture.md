@@ -372,7 +372,7 @@ Decided by the owner with `docs/design/MCP-TOOL-SURFACE.md`.
 ### Negative / Trade-offs
 
 - Every route that should be MCP-callable needs an `operationId` in its `schema` declaration;
-  routes without one get a synthesized (ugly) name. This is a documentation burden on future
+  routes without one get a synthesized, less readable name. This is a documentation burden on future
   route authors.
 - The transitional `user_id` / Phase B `profile_id` dual-path adds complexity to
   `validateMcpToken()` during the Phase B transition window.

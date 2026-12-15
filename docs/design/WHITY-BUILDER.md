@@ -326,7 +326,7 @@ Export turns a builder plugin into a repository a developer owns, with no change
 
 ### 2.10 Who uses it
 
-The first market is MENA SMEs, starting in Jordan. Everything the builder produces has English and Arabic labels (the validator refuses a missing one), mirrors in RTL, shows Western digits, and treats money as JOD with 3 decimals by default (`"currency": "JOD"` stores minor units of 1/1000).
+Small and mid-sized companies anywhere. Everything the builder produces has English and Arabic labels (the validator refuses a missing one), mirrors in RTL, shows Western digits, and stores money in the currency's own minor units (`"currency": "JOD"`, for example, stores 1/1000).
 
 - **A company's admin or owner**, non-technical, building their own logic, mostly by talking to their AI.
 - **Whitiers** (teams building products on Whity) building logic for their own clients and reusing it: a builder plugin can be saved as a template and installed in other workspaces they manage (phase 4).

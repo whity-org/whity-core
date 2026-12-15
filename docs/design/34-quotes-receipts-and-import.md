@@ -160,7 +160,7 @@ What changes is that the import knows its **kind**:
 | `import_jobs` | `contact_imports` | `kind`, `file_name`, `status` (`uploaded`, `checked`, `running`, `imported`, `undone`, `failed`), `header_json`, `rows_json`, `options_json` (the column mapping and choices), `summary_json`, `progress` (rows done, for background runs), `created_by_profile_id`, `imported_at`, `undone_at` |
 | `import_job_changes` | `contact_import_changes` | `job_id`, `entity_type`, `entity_id`, `action` (`created`, `updated`, `posted`), `before_json`, `extra_json` (tags added, the stock operation or journal entry made) |
 
-The migration creates the new tables, copies the rows of the old ones (idempotent: it skips rows already copied), and a second migration drops the old tables. app.whity.dev holds no real customers (owner, 16 November 2026), so nothing older than 24 hours needs to survive as undoable.
+The migration creates the new tables, copies the rows of the old ones (idempotent: it skips rows already copied), and a second migration drops the old tables. Nothing older than 24 hours needs to survive as undoable.
 
 ### 6.2 Kinds
 
@@ -246,7 +246,7 @@ The owner answered "Accept all": each recommendation below stands as written.
 4. **Where quotes live.** AC.30 keeps Sales inside Inventory. Quotes are also for workspaces that sell only services and never open Inventory. Recommended: **Operations › Sales** with tabs Quotes and Sales orders, shown to every workspace; Sales orders appear when inventory is on.
 5. **Receipt before accounting.** Ship the 80 mm starter now with sample data and a paid sales order as its first source, and payments as a source when A2 lands? Recommended: **yes**.
 6. **Import limits.** 5,000 rows while waiting, up to 100,000 rows in the background, rows kept 7 days. Recommended: **as written**.
-7. **Old contact import tables.** Copy into `import_jobs` and drop `contact_imports` in the same release. Recommended: **yes** (no real customers, owner 16 November 2026).
+7. **Old contact import tables.** Copy into `import_jobs` and drop `contact_imports` in the same release. Recommended: **yes**.
 8. **Quote validity.** 30 days by default, set per workspace. Recommended: **30 days**.
 
 ## 10. Build plan

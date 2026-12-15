@@ -99,7 +99,7 @@ Every `calendar_services` row gets an `item_id` to an `inv_items` row with `kind
 
 ## 6. Moving the data
 
-One idempotent migration copies Salons' rows into core for every workspace that has them (on app.whity.dev, tenants 5 and 9). It does nothing when `salons_walkins` or `salons_commission_rates` don't exist (a fresh or self-hosted install without Salons).
+One idempotent migration copies Salons' rows into core for every workspace that has them. It does nothing when `salons_walkins` or `salons_commission_rates` don't exist (a fresh or self-hosted install without Salons).
 
 - `salons_walkins → calendar_walkins`, keyed by `(tenant_id, legacy_id)`; a row already copied is skipped. `assigning` rows are copied as `waiting`.
 - `salons_commission_rates → calendar_commission_rates`, `ON CONFLICT (tenant_id, profile_id, service_id) DO NOTHING`.

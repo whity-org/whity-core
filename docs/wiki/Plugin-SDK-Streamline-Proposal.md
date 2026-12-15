@@ -221,7 +221,7 @@ There is no package a plugin's frontend can depend on. The proposal is `@whity/p
 8. The PHP floor follows core (8.4.27+).
 9. `seats.enforcement` (the open owner question) lands here if it is a break.
 
-**Cost today:** all plugins that exist are ours (whity-plugins: Whity Pay, Appointments, Salons, Front Office, WorkspaceTemplates, store, theme-creator, demos), and there are no real customers yet. A 2.0 before the public beta is cheap now and expensive after it.
+**Cost today:** all plugins that exist are ours. A 2.0 before the public beta is cheap now and expensive after it.
 
 ### 4.3 Migration guide, outline
 
