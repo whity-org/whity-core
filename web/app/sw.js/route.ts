@@ -1,6 +1,6 @@
 import { buildInfo } from '@/lib/build-info';
 import { getAppInstall } from '@/lib/pwa/app-install';
-import { installName, killSwitchWorkerSource, serviceWorkerSource } from '@/lib/pwa/shared';
+import { installName, killSwitchWorkerSource, serviceWorkerSource, workerVersion } from '@/lib/pwa/shared';
 import { ownTopLevelPaths } from '@/lib/pwa/scope';
 
 /**
@@ -36,8 +36,7 @@ export async function GET(): Promise<Response> {
 
   const build = buildInfo();
   const source = serviceWorkerSource({
-    // The build plus the branding: either changing ships a new worker.
-    version: `${build.commit ?? 'dev'}-${install.version}`,
+    version: workerVersion(build.web_content ?? build.commit, install.version),
     cacheStatic: process.env.NODE_ENV === 'production',
     name: { en: installName(install.siteName, 'en'), ar: installName(install.siteName, 'ar') },
     themeColor: install.themeColor,

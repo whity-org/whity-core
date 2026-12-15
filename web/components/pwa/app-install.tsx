@@ -6,6 +6,10 @@
  *  - `on`: registers `/sw.js`, and when a new version has installed and is
  *    waiting, offers to reload into it. The swap only happens when the reader
  *    says so: reloading under an open form would lose what they typed.
+ *    WHIT-1622: pages always come from the network, so a page opened after a
+ *    deploy already runs the new build and only the worker is behind. When the
+ *    waiting worker serves the page's own build, it is swapped in quietly,
+ *    with no reload and no notice.
  *  - `off`: unregisters the app's worker and clears its caches, so switching
  *    installing off takes effect on the next page a reader opens.
  *  - `unknown` (the server could not ask the backend): touches nothing.
@@ -19,6 +23,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
 import { startInstallOffer } from '@/lib/pwa/install-offer';
+import { isCurrentWorker } from '@/lib/pwa/shared';
+import { buildInfo } from '@/lib/build-info';
 
 const SW_URL = '/sw.js';
 const MANIFEST_PATH = '/manifest.webmanifest';
@@ -26,7 +32,28 @@ const CACHE_PREFIX = 'whity-';
 /** How often an open app checks for a new version, at most. */
 const UPDATE_CHECK_MS = 30 * 60 * 1000;
 
+/** How long a waiting worker has to say which build it serves. */
+const VERSION_ASK_MS = 3000;
+
 export type AppInstallState = 'on' | 'off' | 'unknown';
+
+/** The build a worker serves, or null when it does not say (workers before WHIT-1622). */
+function askVersion(worker: ServiceWorker): Promise<unknown> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = window.setTimeout(() => resolve(null), VERSION_ASK_MS);
+    channel.port1.onmessage = (event: MessageEvent<{ version?: unknown }>) => {
+      window.clearTimeout(timer);
+      resolve(event.data?.version ?? null);
+    };
+    try {
+      worker.postMessage({ type: 'VERSION' }, [channel.port2]);
+    } catch {
+      window.clearTimeout(timer);
+      resolve(null);
+    }
+  });
+}
 
 function isOurWorker(reg: ServiceWorkerRegistration): boolean {
   const worker = reg.active ?? reg.waiting ?? reg.installing;
@@ -99,10 +126,20 @@ export function AppInstall({
     let lastCheck = Date.now();
     let registration: ServiceWorkerRegistration | null = null;
 
+    const pageWeb = buildInfo().web_content;
     const offer = (worker: ServiceWorker | null) => {
       // Only an UPDATE waits for the reader. The first install has nothing to
       // replace, so there is no controller and nothing to ask.
-      if (!cancelled && worker && navigator.serviceWorker.controller) setWaiting(worker);
+      if (cancelled || !worker || !navigator.serviceWorker.controller) return;
+      void askVersion(worker).then((version) => {
+        if (cancelled) return;
+        if (isCurrentWorker(version, pageWeb)) {
+          // This page already runs that build: swap the worker, nothing to reload.
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        } else {
+          setWaiting(worker);
+        }
+      });
     };
 
     const onControllerChange = () => {
