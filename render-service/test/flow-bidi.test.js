@@ -92,6 +92,22 @@ describe('isolateForeignRuns in an RTL document', () => {
     expect(isolateForeignRuns('المعرّف REF-A17/2 هنا', 'rtl')).toContain('<bdi>REF-A17/2</bdi>');
   });
 
+  // An email address is one run (WHIT-1624). Split at the "@", the two halves
+  // swap places in a right-to-left line: "example.edu@irb".
+  test('keeps an email address whole', () => {
+    expect(isolateForeignRuns('البريد: irb@example.edu · هاتف', 'rtl')).toContain('<bdi>irb@example.edu</bdi>');
+  });
+
+  test('keeps a web address with a query string whole', () => {
+    expect(isolateForeignRuns('الرابط https://example.edu/f?id=7&lang=ar هنا', 'rtl')).toContain(
+      '<bdi>https://example.edu/f?id=7&amp;lang=ar</bdi>'
+    );
+  });
+
+  test('an email that ends an Arabic sentence leaves the full stop outside', () => {
+    expect(isolateForeignRuns('راسلنا على irb@example.edu.', 'rtl')).toBe('راسلنا على <bdi>irb@example.edu</bdi>.');
+  });
+
   // A multi-word Latin phrase must be ONE isolate. Isolating its words
   // separately is correct bidi and wrong typography: each word keeps its own
   // order while the words themselves run right-to-left.
