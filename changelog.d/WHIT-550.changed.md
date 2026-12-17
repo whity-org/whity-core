@@ -1,0 +1,1 @@
+- **Workers stop cleanly.** In the development compose file the queue worker and the event relay now run php with `exec`, so `docker compose stop` reaches php directly instead of waiting out the timeout, and both services, there and in the production compose file, get a 30-second stop grace period (WHIT-550).
