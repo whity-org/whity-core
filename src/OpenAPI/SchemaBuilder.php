@@ -50,10 +50,15 @@ class SchemaBuilder
                 'version' => $version,
             ]
             + ($description !== null && $description !== '' ? ['description' => $description] : []),
+            // Relative on purpose (WHIT-299): every path already carries its
+            // full prefix (`/api/v1/...`, `/api/health`), so `/` resolves each
+            // one against whichever host serves the document. A host name here
+            // would make the committed public/openapi.json depend on the
+            // machine that generated it.
             'servers' => [
                 [
-                    'url' => 'http://localhost:8000',
-                    'description' => 'Development server',
+                    'url' => '/',
+                    'description' => 'The host serving this document',
                 ]
             ],
             'paths' => [],
