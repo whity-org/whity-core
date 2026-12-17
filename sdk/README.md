@@ -511,6 +511,28 @@ final class MyPlugin implements PluginInterface
 }
 ```
 
+## Plugins and trust
+
+A code plugin built on this SDK is not sandboxed. The host loads it into the
+same PHP worker as core, so its code runs with full host privileges: the shared
+database connection, the process environment and secrets, the tenant context
+and unrestricted network access. The SDK's contracts describe what a
+well-behaved plugin declares and what the host checks on its behalf (route
+permissions, tenant isolation, public route shapes); they are not a security
+boundary against the plugin itself. That is why only a deployment's operator
+can install or update a code plugin.
+
+A manifest-only workspace plugin (`plugin.json`, published into one workspace)
+is different: the host interprets it as data, it runs no code, and a stricter
+policy limits what it may declare. A `plugin.json` that ships with a code
+plugin does not restrict the plugin's PHP. A signature or a Verified mark tells
+an operator who published and reviewed a version; it does not limit what the
+code can do.
+
+More in the host's [SECURITY.md](../SECURITY.md#plugins-and-trust),
+[Workspace plugins](../docs/wiki/Workspace-Plugins.md) and
+[Verified plugins: security design](../docs/design/VERIFIED-PLUGINS-SECURITY.md).
+
 ## Packaging & distribution mechanism
 
 This package lives in the `whity-core` monorepo under `sdk/` and is consumed
