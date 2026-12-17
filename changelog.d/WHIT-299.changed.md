@@ -1,0 +1,1 @@
+- **Host-neutral API spec.** The published OpenAPI document now names its server as the relative `/` instead of a local development address, so the same spec works against any Whity host. The API deprecation guide explains the difference between the product version in the spec and the `/api/v1` contract version (WHIT-299).

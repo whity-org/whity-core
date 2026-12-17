@@ -111,6 +111,10 @@ When a breaking change is unavoidable, introduce the new endpoint alongside the 
 
 Alternatively, use a query-parameter strategy (e.g. `?format=v2`) for smaller shape changes, as long as the old behavior is still reachable without the parameter.
 
+### Product version and contract version
+
+`info.version` in `public/openapi.json` is the product version (`CoreVersion::VERSION`): it moves with every release, whether or not any endpoint changed. The contract a client codes against is the path's version segment (`/api/v1/`), which only moves for a breaking change, together with the `deprecated` flags above. The spec's `servers` entry is the relative `/`, because every path already carries its full prefix, so the same document is correct on any host.
+
 ---
 
 ## Automated Signals
