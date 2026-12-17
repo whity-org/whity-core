@@ -84,10 +84,14 @@ final class AuditSentences
      *   audit.sentence.auth_2fa_recovery_two_factor_cleared = Two-step sign-in was cleared for {target}
      *   audit.sentence.auth_2fa_verify_failure = {actor} entered a wrong two-step code
      *   audit.sentence.auth_2fa_verify_success = {actor} confirmed a two-step code
+     *   audit.sentence.auth_device_enrolled = {actor} added a device
+     *   audit.sentence.auth_device_revoked = {actor} removed a device
      *   audit.sentence.auth_email_change_requested = {actor} asked to change their sign-in email
+     *   audit.sentence.auth_identity_linked = {actor} connected a sign-in account
      *   audit.sentence.auth_identity_provider_created = {actor} added a sign-in provider
      *   audit.sentence.auth_identity_provider_deleted = {actor} removed a sign-in provider
      *   audit.sentence.auth_identity_provider_updated = {actor} changed a sign-in provider
+     *   audit.sentence.auth_identity_unlinked = {actor} removed a connected sign-in account
      *   audit.sentence.auth_login_2fa_required = {actor} was asked for a two-step code
      *   audit.sentence.auth_login_failure = {actor} failed to sign in
      *   audit.sentence.auth_login_success = {actor} signed in
@@ -293,7 +297,12 @@ final class AuditSentences
         'auth.2fa_recovery.reset_link_sent' => 'A two-step recovery link was sent',
         'auth.2fa_recovery.submitted' => '{actor} sent a two-step recovery for approval',
         'auth.2fa_recovery.two_factor_cleared' => 'Two-step sign-in was cleared for {target}',
+        // WHIT-357: devices and connected sign-in accounts.
+        'auth.device.enrolled' => '{actor} added a device',
+        'auth.device.revoked' => '{actor} removed a device',
         'auth.email.change_requested' => '{actor} asked to change their sign-in email',
+        'auth.identity.linked' => '{actor} connected a sign-in account',
+        'auth.identity.unlinked' => '{actor} removed a connected sign-in account',
         'auth.identity_provider.created' => '{actor} added a sign-in provider',
         'auth.identity_provider.deleted' => '{actor} removed a sign-in provider',
         'auth.identity_provider.updated' => '{actor} changed a sign-in provider',

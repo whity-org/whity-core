@@ -2055,7 +2055,7 @@ $tokenValidator = new TokenValidator($jwtParser, $db->getPdo());
 // exchange endpoint IS public: it self-authenticates via the device credential
 // (like the MCP bearer surface) and is added to PUBLIC_ROUTES as /api/v1/devices/token.
 $deviceService = new \Whity\Auth\DeviceCredentialService($db->getPdo(), $jwtParser, $settingsService);
-$deviceHandler = new \Whity\Api\DeviceApiHandler($tokenValidator, $deviceService);
+$deviceHandler = new \Whity\Api\DeviceApiHandler($tokenValidator, $deviceService, $auditLogger);
 $router->register('POST',   '/api/devices',       [$deviceHandler, 'register'], null);
 $router->register('GET',    '/api/devices',       [$deviceHandler, 'list'], null);
 $router->register('DELETE', '/api/devices/{id}',  [$deviceHandler, 'revoke'], null);
@@ -8809,7 +8809,7 @@ $router->register('POST',   '/api/me/ownership-offers/{id:\d+}/decline',     [$w
 // 13g. Authenticated "connected accounts" management (WC-f3b17bd2): the caller
 // lists / unlinks their own federated identities. Self-authenticating via the
 // access token (cookie or Bearer), scoped to the caller's profile.
-$meIdentitiesHandler = new \Whity\Api\MeIdentitiesApiHandler($tokenValidator, $externalIdentityRepository, $db->getPdo(), $settingsService);
+$meIdentitiesHandler = new \Whity\Api\MeIdentitiesApiHandler($tokenValidator, $externalIdentityRepository, $db->getPdo(), $settingsService, $auditLogger);
 $router->register('GET',    '/api/me/identities',            [$meIdentitiesHandler, 'list'],   null);
 $router->register('DELETE', '/api/me/identities/{id:\d+}',   [$meIdentitiesHandler, 'unlink'], null);
 

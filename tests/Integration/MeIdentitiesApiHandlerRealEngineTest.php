@@ -111,6 +111,41 @@ final class MeIdentitiesApiHandlerRealEngineTest extends TestCase
         self::assertNull($this->identities->findByIssuerSubject('iss-g', 'sub-g'));
     }
 
+    /**
+     * WHIT-357: an unlink is on the audit trail with the provider, and nothing
+     * that identifies the account at the provider (subject, issuer, email).
+     */
+    public function testUnlinkIsAuditedWithoutTheAccountDetails(): void
+    {
+        $id = $this->identities->link($this->profileId, 'google', 'iss-g', 'sub-secret-g', 'private@b.com');
+        $tv = $this->createMock(TokenValidator::class);
+        $tv->method('validateAccessToken')->willReturn(['profile_id' => $this->profileId]);
+        $handler = new MeIdentitiesApiHandler($tv, $this->identities, $this->pdo, null, new \Whity\Core\Audit\AuditLogger($this->pdo));
+
+        $res = $handler->unlink(new Request('DELETE', '/api/me/identities/' . $id, [], ''), ['id' => (string) $id]);
+        self::assertSame(204, $res->getStatusCode());
+
+        $stmt = $this->pdo->query("SELECT * FROM audit_log WHERE action = 'auth.identity.unlinked'");
+        self::assertNotFalse($stmt);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($row);
+        self::assertSame($this->profileId, (int) $row['actor_user_id']);
+        self::assertSame('external_identity', $row['target_type']);
+        self::assertSame($id, (int) $row['target_id']);
+        self::assertSame(['provider_key' => 'google'], json_decode((string) $row['metadata'], true));
+        $all = json_encode($row);
+        self::assertIsString($all);
+        foreach (['sub-secret-g', 'iss-g', 'private@b.com'] as $secret) {
+            self::assertStringNotContainsString($secret, $all);
+        }
+
+        // A refused unlink writes nothing.
+        $handler->unlink(new Request('DELETE', '/api/me/identities/999', [], ''), ['id' => '999']);
+        $count = $this->pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.identity.unlinked'");
+        self::assertNotFalse($count);
+        self::assertSame(1, (int) $count->fetchColumn());
+    }
+
     public function testCannotUnlinkAnotherProfilesIdentity(): void
     {
         $foreignId = $this->identities->link($this->otherProfileId, 'google', 'iss-g', 'sub-other', 'x@y.com');
