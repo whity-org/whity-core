@@ -127,15 +127,66 @@ function config(env) {
     .map((t) => (t.component && !t.url ? { ...t, url: componentsUrl } : t))
     .filter((t) => t.url);
 
+  const fallbackBackupHours = num('BACKUP_MAX_AGE_HOURS', DEFAULTS.backupMaxAgeHours);
+  const heartbeats = parseHeartbeats(env.HEARTBEAT_NAMES, fallbackBackupHours);
+  // The status page and the weekly summary still talk about `backup` by name,
+  // so they read its window from the same list the alarm uses: one number for
+  // the backup, not two that can disagree.
+  const backupBeat = heartbeats.find((h) => h.name === 'backup');
+
   return {
     targets: normalised,
     componentsUrl,
     failuresBeforeAlert: num('FAILURES_BEFORE_ALERT', DEFAULTS.failuresBeforeAlert),
     probeTimeoutMs: num('PROBE_TIMEOUT_MS', DEFAULTS.probeTimeoutMs),
-    backupMaxAgeHours: num('BACKUP_MAX_AGE_HOURS', DEFAULTS.backupMaxAgeHours),
+    backupMaxAgeHours: backupBeat ? backupBeat.maxAgeHours : fallbackBackupHours,
+    heartbeats,
     summaryIntervalHours: num('SUMMARY_INTERVAL_HOURS', DEFAULTS.summaryIntervalHours),
     historyDays: num('HISTORY_DAYS', DEFAULTS.historyDays),
   };
+}
+
+/**
+ * Read HEARTBEAT_NAMES: the jobs that must report in, each with how long it
+ * may stay silent. Comma-separated `name:<number><h|m>`, e.g.
+ * `backup:26h,sync:90m`; a number with no unit is hours.
+ *
+ * NOTHING HERE MAY SILENTLY TURN THE BACKUP ALARM OFF. Unset, empty or
+ * entirely unreadable, the list is `backup` with BACKUP_MAX_AGE_HOURS — the
+ * behaviour from before this var existed. An entry with a missing or
+ * nonsense age keeps its name and gets BACKUP_MAX_AGE_HOURS rather than being
+ * dropped, because a dropped entry is a dead-man's switch nobody is holding.
+ * Names are cleaned the same way POST /beat/<name> cleans them, so a name
+ * listed here is one a job can actually beat.
+ */
+function parseHeartbeats(raw, fallbackHours) {
+  const fallback = () => [{ name: 'backup', maxAgeHours: fallbackHours, label: `${fallbackHours}h` }];
+  if (typeof raw !== 'string' || raw.trim() === '') return fallback();
+
+  const seen = new Set();
+  const out = [];
+  for (const entry of raw.split(',')) {
+    const [rawName, rawAge = ''] = entry.split(':');
+    const name = (rawName || '').trim().replace(/[^a-z0-9_-]/gi, '');
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+
+    const m = rawAge.trim().match(/^(\d+(?:\.\d+)?)\s*([hm]?)$/i);
+    const value = m ? Number(m[1]) : NaN;
+    if (!(Number.isFinite(value) && value > 0)) {
+      console.error(`watchdog: HEARTBEAT_NAMES entry "${entry.trim()}" has no usable max age; using ${fallbackHours}h`);
+      out.push({ name, maxAgeHours: fallbackHours, label: `${fallbackHours}h` });
+      continue;
+    }
+    const unit = (m[2] || 'h').toLowerCase();
+    out.push({ name, maxAgeHours: unit === 'm' ? value / 60 : value, label: `${value}${unit}` });
+  }
+
+  if (out.length === 0) {
+    console.error('watchdog: HEARTBEAT_NAMES is unreadable; watching backup only');
+    return fallback();
+  }
+  return out;
 }
 
 // ── the scheduled run ───────────────────────────────────────────────────────
@@ -451,14 +502,25 @@ async function recordHistory(env, cfg, results) {
  * and then stopped is a job that broke, while one that has NEVER reported is
  * usually one that was never wired up. Collapsing them into "stale" sends an
  * operator hunting for a regression in something that never ran.
+ *
+ * Every job in HEARTBEAT_NAMES is checked on its own, with its own window and
+ * its own alert state, so one job's silence never hides or repeats another's.
  */
 async function checkHeartbeats(env, cfg) {
-  const name = 'backup';
+  const heartbeats = cfg.heartbeats ?? [
+    { name: 'backup', maxAgeHours: cfg.backupMaxAgeHours, label: `${cfg.backupMaxAgeHours}h` },
+  ];
+  for (const heartbeat of heartbeats) {
+    await checkHeartbeat(env, heartbeat);
+  }
+}
+
+async function checkHeartbeat(env, { name, maxAgeHours, label }) {
   const beat = await readJson(env, `beat:${name}`);
   const stateKey = `beatstate:${name}`;
   const state = (await readJson(env, stateKey)) || { alertedStatus: 'ok' };
 
-  const maxAgeMs = cfg.backupMaxAgeHours * 3600 * 1000;
+  const maxAgeMs = maxAgeHours * 3600 * 1000;
 
   if (!beat || !beat.at) {
     if (state.alertedStatus !== 'missing') {
@@ -480,7 +542,7 @@ async function checkHeartbeats(env, cfg) {
       await notify(
         env,
         `🔴 *${name} is overdue*\n` +
-          `Last success ${humanDuration(age)} ago (expected within ${cfg.backupMaxAgeHours}h).\n` +
+          `Last success ${humanDuration(age)} ago (expected within ${label}).\n` +
           `The job did not run, or ran and failed.`
       );
       await writeJson(env, stateKey, { alertedStatus: 'stale' });
@@ -1234,4 +1296,4 @@ async function sendEmail(env, text) {
 
 // Exported for the unit tests, which exercise the state machine directly
 // rather than through a live Worker.
-export const __test__ = { humanDuration, timingSafeEqual, config, probeOnce, checkTarget, runChecks, fetchComponents, componentProbe, checkHeartbeats, handleRequest, renderStatusPage, recordHistory, dayKey, overallOf };
+export const __test__ = { humanDuration, timingSafeEqual, config, parseHeartbeats,probeOnce, checkTarget, runChecks, fetchComponents, componentProbe, checkHeartbeats, handleRequest, renderStatusPage, recordHistory, dayKey, overallOf };

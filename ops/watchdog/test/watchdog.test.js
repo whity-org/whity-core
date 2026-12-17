@@ -262,6 +262,83 @@ test('a nonsense numeric var falls back to the default instead of disabling a ch
   assert.equal(negative.backupMaxAgeHours, 26);
 });
 
+// ── HEARTBEAT_NAMES ─────────────────────────────────────────────────────────
+
+test('with no HEARTBEAT_NAMES the backup is still watched, with BACKUP_MAX_AGE_HOURS', () => {
+  for (const raw of [undefined, '', '   ', ',,', ':5h', '!!!']) {
+    const cfg = config({ HEARTBEAT_NAMES: raw, BACKUP_MAX_AGE_HOURS: '30' });
+    assert.deepEqual(
+      cfg.heartbeats.map((h) => [h.name, h.maxAgeHours]),
+      [['backup', 30]],
+      `HEARTBEAT_NAMES=${JSON.stringify(raw)} must not switch the backup alarm off`
+    );
+  }
+});
+
+test('HEARTBEAT_NAMES gives each job its own window, in hours or minutes', () => {
+  const cfg = config({ HEARTBEAT_NAMES: ' backup:26h , sync:90m, export:4 ' });
+  assert.deepEqual(
+    cfg.heartbeats.map((h) => [h.name, h.maxAgeHours, h.label]),
+    [
+      ['backup', 26, '26h'],
+      ['sync', 1.5, '90m'],
+      ['export', 4, '4h'],
+    ]
+  );
+  assert.equal(cfg.backupMaxAgeHours, 26);
+});
+
+test('a HEARTBEAT_NAMES entry with a bad age is kept on the default, not dropped', () => {
+  const cfg = config({ HEARTBEAT_NAMES: 'backup:26h,sync:soon,report,sync:1h' });
+  assert.deepEqual(
+    cfg.heartbeats.map((h) => [h.name, h.maxAgeHours]),
+    [
+      ['backup', 26],
+      ['sync', 26],
+      ['report', 26],
+    ],
+    'a typo must not leave a job unwatched, and a repeated name is counted once'
+  );
+});
+
+test("backup's window in HEARTBEAT_NAMES is the one the status page reads", () => {
+  const cfg = config({ HEARTBEAT_NAMES: 'backup:12h', BACKUP_MAX_AGE_HOURS: '26' });
+  assert.equal(cfg.backupMaxAgeHours, 12);
+});
+
+test('every listed job is checked on its own window and alerts by its own name', async () => {
+  const { env, store, sent } = makeEnv();
+  captureAlerts(sent);
+  const cfg = { ...CFG, ...config({ HEARTBEAT_NAMES: 'backup:26h,sync:2h' }) };
+
+  // backup is fresh for its 26h window; sync at 3h is past its 2h one.
+  store.set('beat:backup', JSON.stringify({ at: Date.now() - 3 * 3600 * 1000 }));
+  store.set('beat:sync', JSON.stringify({ at: Date.now() - 3 * 3600 * 1000 }));
+
+  await checkHeartbeats(env, cfg);
+  assert.equal(sent.length, 1, 'only the job past its own window alerts');
+  assert.match(sent[0], /sync is overdue/);
+  assert.match(sent[0], /expected within 2h/);
+  assert.equal(store.get('beatstate:backup'), undefined, 'a healthy backup writes no alert state');
+  assert.equal(JSON.parse(store.get('beatstate:sync')).alertedStatus, 'stale');
+
+  // Repeated runs do not repeat sync's alert, and backup stays quiet.
+  await checkHeartbeats(env, cfg);
+  assert.equal(sent.length, 1);
+});
+
+test('a listed job that has never beaten is reported by name, next to a healthy backup', async () => {
+  const { env, store, sent } = makeEnv();
+  captureAlerts(sent);
+  const cfg = { ...CFG, ...config({ HEARTBEAT_NAMES: 'backup:26h,sync:2h' }) };
+
+  store.set('beat:backup', JSON.stringify({ at: Date.now() }));
+  await checkHeartbeats(env, cfg);
+
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /No sync has ever reported in/);
+});
+
 // ── the heartbeat secret ────────────────────────────────────────────────────
 
 test('heartbeat comparison rejects wrong secrets, including prefixes', () => {
