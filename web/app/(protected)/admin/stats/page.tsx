@@ -20,7 +20,9 @@ import {
   IconDatabase,
   IconServer,
   IconCpu,
+  IconRocket,
 } from "@tabler/icons-react";
+import { Badge } from "@whity/ui/badge";
 
 import { StatsChart } from "@/components/admin/stats-chart";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@whity/ui/tabs";
@@ -99,6 +101,32 @@ interface PlatformRenderer {
   printing: boolean;
 }
 
+/**
+ * The latest-release verdict, from `GET /api/v1/platform/version/latest`
+ * (WHIT-587). Same gate as the versions above. `check_failed` arrives as a
+ * 200: the server could not tell, which must never read as "up to date".
+ */
+interface LatestRelease {
+  status: "up_to_date" | "update_available" | "ahead" | "no_releases" | "check_failed";
+  update_available: boolean;
+  repository: string;
+  current_version: string;
+  latest_version: string | null;
+  release_url: string | null;
+  published_at: string | null;
+  failure_reason: string | null;
+  detail: string | null;
+}
+
+/**
+ * What the Latest release card shows: nothing yet (or refused), the verdict,
+ * or "could not check" for a request that failed for any other reason.
+ */
+type LatestReleaseState =
+  | { kind: "hidden" }
+  | { kind: "loaded"; release: LatestRelease }
+  | { kind: "failed" };
+
 // The stats query aggregates several COUNT/GROUP BY queries server-side with
 // no request-level timeout of its own (see AdminApiHandler::stats()) — if the
 // backend is unhealthy (DB lock contention, connection exhaustion during a
@@ -113,6 +141,10 @@ const STATS_FETCH_TIMEOUT_MS = 15_000;
 // no request dangling behind an unmounted page, not because a slow answer is
 // anticipated.
 const PLATFORM_FETCH_TIMEOUT_MS = 10_000;
+
+// The latest-release check DOES call out to the release stream from the
+// server, so it gets a longer bound than the local version snapshot.
+const LATEST_RELEASE_FETCH_TIMEOUT_MS = 15_000;
 
 export default function AdminStats() {
   const t = useTranslation("admin");
@@ -147,6 +179,7 @@ export default function AdminStats() {
   // that collapse is deliberate rather than lazy.
   const [platform, setPlatform] = useState<PlatformVersion | null>(null);
   const [renderer, setRenderer] = useState<PlatformRenderer | null>(null);
+  const [latestRelease, setLatestRelease] = useState<LatestReleaseState>({ kind: "hidden" });
 
   useEffect(() => {
     let cancelled = false;
@@ -250,6 +283,50 @@ export default function AdminStats() {
 
     fetchPlatformVersion();
     fetchRenderer();
+    return () => {
+      cancelled = true;
+      clearTimeout(hangGuard);
+      controller.abort();
+    };
+  }, [retryKey]);
+
+  /**
+   * Latest release (WHIT-587) — its own request, because it waits on the
+   * release stream and must not hold up the instant version readout above.
+   *
+   * A 403 is silence, exactly as for the versions: the card is for operators
+   * and says nothing to anyone else. Every OTHER failure (timeout, network,
+   * 5xx, an answer of the wrong shape) is shown as a short "could not check"
+   * line inside the card, because for an operator "no card" would be
+   * indistinguishable from "nothing to report".
+   */
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const hangGuard = setTimeout(() => controller.abort(), LATEST_RELEASE_FETCH_TIMEOUT_MS);
+
+    async function fetchLatestRelease() {
+      setLatestRelease({ kind: "hidden" });
+      try {
+        const { data: body, response } = await api.GET("/api/v1/platform/version/latest", {
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        if (response.status === 401 || response.status === 403) return;
+        const data = (response.ok ? body ?? null : null) as Partial<LatestRelease> | null;
+        if (data && typeof data.status === "string" && typeof data.current_version === "string") {
+          setLatestRelease({ kind: "loaded", release: data as LatestRelease });
+        } else {
+          setLatestRelease({ kind: "failed" });
+        }
+      } catch {
+        if (!cancelled) setLatestRelease({ kind: "failed" });
+      } finally {
+        clearTimeout(hangGuard);
+      }
+    }
+
+    fetchLatestRelease();
     return () => {
       cancelled = true;
       clearTimeout(hangGuard);
@@ -448,7 +525,7 @@ export default function AdminStats() {
         </Card>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
         {/* Database Info */}
         <Card>
           <CardHeader className="flex flex-row items-center gap-4">
@@ -605,8 +682,115 @@ export default function AdminStats() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Latest release (WHIT-587): absent for anyone the endpoint refuses */}
+        {latestRelease.kind !== "hidden" && <LatestReleaseCard state={latestRelease} />}
       </div>
     </div>
+  );
+}
+
+/** Only an http(s) page is offered as a link; anything else is not shown. */
+function safeReleaseUrl(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The Latest release card (WHIT-587): the running version, the newest
+ * published one, whether an update is available, and the release notes.
+ * Versions are values and are never translated; only the labels are.
+ */
+function LatestReleaseCard({
+  state,
+}: {
+  state: Exclude<LatestReleaseState, { kind: "hidden" }>;
+}) {
+  const t = useTranslation("admin");
+  const release = state.kind === "loaded" ? state.release : null;
+  const checkFailed = release === null || release.status === "check_failed";
+  const releaseUrl = release && !checkFailed ? safeReleaseUrl(release.release_url) : null;
+
+  const verdict = (() => {
+    if (checkFailed) return null;
+    switch (release.status) {
+      case "update_available":
+        return { variant: "warning" as const, label: t("stats.release.updateAvailable", "Update available") };
+      case "up_to_date":
+        return { variant: "success" as const, label: t("stats.release.upToDate", "Up to date") };
+      case "ahead":
+        return { variant: "info" as const, label: t("stats.release.ahead", "Newer than the latest release") };
+      case "no_releases":
+        return { variant: "outline" as const, label: t("stats.release.noReleases", "No releases yet") };
+      default:
+        return null;
+    }
+  })();
+
+  return (
+    <Card data-testid="latest-release">
+      <CardHeader className="flex flex-row items-center gap-4">
+        <div className="p-2 bg-primary/15 rounded-lg">
+          <IconRocket className="h-5 w-5 text-primary" />
+        </div>
+        <div>
+          <CardTitle>{t("stats.release.title", "Latest release")}</CardTitle>
+          <CardDescription>
+            {t("stats.release.subtitle", "Updates for this installation")}
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {release && (
+          <div className="flex justify-between items-center text-sm">
+            <span className="text-muted-foreground">
+              {t("stats.release.running", "Running version")}
+            </span>
+            <span className="font-medium">{release.current_version}</span>
+          </div>
+        )}
+        {checkFailed ? (
+          <p className="text-sm text-muted-foreground" data-testid="latest-release-failed">
+            {t(
+              "stats.release.checkFailed",
+              "Couldn’t check for a newer release right now. The rest of this page is not affected."
+            )}
+          </p>
+        ) : (
+          <>
+            <div className="flex justify-between items-center text-sm">
+              <span className="text-muted-foreground">
+                {t("stats.release.latest", "Latest version")}
+              </span>
+              <span className="font-medium">{release.latest_version ?? "--"}</span>
+            </div>
+            {verdict && (
+              <div className="flex justify-between items-center text-sm">
+                <span className="text-muted-foreground">
+                  {t("stats.release.status", "Status")}
+                </span>
+                <Badge variant={verdict.variant}>{verdict.label}</Badge>
+              </div>
+            )}
+            {releaseUrl && (
+              <a
+                href={releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-sm text-primary underline"
+              >
+                {t("stats.release.notes", "Release notes")}
+              </a>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
