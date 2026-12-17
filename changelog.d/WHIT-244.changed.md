@@ -1,0 +1,1 @@
+- **Tests for forged sign-in tokens.** The OIDC sign-in tests now check that an ID token signed by a key the provider does not publish, or sent unsigned with `alg` "none", is rejected (WHIT-244).
