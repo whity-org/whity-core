@@ -3154,8 +3154,8 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/audit-logs/export', 'audit:read', [
-                'summary' => 'The matching audit entries as a CSV',
-                'description' => 'The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.',
+                'summary' => 'The matching audit entries as a CSV or NDJSON file',
+                'description' => 'The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.',
                 'tags' => ['audit-logs'],
                 'parameters' => [
                     self::queryParam('actor', 'integer', 'Filter by actor user id'),
@@ -3167,13 +3167,17 @@ final class CoreApiSchemas
                     self::queryParam('from', 'string', 'Inclusive ISO-8601 lower bound'),
                     self::queryParam('to', 'string', 'Inclusive ISO-8601 upper bound'),
                     self::queryParam('technical', 'string', '1 adds event codes, ids and IP addresses'),
+                    ['name' => 'format', 'in' => 'query', 'required' => false, 'description' => 'csv (the default) or ndjson', 'schema' => ['type' => 'string', 'enum' => ['csv', 'ndjson'], 'default' => 'csv']],
                 ],
                 'responses' => [
                     200 => [
-                        'description' => 'The CSV, UTF-8 with a byte order mark',
-                        'content' => ['text/csv' => ['schema' => ['type' => 'string']]],
+                        'description' => 'The CSV, UTF-8 with a byte order mark, or with format=ndjson one JSON object per line',
+                        'content' => [
+                            'text/csv' => ['schema' => ['type' => 'string']],
+                            'application/x-ndjson' => ['schema' => ['type' => 'string']],
+                        ],
                     ],
-                    422 => self::errorResponse('Too many entries to export at once'),
+                    422 => self::errorResponse('Too many entries to export at once, or an unknown format'),
                 ] + self::authErrors(),
             ]),
         ];
