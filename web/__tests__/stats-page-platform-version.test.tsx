@@ -66,8 +66,13 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
  * requests from two effects, and an ordered mock would pin an ordering that
  * neither effect promises — the exact way a mount-time fetch desyncs a suite.
  */
-function routeApi(handlers: { stats?: unknown; platform?: unknown; renderer?: unknown }) {
+function routeApi(handlers: { stats?: unknown; platform?: unknown; renderer?: unknown; latest?: unknown }) {
   mockApiClient.mockImplementation((url: string) => {
+    if (url.includes('/platform/version/latest')) {
+      const latest = handlers.latest;
+      if (latest instanceof Error) return Promise.reject(latest);
+      return Promise.resolve(latest ?? jsonResponse({ error: 'Insufficient permissions' }, false, 403));
+    }
     if (url.includes('/platform/renderer')) {
       return Promise.resolve(handlers.renderer ?? jsonResponse({ error: 'Insufficient permissions' }, false, 403));
     }
@@ -208,5 +213,96 @@ describe('/admin/stats — platform versions', () => {
     // them into one payload.
     expect(screen.getByText('Core version')).toBeInTheDocument();
     expect(screen.getByText('0.2.4')).toBeInTheDocument();
+  });
+});
+
+describe('/admin/stats — latest release (WHIT-587)', () => {
+  const RELEASE = {
+    status: 'update_available',
+    update_available: true,
+    repository: 'whity-org/whity-core',
+    current_version: '0.2.40',
+    latest_version: '0.2.41',
+    release_url: 'https://github.com/whity-org/whity-core/releases/tag/v0.2.41',
+    published_at: '2026-12-15T10:00:00Z',
+    failure_reason: null,
+    detail: null,
+  };
+
+  it('shows the running and latest versions, the verdict and the release notes', async () => {
+    routeApi({ latest: jsonResponse(RELEASE) });
+    render(<AdminStats />);
+
+    expect(await screen.findByText('Latest release')).toBeInTheDocument();
+    expect(screen.getByText('0.2.40')).toBeInTheDocument();
+    expect(screen.getByText('0.2.41')).toBeInTheDocument();
+    expect(screen.getByText('Update available')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Release notes' });
+    expect(link).toHaveAttribute('href', RELEASE.release_url);
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('says up to date when there is nothing newer', async () => {
+    routeApi({
+      latest: jsonResponse({ ...RELEASE, status: 'up_to_date', update_available: false, latest_version: '0.2.40' }),
+    });
+    render(<AdminStats />);
+
+    expect(await screen.findByText('Up to date')).toBeInTheDocument();
+    expect(screen.queryByText('Update available')).toBeNull();
+  });
+
+  it('never offers a release link that is not a web page', async () => {
+    routeApi({ latest: jsonResponse({ ...RELEASE, release_url: 'javascript:alert(1)' }) });
+    render(<AdminStats />);
+
+    await screen.findByText('Update available');
+    expect(screen.queryByRole('link', { name: 'Release notes' })).toBeNull();
+  });
+
+  it('shows "could not check" for a check_failed verdict, never "up to date"', async () => {
+    routeApi({
+      latest: jsonResponse({
+        ...RELEASE, status: 'check_failed', update_available: false, latest_version: null,
+        release_url: null, failure_reason: 'unreachable',
+      }),
+    });
+    render(<AdminStats />);
+
+    expect(await screen.findByTestId('latest-release-failed')).toBeInTheDocument();
+    expect(screen.getByText('0.2.40')).toBeInTheDocument();
+    expect(screen.queryByText('Up to date')).toBeNull();
+    expect(screen.queryByText('Update available')).toBeNull();
+  });
+
+  it('shows a short message when the request fails, and the page still works', async () => {
+    routeApi({ latest: new Error('offline') });
+    render(<AdminStats />);
+
+    expect(await screen.findByTestId('latest-release-failed')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('8.3.10')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('stats-fetch-error')).not.toBeInTheDocument();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('treats a server error the same as a failed request', async () => {
+    routeApi({ latest: jsonResponse({ error: 'boom' }, false, 500) });
+    render(<AdminStats />);
+
+    expect(await screen.findByTestId('latest-release-failed')).toBeInTheDocument();
+  });
+
+  it('shows no card at all to someone the endpoint refuses', async () => {
+    routeApi({});
+    render(<AdminStats />);
+
+    await screen.findByText('Core version');
+    await waitFor(() => {
+      expect(screen.getByText('8.3.10')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('latest-release')).toBeNull();
+    expect(screen.queryByText('Latest release')).toBeNull();
   });
 });
