@@ -284,6 +284,53 @@ final class DeviceTokensRealEngineTest extends TestCase
         self::assertCount(0, json_decode($list->getBody(), true)['devices']);
     }
 
+    /**
+     * WHIT-357: enrolling and revoking a device are on the audit trail, with
+     * the platform only: never the credential, its jti or the fingerprint.
+     */
+    public function testEnrollAndRevokeAreAuditedWithoutSecrets(): void
+    {
+        $profileId = $this->seedProfile('owner@example.com');
+        $handler = new DeviceApiHandler(
+            $this->validator(),
+            new DeviceCredentialService($this->pdo, $this->jwtParser),
+            new \Whity\Core\Audit\AuditLogger($this->pdo),
+        );
+
+        $res = $handler->register($this->bearerReq('POST', '/api/devices', $this->mintAccess($profileId, 1), [
+            'name' => 'Front desk', 'platform' => 'android', 'fingerprint' => 'fp-secret-123',
+        ]));
+        self::assertSame(201, $res->getStatusCode());
+        $body = json_decode($res->getBody(), true);
+        $deviceId = (int) $body['id'];
+        $jtiStmt = $this->pdo->query("SELECT jti FROM devices WHERE id = {$deviceId}");
+        self::assertNotFalse($jtiStmt);
+        $jti = (string) $jtiStmt->fetchColumn();
+
+        $revoke = $handler->revoke(
+            $this->bearerReq('DELETE', "/api/devices/{$deviceId}", $this->mintAccess($profileId, 1)),
+            ['id' => (string) $deviceId]
+        );
+        self::assertSame(204, $revoke->getStatusCode());
+
+        $stmt = $this->pdo->query("SELECT * FROM audit_log WHERE action LIKE 'auth.device.%' ORDER BY id");
+        self::assertNotFalse($stmt);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        self::assertSame(['auth.device.enrolled', 'auth.device.revoked'], array_column($rows, 'action'));
+        foreach ($rows as $row) {
+            self::assertSame(1, (int) $row['tenant_id']);
+            self::assertSame($profileId, (int) $row['actor_user_id']);
+            self::assertSame('device', $row['target_type']);
+            self::assertSame($deviceId, (int) $row['target_id']);
+            $all = json_encode($row);
+            self::assertIsString($all);
+            foreach ([(string) $body['credential'], $jti, 'fp-secret-123'] as $secret) {
+                self::assertStringNotContainsString($secret, $all);
+            }
+        }
+        self::assertSame(['platform' => 'android'], json_decode((string) $rows[0]['metadata'], true));
+    }
+
     public function testRevokeIsOwnershipScopedToTheCallersProfile(): void
     {
         $ownerA = $this->seedProfile('a@example.com');

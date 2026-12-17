@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\DeviceCredentialService;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Http\InputLimits;
@@ -35,6 +36,8 @@ final class DeviceApiHandler
     public function __construct(
         private readonly TokenValidator $tokenValidator,
         private readonly DeviceCredentialService $devices,
+        // WHIT-357: enrolling and revoking a device are on the trail. Null in tests.
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {}
 
     /**
@@ -77,6 +80,14 @@ final class DeviceApiHandler
         }
 
         $issued = $this->devices->issue($profileId, $tenantId, $email, $name, $platform, $fingerprint);
+        // Never the credential or the fingerprint: the platform is enough to read the trail.
+        $this->audit?->record('auth.device.enrolled', [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type'   => 'device',
+            'target_id'     => $issued['id'],
+            'metadata'      => ['platform' => $platform],
+        ]);
 
         return Response::json([
             'id'         => $issued['id'],
@@ -124,6 +135,12 @@ final class DeviceApiHandler
         if (!$this->devices->revokeById($id, $profileId, $tenantId)) {
             return Response::error('Device not found', 404);
         }
+        $this->audit?->record('auth.device.revoked', [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type'   => 'device',
+            'target_id'     => $id,
+        ]);
 
         return new Response(204, '', ['Content-Type' => 'application/json']);
     }

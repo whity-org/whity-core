@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Request;
@@ -33,6 +34,8 @@ final class MeIdentitiesApiHandler
         private readonly PDO $db,
         // WHIT-1350: read to keep the last provider link while password sign-in is off.
         private readonly ?\Whity\Core\Settings\SettingsService $settings = null,
+        // WHIT-357: unlinking a sign-in account is on the trail. Null in tests.
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
@@ -97,9 +100,25 @@ final class MeIdentitiesApiHandler
             }
         }
 
+        // Read the provider before the row goes, for the trail.
+        $providerKey = null;
+        foreach ($this->identities->findByProfileId($profileId) as $row) {
+            if ((int) $row['id'] === $id) {
+                $providerKey = (string) $row['provider_key'];
+            }
+        }
+
         if ($this->identities->unlink($id, $profileId) === 0) {
             return Response::error('Identity not found', 404);
         }
+        // Same shape as auth.identity.linked: the provider, never the subject or email.
+        $this->audit?->record('auth.identity.unlinked', [
+            'tenant_id'     => 0,
+            'actor_user_id' => $profileId,
+            'target_type'   => 'external_identity',
+            'target_id'     => $id,
+            'metadata'      => ['provider_key' => $providerKey],
+        ]);
         return Response::json([], 204);
     }
 
