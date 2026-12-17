@@ -159,7 +159,8 @@ final class DomainEventStore
         // @tenant-guard-ignore: fetch the just-claimed event's content by id (system infra;
         // cross-tenant relay). The row's tenant_id is returned to the caller for the restore.
         $eventStmt = $this->pdo->prepare(
-            'SELECT event_name, aggregate_type, aggregate_id, actor_user_id, payload, occurred_at
+            'SELECT event_name, aggregate_type, aggregate_id, actor_user_id,
+                    actor_kind, agent_principal_id, on_behalf_of_profile_id, payload, occurred_at
                FROM domain_events WHERE id = :id'
         );
         $eventStmt->execute([':id' => (string) $claim['event_id']]);
@@ -278,6 +279,9 @@ final class DomainEventStore
             'aggregate_type' => isset($event['aggregate_type']) ? (string) $event['aggregate_type'] : null,
             'aggregate_id'   => isset($event['aggregate_id']) ? (string) $event['aggregate_id'] : null,
             'actor_user_id'  => isset($event['actor_user_id']) ? (int) $event['actor_user_id'] : null,
+            'actor_kind'     => isset($event['actor_kind']) ? (string) $event['actor_kind'] : null,
+            'agent_principal_id'      => isset($event['agent_principal_id']) ? (string) $event['agent_principal_id'] : null,
+            'on_behalf_of_profile_id' => isset($event['on_behalf_of_profile_id']) ? (int) $event['on_behalf_of_profile_id'] : null,
             'payload'        => is_array($decoded) ? $decoded : [],
             'occurred_at'    => isset($event['occurred_at']) ? (string) $event['occurred_at'] : null,
         ];
