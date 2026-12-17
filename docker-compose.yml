@@ -222,12 +222,18 @@ services:
     profiles:
       - queue
     restart: unless-stopped
+    # WHIT-550: `exec` below makes php the container's main process, so
+    # `docker compose stop` sends SIGTERM to php itself instead of to a shell
+    # that ignores it, and the container stops at once instead of waiting out
+    # the timeout. The grace period is room for a clean shutdown before Docker
+    # sends SIGKILL (QueueWorkCommand explains why a hard stop is still safe).
+    stop_grace_period: 30s
     command:
       - sh
       - -c
       - |
         echo "[queue-worker] durable job worker started";
-        php public/index.php queue:work --max-runtime=3600 || echo "[queue-worker] exited (code $$?); restarting";
+        exec php public/index.php queue:work --max-runtime=3600
 
   # Domain-event relay (#1063). Delivers what HookManager::dispatchAsync() records
   # in event_outbox; without it those events are never delivered and the table
@@ -261,12 +267,18 @@ services:
     profiles:
       - queue
     restart: unless-stopped
+    # WHIT-550: `exec` below makes php the container's main process, so
+    # `docker compose stop` sends SIGTERM to php itself instead of to a shell
+    # that ignores it, and the container stops at once instead of waiting out
+    # the timeout. The grace period is room for a clean shutdown before Docker
+    # sends SIGKILL (QueueWorkCommand explains why a hard stop is still safe).
+    stop_grace_period: 30s
     command:
       - sh
       - -c
       - |
         echo "[events-relay] domain-event relay started";
-        php bin/whity-cli events:relay --max-runtime=3600 || echo "[events-relay] exited (code $$?); restarting";
+        exec php bin/whity-cli events:relay --max-runtime=3600
 
   # Cron-tick scheduler (WC-scheduler). Runs the schedule:run loop that, once per
   # minute, enqueues every DUE scheduled_jobs row onto the queue and prunes

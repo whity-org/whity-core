@@ -124,15 +124,19 @@ services:
       retries: 12
       start_period: 10s
 
-  # Durable background jobs.
+  # Durable background jobs. The image's entrypoint execs php, so php gets
+  # SIGTERM directly on `docker compose stop`; stop_grace_period is room for a
+  # clean shutdown before Docker sends SIGKILL (WHIT-550).
   queue-worker:
     <<: *worker
+    stop_grace_period: 30s
     command: php bin/whity-cli queue:work --max-runtime=3600
 
   # Delivers what HookManager::dispatchAsync() records in event_outbox. Without
   # it those events are never delivered and the table grows without bound.
   events-relay:
     <<: *worker
+    stop_grace_period: 30s
     command: php bin/whity-cli events:relay --max-runtime=3600
 
   # Enqueues due scheduled jobs once a minute.
