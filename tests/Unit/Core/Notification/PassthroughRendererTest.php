@@ -50,6 +50,22 @@ final class PassthroughRendererTest extends TestCase
         self::assertSame('<b>Z</b>', $rendered->bodyHtml);
     }
 
+    public function testEscapesDataInBodyHtmlButNotInSubjectOrTextBody(): void
+    {
+        $value = '<script>alert(1)</script> & "q" \'s\'';
+        $rendered = (new PassthroughRenderer())->render(1, 't', 'email', null, [
+            'subject'  => 'S {{v}}',
+            'body'     => 'T {{v}}',
+            'bodyHtml' => '<p title="{{v}}">{{v}}</p>',
+            'data'     => ['v' => $value],
+        ]);
+
+        $escaped = '&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;q&quot; &#039;s&#039;';
+        self::assertSame('<p title="' . $escaped . '">' . $escaped . '</p>', $rendered->bodyHtml, 'data is HTML-escaped in the HTML body');
+        self::assertSame('S ' . $value, $rendered->subject, 'the subject is not HTML, so it stays raw');
+        self::assertSame('T ' . $value, $rendered->body, 'the text body is not HTML, so it stays raw');
+    }
+
     public function testEmptyAndTokenlessStringsPassThroughUnchanged(): void
     {
         $rendered = (new PassthroughRenderer())->render(1, 't', 'in_app', null, [
