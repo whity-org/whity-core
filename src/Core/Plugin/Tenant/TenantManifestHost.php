@@ -89,6 +89,11 @@ final class TenantManifestHost
      * Frontend feature descriptors for the workspace's plugins, normalised the
      * way the plugin loader normalises a code plugin's, plus `tenantPlugin`.
      *
+     * The label is served as `{en, ar}` (WHIT-790), the SDK 1.101 shape a code
+     * plugin may use, so the features endpoint and the menu resolve it to the
+     * reader's language on the same path. English stands in for a missing
+     * Arabic label.
+     *
      * @return list<array<string, mixed>>
      */
     public function frontendFeatures(int $tenantId): array
@@ -99,8 +104,7 @@ final class TenantManifestHost
                 $features[] = [
                     'id' => $feature['id'],
                     'plugin' => $manifest->name(),
-                    'label' => $feature['label'],
-                    'labelAr' => $feature['labelAr'],
+                    'label' => self::localisedLabel($feature),
                     'icon' => $feature['icon'] ?? null,
                     'group' => $feature['group'] ?? null,
                     'order' => $feature['order'] ?? null,
@@ -116,6 +120,18 @@ final class TenantManifestHost
         }
 
         return $features;
+    }
+
+    /**
+     * @param array<string, mixed> $feature
+     * @return array{en: string, ar: string}
+     */
+    private static function localisedLabel(array $feature): array
+    {
+        $en = is_string($feature['label'] ?? null) ? $feature['label'] : '';
+        $ar = $feature['labelAr'] ?? null;
+
+        return ['en' => $en, 'ar' => is_string($ar) && trim($ar) !== '' ? $ar : $en];
     }
 
     /** Forget this request's reads. Called at the end of every request. */

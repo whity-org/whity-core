@@ -9605,7 +9605,7 @@ $pluginLoader->collectJobs($jobsRegistry);
 // feature gets a menu entry pointing at the dynamic screen route /admin/x/{id}.
 // Features are read at dispatch time, so runtime disable drops the entry.
 \Whity\Core\PluginNavigationBridge::subscribe($hookManager, $pluginLoader, static fn (): string => $languageRegistry->getCurrentLanguageCode());
-\Whity\Core\Plugin\Tenant\TenantPluginNavigation::subscribe($hookManager, $tenantManifestHost);
+\Whity\Core\Plugin\Tenant\TenantPluginNavigation::subscribe($hookManager, $tenantManifestHost, static fn (): string => $languageRegistry->getCurrentLanguageCode());
 
 // WHIT-1247: queue:work, events:relay and the whity-cli kernel boot this same
 // wiring through \Whity\Core\Kernel\HostKernel::boot(), so every service a

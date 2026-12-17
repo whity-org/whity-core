@@ -245,6 +245,40 @@ final class TenantPluginsRealEngineTest extends TestCase
     }
 
     /**
+     * WHIT-790: a workspace plugin's screen is labelled in the reader's
+     * language on the features endpoint, as a code plugin's {en, ar} label is.
+     */
+    public function testTheFeaturesEndpointLabelsTheWorkspacesScreenInTheReadersLanguage(): void
+    {
+        $this->publisher->publish(self::A, self::workspaceManifest(), 7);
+        $loader = new PluginLoader(sys_get_temp_dir() . '/whity_no_plugins_' . uniqid(), new Router(''), new PermissionRegistry(), new HookManager());
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+
+        $english = $this->features($loader, ['cakeorders:read'], 'en');
+        self::assertSame('Today\'s orders', $this->labelOf($english, 'cake-orders-today'));
+
+        $arabic = $this->features($loader, ['cakeorders:read'], 'ar');
+        self::assertSame('طلبات اليوم', $this->labelOf($arabic, 'cake-orders-today'));
+    }
+
+    /** WHIT-790: and so is its menu item. */
+    public function testTheMenuLabelsTheWorkspacesScreenInTheReadersLanguage(): void
+    {
+        $this->publisher->publish(self::A, self::workspaceManifest(), 7);
+        TenantContext::reset();
+        TenantContext::setTenantId(self::A);
+
+        $english = new HookManager();
+        TenantPluginNavigation::subscribe($english, $this->host);
+        self::assertSame('Today\'s orders', $english->dispatch('navigation.register', ['items' => []])['items'][0]['label']);
+
+        $arabic = new HookManager();
+        TenantPluginNavigation::subscribe($arabic, $this->host, static fn (): string => 'ar');
+        self::assertSame('طلبات اليوم', $arabic->dispatch('navigation.register', ['items' => []])['items'][0]['label']);
+    }
+
+    /**
      * @return iterable<string, array{0: callable(array<string, mixed>): array<string, mixed>, 1: string}>
      */
     public static function refusals(): iterable
@@ -353,6 +387,36 @@ final class TenantPluginsRealEngineTest extends TestCase
         $body = json_decode($handler->list($request)->getBody(), true);
 
         return array_column($body['data'] ?? [], 'id');
+    }
+
+    /**
+     * @param list<string> $granted
+     * @return list<array<string, mixed>>
+     */
+    private function features(PluginLoader $loader, array $granted, string $language): array
+    {
+        $roleChecker = self::createStub(RoleChecker::class);
+        $roleChecker->method('hasPermissionForProfile')
+            ->willReturnCallback(static fn (int $u, string $p, int $t): bool => in_array($p, $granted, true));
+        $languages = new LanguageRegistry(new LanguageRepository($this->pdo), new TranslationRepository($this->pdo), new StaticTenantContextAdapter());
+        $languages->setCurrentLanguage($language);
+        self::assertSame($language, $languages->getCurrentLanguageCode(), 'the language must exist in the migrated schema');
+        $handler = new FrontendFeaturesApiHandler($loader, $roleChecker, new Router(''), new ServerLabels($languages), null, [], $this->host);
+        $request = new Request('GET', '/api/frontend/features');
+        $request->user = (object) ['profile_id' => 7];
+
+        return json_decode($handler->list($request)->getBody(), true)['data'] ?? [];
+    }
+
+    /** @param list<array<string, mixed>> $features */
+    private function labelOf(array $features, string $id): mixed
+    {
+        foreach ($features as $feature) {
+            if (($feature['id'] ?? null) === $id) {
+                return $feature['label'] ?? null;
+            }
+        }
+        self::fail("No feature {$id}");
     }
 
     /** @return array<int, mixed> */
