@@ -15014,11 +15014,11 @@
         "/api/v1/audit-logs/export": {
             "get": {
                 "operationId": "get_api_v1_audit_logs_export",
-                "summary": "The matching audit entries as a CSV",
+                "summary": "The matching audit entries as a CSV or NDJSON file",
                 "tags": [
                     "audit-logs"
                 ],
-                "description": "The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.",
+                "description": "The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.",
                 "parameters": [
                     {
                         "name": "actor",
@@ -15100,13 +15100,32 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "format",
+                        "in": "query",
+                        "required": false,
+                        "description": "csv (the default) or ndjson",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "csv",
+                                "ndjson"
+                            ],
+                            "default": "csv"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "The CSV, UTF-8 with a byte order mark",
+                        "description": "The CSV, UTF-8 with a byte order mark, or with format=ndjson one JSON object per line",
                         "content": {
                             "text/csv": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "application/x-ndjson": {
                                 "schema": {
                                     "type": "string"
                                 }
@@ -15154,7 +15173,7 @@
                         }
                     },
                     "422": {
-                        "description": "Too many entries to export at once",
+                        "description": "Too many entries to export at once, or an unknown format",
                         "content": {
                             "application/json": {
                                 "schema": {

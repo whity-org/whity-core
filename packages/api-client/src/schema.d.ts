@@ -2175,8 +2175,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The matching audit entries as a CSV
-         * @description The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.
+         * The matching audit entries as a CSV or NDJSON file
+         * @description The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.
          */
         get: operations["get_api_v1_audit_logs_export"];
         put?: never;
@@ -54180,6 +54180,8 @@ export interface operations {
                 to?: string;
                 /** @description 1 adds event codes, ids and IP addresses */
                 technical?: string;
+                /** @description csv (the default) or ndjson */
+                format?: "csv" | "ndjson";
             };
             header?: never;
             path?: never;
@@ -54187,13 +54189,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The CSV, UTF-8 with a byte order mark */
+            /** @description The CSV, UTF-8 with a byte order mark, or with format=ndjson one JSON object per line */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "text/csv": string;
+                    "application/x-ndjson": string;
                 };
             };
             /** @description Missing or invalid authentication */
@@ -54232,7 +54235,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Too many entries to export at once */
+            /** @description Too many entries to export at once, or an unknown format */
             422: {
                 headers: {
                     [name: string]: unknown;
