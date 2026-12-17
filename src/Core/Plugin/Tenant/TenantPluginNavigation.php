@@ -23,7 +23,11 @@ final class TenantPluginNavigation
     {
     }
 
-    public static function subscribe(HookManager $hooks, TenantManifestHost $host): void
+    /**
+     * @param (\Closure(): string)|null $language The caller's language, for the
+     *        screens' {en, ar} labels (WHIT-790); English when absent.
+     */
+    public static function subscribe(HookManager $hooks, TenantManifestHost $host, ?\Closure $language = null): void
     {
         $hooks->listen(
             'navigation.register',
@@ -31,7 +35,7 @@ final class TenantPluginNavigation
              * @param array<string, mixed> $data
              * @return array<string, mixed>
              */
-            static function (array $data) use ($host): array {
+            static function (array $data) use ($host, $language): array {
                 $tenantId = TenantContext::getTenantId();
                 if ($tenantId === null) {
                     return $data;
@@ -43,8 +47,9 @@ final class TenantPluginNavigation
                         $taken[(string) $item['id']] = true;
                     }
                 }
+                $code = $language !== null ? $language() : 'en';
                 foreach ($host->frontendFeatures($tenantId) as $feature) {
-                    $item = PluginNavigationBridge::toNavItem($feature);
+                    $item = PluginNavigationBridge::toNavItem($feature, $code);
                     if (!isset($taken[$item['id']])) {
                         $items[] = $item;
                         $taken[$item['id']] = true;
