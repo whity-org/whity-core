@@ -371,9 +371,10 @@ When you skip releases:
 **Before 1.0 there are no compatibility layers.** Whity is pre-1.0: a minor
 release can change route shapes, the schema and the plugin SDK contract, and
 old behaviour is removed rather than kept beside the new one. The upgrade path
-is the migrations and the notes for each release; there is no long-term
-support branch and no fix is backported to an older release. Pin an exact
-version and upgrade deliberately.
+is the migrations and the notes for each release. Only the latest release is
+supported: fixes, security fixes included, ship in the next release and are
+not backported to older ones (see [SECURITY.md](../../SECURITY.md)). Pin an
+exact version and upgrade deliberately.
 
 ## Notes for particular versions
 
