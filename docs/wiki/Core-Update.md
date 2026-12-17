@@ -332,6 +332,50 @@ For a compose-based deployment (the per-product deployment anatomy in
    Its `core_version` must equal the other two. See
    [Document-Render-Service.md](./Document-Render-Service.md).
 
+## Upgrade paths
+
+**Forward only, from any earlier release to any later one.** Migrations in
+`database/migrations/` are numbered and recorded one by one as they run, and
+`migrate run` runs every one not yet recorded, in order. An install that is
+several releases behind therefore runs the migrations of every release it
+skipped in a single step, and ends on the same schema as one that took each
+release in turn. Skipping releases is supported; you do not need to step
+through each one. Check what will run first with `migrate plan`.
+
+When you skip releases:
+
+- **Read the notes of every release you skip**, not just the target's: the
+  release notes and the [notes for particular versions](#notes-for-particular-versions)
+  below. A one-time step in a skipped release (for example the REINDEX above,
+  or approving plugin roles after 0.2.26) still applies to you.
+- **Stop the app while migrations run.** A release that removes a column or
+  table does it a release after the code stopped using it, which protects an
+  upgrade from the release just before. An install jumping further can have
+  old code still running against a schema that no longer has what it reads.
+  `whity update` already stops everything except the database before it
+  migrates; on the manual runbook, stop the app before step 3.
+- **Upgrade the plugins with core.** A skipped release can raise the plugin SDK
+  contract (`sdk_version` on `/api/health`) more than once; check each
+  installed plugin supports the target's.
+
+**Not supported:**
+
+- **Downgrades.** Migrations only go forward, so moving to an older release
+  is a restore, not an update: see [Rolling back](#rolling-back). `whity update`
+  refuses a target older than the installed version.
+- **Mixed versions.** The API, UI and render images of one deployment run the
+  same release (see [Versioning](#versioning)).
+- **`whity update` before v0.2.21.** The CLI installs and updates to v0.2.21 or
+  later; an install on an older release follows the manual runbook.
+
+**Before 1.0 there are no compatibility layers.** Whity is pre-1.0: a minor
+release can change route shapes, the schema and the plugin SDK contract, and
+old behaviour is removed rather than kept beside the new one. The upgrade path
+is the migrations and the notes for each release. Only the latest release is
+supported: fixes, security fixes included, ship in the next release and are
+not backported to older ones (see [SECURITY.md](../../SECURITY.md)). Pin an
+exact version and upgrade deliberately.
+
 ## Notes for particular versions
 
 ### Upgrading across 0.2.26: plugin roles made before it
