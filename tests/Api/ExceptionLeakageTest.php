@@ -45,6 +45,13 @@ final class ExceptionLeakageTest extends TestCase
      */
     public const SECRET = 'SQLSTATE[42P01] relation "users" does not exist :: SECRET-LEAK-MARKER';
 
+    protected function setUp(): void
+    {
+        // stats() caches per worker (WHIT-426): a cached answer from another test
+        // would hide the throwing database.
+        AdminApiHandler::resetStatsCache();
+    }
+
     protected function tearDown(): void
     {
         TenantContext::reset();
