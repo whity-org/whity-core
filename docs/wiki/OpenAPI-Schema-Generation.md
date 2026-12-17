@@ -129,40 +129,89 @@ as a working reference.
 
 ## Integration with Plugins
 
-When you create a new plugin, the schema generator automatically includes it:
+A plugin declares its routes in `PluginInterface::getRoutes()` (see
+`sdk/src/PluginInterface.php` for every key). The generator reads them from the
+router after the plugins load, so a plugin's routes appear in the document with
+no extra step:
 
-1. Plugin implements `PluginInterface`
-2. Run `php public/index.php generate:openapi`
-3. New endpoint appears in `public/openapi.json`
+1. Return the routes from `getRoutes()`, each with a `schema` if you want a
+   typed contract (see [Declaring typed request/response bodies](#declaring-typed-requestresponse-bodies-wc-166)).
+2. Run `php public/index.php generate:openapi`.
+3. The plugin's operations appear in `public/openapi.json` beside core's.
+
+Core's routes register first, so a plugin route with the same method and path
+as an existing one is refused and logged, never published in place of it. A
+route the loader refuses for any other reason (for example a `public` route of
+the wrong shape) is not registered and is not in the document either.
 
 ### Example Plugin
 
 ```php
 <?php
-namespace Whity\Plugins;
-use Whity\Sdk\PluginInterface;
-use Whity\Core\Request;
-use Whity\Core\Response;
 
-class UserList implements PluginInterface
+declare(strict_types=1);
+
+namespace Widgets;
+
+use Whity\Sdk\Http\Request;
+use Whity\Sdk\Http\Response;
+use Whity\Sdk\PluginInterface;
+
+final class WidgetsPlugin implements PluginInterface
 {
-    public function getRoute(): string { return '/api/users'; }
-    public function getMethod(): string { return 'GET'; }
-    public function getRequiredRole(): ?string { return null; }
-    public function handle(Request $request): Response
+    public function getName(): string { return 'Widgets'; }
+    public function getVersion(): string { return '1.0.0'; }
+
+    public function getRoutes(): array
+    {
+        return [
+            [
+                'method' => 'GET',
+                'path' => '/api/widgets/{id:\d+}',
+                'handler' => [$this, 'show'],
+                'requiredPermission' => 'widgets:view',
+                'schema' => [
+                    'summary' => 'Get a widget',
+                    'tags' => ['widgets'],
+                    'responses' => [200 => 'Widget'],
+                    'components' => [
+                        'Widget' => ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'name' => ['type' => 'string']]],
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /** @param array<string, string> $params */
+    public function show(Request $request, array $params = []): Response
     {
         // ... implementation
     }
+
+    public function getPermissions(): array { return ['widgets:view']; }
+    public function getHooks(): array { return []; }
+    public function getMigrations(): array { return []; }
 }
 ```
+
+The shipped `plugins/HelloWorld` is a complete, working example.
 
 ## Schema Features
 
 ### Route Detection
 
-Routes extracted from `PluginInterface::getRoute()` support:
-- Simple paths: `/api/users`
-- Parameterized paths: `/api/users/{id}`
+Each route's `method` and `path` become one operation:
+
+- The path is declared without the version (`/api/widgets`); the router adds
+  it, so the document lists `/api/v1/widgets`.
+- Placeholders become path parameters: `{id}` is a string parameter, and
+  `{id:\d+}` (or `{id:[0-9]+}`) is an integer parameter written `{id}` in the
+  document. Any other constraint gives a string parameter.
+- Without `schema['tags']`, the tag is taken from the path's second segment
+  (`/api/widgets` is tagged `Widgets`).
+- A route with no `schema` is still published, with a generated summary and a
+  `200` default response, and is marked `x-whity-undocumented: true` so a
+  client generator can tell it apart from an authored contract.
 
 ### HTTP Methods
 
@@ -175,9 +224,14 @@ All standard HTTP methods supported:
 
 ### Authentication
 
-Endpoints with `getRequiredRole()` returning non-null are marked as requiring Bearer token authentication.
+A route that declares a `requiredPermission` or a `requiredRole` is marked as
+requiring Bearer token authentication (`security: [{bearerAuth: []}]`), and gets
+the `401` and `403` error responses described below.
 
-Endpoints with `getRequiredRole() === null` are public (no auth required).
+A route with neither carries no `security` in the document. That does not make
+it public: the host still requires a signed-in session for it. Only the route
+shapes the SDK accepts under the `public` key (webhooks, public forms and public
+reads) are reachable without one.
 
 ### Response Codes
 
