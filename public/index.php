@@ -5904,6 +5904,8 @@ $routingNotifications->subscribe($hookManager);
 // E2 `form-decision` (WHIT-1034): the decision, with the final document's PDF (P1) when there is one.
 // The worker subscribes it too, for a final document its retry makes; the shared store keeps it to one email.
 (new \Whity\Core\Form\FormDecisionEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base(), $documentArtifactStore, new DatabaseSharedStore($db->getPdo())))->subscribe($hookManager);
+// WHIT-1625: staff hear when a route's final document fails for good (the worker subscribes it too).
+(new \Whity\Core\Document\Routing\FinalDocumentFailedNotice($db->getPdo(), $notificationDispatcher, new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker)))->subscribe($hookManager);
 
 // THE EFFECT ENGINE (#1032), beside the notifier and for the same reasons.
 //

@@ -237,7 +237,25 @@ final class QueueWorkCommand implements CliCommand
                 },
                 new \Whity\Core\Store\DatabaseSharedStore($pdo),
             ))->subscribe($hookManager);
-            $messaging = \Whity\Core\Messaging\CoreMessaging::build(
+            // WHIT-1625: the last retry runs here, so staff are told from here too.
+            (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice(
+                $pdo,
+                new \Whity\Core\Notification\NotificationDispatcher(
+                    new \Whity\Core\Notification\NotificationRepository($pdo),
+                    \Whity\Core\Notification\CoreTransports::make($workerLogger, $workerSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo)),
+                    new \Whity\Core\Queue\QueueService($repo),
+                    new \Whity\Core\Notification\DatabaseNotificationRenderer(new \Whity\Core\Notification\NotificationTemplateRepository($pdo)),
+                    $workerLogger,
+                    new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    $auditLogger,
+                    $workerSender->gate(),
+                ),
+                new \Whity\Core\Mail\WorkspaceRecipients(
+                    $pdo,
+                    new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): \PDO => $pdo), new \Whity\Core\RBAC\PermissionRegistry()),
+                ),
+            ))->subscribe($hookManager);
+            $messaging =\Whity\Core\Messaging\CoreMessaging::build(
                 $pdo,
                 $messageChannels,
                 $workerMailer,
