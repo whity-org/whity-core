@@ -16,7 +16,8 @@
  */
 
 import * as React from 'react';
-import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useDateDisplay } from '@whity/features/datetime';
+import { useTranslation } from '@whity/features/i18n';
 import type { LiveDataFacets } from '@/lib/plugin-features';
 import { useLivePluginData } from '@/lib/live-updates';
 import { usePluginData, type PluginDataState } from '@/lib/use-plugin-data';
@@ -67,17 +68,21 @@ function useNow(on: boolean): number {
  */
 export function DataAge({ fetchedAt }: { fetchedAt: number | undefined }) {
   const t = useTranslation('plugin');
-  const lang = useLanguageCode();
+  const dates = useDateDisplay();
   const now = useNow(fetchedAt !== undefined);
   if (fetchedAt === undefined) return null;
   const age = now - fetchedAt;
   if (age < STALE_AFTER_MS) return null;
 
-  const minutes = Math.floor(age / 60_000);
-  const [value, unit]: [number, Intl.RelativeTimeFormatUnit] =
-    minutes < 60 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
-  // `-u-nu-latn`: numbers stay Western digits in Arabic too.
-  const when = new Intl.RelativeTimeFormat(`${lang === 'ar' ? 'ar' : 'en'}-u-nu-latn`, { numeric: 'always' }).format(-value, unit);
+  // Through the shared date path, so `ui.hide_dates` hides this line too and
+  // digits stay Western in Arabic.
+  const when = dates.relative(new Date(fetchedAt).toISOString(), {
+    seconds: (count) => t('blocks.data.age.seconds', '{count} seconds ago', { count }),
+    minutes: (count) => t('blocks.data.age.minutes', '{count} minutes ago', { count }),
+    hours: (count) => t('blocks.data.age.hours', '{count} hours ago', { count }),
+    days: (count) => t('blocks.data.age.days', '{count} days ago', { count }),
+  });
+  if (when === null) return null;
 
   return (
     <span className="text-xs text-muted-foreground" data-slot="block-data-age" aria-live="polite">

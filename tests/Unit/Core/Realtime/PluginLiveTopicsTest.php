@@ -57,7 +57,11 @@ final class PluginLiveTopicsTest extends TestCase
         $topics = $this->twoPlugins();
         $holds = static fn (string $permission): bool => $permission === 'exams:read';
 
-        self::assertSame([['plugin' => 'exam_board', 'topic' => 'results']], $topics->readableBy(1, $holds));
+        self::assertSame(
+            [['plugin' => 'exam_board', 'topic' => 'results'], ['plugin' => 'exam_board', 'topic' => 'intake']],
+            $topics->readableBy(1, $holds),
+            'both exam_board topics are gated on exams:read; kitchen:read is not held',
+        );
         self::assertSame([], $topics->readableBy(1, static fn (): bool => false), 'no permission, no topic');
     }
 

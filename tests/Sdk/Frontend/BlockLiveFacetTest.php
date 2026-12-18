@@ -25,8 +25,10 @@ final class BlockLiveFacetTest extends TestCase
             self::assertArrayNotHasKey('liveTopic', BlockContract::rulesFor($type)['props'] ?? [], $type);
         }
         foreach ($live as $type) {
-            self::assertArrayHasKey('liveTopic', BlockContract::rulesFor($type)['props'], $type);
-            self::assertArrayHasKey('refreshSeconds', BlockContract::rulesFor($type)['props'], $type);
+            $rules = BlockContract::rulesFor($type);
+            self::assertNotNull($rules, $type);
+            self::assertArrayHasKey('liveTopic', $rules['props'], $type);
+            self::assertArrayHasKey('refreshSeconds', $rules['props'], $type);
         }
     }
 
