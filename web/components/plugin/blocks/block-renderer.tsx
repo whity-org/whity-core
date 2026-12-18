@@ -55,6 +55,7 @@ import type {
   ListBlock,
   LocalizedTextValue,
   MarkdownBlock,
+  MatrixBlock,
   MathBlock,
   ModalBlock,
   NumberInputBlock,
@@ -87,6 +88,8 @@ import type {
 } from '@/lib/plugin-features';
 import { OU_SCOPE_KINDS, isOuScopeValue } from '@/lib/plugin-features';
 import { buildFlowModel } from '@/components/plugin/blocks/flow-model';
+import { buildMatrixModel } from '@/components/plugin/blocks/matrix-model';
+import { MatrixView } from '@/components/plugin/blocks/matrix-view';
 import { Chart, DocumentViewer, MathText } from '@/components/lazy-heavy';
 import { DataTable as SharedDataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
@@ -2234,6 +2237,113 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
         </Button>
       </div>
       <Chart type={block.chartType} data={data} series={block.series} xKey={block.xField} />
+    </div>
+  );
+}
+
+/**
+ * MatrixRenderer (#2859) — rows × columns with a toned cell per value. The
+ * fetch and the loading / error / empty states are the `chart` block's; the
+ * ready state is {@link MatrixView}, and the model (axis order, tone steps)
+ * is `matrix-model.ts`.
+ */
+function MatrixRenderer({ block }: { block: MatrixBlock }) {
+  type Rows = Record<string, unknown>[];
+  const t = useTranslation('plugin');
+  const source = useEffectiveSource(block.source, block.params);
+  const state = usePluginData<Rows>(source, (body) => {
+    if (!Array.isArray(body) || body.length === 0) return null;
+    return body as Rows;
+  });
+
+  useRefetchOnSignal(
+    state.status === 'ready' || state.status === 'empty' ? state.refresh
+      : state.status === 'error' ? state.retry : undefined
+  );
+
+  const scale = block.scale === 'status' ? 'status' : 'sequential';
+  const model = React.useMemo(
+    () =>
+      state.status === 'ready'
+        ? buildMatrixModel(state.data, {
+            rowField: block.rowField,
+            columnField: block.columnField,
+            valueField: block.valueField,
+            labelField: block.labelField,
+            statusField: scale === 'status' ? block.statusField : undefined,
+            min: typeof block.min === 'number' ? block.min : undefined,
+            max: typeof block.max === 'number' ? block.max : undefined,
+          })
+        : null,
+    [state, block.rowField, block.columnField, block.valueField, block.labelField, block.statusField, block.min, block.max, scale]
+  );
+
+  if (state.status === 'loading') {
+    return (
+      <div className="space-y-2" data-slot="block-data-loading">
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div
+        className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground"
+        data-slot="block-data-error"
+      >
+        <span>{t('blocks.data.loadError', 'Failed to load data.')}</span>
+        <Button type="button" variant="outline" size="sm" onClick={state.retry}>
+          {t('blocks.retry', 'Retry')}
+        </Button>
+      </div>
+    );
+  }
+
+  // A payload whose rows place no cell (every row missing its row or column
+  // value) is empty too: an axis-less table is not information.
+  if (state.status === 'empty' || model === null || model.cells.size === 0) {
+    const refresh = state.status === 'empty' || state.status === 'ready' ? state.refresh : undefined;
+    return (
+      <div
+        className="flex items-center gap-3 rounded-lg border border-dashed border-border bg-card p-3 text-xs text-muted-foreground"
+        data-slot="block-data-empty"
+      >
+        {/* The plugin's own `emptyText` wins; only our default is keyed. */}
+        <span>{block.emptyText ?? t('blocks.data.empty', 'No data available.')}</span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('blocks.data.refresh', 'Refresh')}
+          onClick={refresh}
+        >
+          <IconRefresh className="size-3.5" aria-hidden />
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1" data-slot="block-data-refresh">
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('blocks.data.refresh', 'Refresh')}
+          onClick={state.status === 'ready' ? state.refresh : undefined}
+        >
+          <IconRefresh className="size-3.5" aria-hidden />
+        </Button>
+      </div>
+      <MatrixView
+        model={model}
+        scale={scale}
+        rowLabel={block.rowLabel}
+        columnLabel={block.columnLabel}
+        cellHref={isNonEmptyString(block.cellHref) ? block.cellHref : undefined}
+      />
     </div>
   );
 }
@@ -4789,6 +4899,17 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
         <ChartRenderer block={block} />
       ) : (
         <UnsupportedBlock type="chart" />
+      );
+    case 'matrix':
+      return isNonEmptyString(block.source) &&
+        isNonEmptyString(block.rowField) &&
+        isNonEmptyString(block.columnField) &&
+        isNonEmptyString(block.valueField) &&
+        (block.scale === undefined || isOneOf(block.scale, ['sequential', 'status'])) &&
+        (block.scale !== 'status' || isNonEmptyString(block.statusField)) ? (
+        <MatrixRenderer block={block} />
+      ) : (
+        <UnsupportedBlock type="matrix" />
       );
     case 'selector':
       return isNonEmptyString(block.name) && isNonEmptyString(block.label) && isNonEmptyString(block.source) && isNonEmptyString(block.valueField) && isNonEmptyString(block.labelField) ? <SelectorRenderer block={block} /> : <UnsupportedBlock type="selector" />;

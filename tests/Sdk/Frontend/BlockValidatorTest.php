@@ -620,6 +620,8 @@ final class BlockValidatorTest extends TestCase
             'accessGate', 'actionButton', 'alert', 'badge', 'bilingualText', 'button', 'card', 'chart', 'checkbox', 'code',
             'colorInput', 'dataList', 'dataRecord', 'dataStat', 'dataTable', 'dateInput', 'divider', 'drawer',
             'fieldArray', 'fileInput', 'flow', 'form', 'grid', 'heading', 'icon', 'inbox', 'keyValue', 'list', 'markdown', 'math',
+            // #2859: the matrix (heatmap) block
+            'matrix',
             'documentViewer', 'modal', 'numberInput', 'ouScopePicker', 'recordFields', 'referenceSelect', 'richTextInput', 'row', 'secretField', 'section', 'select', 'selector', 'slider', 'stat', 'submitButton',
             'tab', 'table', 'tabs', 'text', 'textArea', 'textInput', 'timeline',
             'variant', 'variantCase',
@@ -1697,6 +1699,94 @@ final class BlockValidatorTest extends TestCase
     {
         $this->assertContains('chart', BlockContract::types());
         $this->assertFalse(BlockContract::isContainer('chart'));
+    }
+
+    // ==================== matrix block (#2859) ====================
+
+    /**
+     * @param array<string, mixed> $extra
+     * @return array<string, mixed>
+     */
+    private static function matrix(array $extra = []): array
+    {
+        return array_merge([
+            'type' => 'matrix',
+            'source' => '/api/x/coverage',
+            'rowField' => 'outcome',
+            'columnField' => 'course',
+            'valueField' => 'coverage',
+        ], $extra);
+    }
+
+    public function testMatrixIsInTheWhitelistAndIsALeaf(): void
+    {
+        $this->assertContains('matrix', BlockContract::types());
+        $this->assertFalse(BlockContract::isContainer('matrix'));
+    }
+
+    public function testAMinimalMatrixIsValid(): void
+    {
+        $this->assertSame(['ok' => true, 'errors' => []], BlockValidator::validate([self::matrix()]));
+    }
+
+    public function testAFullSequentialMatrixIsValid(): void
+    {
+        $result = BlockValidator::validate([self::matrix([
+            'labelField' => 'coverageText',
+            'rowLabel' => 'Outcome',
+            'columnLabel' => 'Course',
+            'scale' => 'sequential',
+            'min' => 0,
+            'max' => 100,
+            'cellHref' => '/admin/x/cells?row={row}&col={column}&id={id}',
+            'emptyText' => 'Nothing mapped yet.',
+            'params' => [['param' => 'term', 'from' => 'term']],
+        ])]);
+
+        $this->assertSame(['ok' => true, 'errors' => []], $result);
+    }
+
+    public function testAStatusMatrixIsValid(): void
+    {
+        $result = BlockValidator::validate([self::matrix(['scale' => 'status', 'statusField' => 'state'])]);
+
+        $this->assertSame(['ok' => true, 'errors' => []], $result);
+    }
+
+    /** @return array<string, array{0: array<string, mixed>, 1: string}> */
+    public static function invalidMatrices(): array
+    {
+        return [
+            'no source' => [['source' => null], "'matrix' is missing required prop 'source'"],
+            'foreign source' => [['source' => 'https://example.com/api/x'], "'matrix.source' must be a relative API path"],
+            'no rowField' => [['rowField' => null], "missing required prop 'rowField'"],
+            'no columnField' => [['columnField' => null], "missing required prop 'columnField'"],
+            'no valueField' => [['valueField' => null], "missing required prop 'valueField'"],
+            'unknown scale' => [['scale' => 'diverging'], "'matrix.scale' must be one of [sequential, status]"],
+            'status without statusField' => [['scale' => 'status'], "'status' needs a 'statusField'"],
+            'statusField without status' => [['statusField' => 'state'], "'matrix.statusField' is only read with 'scale' => 'status'"],
+            'range on status' => [['scale' => 'status', 'statusField' => 'state', 'max' => 10], "have no meaning with 'scale' => 'status'"],
+            'empty range' => [['min' => 5, 'max' => 5], "'matrix.min' must be less than 'matrix.max'"],
+            'non-int max' => [['max' => 0.5], "'matrix.max' must be an integer"],
+            'same field on both axes' => [['columnField' => 'outcome'], 'name the same field'],
+            'absolute cellHref' => [['cellHref' => 'https://evil.example/x'], "'matrix.cellHref' must be a relative path"],
+            'protocol-relative cellHref' => [['cellHref' => '//evil.example/x'], "'matrix.cellHref' must be a relative path"],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $override
+     */
+    #[DataProvider('invalidMatrices')]
+    public function testAnInvalidMatrixIsRejected(array $override, string $expected): void
+    {
+        // A null override removes the prop, so a missing-prop case reads as one.
+        $node = array_filter(self::matrix($override), static fn ($v): bool => $v !== null);
+
+        $result = BlockValidator::validate([$node]);
+
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString($expected, implode(' | ', $result['errors']));
     }
 
     // ==================== SP3 interactive block types (WC-233) ====================

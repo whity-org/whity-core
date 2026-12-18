@@ -98,6 +98,7 @@ Overall ratio: side 8, offset 3, radius 2, edge 1.
 | 2.7 | Categorical series, dark | #59a0f9, #f7a224, #91dbf2, #d25bcb, #53c48e, #858585. Graphite changed from #b7b7b7 on 28 Oct 2026 (version 2.1): beside green it was ΔE 5.3 under deuteranopia, below the 8 floor; #858585 gives 12.9 and stays above 3:1 on the dark card. |
 | 2.7 | Contrast between series | The smallest OKLab difference is 0.08 under deuteranopia and protanopia. |
 | 2.7 | Rules | Series 1 is always the tenant's main colour. Ordered (sequential) data uses lightness steps of the main colour. |
+| 2.7m | Matrix (heatmap) steps | **PROPOSED — awaiting owner approval (#2859).** The plugin `matrix` block draws ordered values in four equal steps of the range: the main colour mixed into the card at 15%, 35% and 60%, then the main colour itself with its foreground (the calendar year view's steps, CV.7, with one more step). Every cell also writes its number, and a legend gives each step's range. Status matrices use the status tints with an icon and the status word, never colour alone. |
 
 ### Tenant colour rules
 | # | Decision | Locked value |
