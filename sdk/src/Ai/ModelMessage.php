@@ -30,7 +30,7 @@ final class ModelMessage
             throw new \InvalidArgumentException('A message needs at least one part.');
         }
         foreach ($parts as $part) {
-            if (!$part instanceof ModelPart) {
+            if (!$part instanceof ModelPart) { // @phpstan-ignore instanceof.alwaysTrue (a plugin's list is only typed in a docblock)
                 throw new \InvalidArgumentException('parts are ModelPart objects.');
             }
         }

@@ -63,7 +63,9 @@ final class HostModelsRealEngineTest extends TestCase
 
         $this->assertSame('Hello', $reply->text);
         $this->assertSame('claude-haiku-5-5', $this->http->last()['body']['model']);
-        $row = $this->pdo->query('SELECT tenant_id, provider, model, key_source, purpose, agent_id, input_tokens, output_tokens FROM ai_usage')->fetch(PDO::FETCH_ASSOC);
+        $query = $this->pdo->query('SELECT tenant_id, provider, model, key_source, purpose, agent_id, input_tokens, output_tokens FROM ai_usage');
+        $this->assertNotFalse($query);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
         $this->assertEquals(['tenant_id' => 1, 'provider' => 'anthropic', 'model' => 'claude-haiku-5-5', 'key_source' => 'workspace', 'purpose' => 'whity_app.briefing', 'agent_id' => 4, 'input_tokens' => 7, 'output_tokens' => 3], $row);
         $this->assertSame([], (new AiUsageLedger($this->pdo))->totals(2, '2000-01-01 00:00:00'), 'Another workspace sees none of it.');
     }
@@ -116,11 +118,14 @@ final class HostModelsRealEngineTest extends TestCase
         $local = new LocalRunnerProvider($process, 'claude -p');
 
         $this->assertSame('from the server', $this->models(0, $local)->ask(new ModelRequest([ModelMessage::user('Hi')]))->text);
-        $this->assertSame([], $this->models(1, $local)->available());
+        $notShared = $this->models(1, $local)->available();
+        $this->assertSame([], $notShared);
 
         $this->keys->setSharing(true);
         $this->assertSame('local', $this->models(1, $local)->available()[0]['source']);
-        $this->assertSame('local', $this->pdo->query('SELECT key_source FROM ai_usage')->fetchColumn());
+        $query = $this->pdo->query('SELECT key_source FROM ai_usage');
+        $this->assertNotFalse($query);
+        $this->assertSame('local', $query->fetchColumn());
     }
 
     private function models(int $tenantId, ?LocalRunnerProvider $local = null): HostModels

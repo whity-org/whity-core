@@ -35,12 +35,12 @@ final class ModelRequest
             throw new \InvalidArgumentException('A request needs at least one message.');
         }
         foreach ($messages as $message) {
-            if (!$message instanceof ModelMessage) {
+            if (!$message instanceof ModelMessage) { // @phpstan-ignore instanceof.alwaysTrue (a plugin's list is only typed in a docblock)
                 throw new \InvalidArgumentException('messages are ModelMessage objects.');
             }
         }
         foreach ($tools as $tool) {
-            if (!$tool instanceof ModelTool) {
+            if (!$tool instanceof ModelTool) { // @phpstan-ignore instanceof.alwaysTrue (a plugin's list is only typed in a docblock)
                 throw new \InvalidArgumentException('tools are ModelTool objects.');
             }
         }

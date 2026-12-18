@@ -56,6 +56,7 @@ final class GeminiProvider implements Provider
         return Models::GOOGLE;
     }
 
+    /** @return array{best: string, balanced: string, fast: string} */
     public function models(): array
     {
         return self::MODELS;
@@ -266,7 +267,11 @@ final class GeminiProvider implements Provider
         );
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @param array<string, mixed> $chunk
+     *
+     * @return list<array<string, mixed>>
+     */
     private static function partsOf(array $chunk): array
     {
         $parts = $chunk['candidates'][0]['content']['parts'] ?? [];

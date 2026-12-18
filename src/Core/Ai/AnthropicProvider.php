@@ -55,6 +55,7 @@ final class AnthropicProvider implements Provider
         return Models::ANTHROPIC;
     }
 
+    /** @return array{best: string, balanced: string, fast: string} */
     public function models(): array
     {
         return self::MODELS;

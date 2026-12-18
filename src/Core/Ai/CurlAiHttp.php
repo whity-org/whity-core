@@ -21,7 +21,7 @@ final class CurlAiHttp implements AiHttp
     {
         $parts = parse_url($url);
         $host = is_array($parts) ? (string) ($parts['host'] ?? '') : '';
-        if ($host === '' || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
+        if ($url === '' || $host === '' || strtolower((string) ($parts['scheme'] ?? '')) !== 'https') {
             throw new AiHttpFailure('Only https addresses are allowed.');
         }
         $curl = curl_init();

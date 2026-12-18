@@ -176,6 +176,7 @@ final class HostModels implements Models
             && ($tenantId === SettingsService::SYSTEM_TENANT_ID || $this->keys->sharesInstanceKeys());
     }
 
+    /** @return 'workspace'|'instance'|'environment'|'local'|null */
     private function source(int $tenantId, string $id): ?string
     {
         $provider = $this->providers[$id];

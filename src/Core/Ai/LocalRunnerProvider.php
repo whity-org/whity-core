@@ -48,6 +48,7 @@ final class LocalRunnerProvider implements Provider
         return Models::LOCAL;
     }
 
+    /** @return array{best: string, balanced: string, fast: string} */
     public function models(): array
     {
         return ['best' => self::MODEL, 'balanced' => self::MODEL, 'fast' => self::MODEL];
@@ -151,7 +152,7 @@ final class LocalRunnerProvider implements Provider
             $words[] = match (true) {
                 ($match[3] ?? '') !== '' => $match[3],
                 ($match[2] ?? '') !== '' => $match[2],
-                default => $match[1],
+                default => $match[1] ?? '',
             };
         }
 

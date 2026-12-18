@@ -22,7 +22,11 @@ interface Provider
     /** `anthropic`, `google` or `local`. */
     public function id(): string;
 
-    /** The model for each tier. @return array{best: string, balanced: string, fast: string} */
+    /**
+     * The model for each tier.
+     *
+     * @return array{best: string, balanced: string, fast: string}
+     */
     public function models(): array;
 
     public function supportsTools(): bool;

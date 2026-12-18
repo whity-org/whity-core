@@ -134,10 +134,12 @@ final class GeminiProviderTest extends TestCase
     public function testABlockedPromptOrUnsafeAnswerIsARefusedReply(): void
     {
         $this->http->answer(200, ['promptFeedback' => ['blockReason' => 'SAFETY']]);
-        $this->assertSame(ModelReply::REFUSED, $this->provider()->send(new ModelRequest([ModelMessage::user('...')]), 'gemini-4-neon', self::KEY)->stopReason);
+        $blockedPrompt = $this->provider()->send(new ModelRequest([ModelMessage::user('...')]), 'gemini-4-neon', self::KEY);
+        $this->assertSame(ModelReply::REFUSED, $blockedPrompt->stopReason);
 
         $this->http->answer(200, self::answer([], 'SAFETY'));
-        $this->assertSame(ModelReply::REFUSED, $this->provider()->send(new ModelRequest([ModelMessage::user('...')]), 'gemini-4-neon', self::KEY)->stopReason);
+        $unsafeAnswer = $this->provider()->send(new ModelRequest([ModelMessage::user('...')]), 'gemini-4-neon', self::KEY);
+        $this->assertSame(ModelReply::REFUSED, $unsafeAnswer->stopReason);
     }
 
     public function testAnInvalidKeyIsRejectedAndNeverEchoed(): void
@@ -167,7 +169,11 @@ final class GeminiProviderTest extends TestCase
         return new GeminiProvider(new ProviderCall($this->http, 30, 0));
     }
 
-    /** @param list<array<string, mixed>> $parts */
+    /**
+     * @param list<array<string, mixed>> $parts
+     *
+     * @return array<string, mixed>
+     */
     private static function answer(array $parts, ?string $finish, bool $usage = true): array
     {
         $candidate = ['content' => ['role' => 'model', 'parts' => $parts], 'index' => 0];

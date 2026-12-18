@@ -22,6 +22,10 @@ final class FakeAiHttp implements AiHttp
     /** @var list<array{url: string, headers: array<string, string>, body: array<string, mixed>}> */
     public array $requests = [];
 
+    /**
+     * @param array<string, mixed>|string $body
+     * @param array<string, string> $headers
+     */
     public function answer(int $status, array|string $body, array $headers = []): self
     {
         $this->script[] = new AiHttpAnswer($status, is_string($body) ? $body : (string) json_encode($body), $headers);

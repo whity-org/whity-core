@@ -8,7 +8,7 @@ namespace Whity\Sdk\Ai;
  * A call to a model that could not be made or did not come back (SDK 1.222).
  * `reason` is stable; the message is plain words and never holds a key.
  */
-final class ModelRefused extends \RuntimeException
+final class ModelRefused extends \RuntimeException implements \Whity\Sdk\SdkException
 {
     /** No provider has a key for this workspace. */
     public const NO_KEY = 'no_key';

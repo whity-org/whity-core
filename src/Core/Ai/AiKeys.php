@@ -57,7 +57,7 @@ final class AiKeys
 
     public static function keySetting(string $provider): string
     {
-        return 'ai.' . $provider . '.key_encrypted';
+        return sprintf('ai.%s.key_encrypted', $provider);
     }
 
     public static function lastFourSetting(string $provider): string

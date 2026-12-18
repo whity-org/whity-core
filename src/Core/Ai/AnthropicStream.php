@@ -44,7 +44,11 @@ final class AnthropicStream
         }
     }
 
-    /** The whole message, as the non-streamed API would have answered. @return array<string, mixed> */
+    /**
+     * The whole message, as the non-streamed API would have answered.
+     *
+     * @return array<string, mixed>
+     */
     public function message(): array
     {
         ksort($this->blocks);

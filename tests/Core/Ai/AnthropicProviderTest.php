@@ -194,7 +194,11 @@ final class AnthropicProviderTest extends TestCase
         return new AnthropicProvider(new ProviderCall($this->http, 30, 0));
     }
 
-    /** @param list<array<string, mixed>> $content */
+    /**
+     * @param list<array<string, mixed>> $content
+     *
+     * @return array<string, mixed>
+     */
     private static function message(array $content, string $stop): array
     {
         return [

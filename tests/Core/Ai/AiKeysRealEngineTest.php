@@ -40,7 +40,9 @@ final class AiKeysRealEngineTest extends TestCase
         $keys = $this->keys();
         $keys->set(null, 'anthropic', self::OPERATOR_KEY);
 
-        $stored = (string) $this->pdo->query("SELECT value FROM app_settings WHERE setting_key = 'ai.anthropic.key_encrypted'")->fetchColumn();
+        $query = $this->pdo->query("SELECT value FROM app_settings WHERE setting_key = 'ai.anthropic.key_encrypted'");
+        $this->assertNotFalse($query);
+        $stored = (string) $query->fetchColumn();
         $this->assertNotSame('', $stored);
         $this->assertStringNotContainsString(self::OPERATOR_KEY, $stored);
         $this->assertSame(['has_key' => true, 'last4' => '1234', 'source' => 'instance'], $keys->status(null, 'anthropic'));
@@ -72,11 +74,14 @@ final class AiKeysRealEngineTest extends TestCase
         $this->assertSame(['key' => self::OPERATOR_KEY, 'source' => 'instance'], $keys->resolve(1, 'anthropic'));
 
         $keys->set(1, 'anthropic', self::WORKSPACE_KEY);
-        $this->assertSame(['key' => self::WORKSPACE_KEY, 'source' => 'workspace'], $keys->resolve(1, 'anthropic'));
+        $ownKey = $keys->resolve(1, 'anthropic');
+        $this->assertSame(['key' => self::WORKSPACE_KEY, 'source' => 'workspace'], $ownKey);
 
         $keys->remove(null, 'anthropic');
         $keys->remove(1, 'anthropic');
-        $this->assertSame('environment', $keys->resolve(1, 'anthropic')['source'] ?? null);
+        $fromEnvironment = $keys->resolve(1, 'anthropic');
+        $this->assertNotNull($fromEnvironment);
+        $this->assertSame('environment', $fromEnvironment['source']);
         $this->assertSame(['has_key' => true, 'last4' => '9999', 'source' => 'environment'], $keys->status(null, 'anthropic'));
     }
 
@@ -110,7 +115,7 @@ final class AiKeysRealEngineTest extends TestCase
     {
         $audit = new class ($this->audited) implements AuditLoggerInterface {
             /** @param list<array{action: string, options: array<string, mixed>}> $log */
-            public function __construct(private array &$log)
+            public function __construct(private array &$log) // @phpstan-ignore property.onlyWritten (read through the reference)
             {
             }
 

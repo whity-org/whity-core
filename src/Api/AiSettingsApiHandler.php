@@ -70,19 +70,31 @@ final class AiSettingsApiHandler
         ]], 200);
     }
 
-    /** PUT /api/settings/ai/keys/{provider} — body {"key": "..."}. */
+    /**
+     * PUT /api/settings/ai/keys/{provider} — body {"key": "..."}.
+     *
+     * @param array<string, mixed> $params
+     */
     public function setInstanceKey(Request $request, array $params = []): Response
     {
         return $this->setKey($request, $params, true);
     }
 
-    /** DELETE /api/settings/ai/keys/{provider} */
+    /**
+     * DELETE /api/settings/ai/keys/{provider}
+     *
+     * @param array<string, mixed> $params
+     */
     public function removeInstanceKey(Request $request, array $params = []): Response
     {
         return $this->removeKey($request, $params, true);
     }
 
-    /** POST /api/settings/ai/keys/{provider}/test — body {"key": "..."} to test one before saving it. */
+    /**
+     * POST /api/settings/ai/keys/{provider}/test — body {"key": "..."} to test one before saving it.
+     *
+     * @param array<string, mixed> $params
+     */
     public function testInstanceKey(Request $request, array $params = []): Response
     {
         return $this->testKey($request, $params, true);
@@ -125,19 +137,31 @@ final class AiSettingsApiHandler
         ]], 200);
     }
 
-    /** PUT /api/workspace/ai/keys/{provider} */
+    /**
+     * PUT /api/workspace/ai/keys/{provider}
+     *
+     * @param array<string, mixed> $params
+     */
     public function setWorkspaceKey(Request $request, array $params = []): Response
     {
         return $this->setKey($request, $params, false);
     }
 
-    /** DELETE /api/workspace/ai/keys/{provider} */
+    /**
+     * DELETE /api/workspace/ai/keys/{provider}
+     *
+     * @param array<string, mixed> $params
+     */
     public function removeWorkspaceKey(Request $request, array $params = []): Response
     {
         return $this->removeKey($request, $params, false);
     }
 
-    /** POST /api/workspace/ai/keys/{provider}/test */
+    /**
+     * POST /api/workspace/ai/keys/{provider}/test
+     *
+     * @param array<string, mixed> $params
+     */
     public function testWorkspaceKey(Request $request, array $params = []): Response
     {
         return $this->testKey($request, $params, false);

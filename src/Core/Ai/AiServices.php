@@ -61,8 +61,6 @@ final class AiServices
      */
     public static function environment(): array
     {
-        $env = getenv();
-
-        return $_ENV + (is_array($env) ? $env : []);
+        return $_ENV + getenv();
     }
 }
