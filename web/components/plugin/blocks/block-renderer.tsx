@@ -3,11 +3,16 @@
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { namedIcon } from '@/lib/named-icon';
 import type { Icon } from '@tabler/icons-react';
 import {
+  IconAlertTriangle,
   IconArrowDownRight,
   IconArrowUpRight,
+  IconCircleCheck,
+  IconCircleMinus,
+  IconCircleX,
   IconChevronDown,
   IconChevronUp,
   IconMinus,
@@ -28,6 +33,7 @@ import type {
   CardBlock,
   ChartBlock,
   CheckboxBlock,
+  StatStatus,
   CodeBlock,
   ColorInputBlock,
   TimeInputBlock,
@@ -617,7 +623,7 @@ const TREND_TONE: Record<NonNullable<StatBlock['trend']>, string> = {
   flat: 'text-muted-foreground',
 };
 
-function StatRenderer({ block }: { block: StatBlock }) {
+function StatRenderer({ block, children }: { block: StatBlock; children?: React.ReactNode }) {
   const TrendIcon = block.trend ? TREND_ICON[block.trend] : null;
   const value = useBoundText(block.value, block.valueFrom);
   const hint = useBoundText(block.hint ?? '', block.hintFrom);
@@ -633,8 +639,105 @@ function StatRenderer({ block }: { block: StatBlock }) {
       {isNonEmptyString(hint) && (
         <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
       )}
+      {children}
     </div>
   );
+}
+
+// ---- #2860: status, target, sparkline and drill-down links ----
+
+const STAT_STATUSES = ['good', 'warning', 'bad', 'neutral'] as const satisfies readonly StatStatus[];
+
+const STAT_STATUS_ICON: Record<StatStatus, Icon> = {
+  good: IconCircleCheck,
+  warning: IconAlertTriangle,
+  bad: IconCircleX,
+  neutral: IconCircleMinus,
+};
+
+// Status badges (register 7.4): the status tint behind the status text colour.
+const STAT_STATUS_TONE: Record<StatStatus, string> = {
+  good: 'bg-success-tint text-success-text',
+  warning: 'bg-warning-tint text-warning-text',
+  bad: 'bg-error-tint text-error-text',
+  neutral: 'bg-info-tint text-info-text',
+};
+
+/**
+ * A status said in words with an icon — never colour alone. The plugin's
+ * `statusLabels` word wins; only the host's default is keyed.
+ */
+function StatStatusPill({ status, labels }: { status: StatStatus; labels?: Partial<Record<StatStatus, string>> }) {
+  const t = useTranslation('plugin');
+  const StatusIcon = STAT_STATUS_ICON[status];
+  const fallback: Record<StatStatus, string> = {
+    good: t('blocks.stat.status.good', 'On track'),
+    warning: t('blocks.stat.status.warning', 'At risk'),
+    bad: t('blocks.stat.status.bad', 'Off track'),
+    neutral: t('blocks.stat.status.neutral', 'No status'),
+  };
+  const own = labels?.[status];
+  return (
+    <span
+      className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', STAT_STATUS_TONE[status])}
+      data-slot="stat-status"
+      data-status={status}
+    >
+      <StatusIcon className="size-3.5" aria-hidden />
+      {isNonEmptyString(own) ? own : fallback[status]}
+    </span>
+  );
+}
+
+/** The finite numbers of a sparkline field, or null when there are fewer than two. */
+function sparklineValues(raw: unknown): number[] | null {
+  if (!Array.isArray(raw)) return null;
+  const values = raw
+    .map((v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN))
+    .filter((v) => Number.isFinite(v));
+  return values.length >= 2 ? values : null;
+}
+
+/** A tiny line of recent values: no axis, no grid, the first chart token. */
+function Sparkline({ values }: { values: number[] }) {
+  const t = useTranslation('plugin');
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const points = values
+    .map((v, i) => `${((i / (values.length - 1)) * 100).toFixed(2)},${(22 - ((v - min) / span) * 20).toFixed(2)}`)
+    .join(' ');
+  return (
+    <svg
+      className="mt-2 h-6 w-full"
+      viewBox="0 0 100 24"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={t('blocks.stat.sparkline', 'Recent values: {values}', { values: values.join(', ') })}
+      data-slot="stat-sparkline"
+    >
+      <polyline
+        points={points}
+        fill="none"
+        stroke="var(--chart-1)"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+/**
+ * A drill-down `href` (#2860) filled from one row, with the SAME templating a
+ * `rowActions` href uses. Null when the result is not an internal path — the
+ * SDK already refuses such a template, so this is the renderer's own guard.
+ */
+function drillDownHref(template: string | undefined, raw: Record<string, unknown>): string | null {
+  if (!isNonEmptyString(template)) return null;
+  const href = applyRowTemplate(template, templateRowOf(raw));
+  return href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/\\') ? href : null;
 }
 
 /**
@@ -1707,6 +1810,38 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
     ? trendRaw
     : undefined;
 
+  // #2860: status, target, sparkline and where the tile leads.
+  const statusRaw = block.statusField ? obj[block.statusField] : undefined;
+  const status = isOneOf(statusRaw, STAT_STATUSES) ? statusRaw : undefined;
+  const targetRaw = block.targetField ? obj[block.targetField] : undefined;
+  const target = targetRaw === undefined || targetRaw === null || targetRaw === '' ? undefined : String(targetRaw);
+  const sparkline = block.sparklineField ? sparklineValues(obj[block.sparklineField]) : null;
+  const href = drillDownHref(block.href, obj);
+
+  const tile = (
+    <StatRenderer
+      block={{
+        type: 'stat',
+        label: block.label,
+        value: String(obj[block.valueField] ?? ''),
+        hint: block.hintField ? String(obj[block.hintField] ?? '') : undefined,
+        trend,
+      }}
+    >
+      {(status !== undefined || target !== undefined) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {status !== undefined && <StatStatusPill status={status} labels={block.statusLabels} />}
+          {target !== undefined && (
+            <span className="text-xs text-muted-foreground" data-slot="stat-target">
+              {t('blocks.stat.target', 'of {target}', { target })}
+            </span>
+          )}
+        </div>
+      )}
+      {sparkline !== null && <Sparkline values={sparkline} />}
+    </StatRenderer>
+  );
+
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
       <div className="flex justify-end">
@@ -1720,15 +1855,17 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
           <IconRefresh className="size-3.5" aria-hidden />
         </Button>
       </div>
-      <StatRenderer
-        block={{
-          type: 'stat',
-          label: block.label,
-          value: String(obj[block.valueField] ?? ''),
-          hint: block.hintField ? String(obj[block.hintField] ?? '') : undefined,
-          trend,
-        }}
-      />
+      {href !== null ? (
+        <Link
+          href={href}
+          className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:ring-1 hover:ring-primary/40"
+          data-slot="stat-link"
+        >
+          {tile}
+        </Link>
+      ) : (
+        tile
+      )}
     </div>
   );
 }
@@ -1955,12 +2092,15 @@ function formatFactValue(value: unknown): string {
  */
 function InteractiveList({
   items,
+  hrefs,
   ordered,
   sortable,
   filterable,
   pageSize,
 }: {
   items: string[];
+  /** #2860: each item's drill-down link, by index; null for an item with none. */
+  hrefs?: (string | null)[];
   ordered?: boolean;
   sortable?: boolean;
   filterable?: boolean;
@@ -1971,15 +2111,21 @@ function InteractiveList({
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc' | null>(null);
   const [page, setPage] = React.useState(1);
 
+  // Each item keeps its link through filter, sort and paging.
+  const entries = React.useMemo(
+    () => items.map((text, index) => ({ text, href: hrefs?.[index] ?? null })),
+    [items, hrefs]
+  );
+
   const filtered = React.useMemo(() => {
-    if (filterable !== true || filterText.trim() === '') return items;
+    if (filterable !== true || filterText.trim() === '') return entries;
     const needle = filterText.trim().toLowerCase();
-    return items.filter((item) => item.toLowerCase().includes(needle));
-  }, [items, filterable, filterText]);
+    return entries.filter((entry) => entry.text.toLowerCase().includes(needle));
+  }, [entries, filterable, filterText]);
 
   const sorted = React.useMemo(() => {
     if (sortDir === null) return filtered;
-    const copy = [...filtered].sort((a, b) => a.localeCompare(b));
+    const copy = [...filtered].sort((a, b) => a.text.localeCompare(b.text));
     return sortDir === 'asc' ? copy : copy.reverse();
   }, [filtered, sortDir]);
 
@@ -2030,7 +2176,11 @@ function InteractiveList({
           )}
         </div>
       )}
-      <ListRenderer block={{ type: 'list', ordered, items: paged }} />
+      {paged.some((entry) => entry.href !== null) ? (
+        <LinkedList entries={paged} ordered={ordered} />
+      ) : (
+        <ListRenderer block={{ type: 'list', ordered, items: paged.map((entry) => entry.text) }} />
+      )}
       {paginate && (
         <Pagination
           page={clampedPage}
@@ -2041,6 +2191,23 @@ function InteractiveList({
       )}
     </div>
   );
+}
+
+/** #2860: a `dataList` whose items link to their detail screens. */
+function LinkedList({ entries, ordered }: { entries: { text: string; href: string | null }[]; ordered?: boolean }) {
+  const className = cn('space-y-1 ps-5 text-xs/relaxed text-foreground', ordered ? 'list-decimal' : 'list-disc');
+  const children = entries.map((entry, index) => (
+    <li key={index}>
+      {entry.href !== null ? (
+        <Link href={entry.href} className="text-primary underline-offset-4 hover:underline focus-visible:underline">
+          {entry.text}
+        </Link>
+      ) : (
+        entry.text
+      )}
+    </li>
+  ));
+  return ordered ? <ol className={className}>{children}</ol> : <ul className={className}>{children}</ul>;
 }
 
 /**
@@ -2113,6 +2280,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
 
   // ready
   const items = state.data.map((row) => String(row[block.itemField] ?? ''));
+  const hrefs = block.href !== undefined ? state.data.map((row) => drillDownHref(block.href, row)) : undefined;
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
@@ -2129,6 +2297,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
       </div>
       <InteractiveList
         items={items}
+        hrefs={hrefs}
         ordered={block.ordered}
         sortable={block.sortable}
         filterable={block.filterable}
@@ -2233,7 +2402,92 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
           <IconRefresh className="size-3.5" aria-hidden />
         </Button>
       </div>
-      <Chart type={block.chartType} data={data} series={block.series} xKey={block.xField} />
+      {block.href !== undefined ? (
+        <LinkedChart block={block} data={data} rows={state.data} />
+      ) : (
+        <Chart type={block.chartType} data={data} series={block.series} xKey={block.xField} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * #2860: a chart whose points link to their detail screens. A pointer clicks
+ * the point; a keyboard opens "Show as table", where each row is a link — so
+ * no link is reachable only by mouse. Its own component so `useRouter` is only
+ * asked for where a chart actually links.
+ */
+function LinkedChart({
+  block,
+  data,
+  rows,
+}: {
+  block: ChartBlock;
+  data: Record<string, string | number>[];
+  rows: Record<string, unknown>[];
+}) {
+  const t = useTranslation('plugin');
+  const router = useRouter();
+  const [asTable, setAsTable] = React.useState(false);
+  const hrefs = React.useMemo(() => rows.map((row) => drillDownHref(block.href, row)), [rows, block.href]);
+  const onPointClick = React.useCallback(
+    (index: number) => {
+      const href = hrefs[index];
+      if (href !== null && href !== undefined) router.push(href);
+    },
+    [hrefs, router]
+  );
+  const label = (index: number): string =>
+    block.xField !== undefined ? String(data[index]?.[block.xField] ?? '') : String(index + 1);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" size="sm" aria-pressed={asTable} onClick={() => setAsTable((v) => !v)}>
+          {asTable ? t('blocks.chart.showChart', 'Show as chart') : t('blocks.chart.showTable', 'Show as table')}
+        </Button>
+      </div>
+      {asTable ? (
+        <table className="w-full text-xs" data-slot="chart-table">
+          <thead>
+            <tr className="border-b border-border text-muted-foreground">
+              <th scope="col" className="py-2 text-start font-medium">
+                {block.xField ?? t('blocks.chart.point', 'Point')}
+              </th>
+              {block.series.map((s) => (
+                <th key={s.key} scope="col" className="py-2 text-end font-medium">
+                  {s.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((row, index) => {
+              const href = hrefs[index] ?? null;
+              return (
+                <tr key={index} className="border-b border-border">
+                  <th scope="row" className="py-2 text-start font-normal">
+                    {href !== null ? (
+                      <Link href={href} className="text-primary underline-offset-4 hover:underline focus-visible:underline">
+                        {label(index)}
+                      </Link>
+                    ) : (
+                      label(index)
+                    )}
+                  </th>
+                  {block.series.map((s) => (
+                    <td key={s.key} className="py-2 text-end tabular-nums">
+                      <bdi>{row[s.key]}</bdi>
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <Chart type={block.chartType} data={data} series={block.series} xKey={block.xField} onPointClick={onPointClick} />
+      )}
     </div>
   );
 }

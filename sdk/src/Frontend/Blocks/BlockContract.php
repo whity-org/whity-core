@@ -52,7 +52,7 @@ namespace Whity\Sdk\Frontend\Blocks;
  * array{
  *   container: bool,                          // may carry child blocks (see childSlots())
  *   props: array<string, array{              // prop name => its rule
- *     type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList',
+ *     type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList'|'rowHref'|'statusLabels',
  *     required: bool,
  *     values?: list<string|int>,             // allowed set for enum / intEnum
  *   }>,
@@ -60,7 +60,7 @@ namespace Whity\Sdk\Frontend\Blocks;
  * ```
  *
  * @phpstan-type PropRule array{
- *   type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList',
+ *   type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList'|'rowHref'|'statusLabels',
  *   required: bool,
  *   values?: list<string|int>,
  * }
@@ -373,6 +373,18 @@ final class BlockContract
                 'trendField' => ['type' => 'string',  'required' => false],
                 'emptyText'  => ['type' => 'string',  'required' => false],
                 'params'     => ['type' => 'sourceParamList', 'required' => false],
+                // #2860: whether the number is OK and where to go next. The
+                // status is a field whose value is good|warning|bad|neutral,
+                // shown as a word with an icon (never colour alone); the words
+                // are the host's unless `statusLabels` overrides them. Target
+                // and sparkline are fields of the same object. `href` is the
+                // SAME templated internal path a `rowActions` href is, filled
+                // from the fetched object.
+                'statusField'    => ['type' => 'string',       'required' => false],
+                'statusLabels'   => ['type' => 'statusLabels', 'required' => false],
+                'targetField'    => ['type' => 'string',       'required' => false],
+                'sparklineField' => ['type' => 'string',       'required' => false],
+                'href'           => ['type' => 'rowHref',      'required' => false],
             ]],
             // WC-241: 'sortable' (alphabetical toggle) / 'filterable' (a
             // search box over itemField) / 'pageSize' (client pagination) —
@@ -386,6 +398,9 @@ final class BlockContract
                 'pageSize'   => ['type' => 'int',        'required' => false],
                 'emptyText'  => ['type' => 'string',     'required' => false],
                 'params'     => ['type' => 'sourceParamList', 'required' => false],
+                // #2860: each item links to this path, `{field}` filled from
+                // the item's row exactly as a `rowActions` href is.
+                'href'       => ['type' => 'rowHref',    'required' => false],
             ]],
             // ---- SP4 chart block (WC-240) ----
             'chart' => ['container' => false, 'props' => [
@@ -396,6 +411,9 @@ final class BlockContract
                 'xField'    => ['type' => 'string',          'required' => false],
                 'emptyText' => ['type' => 'string',          'required' => false],
                 'params'    => ['type' => 'sourceParamList', 'required' => false],
+                // #2860: each point (row) links to this path, `{field}` filled
+                // from the row; also reachable by keyboard from "Show as table".
+                'href'      => ['type' => 'rowHref',         'required' => false],
             ]],
             // WC-532 A7: the MASTER control. Populates a dropdown from an
             // owned collection `source` (ownership-checked like dataTable) and
