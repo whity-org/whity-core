@@ -1929,6 +1929,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's AI usage by provider, model, purpose and day
+         * @description Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace's own usage ledger. Days are UTC dates. No prompts, answers, keys or people.
+         */
+        get: operations["get_api_v1_ai_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app-messages": {
         parameters: {
             query?: never;
@@ -24099,6 +24119,54 @@ export interface components {
         AgentUnassignResponse: {
             data: {
                 revokedCredentials: number;
+            };
+        };
+        AiUsageCounts: {
+            calls: number;
+            input_tokens: number;
+            output_tokens: number;
+            cache_read_tokens: number;
+            cache_write_tokens: number;
+        };
+        AiUsageResponse: {
+            data: {
+                /** Format: date */
+                since: string;
+                totals: components["schemas"]["AiUsageCounts"];
+                by_provider: {
+                    provider: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
+                by_model: {
+                    provider: string;
+                    model: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
+                by_purpose: {
+                    purpose: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
+                by_day: {
+                    /** Format: date */
+                    day: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
             };
         };
         AppMessage: {
@@ -53084,6 +53152,83 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_ai_usage: {
+        parameters: {
+            query?: {
+                /** @description A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's AI usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsageResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description since is not a date, or outside the allowed range */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -3123,6 +3123,10 @@ $router->register('PUT',    '/api/workspace/ai/keys/{provider:[a-z]+}',     [$ai
 $router->register('DELETE', '/api/workspace/ai/keys/{provider:[a-z]+}',     [$aiSettingsHandler, 'removeWorkspaceKey'], null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('POST',   '/api/workspace/ai/keys/{provider:[a-z]+}/test',[$aiSettingsHandler, 'testWorkspaceKey'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('PUT',    '/api/workspace/ai/default-provider',           [$aiSettingsHandler, 'setDefaultProvider'], null, null, CorePermissions::SETTINGS_MANAGE);
+// WHIT-1642: what the workspace's AI calls used, by provider, model, purpose
+// and day. Read only, settings:read (the handler checks it too).
+$aiUsageHandler = new \Whity\Api\AiUsageApiHandler($aiServices->ledger, $roleChecker);
+$router->register('GET',    '/api/ai/usage',                                [$aiUsageHandler, 'usage'],                 null, null, CorePermissions::SETTINGS_READ);
 
 // 12. Languages API (WC-i18n). i18n language management and user language preference.
 // GET /api/v1/languages — public endpoint, returns list of available languages (no auth required).

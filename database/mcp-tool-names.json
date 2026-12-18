@@ -413,6 +413,10 @@
   "get_api_agent_presets": {
     "ar": "عرض نماذج الوكلاء الجاهزة"
   },
+  "get_api_ai_usage": {
+    "en": "See the workspace's AI usage",
+    "ar": "عرض استخدام الذكاء الاصطناعي في مساحة العمل"
+  },
   "get_api_agents": {
     "ar": "عرض وكلاء مساحة العمل"
   },
