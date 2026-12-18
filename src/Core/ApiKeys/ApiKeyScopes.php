@@ -107,9 +107,10 @@ final class ApiKeyScopes
             'write' => [CorePermissions::CALENDAR_WRITE, CorePermissions::CALENDAR_SHARED_MANAGE, CorePermissions::CALENDAR_UNIT_POST],
         ],
         'goals' => [
-            'en' => 'KPIs',
-            'ar' => 'مؤشرات الأداء',
-            'paths' => '#^/kpis(?:/|$)#',
+            'en' => 'Goals and KPIs',
+            'ar' => 'الأهداف ومؤشرات الأداء',
+            // WHIT-1512: a key reads goals; changing one is a person's (goals:write is no key's).
+            'paths' => '#^/(?:kpis|goals)(?:/|$)#',
             // Making KPIs and choosing their targets is a person's.
             'except' => '#^/kpis/(?:choices|[^/]+/targets)(?:/|$)#',
             'read' => [CorePermissions::GOALS_READ],

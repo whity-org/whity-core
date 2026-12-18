@@ -3456,6 +3456,34 @@
     "en": "Count a KPI now",
     "ar": "حساب مؤشر أداء الآن"
   },
+  "get_api_goals": {
+    "en": "List goals",
+    "ar": "عرض الأهداف"
+  },
+  "post_api_goals": {
+    "en": "Add a goal",
+    "ar": "إضافة هدف"
+  },
+  "get_api_goals_choices": {
+    "en": "List what a goal can be made of",
+    "ar": "عرض ما يمكن بناء هدف منه"
+  },
+  "get_api_goals_id": {
+    "en": "Show a goal",
+    "ar": "عرض هدف"
+  },
+  "patch_api_goals_id": {
+    "en": "Change a goal",
+    "ar": "تعديل هدف"
+  },
+  "post_api_goals_id_check_ins": {
+    "en": "Check in on a goal",
+    "ar": "تحديث تقدّم هدف"
+  },
+  "post_api_goals_id_close": {
+    "en": "Close a goal",
+    "ar": "إغلاق هدف"
+  },
   "get_api_time_codes": {
     "en": "List time codes",
     "ar": "عرض رموز الوقت"

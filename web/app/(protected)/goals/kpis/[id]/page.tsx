@@ -106,7 +106,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
   return (
     <div className="space-y-6">
       <AdminHeader
-        breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('goals.title', 'Goals'), href: '/goals' }, { label: name }]} />}
+        breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('goals.title', 'Goals'), href: '/goals' }, { label: t('goals.tab.kpis', 'KPIs'), href: '/goals/kpis' }, { label: name }]} />}
         title={name}
         description={[cadence(kpi.cadence), kpi.branch ? (kpi.branch.name ?? t('goals.branchGone', 'a branch that was deleted')) : t('goals.form.company', 'The whole company'), where].join(' · ')}
         action={

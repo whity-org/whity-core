@@ -83,6 +83,56 @@ export const kpisApi = {
   count: async (id: number) => send<KpiRecord>(await api.POST('/api/v1/kpis/{id}/count', { params: { path: { id } } }), 'The KPI could not be counted'),
 };
 
+// ── goals (WHIT-1512) ─────────────────────────────────────────────────
+
+export type Goal = Schemas['Goal'];
+export type GoalRecord = Schemas['GoalRecord'];
+export type GoalChoices = Schemas['GoalChoices'];
+export type GoalRequest = Schemas['GoalRequest'];
+export type GoalUpdateRequest = Schemas['GoalUpdateRequest'];
+export type GoalCheckInRequest = Schemas['GoalCheckInRequest'];
+export type GoalCloseRequest = Schemas['GoalCloseRequest'];
+export type GoalVerdict = Goal['verdict'];
+export type GoalUpdate = GoalRecord['updates'][number];
+
+export interface GoalList {
+  data: Goal[];
+  can: { create: boolean };
+  today: string;
+}
+
+export interface GoalFilter {
+  state?: 'open' | 'closed';
+  branchId?: number | null;
+  mine?: boolean;
+}
+
+export const goalsApi = {
+  list: async (filter: GoalFilter = {}): Promise<GoalList> => {
+    const query: Record<string, string> = {};
+    if (filter.state === 'closed') query.state = 'closed';
+    if (filter.branchId) query.branch_id = String(filter.branchId);
+    if (filter.mine) query.mine = 'true';
+    const result = await api.GET('/api/v1/goals', { params: { query } });
+    if (result.response.status === 403) throw new ForbiddenError();
+    if (!result.response.ok) throw refused(result, 'The goals could not be loaded');
+    return result.data as GoalList;
+  },
+  choices: async () => read<GoalChoices>(await api.GET('/api/v1/goals/choices'), 'The choices could not be loaded'),
+  get: async (id: number) => read<GoalRecord>(await api.GET('/api/v1/goals/{id}', { params: { path: { id } } }), 'The goal could not be loaded'),
+  create: async (body: GoalRequest) => send<GoalRecord>(await api.POST('/api/v1/goals', { body }), 'The goal could not be added'),
+  update: async (id: number, body: GoalUpdateRequest) => send<GoalRecord>(await api.PATCH('/api/v1/goals/{id}', { params: { path: { id } }, body }), 'The goal could not be saved'),
+  checkIn: async (id: number, body: GoalCheckInRequest) => send<GoalRecord>(await api.POST('/api/v1/goals/{id}/check-ins', { params: { path: { id } }, body }), 'The check-in could not be saved'),
+  close: async (id: number, body: GoalCloseRequest) => send<GoalRecord>(await api.POST('/api/v1/goals/{id}/close', { params: { path: { id } }, body }), 'The goal could not be closed'),
+};
+
+/** Progress kept in hundredths of a percent, as people read it: "42%", "42.5%". */
+export function percentText(hundredths: number): string {
+  const whole = Math.floor(hundredths / 100);
+  const part = String(hundredths % 100).padStart(2, '0').replace(/0+$/, '');
+  return `${whole}${part === '' ? '' : `.${part}`}%`;
+}
+
 /** The server's sentence when it refused the request, or null for anything else. */
 export function refusalText(error: unknown): string | null {
   return error instanceof KpiRequestError && error.status >= 400 && error.status < 500 ? error.serverMessage : null;

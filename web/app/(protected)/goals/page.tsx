@@ -1,51 +1,70 @@
 'use client';
 
 /**
- * /goals, Work › Goals (WHIT-1511, design section 48 §10): the numbers the
- * company watches. Each row says the last full period's number, this period so
- * far, the target and the verdict; a number the person may not see says so in
- * words and keeps its verdict. Section 21's list page until the brand team's
- * card arrives; on a phone each KPI is a row to tap.
+ * /goals, Work › Goals › Overview (WHIT-1512, design section 48 §10): the
+ * first two of the five answers, for the branch or team chosen at the top.
+ * "Are we getting there?" is the open goals by verdict; "What is the business
+ * doing?" is the KPIs against their targets. Milestones, blockers and what to
+ * do next arrive with G4 and G5. Section 21's page until the brand team's
+ * card arrives; on a phone it is a list, one answer at a time. It prints.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { GoalVerdictBadge, GoalsTabs } from '@/components/goals/goal-bits';
+import { NewGoalDialog } from '@/components/goals/goal-dialogs';
+import { GoalRows } from '@/components/goals/goal-list';
+import { VerdictBadge } from '@/components/goals/kpi-bits';
+import { Choice } from '@/components/goals/kpi-dialogs';
 import { useLocalName } from '@/components/crm/deal-bits';
-import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel } from '@/components/goals/kpi-bits';
-import { NewKpiDialog } from '@/components/goals/kpi-dialogs';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { GOALS_READ, kpisApi, type Kpi } from '@/lib/goals/api';
+import { GOALS_READ, goalsApi, kpisApi, type Goal, type GoalVerdict } from '@/lib/goals/api';
 import { Button } from '@whity/ui/button';
 import { EmptyState } from '@whity/ui/empty-state';
 import { Icon } from '@whity/ui/icon';
-import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 
-export default function GoalsPage() {
+const ALL = 'all';
+/** The order the answers read in: what needs a look first. */
+const ORDER: GoalVerdict[] = ['behind', 'no_progress', 'on_track', 'just_started', 'reached', 'missed'];
+
+export default function GoalsOverviewPage() {
   const t = useTranslation('admin');
   const router = useRouter();
   const localName = useLocalName();
   const { has, loading: accessLoading } = useCapabilities();
-  const [archived, setArchived] = useState(false);
+  const [branch, setBranch] = useState(ALL);
   const [adding, setAdding] = useState(false);
-  const { data, loading, error, forbidden, refetch } = useFetch(() => kpisApi.list(archived), [archived]);
+  const goals = useFetch(() => goalsApi.list(), []);
+  const kpis = useFetch(() => kpisApi.list(false), []);
+
+  const all = useMemo(() => goals.data?.data ?? [], [goals.data]);
+  const branches = useMemo(() => {
+    const seen = new Map<number, string>();
+    for (const g of all) if (g.branch?.id && g.branch.name) seen.set(g.branch.id, g.branch.name);
+    return [...seen.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [all]);
 
   if (!accessLoading && !has(GOALS_READ)) {
     return <NoAccess area={t('goals.area', 'goals and KPIs')} permission={GOALS_READ} />;
   }
 
-  const kpis = data?.data ?? [];
-  const canCreate = data?.can.create ?? false;
+  // A branch's overview: its own goals and the whole company's, which it serves too.
+  const chosen: Goal[] = branch === ALL ? all : all.filter((g) => g.level === 'workspace' || g.branch?.id === Number(branch));
+  const sorted = [...chosen].sort((a, b) => ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict));
+  const counts = ORDER.map((v) => [v, chosen.filter((g) => g.verdict === v).length] as const).filter(([, n]) => n > 0);
+  const watched = (kpis.data?.data ?? []).filter((k) => branch === ALL || !k.branch || k.branch.id === Number(branch));
+  const canCreate = goals.data?.can.create ?? false;
   const add = (
-    <Button onClick={() => setAdding(true)} data-testid="kpi-add">
+    <Button onClick={() => setAdding(true)} data-testid="goal-add">
       <Icon name="plus" />
-      {t('goals.new', 'Add KPI')}
+      {t('goals.goal.new', 'Add a goal')}
     </Button>
   );
 
@@ -53,139 +72,94 @@ export default function GoalsPage() {
     <div className="space-y-6">
       <AdminHeader
         title={t('goals.title', 'Goals')}
-        description={t('goals.description', 'The numbers the company watches, what they should reach, and whether they did.')}
+        description={t('goals.overview.description', 'Whether the company is getting where it wants to be, and what its numbers say.')}
         action={
           <>
-            {(canCreate || archived) && (
-              <Button variant="outline" onClick={() => setArchived((a) => !a)} aria-pressed={archived}>
-                {archived ? t('goals.showCurrent', 'Show current') : t('goals.showArchived', 'Show archived')}
-              </Button>
-            )}
-            {canCreate && !archived && kpis.length > 0 && add}
+            <Button variant="outline" onClick={() => window.print()} className="print:hidden">
+              <Icon name="print" />
+              {t('goals.overview.print', 'Print')}
+            </Button>
+            {canCreate && all.length > 0 && add}
           </>
         }
       />
+      <GoalsTabs />
 
-      {error ? (
-        <LoadProblem forbidden={forbidden} message={t('goals.error.list', 'The KPIs could not be loaded.')} onRetry={() => void refetch()} area={t('goals.area', 'goals and KPIs')} />
-      ) : loading && data === null ? (
-        <div className="h-64 animate-pulse rounded-lg bg-muted" aria-busy="true" />
-      ) : kpis.length === 0 ? (
-        archived ? (
-          <EmptyState title={t('goals.empty.archived', 'Nothing is archived')} />
-        ) : (
+      {branches.length > 0 && (
+        <div className="max-w-xs">
+          <Choice
+            id="goals-branch"
+            label={t('goals.overview.for', 'For')}
+            value={branch}
+            onChange={setBranch}
+            options={[{ value: ALL, label: t('goals.form.company', 'The whole company') }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+          />
+        </div>
+      )}
+
+      <section className="space-y-3" aria-labelledby="goals-getting-there">
+        <h2 id="goals-getting-there" className="text-lg font-semibold">
+          {t('goals.overview.q1', 'Are we getting there?')}
+        </h2>
+        {goals.error ? (
+          <LoadProblem forbidden={goals.forbidden} message={t('goals.goal.error.list', 'The goals could not be loaded.')} onRetry={() => void goals.refetch()} area={t('goals.area', 'goals and KPIs')} />
+        ) : goals.loading && goals.data === null ? (
+          <div className="h-40 animate-pulse rounded-lg bg-muted" aria-busy="true" />
+        ) : chosen.length === 0 ? (
           <EmptyState
-            title={t('goals.empty.title', 'No KPIs yet')}
+            title={t('goals.goal.empty.title', 'No goals yet')}
             description={
               canCreate
-                ? t('goals.empty.manager', 'Start with one number that matters, such as what you invoiced each month. Whity can count it from your own records.')
-                : t('goals.empty.reader', 'The people who run this workspace add the numbers to watch. They appear here.')
+                ? t('goals.goal.empty.manager', 'Write down one thing the company wants to reach, by when, and how you will know. Its progress is then set against the time gone.')
+                : t('goals.goal.empty.reader', 'The people who run this workspace set its goals. They appear here.')
             }
             action={canCreate ? add : undefined}
           />
-        )
-      ) : (
-        <>
-          <div className="hidden overflow-x-auto rounded-lg border sm:block">
-            <table className="w-full text-sm" data-testid="kpi-table">
-              <thead>
-                <tr className="border-b bg-muted/40 [&>th]:h-12 [&>th]:px-3 [&>th]:font-medium">
-                  <th className="text-start">{t('goals.col.name', 'KPI')}</th>
-                  <th className="text-end">{t('goals.col.last', 'Last full period')}</th>
-                  <th className="text-end">{t('goals.col.running', 'So far')}</th>
-                  <th className="text-end">{t('goals.col.target', 'Target')}</th>
-                  <th className="text-start">{t('goals.col.verdict', 'Result')}</th>
-                  <th className="text-start">{t('goals.col.owner', 'Owner')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {kpis.map((k) => (
-                  <KpiRow key={k.id} kpi={k} name={localName(k.names, k.name)} onOpen={() => router.push(`/goals/kpis/${k.id}`)} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <ul className="divide-y rounded-lg border sm:hidden" data-testid="kpi-rows">
-            {kpis.map((k) => (
+        ) : (
+          <>
+            <ul className="flex flex-wrap gap-2" data-testid="goals-counts">
+              {counts.map(([verdict, n]) => (
+                <li key={verdict} className="flex items-center gap-2 rounded-lg border px-3 py-2">
+                  <GoalVerdictBadge verdict={verdict} />
+                  <bdi dir="ltr" className="font-mono text-sm tabular-nums">
+                    {n}
+                  </bdi>
+                </li>
+              ))}
+            </ul>
+            <GoalRows goals={sorted} testId="goals-overview" />
+          </>
+        )}
+      </section>
+
+      <section className="space-y-3" aria-labelledby="goals-business">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="goals-business" className="text-lg font-semibold">
+            {t('goals.overview.q2', 'What is the business doing?')}
+          </h2>
+          <Link href="/goals/kpis" className="text-sm underline-offset-4 hover:underline print:hidden">
+            {t('goals.overview.allKpis', 'All KPIs')}
+          </Link>
+        </div>
+        {kpis.error ? (
+          <LoadProblem forbidden={kpis.forbidden} message={t('goals.error.list', 'The KPIs could not be loaded.')} onRetry={() => void kpis.refetch()} area={t('goals.area', 'goals and KPIs')} />
+        ) : watched.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('goals.overview.noKpis', 'No numbers are watched here yet.')}</p>
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {watched.map((k) => (
               <li key={k.id}>
-                <Link href={`/goals/kpis/${k.id}`} className="grid min-h-16 gap-1 px-4 py-3">
-                  <span className="flex items-baseline justify-between gap-3">
-                    <UserText className="min-w-0 font-medium">{localName(k.names, k.name)}</UserText>
-                    {(k.last_complete ?? k.latest) && <KpiAmount value={k.last_complete ?? k.latest} kpi={k} className="font-medium" />}
-                  </span>
-                  <span className="flex items-center justify-between gap-3">
-                    <PeriodLine kpi={k} />
-                    <VerdictBadge verdict={k.verdict} />
-                  </span>
-                </Link>
+                <button type="button" className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2 text-start hover:bg-muted/40" onClick={() => router.push(`/goals/kpis/${k.id}`)}>
+                  <UserText className="min-w-0 font-medium">{localName(k.names, k.name)}</UserText>
+                  <VerdictBadge verdict={k.verdict} />
+                </button>
               </li>
             ))}
           </ul>
-        </>
-      )}
+        )}
+      </section>
 
-      {adding && <NewKpiDialog onOpenChange={setAdding} onSaved={(kpi) => router.push(`/goals/kpis/${kpi.id}`)} />}
+      {adding && <NewGoalDialog onOpenChange={setAdding} onSaved={(goal) => router.push(`/goals/${goal.id}`)} />}
     </div>
-  );
-}
-
-function PeriodLine({ kpi }: { kpi: Kpi }) {
-  const t = useTranslation('admin');
-  const period = usePeriodLabel();
-  const cadence = useCadenceLabel();
-  const value = kpi.last_complete ?? kpi.latest;
-  if (!value) return <span className="text-sm text-muted-foreground">{cadence(kpi.cadence)}</span>;
-  const label = period(value, kpi.cadence);
-  return <span className="text-sm text-muted-foreground">{value.running ? t('goals.soFar', '{period}, so far', { period: label }) : label}</span>;
-}
-
-function KpiRow({ kpi, name, onOpen }: { kpi: Kpi; name: string; onOpen: () => void }) {
-  const t = useTranslation('admin');
-  const dates = useDateDisplay();
-  const cadence = useCadenceLabel();
-  const period = usePeriodLabel();
-  const running = kpi.latest?.running ? kpi.latest : null;
-
-  return (
-    <tr className="h-12 cursor-pointer border-b last:border-b-0 hover:bg-muted/40 [&>td]:px-3 [&>td]:py-2" onClick={onOpen} data-testid={`kpi-row-${kpi.id}`}>
-      <td>
-        <Link href={`/goals/kpis/${kpi.id}`} className="font-medium underline-offset-4 hover:underline" onClick={(e) => e.stopPropagation()}>
-          <UserText>{name}</UserText>
-        </Link>
-        <span className="block text-muted-foreground">
-          {cadence(kpi.cadence)}
-          {kpi.branch && (
-            <>
-              {' · '}
-              {kpi.branch.name ? <UserText>{kpi.branch.name}</UserText> : t('goals.branchGone', 'a branch that was deleted')}
-            </>
-          )}
-          {kpi.count_failed && ` · ${t('goals.stale', 'the last count didn’t work')}`}
-        </span>
-      </td>
-      <td className="text-end">
-        {kpi.last_complete ? (
-          <>
-            <KpiAmount value={kpi.last_complete} kpi={kpi} className="font-medium" />
-            <span className="block text-muted-foreground">{period(kpi.last_complete, kpi.cadence)}</span>
-          </>
-        ) : (
-          <span className="text-muted-foreground">{t('goals.notCounted', 'Not counted yet')}</span>
-        )}
-      </td>
-      <td className="text-end">{running ? <KpiAmount value={running} kpi={kpi} /> : null}</td>
-      <td className="text-end">
-        {kpi.target && (
-          <>
-            {kpi.target.value ? <KpiNumber value={kpi.target.value} kpi={kpi} /> : <span className="text-muted-foreground">{t('goals.hidden', 'Number hidden')}</span>}
-            <span className="block text-muted-foreground">{t('goals.by', 'by {date}', { date: dates.date(kpi.target.by_date) ?? '' })}</span>
-          </>
-        )}
-      </td>
-      <td>
-        <VerdictBadge verdict={kpi.verdict} />
-      </td>
-      <td>{kpi.owner ? <UserText>{kpi.owner.name}</UserText> : <span className="text-muted-foreground">{t('goals.form.noOwner', 'No owner')}</span>}</td>
-    </tr>
   );
 }
