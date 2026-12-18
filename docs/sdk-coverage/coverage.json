@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.222.0",
+    "sdk_version": "1.223.0",
     "core_version": "0.2.36",
     "updated": "2026-12-15",
     "ratings": {
@@ -1091,6 +1091,10 @@
                 {
                     "what": "Contribute\\WorkspaceMetrics: a plugin's own numbers as KPIs with targets, counted every night and shown only to people who hold the data's permission, with Metrics\\Metric, MetricRequest and MetricValue",
                     "since": "1.221"
+                },
+                {
+                    "what": "KPIs by the workspace's own periods (terms, fiscal years) with Metrics\\Metric::PERIOD and the Metrics\\PeriodCalendars host service a plugin keeps its calendar in step with, and for a unit with the units beneath it with Metrics\\CountsByOu",
+                    "since": "1.223"
                 }
             ],
             "missing": [

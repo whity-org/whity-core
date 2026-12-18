@@ -88536,6 +88536,475 @@
                 ]
             }
         },
+        "/api/v1/kpis/calendars": {
+            "get": {
+                "operationId": "get_api_v1_kpis_calendars",
+                "summary": "List period calendars",
+                "tags": [
+                    "goals"
+                ],
+                "description": "The workspace's own calendars, such as terms or fiscal years, each with its periods, earliest first. A KPI with the `period` cadence is counted for each period of one. `plugin` names the app that keeps a calendar in step with its own dates; only that app changes it.",
+                "responses": {
+                    "200": {
+                        "description": "The calendars",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/KpiPeriodCalendar"
+                                            }
+                                        },
+                                        "can": {
+                                            "type": "object",
+                                            "properties": {
+                                                "manage": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "manage"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "can"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_kpis_calendars",
+                "summary": "Add a period calendar",
+                "tags": [
+                    "goals"
+                ],
+                "description": "A name and its periods, each with a first and last day. Periods never overlap.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KpiPeriodCalendarRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The calendar",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiPeriodCalendar"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The workspace has as many calendars as it can",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/kpis/calendars/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_kpis_calendars_id",
+                "summary": "Remove a period calendar",
+                "tags": [
+                    "goals"
+                ],
+                "description": "Refused while a KPI is counted by it, archived ones included, or when an app keeps it.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Removed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "deleted": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "deleted"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such calendar",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A KPI is counted by it, or an app keeps it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_api_v1_kpis_calendars_id",
+                "summary": "Change a period calendar",
+                "tags": [
+                    "goals"
+                ],
+                "description": "Renames it and replaces its periods with the list given: a period sent with its `id` keeps it, one left out is removed. Numbers already counted keep their days.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/KpiPeriodCalendarRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The calendar",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/KpiPeriodCalendar"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such calendar",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "An app keeps this calendar",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/kpis/choices": {
             "get": {
                 "operationId": "get_api_v1_kpis_choices",
@@ -194968,13 +195437,64 @@
                         "enum": [
                             "week",
                             "month",
-                            "quarter"
+                            "quarter",
+                            "period"
+                        ]
+                    },
+                    "period_calendar": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "For the `period` cadence: the calendar whose periods it is counted for.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "names": {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "names"
                         ]
                     },
                     "branch": {
+                        "description": "The branch or team it is about; its id is null once the branch was deleted.",
                         "nullable": true,
                         "type": "object",
-                        "description": "The branch or team it is about; its id is null once the branch was deleted.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "ou": {
+                        "description": "The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted.",
+                        "nullable": true,
+                        "type": "object",
                         "properties": {
                             "id": {
                                 "type": "integer",
@@ -195100,7 +195620,9 @@
                     "currency",
                     "direction",
                     "cadence",
+                    "period_calendar",
                     "branch",
+                    "ou",
                     "owner",
                     "shown_to_all",
                     "archived",
@@ -195170,12 +195692,17 @@
                                         "enum": [
                                             "week",
                                             "month",
-                                            "quarter"
+                                            "quarter",
+                                            "period"
                                         ]
                                     }
                                 },
                                 "by_branch": {
                                     "type": "boolean"
+                                },
+                                "by_ou": {
+                                    "type": "boolean",
+                                    "description": "It can be counted for a unit and every unit beneath it."
                                 },
                                 "counts_past": {
                                     "type": "boolean"
@@ -195189,6 +195716,7 @@
                                 "direction",
                                 "cadences",
                                 "by_branch",
+                                "by_ou",
                                 "counts_past"
                             ]
                         }
@@ -195229,6 +195757,36 @@
                             ]
                         }
                     },
+                    "calendars": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "names"
+                            ]
+                        }
+                    },
                     "currency": {
                         "type": "string"
                     }
@@ -195237,6 +195795,7 @@
                     "metrics",
                     "people",
                     "branches",
+                    "calendars",
                     "currency"
                 ]
             },
@@ -195265,6 +195824,19 @@
                     "period_to": {
                         "type": "string",
                         "format": "date"
+                    },
+                    "period_names": {
+                        "nullable": true,
+                        "description": "For the `period` cadence: the calendar period's name, such as 2026/27 Term 1.",
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "running": {
                         "type": "boolean",
@@ -195319,12 +195891,177 @@
                     "note",
                     "period_from",
                     "period_to",
+                    "period_names",
                     "running",
                     "value",
                     "source",
                     "by",
                     "at",
                     "other_currencies"
+                ]
+            },
+            "KpiPeriod": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "key": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The app's own name for it; null for one made in the settings."
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "starts_on": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "ends_on": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "id",
+                    "key",
+                    "name",
+                    "names",
+                    "starts_on",
+                    "ends_on"
+                ]
+            },
+            "KpiPeriodCalendar": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "plugin": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The app that keeps it in step with its own dates; null for one made in the settings."
+                    },
+                    "kpi_count": {
+                        "type": "integer",
+                        "description": "KPIs counted by it, archived ones included."
+                    },
+                    "periods": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/KpiPeriod"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "names",
+                    "plugin",
+                    "kpi_count",
+                    "periods"
+                ]
+            },
+            "KpiPeriodCalendarRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "description": "Text, or {\"en\": \u2026, \"ar\": \u2026}. Text alone is English.",
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "periods": {
+                        "type": "array",
+                        "maxItems": 500,
+                        "description": "Every period, none overlapping another.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "To keep a period already there."
+                                },
+                                "name": {
+                                    "description": "Text, or {\"en\": \u2026, \"ar\": \u2026}. Text alone is English.",
+                                    "oneOf": [
+                                        {
+                                            "type": "string"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "en": {
+                                                    "type": "string"
+                                                },
+                                                "ar": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                },
+                                "starts_on": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "description": "Its first day."
+                                },
+                                "ends_on": {
+                                    "type": "string",
+                                    "format": "date",
+                                    "description": "Its last day, included."
+                                }
+                            },
+                            "required": [
+                                "name",
+                                "starts_on",
+                                "ends_on"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "name"
                 ]
             },
             "KpiRecord": {
@@ -195412,13 +196149,64 @@
                         "enum": [
                             "week",
                             "month",
-                            "quarter"
+                            "quarter",
+                            "period"
+                        ]
+                    },
+                    "period_calendar": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "For the `period` cadence: the calendar whose periods it is counted for.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "names": {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "names"
                         ]
                     },
                     "branch": {
+                        "description": "The branch or team it is about; its id is null once the branch was deleted.",
                         "nullable": true,
                         "type": "object",
-                        "description": "The branch or team it is about; its id is null once the branch was deleted.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "ou": {
+                        "description": "The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted.",
+                        "nullable": true,
+                        "type": "object",
                         "properties": {
                             "id": {
                                 "type": "integer",
@@ -195550,7 +196338,9 @@
                     "currency",
                     "direction",
                     "cadence",
+                    "period_calendar",
                     "branch",
+                    "ou",
                     "owner",
                     "shown_to_all",
                     "archived",
@@ -195630,14 +196420,25 @@
                         "enum": [
                             "week",
                             "month",
-                            "quarter"
+                            "quarter",
+                            "period"
                         ],
-                        "description": "How often there is a number: every `week`, `month` or `quarter`."
+                        "description": "How often there is a number: every `week`, `month` or `quarter`, or each `period` of a calendar."
+                    },
+                    "period_calendar_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "For the `period` cadence: a calendar from GET /api/kpis/calendars."
                     },
                     "branch_id": {
                         "type": "integer",
                         "nullable": true,
                         "description": "The branch or team it is about; the whole workspace when null."
+                    },
+                    "ou_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "A unit it is about, counted with every unit beneath it. Not with `branch_id`."
                     },
                     "owner_profile_id": {
                         "type": "integer",
@@ -195798,6 +196599,19 @@
                         "type": "string",
                         "format": "date"
                     },
+                    "period_names": {
+                        "nullable": true,
+                        "description": "For the `period` cadence: the calendar period's name, such as 2026/27 Term 1.",
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "string"
+                            },
+                            "ar": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "running": {
                         "type": "boolean",
                         "description": "The period isn't over, or wasn't when this was counted."
@@ -195847,6 +196661,7 @@
                 "required": [
                     "period_from",
                     "period_to",
+                    "period_names",
                     "running",
                     "value",
                     "source",
