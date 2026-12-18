@@ -20,7 +20,10 @@ final class ScreenSnapshotPrinterTest extends TestCase
         $this->printer = new ScreenSnapshotPrinter();
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param array<string, mixed> $extra
+     * @return array<string, mixed>
+     */
     private static function snapshot(array $extra = []): array
     {
         return $extra + [
