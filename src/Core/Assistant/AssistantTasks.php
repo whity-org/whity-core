@@ -104,7 +104,7 @@ final class AssistantTasks
         );
         $stmt->execute([':tenant_id' => $tenantId, ':profile' => $profileId]);
 
-        return array_map(fn (array $row): array => $this->present($this->refresh($row)), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_map(fn (array $row): array => $this->present($this->refresh($row)), $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
     /** @return array<string, mixed>|null */
@@ -365,7 +365,7 @@ final class AssistantTasks
               WHERE id = :id AND tenant_id = :tenant_id'
         );
         $stmt->execute([
-            ':steps' => (string) json_encode(array_values($steps), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            ':steps' => (string) json_encode($steps, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ':status' => $status,
             ':message' => $message,
             ':id' => $id,

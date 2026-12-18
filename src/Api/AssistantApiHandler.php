@@ -96,7 +96,7 @@ final class AssistantApiHandler
         if ($tenantId === null || $profile === null) {
             return Response::error('Unauthenticated', 401);
         }
-        if (is_object($actor) && is_string($actor->agent_principal_id ?? null) && $actor->agent_principal_id !== '') {
+        if (is_string($actor->agent_principal_id ?? null) && $actor->agent_principal_id !== '') {
             return Response::error('This is for a person, not an agent', 403);
         }
 
