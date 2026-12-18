@@ -8793,6 +8793,44 @@ final class CoreApiSchemas
                 'key' => self::str(),
                 'hidden' => ['type' => 'boolean'],
             ], ['key', 'hidden'])),
+            // WHIT-1633: the Whity app's morning briefing, one line per area the caller may see.
+            'BriefingSection' => self::object([
+                'key' => ['type' => 'string', 'description' => 'approvals, waiting, overdue_invoices, appointments_today, customers_waiting or goals_off_track'],
+                'count' => self::int(),
+                'oldest_at' => self::str(true),
+                'oldest_days' => self::int(true),
+                'first_at' => self::str(true),
+                'unconfirmed' => self::int(true),
+                'items' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+            ], ['key', 'count']),
+            'BriefingResponse' => self::dataEnvelope(self::object([
+                'name' => self::str(true),
+                'sections' => ['type' => 'array', 'items' => SchemaBuilder::ref('BriefingSection')],
+                'unavailable' => ['type' => 'array', 'items' => self::str()],
+            ], ['name', 'sections', 'unavailable'])),
+            // WHIT-1633: work handed to the person's assistant agent, and where each call stands.
+            'AssistantTask' => self::object([
+                'id' => self::int(),
+                'kind' => self::str(),
+                'status' => ['type' => 'string', 'enum' => ['running', 'waiting', 'done', 'partly_done', 'failed', 'declined', 'nothing_to_do', 'off']],
+                'message' => self::str(true),
+                'counts' => self::object([
+                    'total' => self::int(), 'waiting' => self::int(), 'done' => self::int(), 'failed' => self::int(), 'declined' => self::int(),
+                ], ['total', 'waiting', 'done', 'failed', 'declined']),
+                'steps' => ['type' => 'array', 'items' => self::object([
+                    'ref' => self::str(true),
+                    'proposal_id' => self::int(true),
+                    'status' => self::str(true),
+                    'error' => self::str(true),
+                ], ['ref', 'proposal_id', 'status', 'error'])],
+                'created_at' => self::str(true),
+                'updated_at' => self::str(true),
+            ], ['id', 'kind', 'status', 'counts', 'steps']),
+            'AssistantTaskListResponse' => self::listEnvelope('AssistantTask'),
+            'AssistantTaskResponse' => self::dataEnvelope(SchemaBuilder::ref('AssistantTask')),
+            'AssistantTaskRequest' => self::object([
+                'kind' => ['type' => 'string', 'enum' => ['invoices.resend_overdue']],
+            ], ['kind']),
             'WaitingListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingRow')],
                 'counts' => self::object([
@@ -19266,6 +19304,53 @@ final class CoreApiSchemas
                     ],
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/briefing',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What needs the caller today, one line per area they may see (the Whity app\'s morning briefing)',
+                    'description' => 'Counts and the one telling fact per line, never amounts. An area the caller may not read is left out; '
+                        . 'one that fails is named in `unavailable` and the rest is still served. Not for agents.',
+                    'tags' => ['inbox'],
+                    'responses' => [
+                        200 => self::jsonResponse('The lines', 'BriefingResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/assistant/tasks',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The work the caller handed to their assistant, newest first',
+                    'description' => 'Each call it made waits in Approvals, ran, or failed; a step that waited takes its proposal\'s outcome.',
+                    'tags' => ['me'],
+                    'responses' => [
+                        200 => self::jsonResponse('The hand-offs', 'AssistantTaskListResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/assistant/tasks',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Hand work to the caller\'s assistant, which runs it now as their workspace agent',
+                    'description' => 'The calls go through the agent\'s grant: Off refuses, Ask first leaves proposals in Approvals, Allowed runs them. '
+                        . 'The workspace\'s assistant is added from the core.whity-assistant preset the first time someone who may manage agents uses it (409 otherwise).',
+                    'tags' => ['me'],
+                    'request' => 'AssistantTaskRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('Where it stands', 'AssistantTaskResponse'),
+                        409 => self::errorResponse('The assistant is not on in this workspace, or is paused'),
+                        422 => self::errorResponse('An unknown kind'),
                     ] + self::authErrors(),
                 ],
             ],

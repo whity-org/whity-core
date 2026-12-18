@@ -9230,6 +9230,55 @@ $router->register('POST',   '/api/me/agents/{id:\d+}/credentials',         [$myA
 $agentActionsHandler = new \Whity\Api\AgentActionsApiHandler($agentActions, $mcpToolsCallHandler, $agentProposals, $auditLogger, $mcpToolCatalogue);
 $router->register('GET',  '/api/me/agent-actions',                      [$agentActionsHandler, 'list'], null);
 $router->register('POST', '/api/me/agent-actions/{id:\d+}/undo',        [$agentActionsHandler, 'undo'], null);
+
+// WHIT-1633: the Whity app. The morning briefing reads each area from the
+// service that owns it, as the person; a hand-off runs as the person's
+// assistant agent (preset core.whity-assistant) through the same calls an
+// agent makes over MCP, so grants, Approvals, undo and audit are the agents'
+// own. Never on the MCP surface.
+$assistantMay = static fn (int $tenantId, int $profileId, string $permission): bool
+    => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId);
+$assistantBriefing = new \Whity\Core\Assistant\Briefing(\Whity\Core\Assistant\BriefingAreas::core(
+    $assistantMay,
+    static fn (int $tenantId): \DateTimeZone => $calendarBookingService->settingsFor($tenantId)->zone,
+    $agentProposals,
+    $inboxSourceRegistry,
+    $accountingInvoices,
+    $calendarBookingRepository,
+    $kpis,
+    static fn (int $tenantId, int $profileId): \Whity\Core\Goals\KpiViewer => new \Whity\Core\Goals\KpiViewer(
+        $profileId,
+        static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+        $ouReachResolver->reachFor($tenantId, $profileId),
+    ),
+));
+$assistantTasks = new \Whity\Core\Assistant\AssistantTasks(
+    $db->getPdo(),
+    new \Whity\Core\Agent\AgentRepository($db->getPdo()),
+    $agentAssignments,
+    $agentPresetRegistry,
+    $agentProposals,
+    $assistantMay,
+    static fn (\Whity\Mcp\Auth\McpPrincipal $agent, string $tool, array $arguments): mixed => $mcpToolsCallHandler->callAsAgent($agent, $tool, $arguments),
+    static fn (string $method, string $path): ?string => $toolDeriver->toolNameForRoute($method, $path),
+    static fn (int $tenantId): array => $accountingInvoices->list($tenantId, ['side' => 'sale', 'status' => 'overdue'], 200),
+    static fn (int $tenantId, int $invoiceId): ?string => $accountingInvoiceSending->suggestedAddress($tenantId, $invoiceId),
+    static fn (int $tenantId): string => str_starts_with(strtolower(trim((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::LOCALE] ?? 'en'))), 'ar') ? 'ar' : 'en',
+);
+$assistantHandler = new \Whity\Api\AssistantApiHandler(
+    $assistantBriefing,
+    $assistantTasks,
+    static function (int $tenantId, int $profileId) use ($db): ?string {
+        $stmt = $db->getPdo()->prepare('SELECT display_name FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+        $name = trim((string) $stmt->fetchColumn());
+
+        return $name === '' ? null : (string) preg_split('/\s+/u', $name)[0];
+    },
+);
+$router->register('GET',  '/api/me/briefing',        [$assistantHandler, 'briefing'], null);
+$router->register('GET',  '/api/me/assistant/tasks', [$assistantHandler, 'tasks'],    null);
+$router->register('POST', '/api/me/assistant/tasks', [$assistantHandler, 'start'],    null);
 $mcpHandlers = [
     'initialize'              => new InitializeHandler(listChanged: true),
     // WHIT-708: required of every 2026-07-28 server.

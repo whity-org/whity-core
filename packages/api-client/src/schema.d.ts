@@ -13240,6 +13240,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/assistant/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The work the caller handed to their assistant, newest first
+         * @description Each call it made waits in Approvals, ran, or failed; a step that waited takes its proposal's outcome.
+         */
+        get: operations["get_api_v1_me_assistant_tasks"];
+        put?: never;
+        /**
+         * Hand work to the caller's assistant, which runs it now as their workspace agent
+         * @description The calls go through the agent's grant: Off refuses, Ask first leaves proposals in Approvals, Allowed runs them. The workspace's assistant is added from the core.whity-assistant preset the first time someone who may manage agents uses it (409 otherwise).
+         */
+        post: operations["post_api_v1_me_assistant_tasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/audit-logs": {
         parameters: {
             query?: never;
@@ -13274,6 +13298,26 @@ export interface paths {
         post?: never;
         /** Back early: end your away period at once */
         delete: operations["delete_api_v1_me_away"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What needs the caller today, one line per area they may see (the Whity app's morning briefing)
+         * @description Counts and the one telling fact per line, never amounts. An area the caller may not read is left out; one that fails is named in `unavailable` and the rest is still served. Not for agents.
+         */
+        get: operations["get_api_v1_me_briefing"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -24320,6 +24364,38 @@ export interface components {
                 problem: string | null;
             };
         };
+        AssistantTask: {
+            id: number;
+            kind: string;
+            /** @enum {string} */
+            status: "running" | "waiting" | "done" | "partly_done" | "failed" | "declined" | "nothing_to_do" | "off";
+            message?: string | null;
+            counts: {
+                total: number;
+                waiting: number;
+                done: number;
+                failed: number;
+                declined: number;
+            };
+            steps: {
+                ref: string | null;
+                proposal_id: number | null;
+                status: string | null;
+                error: string | null;
+            }[];
+            created_at?: string | null;
+            updated_at?: string | null;
+        };
+        AssistantTaskListResponse: {
+            data: components["schemas"]["AssistantTask"][];
+        };
+        AssistantTaskRequest: {
+            /** @enum {string} */
+            kind: "invoices.resend_overdue";
+        };
+        AssistantTaskResponse: {
+            data: components["schemas"]["AssistantTask"];
+        };
         AuditLogEntry: {
             id: number;
             /**
@@ -24625,6 +24701,25 @@ export interface components {
         };
         BrandingResponse: {
             data: components["schemas"]["Branding"];
+        };
+        BriefingResponse: {
+            data: {
+                name: string | null;
+                sections: components["schemas"]["BriefingSection"][];
+                unavailable: string[];
+            };
+        };
+        BriefingSection: {
+            /** @description approvals, waiting, overdue_invoices, appointments_today, customers_waiting or goals_off_track */
+            key: string;
+            count: number;
+            oldest_at?: string | null;
+            oldest_days?: number | null;
+            first_at?: string | null;
+            unconfirmed?: number | null;
+            items?: {
+                [key: string]: unknown;
+            }[];
         };
         BuildIdentityResponse: {
             commit: string | null;
@@ -113684,6 +113779,167 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_assistant_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hand-offs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTaskListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_assistant_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Where it stands */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTaskResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The assistant is not on in this workspace, or is paused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An unknown kind */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_audit_logs: {
         parameters: {
             query?: {
@@ -113953,6 +114209,71 @@ export interface operations {
                 };
             };
             /** @description You aren't away */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_briefing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
             404: {
                 headers: {
                     [name: string]: unknown;
