@@ -1,6 +1,6 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import type { PluginFeature } from '@/lib/plugin-features';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
 import {
@@ -94,6 +94,9 @@ function PluginFeatureScreen() {
   const featureId = Array.isArray(params.featureId)
     ? params.featureId[0]
     : params.featureId;
+  // #2861: a blocks screen's selectors keep their values in the URL, so a
+  // filtered screen can be bookmarked, shared or linked to.
+  const urlQuery = useSearchParams()?.toString() ?? '';
 
   const { features, isLoading } = usePluginFeatures();
   // The `plugin` domain, not `admin`: this screen is the host every plugin
@@ -167,7 +170,7 @@ function PluginFeatureScreen() {
             plugin: feature.plugin,
           })}
         />
-        <BlockRenderer blocks={feature.blocks ?? []} />
+        <BlockRenderer blocks={feature.blocks ?? []} urlQuery={urlQuery} />
       </div>
     );
   }

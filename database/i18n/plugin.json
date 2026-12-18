@@ -120,6 +120,7 @@
         "blocks.secretField.saved": "Saved. It will not be shown again.",
         "blocks.secretField.saving": "Saving…",
         "blocks.select.placeholder": "Select {label}",
+        "blocks.selector.all": "All",
         "blocks.timeline.empty": "No events recorded.",
         "blocks.unsupported": "Unsupported block: {type}",
         "crud.capability.forbidden.create": "You do not have permission to create records here.",
