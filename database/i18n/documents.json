@@ -1033,6 +1033,7 @@
         "preflight.why.template_unpublished": "This template hasn't been published yet",
         "preflight.why.unprintable_block": "The template has a plugin block that can't print here",
         "print.attachment": "Attached: {name}",
+        "print.chart.target": "Target",
         "print.continued": "{title} · continued",
         "print.date": "Date",
         "print.madeFrom": "Made from version {version} · SHA-256 {hash}",

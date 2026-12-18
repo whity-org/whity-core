@@ -806,7 +806,7 @@ export interface ActionButtonBlock {
 // ---- SP4 chart block (WC-240) ----
 
 /**
- * Leaf: a bar/line/area/pie chart whose rows are fetched at runtime from
+ * Leaf: a bar/line/area/pie/bullet chart whose rows are fetched at runtime from
  * `source`. Each series picks one of the five semantic `--chart-1..5` design
  * tokens by number — never a raw hex/rgb value, so a plugin cannot smuggle
  * CSS through this prop. `xField` names the category/label field in each row
@@ -815,12 +815,27 @@ export interface ActionButtonBlock {
 export interface ChartBlock {
   type: 'chart';
   source: string;
-  chartType: 'bar' | 'line' | 'area' | 'pie';
+  chartType: 'bar' | 'line' | 'area' | 'pie' | 'bullet';
   series: { key: string; label: string; color: 1 | 2 | 3 | 4 | 5 }[];
   xField?: string;
   emptyText?: string;
   params?: SourceParam[];
+  /** #2858, `bullet` only (required there): each row's value. */
+  valueField?: string;
+  /** #2858, `bullet` only (required there): each row's target, drawn as a tick. */
+  targetField?: string;
+  /** #2858, `bullet` only: 1–3 band thresholds, lowest first. */
+  bandFields?: string[];
+  /** #2858, bar/line/area: up to 3 target lines, a fixed `value` or a `valueField` read from the first row. */
+  referenceLines?: ChartReferenceLine[];
+  /** #2858, bar/area: draw the series on top of each other. */
+  stacked?: boolean;
 }
+
+/** #2858: one target line on a chart — exactly one of `value` and `valueField`. */
+export type ChartReferenceLine =
+  | { value: number; valueField?: never; label: string }
+  | { valueField: string; value?: never; label: string };
 
 /**
  * WC-532 A7: the master control. A dropdown populated from an owned collection

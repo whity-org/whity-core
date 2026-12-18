@@ -9552,7 +9552,11 @@ final class CoreApiSchemas
             ], ['data']),
             'DocumentEmbedChartResponse' => self::object([
                 'data' => self::object([
-                    'points' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => ['type' => 'number']], ['label', 'value'])],
+                    'points' => ['type' => 'array', 'items' => self::object([
+                        'label' => self::str(),
+                        'value' => ['type' => 'number'],
+                        'target' => ['type' => 'number', 'description' => 'The value this point is measured against, when the source has one (#2858)'],
+                    ], ['label', 'value'])],
                     'value_label' => self::str(),
                     'subtitle' => self::str() + ['description' => 'What the series covers, for example Last 6 months, in the caller language'],
                 ], ['points']),

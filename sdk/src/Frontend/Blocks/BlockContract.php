@@ -52,7 +52,7 @@ namespace Whity\Sdk\Frontend\Blocks;
  * array{
  *   container: bool,                          // may carry child blocks (see childSlots())
  *   props: array<string, array{              // prop name => its rule
- *     type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList',
+ *     type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'chartReferenceLineList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList',
  *     required: bool,
  *     values?: list<string|int>,             // allowed set for enum / intEnum
  *   }>,
@@ -60,7 +60,7 @@ namespace Whity\Sdk\Frontend\Blocks;
  * ```
  *
  * @phpstan-type PropRule array{
- *   type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList',
+ *   type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'chartReferenceLineList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'itemActionList'|'blockId'|'contextPath'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList',
  *   required: bool,
  *   values?: list<string|int>,
  * }
@@ -391,11 +391,22 @@ final class BlockContract
             'chart' => ['container' => false, 'props' => [
                 'source'    => ['type' => 'apiPath',         'required' => true],
                 'chartType' => ['type' => 'enum',            'required' => true,
-                    'values' => ['bar', 'line', 'area', 'pie']],
+                    'values' => ['bar', 'line', 'area', 'pie', 'bullet']],
                 'series'    => ['type' => 'chartSeriesList', 'required' => true],
                 'xField'    => ['type' => 'string',          'required' => false],
                 'emptyText' => ['type' => 'string',          'required' => false],
                 'params'    => ['type' => 'sourceParamList', 'required' => false],
+                // #2858: a value against its target and bands. `bullet` draws
+                // one horizontal row per data row: `valueField` in series 1's
+                // colour, `targetField` as a tick, `bandFields` (up to three
+                // thresholds, lowest first) as neutral tints. Bullet-only.
+                'valueField'  => ['type' => 'string',     'required' => false],
+                'targetField' => ['type' => 'string',     'required' => false],
+                'bandFields'  => ['type' => 'stringList', 'required' => false],
+                // #2858: target lines on bar, line and area; series stacked on
+                // bar and area. The cross-prop rules are in BlockValidator.
+                'referenceLines' => ['type' => 'chartReferenceLineList', 'required' => false],
+                'stacked'        => ['type' => 'bool',                   'required' => false],
             ]],
             // WC-532 A7: the MASTER control. Populates a dropdown from an
             // owned collection `source` (ownership-checked like dataTable) and

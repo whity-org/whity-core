@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.222.0";
+export const SDK_VERSION = "1.223.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -245,11 +245,16 @@ export const BLOCK_CONTRACT = {
     slots: [],
     props: {
       "source": { kind: "apiPath", required: true },
-      "chartType": { kind: "enum", required: true, values: ["bar","line","area","pie"] },
+      "chartType": { kind: "enum", required: true, values: ["bar","line","area","pie","bullet"] },
       "series": { kind: "chartSeriesList", required: true },
       "xField": { kind: "string", required: false },
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
+      "valueField": { kind: "string", required: false },
+      "targetField": { kind: "string", required: false },
+      "bandFields": { kind: "stringList", required: false },
+      "referenceLines": { kind: "chartReferenceLineList", required: false },
+      "stacked": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },

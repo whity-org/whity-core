@@ -101,6 +101,41 @@ final class DashboardValidatorTest extends TestCase
         self::assertStringContainsString('not chart', implode(' ', $errors));
     }
 
+    /** #2858: a chart widget may be a bullet chart, a value against its target and bands. */
+    public function testAChartWidgetAcceptsABulletChart(): void
+    {
+        $bullet = [
+            'type' => 'chart', 'source' => '/api/salons/attainment', 'chartType' => 'bullet',
+            'xField' => 'branch', 'valueField' => 'attainment', 'targetField' => 'target', 'bandFields' => ['warning', 'fair'],
+            'series' => [['key' => 'attainment', 'label' => 'Attainment', 'color' => 1]],
+        ];
+        $widget = self::widget([
+            'id' => 'attainment', 'kind' => 'chart', 'source' => '/api/salons/attainment',
+            'title' => ['en' => 'Attainment', 'ar' => 'نسبة الإنجاز'], 'blocks' => [$bullet],
+        ]);
+        self::assertSame([], DashboardValidator::widgetErrors($widget));
+
+        // The block's own rules still apply inside a widget: a bullet needs its target.
+        unset($bullet['targetField']);
+        $errors = DashboardValidator::widgetErrors(['blocks' => [$bullet]] + $widget);
+        self::assertStringContainsString("needs 'targetField'", implode(' ', $errors));
+    }
+
+    /** #2858: a target line and stacking on a chart widget's bar chart. */
+    public function testAChartWidgetAcceptsTargetLinesAndStacking(): void
+    {
+        $widget = self::widget([
+            'id' => 'bookings-by-day', 'kind' => 'chart', 'source' => '/api/salons/by-day',
+            'title' => ['en' => 'Bookings by day', 'ar' => 'الحجوزات حسب اليوم'],
+            'blocks' => [[
+                'type' => 'chart', 'source' => '/api/salons/by-day', 'chartType' => 'bar', 'xField' => 'day', 'stacked' => true,
+                'referenceLines' => [['value' => 40, 'label' => 'Target']],
+                'series' => [['key' => 'kept', 'label' => 'Kept', 'color' => 1], ['key' => 'missed', 'label' => 'Missed', 'color' => 2]],
+            ]],
+        ]);
+        self::assertSame([], DashboardValidator::widgetErrors($widget));
+    }
+
     public function testEveryDataBlockReadsTheWidgetsOwnSource(): void
     {
         $errors = DashboardValidator::widgetErrors(self::widget(['blocks' => [

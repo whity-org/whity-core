@@ -1699,6 +1699,151 @@ final class BlockValidatorTest extends TestCase
         $this->assertFalse(BlockContract::isContainer('chart'));
     }
 
+    // ==================== #2858: bullet, target lines, stacking ====================
+
+    /**
+     * @param array<string, mixed> $props
+     * @return array{ok: bool, errors: list<string>}
+     */
+    private static function chart(array $props): array
+    {
+        return BlockValidator::validate([[
+            'type' => 'chart',
+            'source' => '/api/uikit/demo/rows',
+            'series' => [['key' => 'attainment', 'label' => 'Attainment', 'color' => 1]],
+        ] + $props]);
+    }
+
+    /**
+     * @param array<string, mixed> $props
+     * @return array<string, mixed>
+     */
+    private static function bullet(array $props = []): array
+    {
+        return $props + [
+            'chartType' => 'bullet',
+            'xField' => 'unit',
+            'valueField' => 'attainment',
+            'targetField' => 'target',
+        ];
+    }
+
+    public function testABulletChartWithValueTargetAndBandsIsValid(): void
+    {
+        $this->assertSame(['ok' => true, 'errors' => []], self::chart(self::bullet(['bandFields' => ['warning', 'fair', 'good']])));
+        $this->assertSame(['ok' => true, 'errors' => []], self::chart(self::bullet()));
+    }
+
+    public function testABulletChartNeedsItsLabelValueAndTargetFields(): void
+    {
+        foreach (['xField', 'valueField', 'targetField'] as $field) {
+            $props = self::bullet();
+            unset($props[$field]);
+            $result = self::chart($props);
+            $this->assertFalse($result['ok'], $field);
+            $this->assertStringContainsString("needs '{$field}'", implode(' | ', $result['errors']));
+        }
+    }
+
+    public function testABulletChartTakesExactlyOneSeries(): void
+    {
+        $result = BlockValidator::validate([self::bullet() + [
+            'type' => 'chart',
+            'source' => '/api/uikit/demo/rows',
+            'series' => [
+                ['key' => 'attainment', 'label' => 'Attainment', 'color' => 1],
+                ['key' => 'other', 'label' => 'Other', 'color' => 2],
+            ],
+        ]]);
+
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString('exactly one series', implode(' | ', $result['errors']));
+    }
+
+    public function testBandFieldsHoldOneToThreeStrings(): void
+    {
+        foreach ([[], ['a', 'b', 'c', 'd']] as $bands) {
+            $result = self::chart(self::bullet(['bandFields' => $bands]));
+            $this->assertFalse($result['ok'], (string) count($bands));
+            $this->assertStringContainsString('bandFields', implode(' | ', $result['errors']));
+        }
+        $result = self::chart(self::bullet(['bandFields' => [60]]));
+        $this->assertFalse($result['ok']);
+    }
+
+    public function testBulletPropsAreRefusedOnOtherChartTypes(): void
+    {
+        foreach (['valueField' => 'v', 'targetField' => 't', 'bandFields' => ['b']] as $prop => $value) {
+            $result = self::chart(['chartType' => 'bar', 'xField' => 'unit', $prop => $value]);
+            $this->assertFalse($result['ok'], $prop);
+            $this->assertStringContainsString("'chart.{$prop}' is for a bullet chart, not bar", implode(' | ', $result['errors']));
+        }
+    }
+
+    public function testReferenceLinesOnBarLineAndArea(): void
+    {
+        $lines = [
+            ['value' => 70, 'label' => 'Target'],
+            ['value' => 59.5, 'label' => 'Warning'],
+            ['valueField' => 'target', 'label' => 'From the data'],
+        ];
+        foreach (['bar', 'line', 'area'] as $chartType) {
+            $this->assertSame(
+                ['ok' => true, 'errors' => []],
+                self::chart(['chartType' => $chartType, 'xField' => 'unit', 'referenceLines' => $lines]),
+                $chartType,
+            );
+        }
+        foreach (['pie', 'bullet'] as $chartType) {
+            $props = $chartType === 'bullet' ? self::bullet() : ['chartType' => 'pie', 'xField' => 'unit'];
+            $result = self::chart($props + ['referenceLines' => [['value' => 1, 'label' => 'x']]]);
+            $this->assertFalse($result['ok'], $chartType);
+            $this->assertStringContainsString("is for bar, line and area charts, not {$chartType}", implode(' | ', $result['errors']));
+        }
+    }
+
+    public function testAReferenceLineNeedsExactlyOneOfValueAndValueFieldAndALabel(): void
+    {
+        $bad = [
+            'neither' => ['label' => 'Target'],
+            'both' => ['value' => 1, 'valueField' => 'target', 'label' => 'Target'],
+            'no label' => ['value' => 1],
+            'string value' => ['value' => '70', 'label' => 'Target'],
+            'empty field' => ['valueField' => '', 'label' => 'Target'],
+            'unknown key' => ['value' => 1, 'label' => 'Target', 'color' => '#ff0000'],
+            'not an object' => 'Target',
+        ];
+        foreach ($bad as $name => $line) {
+            $result = self::chart(['chartType' => 'line', 'referenceLines' => [$line]]);
+            $this->assertFalse($result['ok'], $name);
+            $this->assertStringContainsString('referenceLines[0]', implode(' | ', $result['errors']), $name);
+        }
+    }
+
+    public function testReferenceLinesAreANonEmptyListOfAtMostThree(): void
+    {
+        $line = ['value' => 1, 'label' => 'x'];
+        foreach ([[], [$line, $line, $line, $line], ['a' => $line]] as $lines) {
+            $result = self::chart(['chartType' => 'bar', 'referenceLines' => $lines]);
+            $this->assertFalse($result['ok']);
+            $this->assertStringContainsString('referenceLines', implode(' | ', $result['errors']));
+        }
+    }
+
+    public function testStackedIsForBarAndAreaOnly(): void
+    {
+        foreach (['bar', 'area'] as $chartType) {
+            $this->assertSame(['ok' => true, 'errors' => []], self::chart(['chartType' => $chartType, 'stacked' => true]), $chartType);
+        }
+        foreach (['line', 'pie'] as $chartType) {
+            $result = self::chart(['chartType' => $chartType, 'stacked' => true]);
+            $this->assertFalse($result['ok'], $chartType);
+            $this->assertStringContainsString("'chart.stacked' is for bar and area charts, not {$chartType}", implode(' | ', $result['errors']));
+        }
+        $result = self::chart(['chartType' => 'bar', 'stacked' => 'yes']);
+        $this->assertFalse($result['ok']);
+    }
+
     // ==================== SP3 interactive block types (WC-233) ====================
 
     /**
