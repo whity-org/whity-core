@@ -57,6 +57,10 @@ final class AuditSentences
      *   audit.sentence.agent_proposal_approved = {actor} approved a suggestion
      *   audit.sentence.agent_proposal_declined = {actor} declined a suggestion
      *   audit.sentence.agent_updated = {actor} changed agent {target}
+     *   audit.sentence.ai_key_removed = {actor} removed an AI provider key
+     *   audit.sentence.ai_key_rotated = {actor} replaced an AI provider key
+     *   audit.sentence.ai_key_set = {actor} added an AI provider key
+     *   audit.sentence.ai_key_sharing_changed = {actor} changed whether workspaces use the operator's AI keys
      *   audit.sentence.api_key_changed = {actor} changed API key {target}
      *   audit.sentence.api_key_created = {actor} made API key {target}
      *   audit.sentence.api_key_revoked = {actor} revoked API key {target}
@@ -260,6 +264,10 @@ final class AuditSentences
         'agent.proposal.approved' => '{actor} approved a suggestion',
         'agent.proposal.declined' => '{actor} declined a suggestion',
         'agent.updated' => '{actor} changed agent {target}',
+        'ai.key.removed' => '{actor} removed an AI provider key',
+        'ai.key.rotated' => '{actor} replaced an AI provider key',
+        'ai.key.set' => '{actor} added an AI provider key',
+        'ai.key.sharing_changed' => '{actor} changed whether workspaces use the operator\'s AI keys',
         'api_key.changed' => '{actor} changed API key {target}',
         'api_key.created' => '{actor} made API key {target}',
         'api_key.revoked' => '{actor} revoked API key {target}',
@@ -459,7 +467,7 @@ final class AuditSentences
         'security' => ['auth.', 'security.', 'email.verification.', 'profile_email.', 'api_key.', 'webhook.', 'connection.'],
         'people' => ['tenant.invitation.', 'user.', 'user_group.', 'role.', 'ou.', 'delegation.', 'relation.'],
         'documents' => ['documents.', 'document.', 'data_type.', 'forms.', 'form.', 'route.'],
-        'agents' => ['agent.', 'mcp.'],
+        'agents' => ['agent.', 'mcp.', 'ai.'],
         'plugins' => ['plugin.'],
         'billing' => ['billing.', 'plan.', 'subscription.'],
         'workspace' => ['tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.', 'platform.'],

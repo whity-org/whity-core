@@ -45,6 +45,9 @@ final class SecretLocations
             SecretRef::instanceSetting(BotCheck::SETTING_SECRET, 'Public form bot-check secret'),
             SecretRef::instanceSettingJsonField(VapidKeys::SETTING_KEY, 'private', 'Web push private key'),
             SecretRef::workspaceSetting('notifications.%.credentials_encrypted', 'Notification channel credentials'),
+            SecretRef::instanceSetting(\Whity\Core\Ai\AiKeys::keySetting('anthropic'), 'Anthropic API key'),
+            SecretRef::instanceSetting(\Whity\Core\Ai\AiKeys::keySetting('google'), 'Google Gemini API key'),
+            SecretRef::workspaceSetting('ai.%.key_encrypted', 'Workspace AI provider keys'),
             // Where migration 294 moves the inbound email secret.
             SecretRef::workspaceSetting('messaging.inbound_secret_encrypted', 'Inbound email webhook secrets (settings)'),
         ];

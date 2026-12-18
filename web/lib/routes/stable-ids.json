@@ -83,6 +83,7 @@
     "feature-flags": "/admin/settings/feature-flags",
     "security": "/admin/settings/security",
     "error-tracking": "/admin/settings/error-tracking",
+    "ai-models": "/admin/settings/ai-models",
     "fields": "/admin/settings/fields",
     "import": "/admin/settings/import",
     "devices": "/licensing",

@@ -770,6 +770,8 @@ final class TenantOwnedTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // AI model usage (WHIT-1631). Every query binds tenant_id.
+        'ai_usage' => '447_create_ai_usage.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
         // published option versions and price checks never change (triggers).
         'prop_catalogs' => '382_create_proposal_catalog.php',

@@ -3101,6 +3101,29 @@ $router->register('GET',   '/api/settings/error-tracking',     [$errorsHandler, 
 // Write-only, like the SMTP password: the DSN is a credential and is never read back.
 $router->register('PUT',   '/api/settings/error-tracking/dsn', [$errorsHandler, 'setDsn'], null, null, CorePermissions::SETTINGS_MANAGE);
 
+// WHIT-1631: Settings › AI models. The Anthropic and Google keys, write-only
+// like the DSN above: the operator's (system workspace) and a workspace's own,
+// each with a Test connection that costs nothing (a token count). The handler
+// checks settings:manage, and the system workspace for the operator's routes.
+$aiServices = \Whity\Core\Ai\AiServices::build($db->getPdo(), $secretStore, $auditLogger, \Whity\Core\Ai\AiServices::environment());
+$aiSettingsHandler = new \Whity\Api\AiSettingsApiHandler(
+    $aiServices->keys,
+    $aiServices->providers,
+    $aiServices->ledger,
+    new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo()),
+    $roleChecker
+);
+$router->register('GET',    '/api/settings/ai',                             [$aiSettingsHandler, 'instanceStatus'],     null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT',    '/api/settings/ai/keys/{provider:[a-z]+}',      [$aiSettingsHandler, 'setInstanceKey'],     null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('DELETE', '/api/settings/ai/keys/{provider:[a-z]+}',      [$aiSettingsHandler, 'removeInstanceKey'],  null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('POST',   '/api/settings/ai/keys/{provider:[a-z]+}/test', [$aiSettingsHandler, 'testInstanceKey'],    null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT',    '/api/settings/ai/sharing',                     [$aiSettingsHandler, 'setSharing'],         null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('GET',    '/api/workspace/ai',                            [$aiSettingsHandler, 'workspaceStatus'],    null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT',    '/api/workspace/ai/keys/{provider:[a-z]+}',     [$aiSettingsHandler, 'setWorkspaceKey'],    null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('DELETE', '/api/workspace/ai/keys/{provider:[a-z]+}',     [$aiSettingsHandler, 'removeWorkspaceKey'], null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('POST',   '/api/workspace/ai/keys/{provider:[a-z]+}/test',[$aiSettingsHandler, 'testWorkspaceKey'],   null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('PUT',    '/api/workspace/ai/default-provider',           [$aiSettingsHandler, 'setDefaultProvider'], null, null, CorePermissions::SETTINGS_MANAGE);
+
 // 12. Languages API (WC-i18n). i18n language management and user language preference.
 // GET /api/v1/languages — public endpoint, returns list of available languages (no auth required).
 // GET /api/v1/settings/language — authenticated, returns user's language preference.

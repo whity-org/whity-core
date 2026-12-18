@@ -177,6 +177,19 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'PATCH /api/errors/{id}',
         'GET /api/settings/error-tracking',
         'PUT /api/settings/error-tracking/dsn',
+        // WHIT-1631: AI provider keys (write-only) and the workspace's model
+        // choice. OpenAPI components land with a documentation task, per the
+        // KNOWN_UNDOCUMENTED-first path.
+        'GET /api/settings/ai',
+        'PUT /api/settings/ai/keys/{provider}',
+        'DELETE /api/settings/ai/keys/{provider}',
+        'POST /api/settings/ai/keys/{provider}/test',
+        'PUT /api/settings/ai/sharing',
+        'GET /api/workspace/ai',
+        'PUT /api/workspace/ai/keys/{provider}',
+        'DELETE /api/workspace/ai/keys/{provider}',
+        'POST /api/workspace/ai/keys/{provider}/test',
+        'PUT /api/workspace/ai/default-provider',
     ];
 
     public function testEveryLiveRouteIsDocumentedOrOptedOut(): void

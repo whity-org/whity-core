@@ -230,7 +230,7 @@ final class SettingsApiHandlerTabsRealEngineTest extends TestCase
         $tabs = $this->tabIds($this->handler->tabs($this->requestAs($profileId, $this->tenantId)));
 
         $this->assertSame(
-            ['general', 'branding', 'owners', 'customer-area'],
+            ['general', 'branding', 'owners', 'customer-area', 'ai-models'],
             $tabs,
             'settings:manage in a non-system tenant must not reveal Sign-up/Email/Storage.'
         );
@@ -246,7 +246,7 @@ final class SettingsApiHandlerTabsRealEngineTest extends TestCase
         $tabs = $this->tabIds($this->handler->tabs($this->requestAs($profileId, 0)));
 
         $this->assertSame(
-            ['general', 'branding', 'signup', 'email', 'storage', 'feature-flags', 'error-tracking'],
+            ['general', 'branding', 'signup', 'email', 'storage', 'feature-flags', 'error-tracking', 'ai-models'],
             $tabs
         );
     }
