@@ -148,6 +148,7 @@ final class CoreApiSchemas
             self::planRoutes(),
             self::billingRoutes(),
             self::subscriptionRoutes(),
+            self::aiUsageRoutes(),
             self::featureRoutes(),
             self::documentSourceRoutes(),
             self::documentCollabRoutes(),
@@ -6985,6 +6986,16 @@ final class CoreApiSchemas
             ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode']),
             'SubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('Subscription')),
             'SelfSubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('SelfSubscription')),
+            // WHIT-1642: GET /api/ai/usage. Calls and tokens only: the ledger keeps no cost.
+            'AiUsageCounts' => self::object(self::aiUsageCounts(), array_keys(self::aiUsageCounts())),
+            'AiUsageResponse' => self::dataEnvelope(self::object([
+                'since' => self::date(),
+                'totals' => SchemaBuilder::ref('AiUsageCounts'),
+                'by_provider' => self::aiUsageRows(['provider']),
+                'by_model' => self::aiUsageRows(['provider', 'model']),
+                'by_purpose' => self::aiUsageRows(['purpose']),
+                'by_day' => self::aiUsageRows(['day']),
+            ], ['since', 'totals', 'by_provider', 'by_model', 'by_purpose', 'by_day'])),
             // All fields optional. plan_id applies a plan (materialising its
             // entitlements); null clears a billing column.
             'SubscriptionPutRequest' => self::object([
@@ -18265,6 +18276,30 @@ final class CoreApiSchemas
     }
 
     /**
+     * What the workspace's AI model calls used (WHIT-1642). Read only, behind
+     * `settings:read`, and only the calling workspace's own usage.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function aiUsageRoutes(): array
+    {
+        return [
+            self::permissionRoute('GET', '/api/ai/usage', 'settings:read', [
+                'summary' => 'The workspace\'s AI usage by provider, model, purpose and day',
+                'description' => 'Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace\'s own usage ledger. Days are UTC dates. No prompts, answers, keys or people.',
+                'tags' => ['settings'],
+                'parameters' => [
+                    self::queryParam('since', 'string', 'A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s AI usage', 'AiUsageResponse'),
+                    422 => self::errorResponse('since is not a date, or outside the allowed range'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
      * Subscription (billing-state) routes (WC-billing): operator set/read of a
      * tenant's subscription (gated `subscriptions:manage` + system tenant) and the
      * tenant-self read (gated `settings:read`, payment-wall exempt).
@@ -24287,6 +24322,39 @@ final class CoreApiSchemas
     private static function dataEnvelope(array $itemSchema): array
     {
         return self::object(['data' => $itemSchema], ['data']);
+    }
+
+    /**
+     * The counts every AI usage row carries (WHIT-1642).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function aiUsageCounts(): array
+    {
+        return [
+            'calls' => self::int(),
+            'input_tokens' => self::int(),
+            'output_tokens' => self::int(),
+            'cache_read_tokens' => self::int(),
+            'cache_write_tokens' => self::int(),
+        ];
+    }
+
+    /**
+     * A list of AI usage rows grouped by these string keys (`day` is a date).
+     *
+     * @param list<string> $keys
+     * @return array<string, mixed>
+     */
+    private static function aiUsageRows(array $keys): array
+    {
+        $properties = [];
+        foreach ($keys as $key) {
+            $properties[$key] = $key === 'day' ? self::date() : self::str();
+        }
+        $properties += self::aiUsageCounts();
+
+        return ['type' => 'array', 'items' => self::object($properties, array_keys($properties))];
     }
 
     /**

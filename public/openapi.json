@@ -13417,6 +13417,104 @@
                 ]
             }
         },
+        "/api/v1/ai/usage": {
+            "get": {
+                "operationId": "get_api_v1_ai_usage",
+                "summary": "The workspace's AI usage by provider, model, purpose and day",
+                "tags": [
+                    "settings"
+                ],
+                "description": "Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace's own usage ledger. Days are UTC dates. No prompts, answers, keys or people.",
+                "parameters": [
+                    {
+                        "name": "since",
+                        "in": "query",
+                        "required": false,
+                        "description": "A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The workspace's AI usage",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AiUsageResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "since is not a date, or outside the allowed range",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/app-messages": {
             "get": {
                 "operationId": "get_api_v1_app_messages",
@@ -164213,6 +164311,204 @@
                         },
                         "required": [
                             "revokedCredentials"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AiUsageCounts": {
+                "type": "object",
+                "properties": {
+                    "calls": {
+                        "type": "integer"
+                    },
+                    "input_tokens": {
+                        "type": "integer"
+                    },
+                    "output_tokens": {
+                        "type": "integer"
+                    },
+                    "cache_read_tokens": {
+                        "type": "integer"
+                    },
+                    "cache_write_tokens": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "calls",
+                    "input_tokens",
+                    "output_tokens",
+                    "cache_read_tokens",
+                    "cache_write_tokens"
+                ]
+            },
+            "AiUsageResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "since": {
+                                "type": "string",
+                                "format": "date",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                            },
+                            "totals": {
+                                "$ref": "#/components/schemas/AiUsageCounts"
+                            },
+                            "by_provider": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "provider": {
+                                            "type": "string"
+                                        },
+                                        "calls": {
+                                            "type": "integer"
+                                        },
+                                        "input_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "output_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_read_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_write_tokens": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "provider",
+                                        "calls",
+                                        "input_tokens",
+                                        "output_tokens",
+                                        "cache_read_tokens",
+                                        "cache_write_tokens"
+                                    ]
+                                }
+                            },
+                            "by_model": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "provider": {
+                                            "type": "string"
+                                        },
+                                        "model": {
+                                            "type": "string"
+                                        },
+                                        "calls": {
+                                            "type": "integer"
+                                        },
+                                        "input_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "output_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_read_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_write_tokens": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "provider",
+                                        "model",
+                                        "calls",
+                                        "input_tokens",
+                                        "output_tokens",
+                                        "cache_read_tokens",
+                                        "cache_write_tokens"
+                                    ]
+                                }
+                            },
+                            "by_purpose": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "purpose": {
+                                            "type": "string"
+                                        },
+                                        "calls": {
+                                            "type": "integer"
+                                        },
+                                        "input_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "output_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_read_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_write_tokens": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "purpose",
+                                        "calls",
+                                        "input_tokens",
+                                        "output_tokens",
+                                        "cache_read_tokens",
+                                        "cache_write_tokens"
+                                    ]
+                                }
+                            },
+                            "by_day": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "day": {
+                                            "type": "string",
+                                            "format": "date",
+                                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                                        },
+                                        "calls": {
+                                            "type": "integer"
+                                        },
+                                        "input_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "output_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_read_tokens": {
+                                            "type": "integer"
+                                        },
+                                        "cache_write_tokens": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "day",
+                                        "calls",
+                                        "input_tokens",
+                                        "output_tokens",
+                                        "cache_read_tokens",
+                                        "cache_write_tokens"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "since",
+                            "totals",
+                            "by_provider",
+                            "by_model",
+                            "by_purpose",
+                            "by_day"
                         ]
                     }
                 },
