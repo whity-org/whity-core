@@ -59,16 +59,18 @@ final class AiUsageApiHandler
             return Response::error('Insufficient permissions', 403, ['required' => CorePermissions::SETTINGS_READ]);
         }
 
-        $today = gmdate('Y-m-d', ($this->clock)());
+        $now = ($this->clock)();
+        $midnight = $now - ($now % 86400);
+        $today = gmdate('Y-m-d', $midnight);
         $since = self::query($request)['since'] ?? null;
         if ($since === null || $since === '') {
-            $since = gmdate('Y-m-d', strtotime($today . ' -' . self::DEFAULT_DAYS . ' days UTC'));
+            $since = gmdate('Y-m-d', $midnight - self::DEFAULT_DAYS * 86400);
         } else {
             $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $since, new \DateTimeZone('UTC'));
             if ($parsed === false || $parsed->format('Y-m-d') !== $since) {
                 return Response::error('Validation failed', 422, ['since' => 'since is a date written YYYY-MM-DD.']);
             }
-            $earliest = gmdate('Y-m-d', strtotime($today . ' -' . self::MAX_DAYS . ' days UTC'));
+            $earliest = gmdate('Y-m-d', $midnight - self::MAX_DAYS * 86400);
             if ($since < $earliest || $since > $today) {
                 return Response::error('Validation failed', 422, ['since' => 'since is between ' . $earliest . ' and ' . $today . '.']);
             }
