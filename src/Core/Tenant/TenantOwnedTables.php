@@ -57,6 +57,7 @@ final class TenantOwnedTables
         'ou_role_assignments' => '008_create_ou_role_assignments.php',
         'resource_role_assignments' => '088_create_resource_role_assignments.php',
         'permission_delegations' => '014_create_permission_delegations.php',
+        'assistant_tasks' => '450_create_assistant_tasks.php',
         'audit_log' => '016_create_audit_log.php',
         'away_periods' => '251_add_two_admin_resets_and_away.php',
         'persons' => '018_create_persons.php',

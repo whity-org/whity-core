@@ -316,6 +316,30 @@ final class ToolDeriver
     }
 
     /**
+     * The tool name of the route registered as `$method $path` (the path as
+     * registered, e.g. `/api/accounting/invoices/{id:\d+}/send`), or null when
+     * that route declares no schema and so is no tool (WHIT-1633: the Whity
+     * app's assistant calls core's operations by name, like any agent).
+     */
+    public function toolNameForRoute(string $method, string $path): ?string
+    {
+        $plain = static fn (string $p): string => (string) preg_replace('#^/api/v\d+/#', '/api/', $p);
+        $wanted = $plain($this->sanitizePath($path)['path']);
+        foreach ($this->mergedDeclarations() as $decl) {
+            $schema = $decl['schema'] ?? null;
+            if (!is_array($schema) || $schema === [] || strtoupper((string) ($decl['method'] ?? '')) !== strtoupper($method)) {
+                continue;
+            }
+            ['path' => $cleanPath] = $this->sanitizePath((string) ($decl['path'] ?? ''));
+            if ($plain($cleanPath) === $wanted) {
+                return $this->toolName($decl);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Return the merged list of schema-bearing declarations (static + router).
      *
      * Result is stored in {@see self::$declarationsCache} so the Router is

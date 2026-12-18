@@ -94751,6 +94751,188 @@
                 }
             }
         },
+        "/api/v1/me/assistant/tasks": {
+            "get": {
+                "operationId": "get_api_v1_me_assistant_tasks",
+                "summary": "The work the caller handed to their assistant, newest first",
+                "tags": [
+                    "me"
+                ],
+                "description": "Each call it made waits in Approvals, ran, or failed; a step that waited takes its proposal's outcome.",
+                "responses": {
+                    "200": {
+                        "description": "The hand-offs",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssistantTaskListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_assistant_tasks",
+                "summary": "Hand work to the caller's assistant, which runs it now as their workspace agent",
+                "tags": [
+                    "me"
+                ],
+                "description": "The calls go through the agent's grant: Off refuses, Ask first leaves proposals in Approvals, Allowed runs them. The workspace's assistant is added from the core.whity-assistant preset the first time someone who may manage agents uses it (409 otherwise).",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AssistantTaskRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Where it stands",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AssistantTaskResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The assistant is not on in this workspace, or is paused",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "An unknown kind",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/audit-logs": {
             "get": {
                 "operationId": "get_api_v1_me_audit_logs",
@@ -95106,6 +95288,78 @@
                     },
                     "422": {
                         "description": "Yourself as the delegate, someone outside the workspace, bad dates, or nothing to hand over",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/briefing": {
+            "get": {
+                "operationId": "get_api_v1_me_briefing",
+                "summary": "What needs the caller today, one line per area they may see (the Whity app's morning briefing)",
+                "tags": [
+                    "inbox"
+                ],
+                "description": "Counts and the one telling fact per line, never amounts. An area the caller may not read is left out; one that fails is named in `unavailable` and the rest is still served. Not for agents.",
+                "responses": {
+                    "200": {
+                        "description": "The lines",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BriefingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -164872,6 +165126,145 @@
                     "data"
                 ]
             },
+            "AssistantTask": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "running",
+                            "waiting",
+                            "done",
+                            "partly_done",
+                            "failed",
+                            "declined",
+                            "nothing_to_do",
+                            "off"
+                        ]
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "counts": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "done": {
+                                "type": "integer"
+                            },
+                            "failed": {
+                                "type": "integer"
+                            },
+                            "declined": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "total",
+                            "waiting",
+                            "done",
+                            "failed",
+                            "declined"
+                        ]
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "ref": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "proposal_id": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "error": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "ref",
+                                "proposal_id",
+                                "status",
+                                "error"
+                            ]
+                        }
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "kind",
+                    "status",
+                    "counts",
+                    "steps"
+                ]
+            },
+            "AssistantTaskListResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AssistantTask"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "AssistantTaskRequest": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "invoices.resend_overdue"
+                        ]
+                    }
+                },
+                "required": [
+                    "kind"
+                ]
+            },
+            "AssistantTaskResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AssistantTask"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "AuditLogEntry": {
                 "type": "object",
                 "properties": {
@@ -165885,6 +166278,79 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "BriefingResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "sections": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/BriefingSection"
+                                }
+                            },
+                            "unavailable": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "sections",
+                            "unavailable"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "BriefingSection": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": "approvals, waiting, overdue_invoices, appointments_today, customers_waiting or goals_off_track"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "oldest_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "oldest_days": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "first_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "unconfirmed": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "required": [
+                    "key",
+                    "count"
                 ]
             },
             "BuildIdentityResponse": {

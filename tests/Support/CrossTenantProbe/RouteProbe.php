@@ -812,7 +812,7 @@ final class RouteProbe
     private function catalogueText(): string
     {
         $text = (string) file_get_contents($this->root . '/public/openapi.json');
-        foreach (['src', 'plugins'] as $dir) {
+        foreach (['src', 'plugins', 'database/agent-presets'] as $dir) {
             $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root . '/' . $dir, \FilesystemIterator::SKIP_DOTS));
             foreach ($files as $file) {
                 $path = str_replace('\\', '/', (string) $file);

@@ -124,6 +124,24 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
+     * Run a call for a workspace agent that core itself drives (WHIT-1633: the
+     * Whity app's assistant), exactly as if the agent had sent it over MCP:
+     * exposure, toolsets, the person's grant (Off refuses, Ask first answers
+     * with a proposal waiting in their Approvals, Allowed runs with undo), RBAC
+     * and the agent's work meter. The principal comes from the person's
+     * assignment as it is now, never from anything the app sends.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws McpException
+     */
+    public function callAsAgent(McpPrincipal $agent, string $toolName, array $arguments): mixed
+    {
+        $this->countAgentWork($agent);
+
+        return $this->run($agent, $toolName, $arguments, false);
+    }
+
+    /**
      * Undo an agent's action as the person it acted for (WHIT-812). Every check
      * runs again for them: exposure, RBAC, the inverse's own gate. When the
      * operation declared a read, undo is refused if what it would restore
