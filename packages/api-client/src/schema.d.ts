@@ -24032,6 +24032,8 @@ export interface components {
             /** @enum {integer} */
             tier: 1 | 2 | 3;
             summary: string;
+            /** @description What it acts on, in one line: number, amount in the record's own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can't say; show the summary then. */
+            subject?: string | null;
             arguments: {
                 [key: string]: unknown;
             };

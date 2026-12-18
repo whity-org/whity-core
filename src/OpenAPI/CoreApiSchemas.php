@@ -8883,6 +8883,8 @@ final class CoreApiSchemas
                 // AQ.1: 1 Ordinary, 2 Check first, 3 Needs verifying. Only Ordinary ones can be approved together.
                 'tier' => ['type' => 'integer', 'enum' => [1, 2, 3]],
                 'summary' => self::str(),
+                // WHIT-1641: what it acts on, in one line ("INV-2026-0002 · $522.00 · Example Bakery").
+                'subject' => self::str(true) + ['description' => 'What it acts on, in one line: number, amount in the record\'s own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can\'t say; show the summary then.'],
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
