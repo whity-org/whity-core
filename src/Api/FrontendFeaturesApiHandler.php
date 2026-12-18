@@ -525,6 +525,13 @@ final class FrontendFeaturesApiHandler
         // screen keeps the existing exhaustive contract unchanged.
         if ($validatedBlocks !== null) {
             $public['blocks'] = $validatedBlocks;
+            // #2864: whether the screen offers "Print or save as PDF", and on
+            // which paper. A descriptor that says nothing prints, portrait.
+            $print = is_array($feature['print'] ?? null) ? $feature['print'] : [];
+            $public['print'] = [
+                'printable' => ($print['printable'] ?? true) !== false,
+                'orientation' => ($print['orientation'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait',
+            ];
         }
 
         return $public;

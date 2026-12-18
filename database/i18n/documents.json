@@ -1042,6 +1042,8 @@
         "print.record.subtitle": "Details",
         "print.recordHidden": "A record that isn’t available to you",
         "print.reference": "Ref {reference}",
+        "print.screen.asOf": "A snapshot: every figure is as it was when this was made.",
+        "print.screen.madeBy": "Made by {name} on {date} at {time} ({zone})",
         "print.signature": "Signature",
         "record.actions.download": "Download PDF",
         "record.actions.error": "The PDF could not be fetched",

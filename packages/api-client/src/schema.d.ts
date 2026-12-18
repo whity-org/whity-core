@@ -19820,6 +19820,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/screens/{featureId}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print a blocks screen as a dated PDF snapshot
+         * @description What the screen shows now, with its selections, as a PDF headed with who made it and when (the session and the server clock, in the workspace time zone). The screen must be one GET /api/frontend/features serves the caller, of screen blocks, and not opted out with `printable: false`. Nothing is stored. One render against the workspace render limits.
+         */
+        post: operations["post_api_v1_screens_featureid_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -31865,6 +31885,11 @@ export interface components {
             blocks?: {
                 [key: string]: unknown;
             }[];
+            print?: {
+                printable: boolean;
+                /** @enum {string} */
+                orientation: "portrait" | "landscape";
+            };
         };
         FrontendFeatureListResponse: {
             data: components["schemas"]["FrontendFeature"][];
@@ -40465,6 +40490,22 @@ export interface components {
         };
         SavedSignatureResponse: {
             data: components["schemas"]["SignatureAppearance"] | null;
+        };
+        ScreenPrintRequest: {
+            /**
+             * @description The language the screen was shown in; Arabic prints right to left.
+             * @enum {string}
+             */
+            lang?: "en" | "ar";
+            /** @description The values the screen's selectors hold, printed under the header. */
+            selections?: {
+                label: string;
+                value: string;
+            }[];
+            /** @description What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300). */
+            content: {
+                [key: string]: unknown;
+            }[];
         };
         SearchGroup: {
             type: string;
@@ -148054,6 +148095,113 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_screens_featureid_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                featureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF, named after the screen and the day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such screen for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The screen opted out of printing, or the snapshot is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

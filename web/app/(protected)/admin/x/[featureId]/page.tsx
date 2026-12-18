@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useParams } from 'next/navigation';
 import type { PluginFeature } from '@/lib/plugin-features';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
@@ -11,6 +12,11 @@ import { CrudScreen } from '@/components/plugin/crud-screen';
 import { ActionScreen } from '@/components/plugin/action-screen';
 import { EmbedScreen } from '@/components/plugin/embed-screen';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
+import {
+  PrintCollector,
+  PrintCollectorProvider,
+  PrintScreenButton,
+} from '@/components/plugin/blocks/print-snapshot';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Skeleton } from '@whity/ui/skeleton';
 import { AccessDenied } from '@/components/ui/access-denied';
@@ -82,6 +88,30 @@ function PluginAccessBanner() {
   return (
     <div role="status" className="mb-6 rounded-card border border-warning/30 bg-warning-tint p-4 text-sm text-warning-text">
       {message}
+    </div>
+  );
+}
+
+/**
+ * A `screen: 'blocks'` feature, with "Print or save as PDF" unless its plugin
+ * opted out (#2864): the button prints what the blocks below show right now.
+ */
+function BlocksScreen({ feature }: { feature: PluginFeature }) {
+  const t = useTranslation('plugin');
+  // One collector per screen, kept across renders.
+  const [collector] = useState(() => new PrintCollector());
+  const printable = feature.print?.printable !== false;
+  const renderer = <BlockRenderer blocks={feature.blocks ?? []} />;
+  return (
+    <div className="space-y-8">
+      <AdminHeader
+        title={feature.label}
+        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
+          plugin: feature.plugin,
+        })}
+        action={printable ? <PrintScreenButton featureId={feature.id} collector={collector} /> : undefined}
+      />
+      {printable ? <PrintCollectorProvider collector={collector}>{renderer}</PrintCollectorProvider> : renderer}
     </div>
   );
 }
@@ -159,17 +189,7 @@ function PluginFeatureScreen() {
   }
 
   if (feature.screen === 'blocks') {
-    return (
-      <div className="space-y-8">
-        <AdminHeader
-          title={feature.label}
-          description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-            plugin: feature.plugin,
-          })}
-        />
-        <BlockRenderer blocks={feature.blocks ?? []} />
-      </div>
-    );
+    return <BlocksScreen feature={feature} />;
   }
 
   return (

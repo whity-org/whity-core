@@ -5362,6 +5362,43 @@ $formPrintoutsHandler = new \Whity\Api\FormPrintoutsApiHandler(
 );
 $router->register('GET', '/api/form-submissions/{id:\d+}/printout', [$formPrintoutsHandler, 'submission'], null, null, CorePermissions::FORMS_READ);
 $router->register('POST', '/api/document-themes/form-printout-preview', [$formPrintoutsHandler, 'themePreview'], null, null, CorePermissions::DOCUMENTS_THEMES);
+// #2864: a blocks screen as a dated PDF snapshot. Any signed-in person; the
+// screen is the gate: the handler prints only a blocks screen the
+// frontend-features gate serves this caller, and only what the person's own
+// session showed on it.
+$screenPrintHandler = new \Whity\Api\ScreenPrintApiHandler(
+    static function (\Whity\Core\Request $request) use ($frontendFeaturesHandler): array {
+        $served = $frontendFeaturesHandler->list($request);
+        if ($served->getStatusCode() !== 200) {
+            return [];
+        }
+        $decoded = json_decode($served->getBody(), true);
+
+        return is_array($decoded) && is_array($decoded['data'] ?? null) ? array_values(array_filter($decoded['data'], 'is_array')) : [];
+    },
+    new \Whity\Core\Document\Print\ScreenSnapshotPrinter(new \Whity\Core\Document\Print\ScreenPrintLabels($serverLabels)),
+    $flowDocumentRenderer,
+    static function (int $profileId, int $tenantId) use ($db): string {
+        $stmt = $db->getPdo()->prepare(
+            'SELECT p.display_name FROM profiles p JOIN memberships m ON m.profile_id = p.id AND m.tenant_id = :tenant_id WHERE p.id = :id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $profileId]);
+        $name = $stmt->fetchColumn();
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : '—';
+    },
+    static fn (int $tenantId): string => (new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()))->of($tenantId) ?? '',
+    static function (int $tenantId) use ($settingsService): \DateTimeZone {
+        $zone = (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC');
+        try {
+            return new \DateTimeZone($zone !== '' ? $zone : 'UTC');
+        } catch (\Exception) {
+            return new \DateTimeZone('UTC');
+        }
+    },
+    $documentRenderMeters,
+);
+$router->register('POST', '/api/screens/{featureId:[a-z0-9-]+}/print', [$screenPrintHandler, 'print'], null);
 // What the responses add up to, and the export. `forms:read`, which reads these rows anyway.
 $formResponsesHandler = new \Whity\Api\FormResponsesApiHandler(
     $formRepository,

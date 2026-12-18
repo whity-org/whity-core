@@ -148,6 +148,19 @@ import { submitErrorText, submitPluginAction } from '@/lib/plugin-action-submit'
 import type { ActionIssue } from '@/lib/plugin-action-submit';
 import { useToast } from '@/lib/toast-context';
 import { usePluginData } from '@/lib/use-plugin-data';
+// #2864: what each rendered block shows, collected for "Print or save as PDF".
+import {
+  PrintHeading,
+  PrintScope,
+  chartParts,
+  primaryText,
+  staticPrintParts,
+  tablePart,
+  usePrintCollecting,
+  usePrintData,
+  usePrintPart,
+  usePrintSelection,
+} from '@/components/plugin/blocks/print-snapshot';
 import {
   usePermittedActions,
   type PermittedActionCheck,
@@ -176,7 +189,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@whity/ui/tabs';
-import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { localizedText, type LocalizedText } from '@whity/ui/localized-text';
 
@@ -420,7 +433,9 @@ function GridRenderer({ block }: { block: GridBlock }) {
   return (
     <div className={cn('grid gap-4', GRID_COLUMN_CLASS[block.columns])}>
       {block.children.map((child, index) => (
-        <BlockNode key={index} block={child} />
+        <PrintScope key={index} index={index} block={child}>
+          <BlockNode block={child} />
+        </PrintScope>
       ))}
     </div>
   );
@@ -441,7 +456,9 @@ function RowRenderer({ block }: { block: RowBlock }) {
   return (
     <div className={cn('flex flex-wrap items-center gap-3', ROW_ALIGN_CLASS[align])}>
       {block.children.map((child, index) => (
-        <BlockNode key={index} block={child} />
+        <PrintScope key={index} index={index} block={child}>
+          <BlockNode block={child} />
+        </PrintScope>
       ))}
     </div>
   );
@@ -508,7 +525,11 @@ function TabsRenderer({ block }: { block: TabsBlock }) {
       </TabsList>
       {tabs.map((tab, index) => (
         <TabsContent key={index} value={value(index)} className="space-y-3">
-          <BlockList blocks={tab.children} />
+          {/* Only the open tab is mounted, so only it prints, under its label. */}
+          <PrintScope index={index}>
+            <PrintHeading text={tab.label} />
+            <BlockList blocks={tab.children} />
+          </PrintScope>
         </TabsContent>
       ))}
     </Tabs>
@@ -1347,6 +1368,9 @@ function SelectorRenderer({ block }: { block: SelectorBlock }) {
           }];
         })
       : [];
+  // #2864: the printout says what this selector was set to.
+  const chosen = options.find((opt) => opt.value === current);
+  usePrintSelection(block.name, chosen ? { label: block.label, value: chosen.label } : null);
 
   return (
     <div className="space-y-1.5" data-slot="selector">
@@ -1541,6 +1565,18 @@ function DataTableRenderer({ block }: { block: DataTableBlock }) {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
   });
+  // #2864: every row fetched, not only the page on screen.
+  usePrintData(
+    state,
+    (rows) =>
+      tablePart(
+        block.columns.map((c) => c.label),
+        rows.map((row) => block.columns.map((c) => templateRowOf(row)[c.key] ?? '')),
+        undefined,
+        (count) => t('print.moreRows', 'And {count} more rows not printed.', { count })
+      ),
+    block.emptyText
+  );
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -1646,6 +1682,16 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
     if (!(block.valueField in obj)) return null;
     return obj;
   });
+  // #2864
+  usePrintData(
+    state,
+    (obj) => {
+      const value = String(obj[block.valueField] ?? '');
+      const hint = block.hintField ? String(obj[block.hintField] ?? '') : '';
+      return [{ type: 'facts', items: [{ label: block.label, value: hint !== '' ? `${value} (${hint})` : value }] }];
+    },
+    block.emptyText
+  );
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -1889,6 +1935,17 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
   const md = useMasterDetail();
   const row = md?.rows[block.from];
   const declared = md?.recordFacts[block.from];
+  // #2864: the record's facts as they are shown.
+  const printed =
+    row === undefined || declared === undefined
+      ? null
+      : (Array.isArray(block.fields) && block.fields.length > 0
+          ? block.fields
+              .map((name) => declared.find((fact) => fact.field === name))
+              .filter((fact): fact is RecordFact => fact !== undefined)
+          : declared
+        ).map((fact) => ({ label: fact.label, value: formatFactValue(row[fact.field]) }));
+  usePrintPart(printed !== null && printed.length > 0 ? [{ type: 'facts', items: printed.slice(0, 24) }] : null);
 
   if (row === undefined || declared === undefined) {
     // The named record has not published yet (or nothing in this tree declares
@@ -2055,6 +2112,15 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
   });
+  // #2864
+  usePrintData(
+    state,
+    (rows) => {
+      const items = rows.map((row) => String(row[block.itemField] ?? ''));
+      return [{ type: 'list', ordered: block.ordered === true, items: items.slice(0, 500) }];
+    },
+    block.emptyText
+  );
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -2157,6 +2223,26 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
   });
+  // #2864: on paper a chart is grey, one bar in ink, values on the bars.
+  const numberFormat = useFormattingLocale();
+  usePrintData(
+    state,
+    (rows) =>
+      chartParts(
+        block,
+        rows.map((row) => {
+          const mapped: Record<string, string | number> = {};
+          if (block.xField !== undefined) mapped[block.xField] = String(row[block.xField] ?? '');
+          for (const s of block.series) {
+            const num = Number(row[s.key]);
+            mapped[s.key] = Number.isFinite(num) ? num : 0;
+          }
+          return mapped;
+        }),
+        (value) => new Intl.NumberFormat(numberFormat ?? 'en', { numberingSystem: 'latn' }).format(value)
+      ),
+    block.emptyText
+  );
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -2262,6 +2348,28 @@ function TimelineRenderer({ block }: { block: TimelineBlock }) {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
   });
+  // #2864: every event, in the order served, as a table.
+  usePrintData(
+    state,
+    (rows) =>
+      tablePart(
+        [t('print.timeline.when', 'When'), t('print.timeline.who', 'Who'), t('print.timeline.what', 'What'), t('print.timeline.note', 'Note')],
+        rows.map((row) => {
+          const from = block.fromField !== undefined ? String(row[block.fromField] ?? '') : '';
+          const to = block.toField !== undefined ? String(row[block.toField] ?? '') : '';
+          const action = String(row[block.actionField] ?? '');
+          return [
+            dates.dateTime(String(row[block.timestampField] ?? '')) ?? '',
+            String(row[block.actorField] ?? ''),
+            from !== '' || to !== '' ? `${action} (${from} → ${to})` : action,
+            block.noteField !== undefined ? String(row[block.noteField] ?? '') : '',
+          ];
+        }),
+        undefined,
+        (count) => t('print.moreRows', 'And {count} more rows not printed.', { count })
+      ),
+    block.emptyText
+  );
   const [page, setPage] = React.useState(1);
 
   useRefetchOnSignal(
@@ -4628,7 +4736,19 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
   // every branch, and a switch body cannot call a hook.
   const md = useMasterDetail();
   const access = useAccess();
-  if (!isBlockVisible(block, form, md, access)) {
+  const visible = isBlockVisible(block, form, md, access);
+  // #2864: a static block's print parts, from the text it actually shows (a
+  // heading bound to a record prints the record's name). Hooks, so before the
+  // early return; a hidden block reports nothing.
+  const primary = primaryText(block);
+  const shownText = useBoundText(primary.literal, primary.ref);
+  const shownHint = useBoundText(
+    block.type === 'stat' ? (block.hint ?? '') : '',
+    block.type === 'stat' ? block.hintFrom : undefined
+  );
+  const collecting = usePrintCollecting();
+  usePrintPart(visible && collecting ? staticPrintParts(block, { text: shownText, hint: shownHint }) : null, 'node');
+  if (!visible) {
     return null;
   }
   switch (block.type) {
@@ -4920,7 +5040,9 @@ function BlockList({ blocks }: { blocks: Block[] }) {
   return (
     <>
       {blocks.map((block, index) => (
-        <BlockNode key={index} block={block} />
+        <PrintScope key={index} index={index} block={block}>
+          <BlockNode block={block} />
+        </PrintScope>
       ))}
     </>
   );

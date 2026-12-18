@@ -318,6 +318,62 @@ or zoom.
 artifact, and its only input is a document id — nothing accepts raw bytes or a template, so
 the record chrome can never wrap something that was never issued.
 
+## Print or save as PDF
+
+Every blocks screen in the web app has **Print or save as PDF** in its header
+(#2864, SDK 1.223). It makes a dated snapshot of what the person sees, the
+"what the board looked like on 18 December" for minutes and audits, through
+[Whity Render](Document-Render-Service.md#screen-snapshots), and opens it in a
+new tab where the browser prints or saves it.
+
+**What it contains.** A title (the screen's label), *Made by {name} on
+{date} at {time} ({time zone})* and a line saying it is a snapshot, the values
+the screen's `selector`s hold, then each block on screen in order:
+
+| On screen | On paper |
+|---|---|
+| `section` / `card` title, `heading`, open `tab` label | a heading |
+| `text`, `markdown`, `code`, `badge` | a paragraph (bound text as shown) |
+| `alert` | an italic note |
+| `stat`, `dataStat`, `keyValue`, `recordFields` | key facts |
+| `table`, `dataTable` (every fetched row, not only the page shown), `timeline` | a table (up to 1,000 rows; a line says how many more) |
+| `list`, `dataList` | a list |
+| `chart` | one grey bar chart per series, values on the bars, the largest bar (bar and pie) or the latest point (line and area) in ink; over 40 points, a table |
+| a data block that failed or is empty | one plain line saying so |
+
+Forms and inputs, buttons, modals and drawers, `inbox`, `flow` and
+`documentViewer` do not print: a snapshot records what the screen showed, not
+what it lets a person do. A hidden block (`visibleWhen`, an access gate's other
+branch, a closed tab) prints nothing, because it is not on screen. While any
+block is still loading the button asks the person to try again in a moment.
+
+**Whose permissions.** The web app sends what it already shows; every value
+came from the person's own session, through routes that check their own
+permissions, so the PDF never shows more than they can see. The server checks
+the screen is one `GET /api/frontend/features` serves this person (else 404),
+that it is a blocks screen not opted out, and that the content is in the print
+vocabulary within its limits (`ScreenSnapshotPrinter`, else 422 naming the
+part). Who made it and when come from the session and the server clock, in the
+workspace time zone, never from the request. Each print is one render against
+the workspace's render limits; nothing is stored.
+
+**Opting out and the paper.** Two optional descriptor keys:
+
+```php
+[
+    'id' => 'orders-board', 'label' => 'Orders board', 'screen' => 'blocks',
+    'requiredPermission' => 'orders:read', 'blocks' => [/* ... */],
+    'printable' => false,              // no button, and the host refuses to print it
+    'printOrientation' => 'landscape', // or 'portrait', the default
+]
+```
+
+A mistyped value drops the descriptor like any other invalid field. The
+features endpoint serves them to the app as `print: {printable, orientation}`.
+
+**Not yet:** scheduled snapshots e-mailed to a list of people, and a print
+view of the dashboard (its cards are core components, not blocks).
+
 ## Writing a new renderer (web / mobile / desktop)
 
 A renderer is a recursive function `render(block)` that switches on `block.type`, maps each
