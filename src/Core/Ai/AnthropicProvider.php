@@ -28,7 +28,10 @@ use Whity\Sdk\Ai\ToolCall;
  *   `WHITY_AI_ANTHROPIC_BASE_URL`) gets the plain request.
  * - The model's thinking and any other block it returns come back as opaque
  *   parts and are sent back unchanged on the next turn.
- * - The key goes in `x-api-key` and nowhere else.
+ * - The key goes in `x-api-key`. Through a gateway it also goes as a bearer:
+ *   Whity ID's (ADR 0003, `<issuer>/assistant`) takes a Whity assistant key
+ *   that way and holds the Anthropic key itself, so Whity-supplied models
+ *   never need a provider key on this server.
  */
 final class AnthropicProvider implements Provider
 {
@@ -110,7 +113,14 @@ final class AnthropicProvider implements Provider
     /** @return array<string, string> */
     private function headers(string $key): array
     {
-        return ['x-api-key' => $key, 'anthropic-version' => self::API_VERSION];
+        $headers = ['x-api-key' => $key, 'anthropic-version' => self::API_VERSION];
+        if ($this->baseUrl !== self::DEFAULT_BASE_URL) {
+            // Whity ID's gateway (ADR 0003) reads its assistant key as a bearer
+            // and sends Whity's own provider key upstream in its place.
+            $headers['authorization'] = 'Bearer ' . $key;
+        }
+
+        return $headers;
     }
 
     /** @return array<string, mixed> */

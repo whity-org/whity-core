@@ -79,6 +79,15 @@ final class AnthropicProviderTest extends TestCase
         $this->assertSame('https://id.example.test/assistant/v1/messages', $this->http->last()['url']);
         $this->assertArrayNotHasKey('fallbacks', $this->http->last()['body']);
         $this->assertArrayNotHasKey('anthropic-beta', $this->http->last()['headers']);
+        // Whity ID's gateway reads its assistant key as a bearer.
+        $this->assertSame('Bearer ' . self::KEY, $this->http->last()['headers']['authorization']);
+    }
+
+    public function testAnthropicItselfGetsNoBearer(): void
+    {
+        $this->http->answer(200, self::message([['type' => 'text', 'text' => 'ok']], 'end_turn'));
+        $this->provider()->send(new ModelRequest([ModelMessage::user('Hi')]), 'claude-haiku-5-5', self::KEY);
+        $this->assertArrayNotHasKey('authorization', $this->http->last()['headers']);
     }
 
     public function testToolCallsComeBackUnrunAndThinkingIsSentBackUnchanged(): void

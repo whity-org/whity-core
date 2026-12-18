@@ -71,8 +71,10 @@ final class AiKeys
         if (!in_array($provider, self::PROVIDERS, true)) {
             return 'Unknown provider.';
         }
-        if (strlen($key) < 20 || strlen($key) > 512) {
-            return 'That does not look like a whole key: it should be between 20 and 512 characters.';
+        // 4096: a gateway's key (Whity ID's assistant key is a signed JWT) is
+        // longer than a provider's.
+        if (strlen($key) < 20 || strlen($key) > 4096) {
+            return 'That does not look like a whole key: it should be between 20 and 4096 characters.';
         }
         if (preg_match('/^[\x21-\x7E]+$/', $key) !== 1) {
             return 'A key has no spaces or line breaks. Copy it again from the provider.';

@@ -58,6 +58,30 @@ final class GeminiProviderTest extends TestCase
         $this->assertSame(12, $reply->usage->outputTokens);
     }
 
+    public function testAGatewayGetsTheSamePathsUnderItsPrefixAndTheKeyAsABearer(): void
+    {
+        $this->http->answer(200, self::answer([['text' => 'ok']], 'STOP'));
+        $this->assertArrayNotHasKey('authorization', $this->sendTo($this->provider())['headers']);
+
+        $this->http->answer(200, self::answer([['text' => 'ok']], 'STOP'));
+        $sent = $this->sendTo(new GeminiProvider(new ProviderCall($this->http, 30, 0), 'https://id.example.test/assistant/gemini/v1beta/'));
+        $this->assertSame('https://id.example.test/assistant/gemini/v1beta/models/gemini-4-neon:generateContent', $sent['url']);
+        $this->assertSame('Bearer ' . self::KEY, $sent['headers']['authorization']);
+
+        // Only https: anything else is ignored and Google itself is used.
+        $this->http->answer(200, self::answer([['text' => 'ok']], 'STOP'));
+        $sent = $this->sendTo(new GeminiProvider(new ProviderCall($this->http, 30, 0), 'http://id.example.test/assistant'));
+        $this->assertStringStartsWith('https://generativelanguage.googleapis.com/v1beta/', $sent['url']);
+    }
+
+    /** @return array{url: string, headers: array<string, string>, body: array<string, mixed>} */
+    private function sendTo(GeminiProvider $provider): array
+    {
+        $provider->send(new ModelRequest([ModelMessage::user('Hi')]), 'gemini-4-neon', self::KEY);
+
+        return $this->http->last();
+    }
+
     public function testFunctionCallsKeepTheirSignatureForTheNextTurn(): void
     {
         $call = ['functionCall' => ['name' => 'make_booking', 'args' => ['when' => '10:00']], 'thoughtSignature' => 'c2lnbmF0dXJl'];

@@ -17,8 +17,9 @@ use Whity\Core\Settings\TenantSettingsRepository;
  *
  * The environment it reads: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or
  * `GOOGLE_API_KEY` (fallback keys, see {@see AiKeys}),
- * `WHITY_AI_SHARE_INSTANCE_KEYS`, `WHITY_AI_ANTHROPIC_BASE_URL` (an https
- * gateway that speaks the Messages API, such as Whity ID's assistant gateway),
+ * `WHITY_AI_SHARE_INSTANCE_KEYS`, `WHITY_AI_ANTHROPIC_BASE_URL` and
+ * `WHITY_AI_GOOGLE_BASE_URL` (an https gateway that passes that provider's API
+ * through, such as Whity ID's assistant gateway; its key then goes as a bearer),
  * `WHITY_AI_LOCAL_COMMAND` and `WHITY_AI_TIMEOUT_SECONDS` (default 120).
  */
 final class AiServices
@@ -42,7 +43,7 @@ final class AiServices
         $providers = [];
         foreach ([
             new AnthropicProvider($call, is_string($env['WHITY_AI_ANTHROPIC_BASE_URL'] ?? null) ? $env['WHITY_AI_ANTHROPIC_BASE_URL'] : null),
-            new GeminiProvider($call),
+            new GeminiProvider($call, is_string($env['WHITY_AI_GOOGLE_BASE_URL'] ?? null) ? $env['WHITY_AI_GOOGLE_BASE_URL'] : null),
             new LocalRunnerProvider($process ?? new ProcLocalProcess(), is_string($env['WHITY_AI_LOCAL_COMMAND'] ?? null) ? $env['WHITY_AI_LOCAL_COMMAND'] : ''),
         ] as $provider) {
             $providers[$provider->id()] = $provider;

@@ -38,7 +38,7 @@ Every answer records its tokens in `ai_usage`: the workspace, provider, model, w
 ## Self-hosting
 
 - Outbound HTTPS from the app and the queue worker to `api.anthropic.com` and `generativelanguage.googleapis.com`.
-- `WHITY_AI_ANTHROPIC_BASE_URL` sends Anthropic calls to a compatible gateway (https only), such as Whity ID's assistant gateway.
+- **Two kinds of key.** A workspace's or self-hoster's own provider key goes straight to Anthropic or Google. Whity-supplied models go through Whity ID's model gateway (ADR 0003), which holds the provider keys and meters each workspace; this server never holds those. `WHITY_AI_ANTHROPIC_BASE_URL` (Whity ID's `<issuer>/assistant`) and `WHITY_AI_GOOGLE_BASE_URL` (its Gemini route, WHIT-1573) point the providers at the gateway. The key entered is then the gateway's key, sent as a bearer as well as in the provider's header. Https only; Anthropic's server-side fallbacks are left to the gateway.
 - `WHITY_AI_LOCAL_COMMAND` runs a model on the server, for example `claude -p --output-format json`. The prompt goes on stdin, without a shell. It answers text only: no tools, no streaming. It counts as an operator key, so it serves other workspaces only when sharing is on.
 
 ## For plugins and apps

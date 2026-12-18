@@ -22,7 +22,9 @@ use Whity\Sdk\Ai\ToolCall;
  * - Tiers: Gemini 4 Carbon, Neon and Hydrogen (Google's model list, 18 Dec
  *   2026: Carbon is the strongest reasoning model and replaces Argon).
  * - The key goes in the `x-goog-api-key` header, never in the address, so it
- *   can't end up in a log line that prints a URL.
+ *   can't end up in a log line that prints a URL. Through a gateway
+ *   (`WHITY_AI_GOOGLE_BASE_URL`) it also goes as a bearer, which is what
+ *   Whity ID's gateway reads.
  * - Parts come back with their `thoughtSignature`, and the model's thought
  *   parts as opaque ones; both are sent back unchanged, as function calling
  *   requires.
@@ -36,8 +38,17 @@ final class GeminiProvider implements Provider
 
     private const OUR_ID = 'whity_';
 
-    public function __construct(private readonly ProviderCall $call)
+    private readonly string $baseUrl;
+
+    /**
+     * $baseUrl (https only) points at a gateway that passes the Gemini API
+     * through under its own prefix, such as Whity ID's (WHIT-1573); it ends
+     * where Google's `/v1beta` would. Empty means Google itself.
+     */
+    public function __construct(private readonly ProviderCall $call, ?string $baseUrl = null)
     {
+        $baseUrl = rtrim($baseUrl ?? '', '/');
+        $this->baseUrl = $baseUrl !== '' && str_starts_with($baseUrl, 'https://') ? $baseUrl : self::BASE_URL;
     }
 
     public function id(): string
@@ -63,7 +74,7 @@ final class GeminiProvider implements Provider
     public function send(ModelRequest $request, string $model, string $key, ?callable $onEvent = null): ModelReply
     {
         $body = $this->body($request);
-        $base = self::BASE_URL . '/models/' . rawurlencode($model);
+        $base = $this->baseUrl . '/models/' . rawurlencode($model);
         if ($onEvent === null) {
             $answer = $this->call->post($this->id(), $base . ':generateContent', $this->headers($key), $body, $key);
             $decoded = json_decode($answer->body, true);
@@ -106,7 +117,7 @@ final class GeminiProvider implements Provider
         unset($inner['generationConfig']);
         $answer = $this->call->post(
             $this->id(),
-            self::BASE_URL . '/models/' . rawurlencode($model) . ':countTokens',
+            $this->baseUrl . '/models/' . rawurlencode($model) . ':countTokens',
             $this->headers($key),
             ['generateContentRequest' => $inner],
             $key,
@@ -124,7 +135,12 @@ final class GeminiProvider implements Provider
     /** @return array<string, string> */
     private function headers(string $key): array
     {
-        return ['x-goog-api-key' => $key];
+        // A gateway reads its own key as a bearer (Whity ID's does) and puts
+        // the provider's key in its place upstream; Google itself only needs
+        // the header.
+        return $this->baseUrl === self::BASE_URL
+            ? ['x-goog-api-key' => $key]
+            : ['x-goog-api-key' => $key, 'authorization' => 'Bearer ' . $key];
     }
 
     /** @return array<string, mixed> */
