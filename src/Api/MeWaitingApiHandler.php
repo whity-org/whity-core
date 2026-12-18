@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Throwable;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalSubjects;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Core\Inbox\InboxSourceRegistry;
 use Whity\Core\Request;
@@ -49,6 +50,8 @@ final class MeWaitingApiHandler
         private readonly InboxSourceRegistry $sources,
         private readonly AgentProposalRepository $proposals,
         private readonly ?AgentAssignmentRepository $assignments = null,
+        // WHIT-1641: what each proposal acts on, in one line.
+        private readonly ?ProposalSubjects $subjects = null,
     ) {
     }
 
@@ -99,6 +102,7 @@ final class MeWaitingApiHandler
             $principals = array_map(static fn (array $row): string => (string) $row['agent_principal_id'], $waiting);
             $names = $this->proposals->agentNames($tenantId, $principals);
             $paused = $this->assignments?->pausedPrincipals($principals, $tenantId) ?? [];
+            $subjects = $this->subjects?->for($tenantId, $waiting) ?? [];
             foreach ($waiting as $proposal) {
                 $rows[] = [
                     'key'      => 'proposal:' . $proposal['id'],
@@ -108,7 +112,8 @@ final class MeWaitingApiHandler
                         $proposal,
                         $names,
                         null,
-                        in_array((string) $proposal['agent_principal_id'], $paused, true)
+                        in_array((string) $proposal['agent_principal_id'], $paused, true),
+                        $subjects[(int) $proposal['id']] ?? null,
                     ),
                 ];
             }
