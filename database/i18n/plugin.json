@@ -28,6 +28,7 @@
         "blocks.data.empty": "No data available.",
         "blocks.data.loadError": "Failed to load data.",
         "blocks.data.refresh": "Refresh",
+        "blocks.data.updatedAgo": "Updated {when}",
         "blocks.dialog.cancel": "Cancel",
         "blocks.dialog.confirm": "Confirm",
         "blocks.documentViewer.checksum": "SHA-256 {digest}",

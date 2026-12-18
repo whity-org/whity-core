@@ -29,6 +29,7 @@
         "blocks.data.empty": "لا توجد بيانات.",
         "blocks.data.loadError": "تعذّر تحميل البيانات.",
         "blocks.data.refresh": "تحديث",
+        "blocks.data.updatedAgo": "آخر تحديث {when}",
         "blocks.dialog.cancel": "إلغاء",
         "blocks.dialog.confirm": "تأكيد",
         "blocks.documentViewer.checksum": "SHA-256 ‏{digest}",
