@@ -117,6 +117,7 @@ final class SettingsApiHandler
      *   settings.tab.feature_flags = Feature flags
      *   settings.tab.security = Security
      *   settings.tab.error_tracking = Error tracking
+     *   settings.tab.ai_models = AI models
      */
     private ServerLabels $labels;
 
@@ -215,6 +216,9 @@ final class SettingsApiHandler
         // DSN is an instance credential. Same gate as Email/Storage:
         // settings:manage AND the system tenant only.
         ['id' => 'error-tracking', 'href' => '/admin/settings/error-tracking', 'label' => 'Error tracking', 'requiredPermission' => CorePermissions::SETTINGS_MANAGE, 'systemTenantOnly' => true],
+        // AI models (WHIT-1631): Anthropic and Google keys. The system tenant sets
+        // the operator's keys and whether workspaces share them; a workspace its own.
+        ['id' => 'ai-models', 'href' => '/admin/settings/ai-models', 'label' => 'AI models', 'requiredPermission' => CorePermissions::SETTINGS_MANAGE],
     ];
 
     /**

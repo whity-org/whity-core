@@ -91,6 +91,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Documents\Documents`, `Documents\Templates` | Issue (one, many, preflight) and read templates as the acting person. A plugin's own documents go through `PluginDocuments`. | current | 1.56, 1.82 |
 | `Render\DocumentRenderer` | Render a `FlowDocument` to PDF. | current | 1.41 |
 | `Agents\Agents` | The workspace's agents and their activity. | current | 1.75 |
+| `Ai\Models` | Ask an [AI model](AI-Models.md): `ask()`, `stream()` and `countTokens()` with a `ModelRequest` of `ModelMessage`s and `ModelTool`s, a tier (`best`, `balanced`, `fast`) or a model id. The workspace's key or the operator's pays; tools come back as `ToolCall`s for the agent's approvals to run. Refusals are `ModelRefused`. In tests, `Testing\FakeModels`. | current | 1.222 |
 | `Mcp\McpConnections` | The workspace's MCP connections. | current | 1.79 |
 | `Setup\WorkspaceSetup` | Call core routes as the acting person during a guided setup. | current | 1.108 |
 | `Templates\TemplateLedger` | What applying workspace templates made, read and written by `Templates\TemplateEngine`; core keeps it in the database, `Templates\MemoryLedger` in memory for a dry run or a template's tests ([Plugin-Workspace-Templates](Plugin-Workspace-Templates.md)). | current | 1.169 |

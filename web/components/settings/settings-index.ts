@@ -75,6 +75,7 @@ export const SETTING_KEYWORDS: Readonly<Record<string, string>> = {
   storage: 'storage files uploads التخزين الملفات',
   'feature-flags': 'feature flags switches ميزات التشغيل',
   'error-tracking': 'error tracking sentry errors تتبع الأخطاء',
+  'ai-models': 'ai models claude anthropic gemini google api key assistant agents نماذج الذكاء الاصطناعي مفتاح المساعد',
 };
 
 interface ItemSpec {
