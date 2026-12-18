@@ -52,7 +52,7 @@ final class Briefing
             try {
                 $section = $area($tenantId, $profileId);
             } catch (Throwable $e) {
-                error_log("[Briefing] {$key} failed: " . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure("[Briefing] {$key} failed", $e);
                 $unavailable[] = $key;
                 continue;
             }

@@ -9,8 +9,12 @@ use RuntimeException;
 /** A hand-off that can't start, with the status to answer and a message for the person. */
 final class AssistantRefusedException extends RuntimeException
 {
-    public function __construct(string $message, public readonly int $status = 409)
+    /** Written by us for the person, so it is safe to show (never an exception's text). */
+    public readonly string $reason;
+
+    public function __construct(string $reason, public readonly int $status = 409)
     {
-        parent::__construct($message);
+        parent::__construct($reason);
+        $this->reason = $reason;
     }
 }

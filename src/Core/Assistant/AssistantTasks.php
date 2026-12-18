@@ -87,7 +87,7 @@ final class AssistantTasks
         try {
             [$steps, $message] = $this->resendOverdue($tenantId, $agent);
         } catch (Throwable $e) {
-            error_log("[AssistantTasks] {$kind} failed (tenant {$tenantId}): " . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure("[AssistantTasks] {$kind} failed (tenant {$tenantId})", $e);
             [$steps, $message] = [[], 'Whity couldn\'t finish this.'];
         }
         $this->save($id, $tenantId, $steps, self::statusOf($steps, $message), $message);

@@ -83,7 +83,7 @@ final class AssistantApiHandler
         try {
             return Response::json(['data' => $this->tasks->start($caller[0], $caller[1], $kind)], 201);
         } catch (AssistantRefusedException $e) {
-            return Response::error($e->getMessage(), $e->status);
+            return Response::error($e->reason, $e->status);
         }
     }
 
