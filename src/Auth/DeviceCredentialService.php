@@ -161,6 +161,8 @@ final class DeviceCredentialService
             ON CONFLICT (jti) DO NOTHING
         ");
         $ins->execute([(string) $row['jti'], (string) $row['expires_at']]);
+        // Its phone pairings end at once (whity-desktop ADR 0006, WHIT-1672).
+        \Whity\Core\Remote\RemoteRelay::forgetDevice($this->db, $tenantId, $id);
 
         return true;
     }

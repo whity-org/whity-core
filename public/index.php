@@ -8188,6 +8188,33 @@ $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
 });
+
+// Phones reach the Whity desktop app through this core (whity-desktop ADR 0006,
+// WHIT-1672): pairing by a one-time code, end-to-end encrypted frames relayed
+// for five minutes, and a content-free wake-up push. Self-scoped like the
+// push-device routes: the handler tells a desktop (device token) from a phone
+// (a person's sign-in session) and binds every row to them.
+$remoteHandler = new \Whity\Api\RemoteApiHandler(
+    $tokenValidator,
+    new \Whity\Core\Remote\RemoteRelay($db->getPdo()),
+    $db->getPdo(),
+    \Whity\Core\Notification\Push\Native\NativePush::fromEnv($db->getPdo(), $_ENV, $logger),
+    $realtimeHub,
+    rtrim((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/') . '/.well-known/mercure',
+    null,
+    $logger,
+);
+$router->register('POST',   '/api/remote/desktop/codes',                 [$remoteHandler, 'storeCode'],       null);
+$router->register('GET',    '/api/remote/desktop/pairings',              [$remoteHandler, 'desktopPairings'], null);
+$router->register('POST',   '/api/remote/desktop/pairings/{id}/confirm', [$remoteHandler, 'confirm'],         null);
+$router->register('DELETE', '/api/remote/desktop/pairings/{id}',         [$remoteHandler, 'desktopRemove'],   null);
+$router->register('POST',   '/api/remote/desktop/push',                  [$remoteHandler, 'wake'],            null);
+$router->register('POST',   '/api/remote/phone/pairings',                [$remoteHandler, 'pair'],            null);
+$router->register('GET',    '/api/remote/phone/pairings',                [$remoteHandler, 'phonePairings'],   null);
+$router->register('DELETE', '/api/remote/phone/pairings/{id}',           [$remoteHandler, 'phoneRemove'],     null);
+$router->register('POST',   '/api/remote/frames',                        [$remoteHandler, 'postFrame'],       null);
+$router->register('GET',    '/api/remote/frames',                        [$remoteHandler, 'frames'],          null);
+$router->register('GET',    '/api/remote/subscribe',                     [$remoteHandler, 'subscribe'],       null);
 // Each person's status and keywords (WHIT-1499).
 $chatPersonal = new \Whity\Core\Chat\ChatPersonal($db->getPdo(), new \Whity\Core\Delegation\AwayService($db->getPdo()));
 $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core\Chat\ChatPushNotifier(

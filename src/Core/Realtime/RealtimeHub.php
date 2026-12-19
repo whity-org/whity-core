@@ -63,6 +63,45 @@ final class RealtimeHub
         $this->send([self::customersTopic($tenantId)], $data);
     }
 
+    /** Whether there is a hub here to publish to (the web server's built-in one). */
+    public function available(): bool
+    {
+        return $this->publish !== null;
+    }
+
+    /**
+     * Tell a remote party that frames are waiting (whity-desktop ADR 0006,
+     * WHIT-1672). Carries the frame's seq, never the frame.
+     *
+     * @param array<string, int|string> $data
+     */
+    public function toRemote(string $topic, array $data): void
+    {
+        $this->send([$topic], $data);
+    }
+
+    /** A desktop's private relay topic. */
+    public static function remoteDeviceTopic(int $tenantId, int $deviceId): string
+    {
+        return self::RESOURCE . "/workspaces/{$tenantId}/remote/devices/{$deviceId}";
+    }
+
+    /** A phone sign-in session's private relay topic. */
+    public static function remoteSessionTopic(int $tenantId, int $sessionId): string
+    {
+        return self::RESOURCE . "/workspaces/{$tenantId}/remote/sessions/{$sessionId}";
+    }
+
+    /**
+     * The token that opens exactly one remote party's topic.
+     *
+     * @return array{token: string, topic: string, expires_in: int}
+     */
+    public function remoteSubscription(string $topic): array
+    {
+        return ['token' => $this->subscriberToken([$topic]), 'topic' => $topic, 'expires_in' => self::TOKEN_SECONDS];
+    }
+
     /**
      * What a person listens to here, and the token that opens it.
      *
@@ -74,8 +113,16 @@ final class RealtimeHub
         if ($readsCustomers) {
             $topics[] = self::customersTopic($tenantId);
         }
+
+        return ['token' => $this->subscriberToken($topics), 'topics' => $topics, 'expires_in' => self::TOKEN_SECONDS];
+    }
+
+    /** @param list<string> $topics */
+    private function subscriberToken(array $topics): string
+    {
         $now = time();
-        $token = JWT::encode([
+
+        return JWT::encode([
             'iss' => self::ISSUER,
             'aud' => self::RESOURCE,
             'iat' => $now,
@@ -86,8 +133,6 @@ final class RealtimeHub
                 'topics' => array_map(static fn (string $t): array => ['match' => $t], $topics),
             ]],
         ], $this->secret, 'HS256', null, ['typ' => 'at+jwt']);
-
-        return ['token' => $token, 'topics' => $topics, 'expires_in' => self::TOKEN_SECONDS];
     }
 
     /**

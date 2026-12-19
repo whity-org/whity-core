@@ -424,5 +424,7 @@ final class SessionService
         // @tenant-guard-ignore: $id was resolved from a profile_id+tenant_id-scoped SELECT by the caller (revokeById / revokeAllExcept), so this by-id update is already tenant-bounded.
         $this->db->prepare('UPDATE sessions SET revoked_at = NOW() WHERE id = ?')->execute([$id]);
         (new PushSubscriptionRepository($this->db))->forgetSession($id);
+        // A phone paired with a desktop from this session stops relaying (ADR 0006, WHIT-1672).
+        \Whity\Core\Remote\RemoteRelay::forgetSession($this->db, $id);
     }
 }

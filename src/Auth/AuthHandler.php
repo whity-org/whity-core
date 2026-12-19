@@ -65,6 +65,13 @@ class DatabaseQueryWrapper
 class AuthHandler
 {
     /**
+     * The claim a desktop's access token carries: the id of its row in
+     * `devices` (whity-desktop ADR 0006, WHIT-1672). Only the device-credential
+     * exchange sets it; a person's own sign-in never does.
+     */
+    public const DEVICE_CLAIM = 'device_id';
+
+    /**
      * A fixed, VALID bcrypt hash used ONLY to burn a constant amount of CPU on
      * the unknown-email login path so it cannot be timed apart from a
      * known-email/wrong-password attempt (email-enumeration side-channel). It is
@@ -1017,7 +1024,8 @@ class AuthHandler
         ?string $rotateSessionFromJti = null,
         array $extraTokenBody = [],
         ?int $confinedTenantId = null,
-        bool $withRefreshToken = true
+        bool $withRefreshToken = true,
+        ?int $deviceId = null
     ): Response
     {
         // A deactivated profile gets no session, whichever path got here (#2227).
@@ -1090,6 +1098,11 @@ class AuthHandler
         ];
         if ($confinedTenantId !== null) {
             $claims[TenantConfinement::CLAIM] = $confinedTenantId;
+        }
+        // A desktop's access token names its device (whity-desktop ADR 0006,
+        // WHIT-1672), so the remote relay knows a computer from a phone.
+        if ($deviceId !== null) {
+            $claims[self::DEVICE_CLAIM] = $deviceId;
         }
 
         $accessTokenStr  = $this->jwtParser->create($claims, 900, 'access');
@@ -2687,6 +2700,18 @@ class AuthHandler
         $email = isset($claims['email']) && is_string($claims['email']) ? $claims['email'] : '';
         $jti   = isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
 
+        // The device the credential belongs to: the access token names it
+        // (ADR 0006, WHIT-1672). Unregistered credentials never validate, so
+        // a jti here always has its row.
+        $deviceId = null;
+        if ($jti !== '') {
+            // @tenant-guard-ignore: jti is a platform-wide UNIQUE 128-bit handle bound to this validated credential (same as isDeviceRegistered).
+            $find = $this->db->prepare('SELECT id FROM devices WHERE jti = ?');
+            $find->execute([$jti]);
+            $found = $find->fetchColumn();
+            $deviceId = $found !== false ? (int) $found : null;
+        }
+
         // Best-effort last-seen bump; a failed touch must not block the exchange.
         if ($jti !== '') {
             try {
@@ -2738,7 +2763,8 @@ class AuthHandler
                 'desktop_login_max_seconds' => $maxSeconds,
                 'desktop_login_expires_at'  => date('c', $issuedAt + $maxSeconds),
             ],
-            withRefreshToken: false
+            withRefreshToken: false,
+            deviceId: $deviceId
         );
     }
 
