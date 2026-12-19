@@ -44,6 +44,7 @@ import type { PluginFeature } from '@/lib/plugin-features';
 let params: Record<string, string> = {};
 jest.mock('next/navigation', () => ({
   useParams: () => params,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: jest.fn() }),
 }));
 

@@ -836,6 +836,22 @@ export interface SelectorBlock {
   valueField: string;
   labelField: string;
   placeholder?: string;
+  /**
+   * #2861: narrow this selector's own `source` from another selector's value
+   * (cascading filters). Changing the parent clears this selection.
+   */
+  params?: SourceParam[];
+  /** #2861: the row field whose truthy value marks the default option. */
+  defaultField?: string;
+  /** #2861: a fixed default value. Not with `defaultField`. */
+  default?: string;
+  /**
+   * #2861: keep the selection in a query param named after the selector.
+   * Defaults to true where the host allows it (feature screens).
+   */
+  syncToUrl?: boolean;
+  /** #2861: offer an "All" option that clears the filter. */
+  allowAll?: boolean;
 }
 
 // ---- WC-block-modal-drawer: overlay containers ----

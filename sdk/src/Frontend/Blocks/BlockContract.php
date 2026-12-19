@@ -410,6 +410,26 @@ final class BlockContract
                 'valueField'  => ['type' => 'string',     'required' => true],
                 'labelField'  => ['type' => 'string',     'required' => true],
                 'placeholder' => ['type' => 'string',     'required' => false],
+                // #2861: cascading selectors, a default and the URL.
+                // `params` narrows THIS selector's own `source` from another
+                // selector's value (term → faculty → programme), under exactly
+                // the data-bound rules above: the base `source` stays an owned,
+                // ownership-checked apiPath and only the whitelisted query
+                // params interpolate. Changing a parent clears the selections
+                // that depend on it. `defaultField` names a row field whose
+                // truthy value marks the option chosen before any click (the
+                // current term); `default` is a literal value instead — one or
+                // the other, never both. `syncToUrl` (default true where the
+                // host allows it, i.e. a feature screen) mirrors the value to a
+                // query param named after the selector, so a filtered screen can
+                // be bookmarked or linked to. `allowAll` adds an "All" option
+                // (the host's own words, in the reader's language) that clears
+                // the filter.
+                'params'       => ['type' => 'sourceParamList', 'required' => false],
+                'defaultField' => ['type' => 'string',          'required' => false],
+                'default'      => ['type' => 'string',          'required' => false],
+                'syncToUrl'    => ['type' => 'bool',            'required' => false],
+                'allowAll'     => ['type' => 'bool',            'required' => false],
             ]],
 
             // ---- workflow blocks (#868) ----

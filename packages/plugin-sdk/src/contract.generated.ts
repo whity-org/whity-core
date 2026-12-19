@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.222.0";
+export const SDK_VERSION = "1.223.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -263,6 +263,11 @@ export const BLOCK_CONTRACT = {
       "valueField": { kind: "string", required: true },
       "labelField": { kind: "string", required: true },
       "placeholder": { kind: "string", required: false },
+      "params": { kind: "sourceParamList", required: false },
+      "defaultField": { kind: "string", required: false },
+      "default": { kind: "string", required: false },
+      "syncToUrl": { kind: "bool", required: false },
+      "allowAll": { kind: "bool", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },

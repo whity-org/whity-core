@@ -371,6 +371,11 @@ final class BlockValidator
             $errors[] = "{$path}: 'timeInput.default' must be a time written HH:MM";
         }
 
+        // #2861: a cascading selector's own cross-prop rules.
+        if ($type === 'selector') {
+            self::validateSelectorCascade($node, $path, $errors);
+        }
+
         // #883: `record` is the host's binding for the record a ROUTE is about
         // (see self::PAGE_RECORD_BINDING). A selector publishing under that name
         // would shadow it for every block on the screen, and the symptom — a
@@ -1357,6 +1362,55 @@ final class BlockValidator
             ) {
                 $errors[] = "{$path}[{$i}]: each '{$type}.{$prop}' entry must be a "
                     . '{param: non-empty string, from: a selector name or "{targetId}.{field}"} object';
+            }
+        }
+    }
+
+    /**
+     * `selector` (#2861): the rules that span its props.
+     *
+     * - `default` and `defaultField` are two answers to one question ("which
+     *   option is chosen before the first click?"), so naming both is refused
+     *   rather than resolved by a precedence nobody would guess. Neither may be
+     *   empty: an empty default selects nothing, and an empty field name reads
+     *   nothing.
+     * - A selector's `params` may not read its OWN selection. Its options would
+     *   be filtered by the value chosen from them, so choosing one would empty
+     *   the list it was chosen from. A loop through other selectors is harmless
+     *   at runtime (a parent's change only clears what depends on it, once) and
+     *   is not chased through the tree here.
+     *
+     * The per-prop shapes were already checked by the contract walk; this only
+     * reads values that have the right type.
+     *
+     * @param array<mixed>  $node
+     * @param list<string>  $errors by reference
+     */
+    private static function validateSelectorCascade(array $node, string $path, array &$errors): void
+    {
+        $hasDefault = \array_key_exists('default', $node);
+        $hasDefaultField = \array_key_exists('defaultField', $node);
+
+        if ($hasDefault && $hasDefaultField) {
+            $errors[] = "{$path}: 'selector' takes 'default' or 'defaultField', not both — "
+                . "'default' is a fixed value, 'defaultField' names the row field that marks the default";
+        }
+        if ($hasDefault && $node['default'] === '') {
+            $errors[] = "{$path}.default: 'selector.default' may not be empty";
+        }
+        if ($hasDefaultField && $node['defaultField'] === '') {
+            $errors[] = "{$path}.defaultField: 'selector.defaultField' may not be empty";
+        }
+
+        $name = $node['name'] ?? null;
+        $params = $node['params'] ?? null;
+        if (!\is_string($name) || $name === '' || !\is_array($params)) {
+            return;
+        }
+        foreach ($params as $i => $param) {
+            if (\is_array($param) && ($param['from'] ?? null) === $name) {
+                $errors[] = "{$path}.params[{$i}].from: a 'selector' may not filter its own options by its own "
+                    . "selection ('{$name}')";
             }
         }
     }

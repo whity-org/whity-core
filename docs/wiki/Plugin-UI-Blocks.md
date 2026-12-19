@@ -133,6 +133,51 @@ an empty collection / missing metric → **empty**.
 registered, then versions it. A plugin cannot bind a block to another plugin's or a core
 endpoint (fail-closed); the route's own RBAC + tenant isolation still apply at request time.
 
+### Selectors and cascading filters (WC-532 A7, #2861)
+
+A `selector` is a dropdown filled from its own owned `source`. Its chosen `valueField` is
+published under its `name`, and every data-bound block reads it through `params`:
+`[{ "param": "term", "from": "term" }]` appends `?term=<value>` to that block's `source`
+(URL-encoded). Only these whitelisted query params interpolate; the base `source` is still
+ownership-checked and versioned like any other.
+
+| prop | meaning |
+|---|---|
+| `name`, `label`, `source`, `valueField`, `labelField`, `placeholder?` | as before |
+| `params?` | the same `{param, from}` list the data-bound blocks take, so a selector can be filtered by another (term → faculty → programme). A selector may not read its own `name`. |
+| `defaultField?` | a row field whose truthy value (`true`, `1`, `"1"`, `"true"`) marks the option chosen before any click, e.g. `is_current` |
+| `default?` | a fixed default value instead; applied only when the options include it. Not with `defaultField`. |
+| `syncToUrl?` | default `true` on feature screens: keep the value in a query param named after the selector |
+| `allowAll?` | add an "All" option (the host's words, in the reader's language) that clears the filter |
+
+```json
+[
+  { "type": "selector", "name": "term", "label": "Term", "source": "/api/x/terms",
+    "valueField": "id", "labelField": "name", "defaultField": "is_current" },
+  { "type": "selector", "name": "faculty", "label": "Faculty", "source": "/api/x/faculties",
+    "valueField": "id", "labelField": "name", "allowAll": true,
+    "params": [{ "param": "term", "from": "term" }] },
+  { "type": "dataTable", "source": "/api/x/courses", "columns": [{ "key": "title", "label": "Course" }],
+    "params": [{ "param": "faculty", "from": "faculty" }] }
+]
+```
+
+**Cascade.** When a person picks a different value in a selector, every selector whose
+`params` read it, directly or through another selector, is cleared, so its default can apply
+again to the new options. A default or a value read from the URL does not clear anything.
+
+**Defaults.** A default applies once the options for the selector's *current* source have
+loaded and nothing has been chosen yet. "All" counts as a choice.
+
+**The URL.** On `/admin/x/{screen}` and its record pages, each selector with `syncToUrl` not
+`false` mirrors its value to `?{name}=<value>` (with `history.replaceState`, so filters do not
+fill Back), and the screen reads those params on load: `/admin/x/{screen}?term=2026-1&faculty=12`
+opens already filtered, and the first fetches carry the values. An empty param (`?faculty=`)
+means "All"; an absent one means nothing chosen. Other query params are left alone. A row
+action's `href` can therefore open another screen pre-filtered:
+`{ "label": "Courses", "href": "/admin/x/courses?faculty={id}" }`. Dashboard widgets and setup
+steps never touch the URL.
+
 ## Interactive blocks (SP3) — forms + mutations
 
 A `form` provides state keyed by each descendant input's `name`; a `submitButton` triggers
