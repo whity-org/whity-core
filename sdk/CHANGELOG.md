@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.223
+
+PRINT A BLOCKS SCREEN (#2864): every `screen: 'blocks'` screen gets "Print or save as PDF", a dated snapshot of what the person has on screen with the values its selectors hold, made through Whity Render with the person's own session, so it never shows more than they can see. The header says who made it and when. Two optional descriptor keys: `printable` (`false` takes the button off and the host refuses to print the screen) and `printOrientation` (`'portrait'`, the default, or `'landscape'`). Charts print as the register says a chart prints on paper: grey, the one bar that matters in ink, values on the bars, no legend.
+
+Purely additive: two new optional descriptor keys; a screen that declares neither prints, portrait.
+
 ## 1.222
 
 ASK AN AI MODEL (WHIT-1631): `Ai\Models`, a host service that asks the model the workspace can use, through one interface over the Anthropic Messages API, the Google Gemini API and a Claude Code or Codex the operator runs on the server. A `Ai\ModelRequest` names a tier (`best`, `balanced`, `fast`) or a model id, the messages (`Ai\ModelMessage` of `Ai\ModelPart`s), the tools the model may ask for (`Ai\ModelTool`) and what the call is for; `ask()` answers an `Ai\ModelReply` (text, `Ai\ToolCall`s, a stop reason, `Ai\ModelUsage`), `stream()` hands `Ai\ModelEvent`s on as the model writes, `countTokens()` asks the provider's counter and `available()` says which providers can answer and whose key they would use. The workspace's own key comes first, then the operator's when the operator shares it, then the server's environment; keys never reach a plugin. Nothing runs a tool: tool calls come back to the caller, and anything with consequences still goes to a person through proposals or an agent's Off / Ask first / Allowed. Every call is counted for the workspace (migration 447). Refusals throw `Ai\ModelRefused` with stable reasons; `Testing\FakeModels` answers from a script.

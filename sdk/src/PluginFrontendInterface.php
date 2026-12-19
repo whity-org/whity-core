@@ -135,6 +135,13 @@ namespace Whity\Sdk;
  * - `icon` (string, optional): kebab-case tabler icon name. Default: none.
  * - `group` (string, optional non-empty): navigation group. Default `'plugins'`.
  * - `order` (int, optional): sort order within the group. Default `100`.
+ * - `printable` (bool, optional, `'blocks'` screens only; SDK 1.223, #2864):
+ *   `false` takes "Print or save as PDF" off the screen and makes the host
+ *   refuse to print it. Default `true`: every blocks screen can be printed as a
+ *   dated PDF snapshot of what the person sees, made with their own session.
+ * - `printOrientation` (`'portrait'|'landscape'`, optional, `'blocks'` screens
+ *   only; SDK 1.223): the paper the snapshot prints on. Default `'portrait'`.
+ *   A wide table or a board of many columns reads better on `'landscape'`.
  *
  * An invalid descriptor is DROPPED by the host with a logged warning naming
  * the plugin, the descriptor id (when present) and the exact reason; the

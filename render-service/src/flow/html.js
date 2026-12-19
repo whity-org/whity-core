@@ -36,7 +36,9 @@ const ASSET_DIR = path.join(__dirname, 'assets');
 /** Read once at module load — these are shipped files, not user input. */
 // form.css (design 3.4) styles only classes the form printout blocks emit.
 const FLOW_CSS = fs.readFileSync(path.join(ASSET_DIR, 'flow.css'), 'utf8')
-  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'form.css'), 'utf8');
+  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'form.css'), 'utf8')
+  // chart.css (#2864) styles only the barChart block.
+  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'chart.css'), 'utf8');
 const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8');
 /* The SAME module this file uses for its own escaping and isolation, shipped
  * into the page so the paginator's generated front matter and running heads
@@ -55,6 +57,7 @@ const DEFAULT_FONT_STACK =
 
 const { escapeHtml, isolateForeignRuns } = require('./bidi');
 const { renderFormBlock } = require('./form');
+const { renderChartBlock } = require('./chart');
 const { QR_SIZE_MM, MAX_FIELD_BOXES, MAX_ANSWER_LINES, BARCODE_SYMBOLOGIES } = require('./document');
 
 /* The one barcode encoder in this service: the verification code and every
@@ -533,6 +536,8 @@ function renderBlock(block, direction) {
     case 'officeStrip':
     case 'signByHand':
       return renderFormBlock(block, direction, (value) => `<div class="ff-qr">${qrSvg(value)}</div>`);
+    case 'barChart':
+      return renderChartBlock(block, direction);
     case 'spacer':
       return `<div class="flow-spacer" data-flow-unit="spacer" style="height:${mm(Number(block.heightMm) || 5)}"></div>`;
     default:

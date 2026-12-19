@@ -139903,6 +139903,139 @@
                 ]
             }
         },
+        "/api/v1/screens/{featureId}/print": {
+            "post": {
+                "operationId": "post_api_v1_screens_featureid_print",
+                "summary": "Print a blocks screen as a dated PDF snapshot",
+                "tags": [
+                    "frontend"
+                ],
+                "description": "What the screen shows now, with its selections, as a PDF headed with who made it and when (the session and the server clock, in the workspace time zone). The screen must be one GET /api/frontend/features serves the caller, of screen blocks, and not opted out with `printable: false`. Nothing is stored. One render against the workspace render limits.",
+                "parameters": [
+                    {
+                        "name": "featureId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ScreenPrintRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The PDF, named after the screen and the day",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such screen for this caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The screen opted out of printing, or the snapshot is not valid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The document render limit has been reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "PDFs are turned off, or the render service is unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/search": {
             "get": {
                 "operationId": "get_api_v1_search",
@@ -190046,6 +190179,25 @@
                             "type": "object",
                             "additionalProperties": true
                         }
+                    },
+                    "print": {
+                        "type": "object",
+                        "properties": {
+                            "printable": {
+                                "type": "boolean"
+                            },
+                            "orientation": {
+                                "type": "string",
+                                "enum": [
+                                    "portrait",
+                                    "landscape"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "printable",
+                            "orientation"
+                        ]
                     }
                 },
                 "required": [
@@ -219243,6 +219395,49 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "ScreenPrintRequest": {
+                "type": "object",
+                "properties": {
+                    "lang": {
+                        "type": "string",
+                        "enum": [
+                            "en",
+                            "ar"
+                        ],
+                        "description": "The language the screen was shown in; Arabic prints right to left."
+                    },
+                    "selections": {
+                        "type": "array",
+                        "description": "The values the screen's selectors hold, printed under the header.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "label": {
+                                    "type": "string"
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "label",
+                                "value"
+                            ]
+                        }
+                    },
+                    "content": {
+                        "type": "array",
+                        "description": "What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300).",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "required": [
+                    "content"
                 ]
             },
             "SearchGroup": {

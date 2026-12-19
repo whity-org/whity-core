@@ -315,6 +315,37 @@ final class FrontendFeaturesBlocksTest extends TestCase
 
     // ==================== other screens unaffected ====================
 
+    /**
+     * #2864: a blocks screen says whether it prints and on which paper. One
+     * whose descriptor says nothing prints, portrait; the loader's own `print`
+     * passes through; other screens carry no `print` key.
+     */
+    public function testBlocksFeatureCarriesItsPrintOptions(): void
+    {
+        TenantContext::setTenantId(1);
+        $blocks = [['type' => 'text', 'value' => 'Fine.']];
+        $silent = $this->blocksFeature('silent', 'demo:read', $blocks);
+        unset($silent['print']);
+        $landscape = $this->blocksFeature('wide', 'demo:read', $blocks);
+        $landscape['print'] = ['printable' => true, 'orientation' => 'landscape'];
+        $off = $this->blocksFeature('private', 'demo:read', $blocks);
+        $off['print'] = ['printable' => false, 'orientation' => 'portrait'];
+        $crud = [
+            'id' => 'demo-widgets', 'plugin' => 'Demo', 'label' => 'Widgets', 'icon' => null, 'group' => 'plugins',
+            'order' => 7, 'screen' => 'crud', 'resource' => ['basePath' => '/api/demo/widgets', 'titleField' => 'name'],
+            'action' => null, 'requiredPermission' => 'demo:read',
+        ];
+
+        $response = $this->handlerFor([$silent, $landscape, $off, $crud], ['demo:read'])->list($this->authedRequest(42));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $byId = array_column(json_decode($response->getBody(), true)['data'], null, 'id');
+        $this->assertSame(['printable' => true, 'orientation' => 'portrait'], $byId['silent']['print']);
+        $this->assertSame(['printable' => true, 'orientation' => 'landscape'], $byId['wide']['print']);
+        $this->assertSame(['printable' => false, 'orientation' => 'portrait'], $byId['private']['print']);
+        $this->assertArrayNotHasKey('print', $byId['demo-widgets']);
+    }
+
     public function testCustomAndCrudFeaturesAreUnaffected(): void
     {
         TenantContext::setTenantId(1);

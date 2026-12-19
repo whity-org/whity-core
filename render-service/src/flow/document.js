@@ -54,6 +54,7 @@ const DEFAULT_MARGIN_MM = { top: 25, right: 20, bottom: 25, left: 20 };
 const FRONT_MATTER_KINDS = new Set(['contents', 'tables', 'figures']);
 
 const { FORM_BLOCK_TYPES, validateFormPrintBlock, validateLetterheadLayout } = require('./form');
+const { CHART_BLOCK_TYPES, validateChartBlock } = require('./chart');
 
 const BLOCK_TYPES = new Set([
   'heading',
@@ -88,6 +89,8 @@ const BLOCK_TYPES = new Set([
   'math',
   // Design 3.4: the blocks a form printout needs (FP.1-FP.12, ./form.js).
   ...FORM_BLOCK_TYPES,
+  // #2864: a chart on paper (grey, one bar in ink, values on the bars).
+  ...CHART_BLOCK_TYPES,
 ]);
 
 /** E.40: the symbologies the editor offers, as bwip-js names them. */
@@ -632,6 +635,10 @@ function validateBlocks(content, at) {
     const formError = validateFormBlock(block, i);
     if (formError !== null) {
       return formError;
+    }
+    const chartError = validateChartBlock(block, i);
+    if (chartError !== null) {
+      return chartError;
     }
     if (block.type === 'heading') {
       const level = asFiniteNumber(block.level);

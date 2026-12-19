@@ -7096,6 +7096,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return $drop('order must be an integer when present', $id);
         }
 
+        // #2864: a blocks screen prints as a dated PDF snapshot unless its
+        // plugin says `printable => false`, and on the paper it names
+        // (`printOrientation`, portrait by default). Type-checked fail-closed
+        // like the presentation fields above; meaningless on other screens.
+        $printable = $descriptor['printable'] ?? true;
+        if (!is_bool($printable)) {
+            return $drop('printable must be true or false when present', $id);
+        }
+        $printOrientation = $descriptor['printOrientation'] ?? 'portrait';
+        if ($printOrientation !== 'portrait' && $printOrientation !== 'landscape') {
+            return $drop("printOrientation must be 'portrait' or 'landscape' when present", $id);
+        }
+
         // (d) cross-plugin id uniqueness: first claimant (discovery order)
         // wins; re-claiming one's own id (re-enable) is idempotent.
         $claimant = $this->claimedFeatureIds[$id] ?? null;
@@ -7122,6 +7135,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // every other screen omits the key so the existing contract is unchanged.
         if ($blocks !== null) {
             $normalized['blocks'] = $blocks;
+            $normalized['print'] = ['printable' => $printable, 'orientation' => $printOrientation];
         }
 
         return $normalized;
