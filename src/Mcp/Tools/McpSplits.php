@@ -100,7 +100,7 @@ final class McpSplits
     }
 
     /** The one plugin toolset a split serves, or null for core, operator and unknown splits. */
-    private function pluginToolsetOf(string $name): ?string
+    public function pluginToolsetOf(string $name): ?string
     {
         $toolsets = $this->toolsetsOf($name);
         if ($toolsets === null || count($toolsets) !== 1 || isset(self::CORE[$name]) || isset($this->composite[$name])) {
