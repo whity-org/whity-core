@@ -78,7 +78,7 @@ A KPI is a number that is watched over time: a name, a unit, whether up or down 
 | **Typed by a person** | Website visits, customer satisfaction |
 | **Sent by another system** | Through the API with a service key (section 46 §3) |
 
-A metric is a small contract, `Contribute\WorkspaceMetrics` (additive, SDK 1.x): keys, label in both languages, unit, direction, the permission that already governs the data, the cadences it supports, and `value(period, branch)`. A metric runs its own query with a literal `tenant_id`, as a report source does. It returns numbers, never SQL. Core's metrics use the same contract, and are built on the queries behind the money and pipeline reports, so a KPI can never disagree with its report.
+A metric is a small contract, `Contribute\WorkspaceMetrics` (additive, SDK 1.x): keys, label in both languages, unit, direction, the permission that already governs the data, the cadences it supports, and `value(period, branch)`. Since SDK 1.223 the period may be one of the workspace's own (§4.3) and the scope a unit with the units beneath it. A metric runs its own query with a literal `tenant_id`, as a report source does. It returns numbers, never SQL. Core's metrics use the same contract, and are built on the queries behind the money and pipeline reports, so a KPI can never disagree with its report.
 
 ### 4.2 Rules
 
@@ -87,6 +87,13 @@ A metric is a small contract, `Contribute\WorkspaceMetrics` (additive, SDK 1.x):
 - **A period that is still running is marked as such,** and is not judged.
 - **Money keeps its currency** (CU.1–CU.4). Amounts in different currencies are never added together.
 - **Starter sets.** A workspace template (section 40) can bring a few KPIs for its kind of business. No targets come with them, because a target is the company's own.
+
+### 4.3 Periods of the workspace's own, and a unit's tree (#2863)
+
+Not every organisation runs on calendar months or on branches. Two additions, and nothing changes for the KPIs that exist:
+
+- **Period calendars.** A workspace keeps named calendars (Terms, Fiscal years), each a list of named periods with a first and last day that never overlap. A KPI with the `period` cadence is counted for each period of one calendar, and each number is labelled with its period's name ("2026/27 Term 1"). People manage calendars in the settings; an app with its own table of terms keeps its calendar in step through the SDK (`Metrics\PeriodCalendars`), and only that app changes it. A calendar stays while a KPI is counted by it.
+- **A unit and everything beneath it.** Besides the whole workspace and one branch, a KPI can be about an organisational unit together with every unit beneath it (a faculty with its departments). A metric says it can be counted that way (`Metrics\CountsByOu`). As with a branch, only people who reach the unit see the KPI, and the KPI screens show the unit's name.
 
 ## 5. Milestones, deadlines and release plans
 
@@ -135,6 +142,7 @@ Each blocker shows who can clear it, since when, and what it frees. The list is 
 | `goals` | Title, reason, owner, branch or team, parent goal, period, progress source, state, result |
 | `goal_updates` | Check-ins: the person's view, words, author. Also each change of a target or date. |
 | `kpis`, `kpi_targets`, `kpi_values` | The definition; targets by date; one row for each value, with its source, its author and the row it replaces |
+| `kpi_period_calendars`, `kpi_periods` | The workspace's own calendars (terms, fiscal years) and their periods, made in the settings or kept by an app (§4.3) |
 | `milestones` | Name, word used, date, last day for changes, condition, owner, state |
 | `goal_work_links` | A Taskaat task, section or board linked to a goal, a milestone or both; importance; must-have or not |
 | `goal_blockers` | Raised blockers only: what, on which record, who can clear it, since, cleared by |

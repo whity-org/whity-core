@@ -26,6 +26,13 @@ interface Metric
     public const WEEK = 'week';
     public const MONTH = 'month';
     public const QUARTER = 'quarter';
+    /**
+     * The periods of one of the workspace's own calendars: terms, semesters,
+     * fiscal years (SDK 1.223). Each has its own first and last day, and the
+     * request names it in {@see MetricRequest::$periodId}. A metric that counts
+     * by its dates alone can offer it with no other change.
+     */
+    public const PERIOD = 'period';
 
     /** Lowercase letters, digits and underscores (`points_given`), up to 60. Core puts it under the plugin's namespace. Stable: KPIs refer to it. */
     public function key(): string;
@@ -53,10 +60,14 @@ interface Metric
      */
     public function permission(): string;
 
-    /** @return list<string> of {@see self::WEEK}, {@see self::MONTH}, {@see self::QUARTER} */
+    /** @return list<string> of {@see self::WEEK}, {@see self::MONTH}, {@see self::QUARTER}, and from SDK 1.223 {@see self::PERIOD} */
     public function cadences(): array;
 
-    /** Whether it can be counted for one branch; when false, `branchId` is always null. */
+    /**
+     * Whether it can be counted for one branch; when false, `branchId` is always null.
+     * To count an organisational unit together with the units beneath it, also
+     * implement {@see CountsByOu} (SDK 1.223).
+     */
     public function byBranch(): bool;
 
     /**

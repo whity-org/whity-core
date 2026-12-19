@@ -11,7 +11,7 @@ import { use, useState } from 'react';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
-import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel } from '@/components/goals/kpi-bits';
+import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel, useScopeLabel } from '@/components/goals/kpi-bits';
 import { EditKpiDialog, EnterValueDialog, TargetsDialog } from '@/components/goals/kpi-dialogs';
 import { Chart } from '@/components/lazy-heavy';
 import { LoadProblem } from '@/components/load-problem';
@@ -38,6 +38,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
   const localName = useLocalName();
   const dates = useDateDisplay();
   const cadence = useCadenceLabel();
+  const scope = useScopeLabel();
   const period = usePeriodLabel();
   const { addToast } = useToast();
   const { has, loading: accessLoading } = useCapabilities();
@@ -108,7 +109,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
       <AdminHeader
         breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('goals.title', 'Goals'), href: '/goals' }, { label: name }]} />}
         title={name}
-        description={[cadence(kpi.cadence), kpi.branch ? (kpi.branch.name ?? t('goals.branchGone', 'a branch that was deleted')) : t('goals.form.company', 'The whole company'), where].join(' · ')}
+        description={[cadence(kpi.cadence, kpi.period_calendar), scope(kpi) ?? t('goals.form.company', 'The whole company'), where].join(' · ')}
         action={
           <>
             {kpi.can.count && (

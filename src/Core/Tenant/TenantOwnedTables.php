@@ -771,6 +771,9 @@ final class TenantOwnedTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // KPI period calendars (#2863). Every query binds tenant_id.
+        'kpi_period_calendars' => '451_add_kpi_period_calendars_and_ou_scope.php',
+        'kpi_periods' => '451_add_kpi_period_calendars_and_ou_scope.php',
         // AI model usage (WHIT-1631). Every query binds tenant_id.
         'ai_usage' => '447_create_ai_usage.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;

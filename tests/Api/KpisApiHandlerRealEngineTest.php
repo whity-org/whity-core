@@ -83,6 +83,8 @@ final class KpisApiHandlerRealEngineTest extends TestCase
             'GET /api/kpis' => 'GOALS_READ', 'POST /api/kpis' => 'GOALS_MANAGE', 'GET /api/kpis/choices' => 'GOALS_MANAGE', 'GET /api/kpis/{id:\d+}' => 'GOALS_READ',
             'PATCH /api/kpis/{id:\d+}' => 'GOALS_MANAGE', 'PUT /api/kpis/{id:\d+}/targets' => 'GOALS_MANAGE', 'GET /api/kpis/{id:\d+}/values' => 'GOALS_READ',
             'POST /api/kpis/{id:\d+}/values' => 'KPIS_ENTER', 'POST /api/kpis/{id:\d+}/count' => 'GOALS_READ',
+            'GET /api/kpis/calendars' => 'GOALS_READ', 'POST /api/kpis/calendars' => 'GOALS_MANAGE',
+            'PUT /api/kpis/calendars/{id:\d+}' => 'GOALS_MANAGE', 'DELETE /api/kpis/calendars/{id:\d+}' => 'GOALS_MANAGE',
         ];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $seen = [];

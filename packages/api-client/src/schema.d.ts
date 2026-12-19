@@ -12354,6 +12354,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kpis/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List period calendars
+         * @description The workspace's own calendars, such as terms or fiscal years, each with its periods, earliest first. A KPI with the `period` cadence is counted for each period of one. `plugin` names the app that keeps a calendar in step with its own dates; only that app changes it.
+         */
+        get: operations["get_api_v1_kpis_calendars"];
+        put?: never;
+        /**
+         * Add a period calendar
+         * @description A name and its periods, each with a first and last day. Periods never overlap.
+         */
+        post: operations["post_api_v1_kpis_calendars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/calendars/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a period calendar
+         * @description Renames it and replaces its periods with the list given: a period sent with its `id` keeps it, one left out is removed. Numbers already counted keep their days.
+         */
+        put: operations["put_api_v1_kpis_calendars_id"];
+        post?: never;
+        /**
+         * Remove a period calendar
+         * @description Refused while a KPI is counted by it, archived ones included, or when an app keeps it.
+         */
+        delete: operations["delete_api_v1_kpis_calendars_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kpis/choices": {
         parameters: {
             query?: never;
@@ -33538,9 +33586,23 @@ export interface components {
              */
             direction: "up" | "down";
             /** @enum {string} */
-            cadence: "week" | "month" | "quarter";
+            cadence: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: the calendar whose periods it is counted for. */
+            period_calendar: {
+                id: number | null;
+                name: string | null;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
             /** @description The branch or team it is about; its id is null once the branch was deleted. */
             branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted. */
+            ou: {
                 id: number | null;
                 name: string | null;
             } | null;
@@ -33589,8 +33651,10 @@ export interface components {
                  * @enum {string}
                  */
                 direction: "up" | "down";
-                cadences: ("week" | "month" | "quarter")[];
+                cadences: ("week" | "month" | "quarter" | "period")[];
                 by_branch: boolean;
+                /** @description It can be counted for a unit and every unit beneath it. */
+                by_ou: boolean;
                 counts_past: boolean;
             }[];
             people: {
@@ -33600,6 +33664,14 @@ export interface components {
             branches: {
                 id: number;
                 name: string;
+            }[];
+            calendars: {
+                id: number;
+                name: string;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
             }[];
             currency: string;
         };
@@ -33613,6 +33685,11 @@ export interface components {
             period_from: string;
             /** Format: date */
             period_to: string;
+            /** @description For the `period` cadence: the calendar period's name, such as 2026/27 Term 1. */
+            period_names: {
+                en?: string;
+                ar?: string;
+            } | null;
             /** @description The period isn't over, or wasn't when this was counted. */
             running: boolean;
             /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
@@ -33627,6 +33704,60 @@ export interface components {
             at: string | null;
             /** @description Currencies with amounts this number leaves out. */
             other_currencies: string[];
+        };
+        KpiPeriod: {
+            id: number;
+            /** @description The app's own name for it; null for one made in the settings. */
+            key: string | null;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+        };
+        KpiPeriodCalendar: {
+            id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            /** @description The app that keeps it in step with its own dates; null for one made in the settings. */
+            plugin: string | null;
+            /** @description KPIs counted by it, archived ones included. */
+            kpi_count: number;
+            periods: components["schemas"]["KpiPeriod"][];
+        };
+        KpiPeriodCalendarRequest: {
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Every period, none overlapping another. */
+            periods?: {
+                /** @description To keep a period already there. */
+                id?: number | null;
+                /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+                name: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /**
+                 * Format: date
+                 * @description Its first day.
+                 */
+                starts_on: string;
+                /**
+                 * Format: date
+                 * @description Its last day, included.
+                 */
+                ends_on: string;
+            }[];
         };
         KpiRecord: {
             id: number;
@@ -33656,9 +33787,23 @@ export interface components {
              */
             direction: "up" | "down";
             /** @enum {string} */
-            cadence: "week" | "month" | "quarter";
+            cadence: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: the calendar whose periods it is counted for. */
+            period_calendar: {
+                id: number | null;
+                name: string | null;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
             /** @description The branch or team it is about; its id is null once the branch was deleted. */
             branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted. */
+            ou: {
                 id: number | null;
                 name: string | null;
             } | null;
@@ -33718,12 +33863,16 @@ export interface components {
              */
             direction?: "up" | "down";
             /**
-             * @description How often there is a number: every `week`, `month` or `quarter`.
+             * @description How often there is a number: every `week`, `month` or `quarter`, or each `period` of a calendar.
              * @enum {string}
              */
-            cadence?: "week" | "month" | "quarter";
+            cadence?: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: a calendar from GET /api/kpis/calendars. */
+            period_calendar_id?: number | null;
             /** @description The branch or team it is about; the whole workspace when null. */
             branch_id?: number | null;
+            /** @description A unit it is about, counted with every unit beneath it. Not with `branch_id`. */
+            ou_id?: number | null;
             /** @description You, unless given. */
             owner_profile_id?: number | null;
             /** @description Show the number to everyone who sees KPIs. False by default for a counted KPI. */
@@ -33776,6 +33925,11 @@ export interface components {
             period_from: string;
             /** Format: date */
             period_to: string;
+            /** @description For the `period` cadence: the calendar period's name, such as 2026/27 Term 1. */
+            period_names: {
+                en?: string;
+                ar?: string;
+            } | null;
             /** @description The period isn't over, or wasn't when this was counted. */
             running: boolean;
             /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
@@ -109237,6 +109391,354 @@ export interface operations {
             };
             /** @description A value that doesn't look right; `field` says which */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_kpis_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"][];
+                        can: {
+                            manage: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_kpis_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPeriodCalendarRequest"];
+            };
+        };
+        responses: {
+            /** @description The calendar */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace has as many calendars as it can */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_kpis_calendars_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPeriodCalendarRequest"];
+            };
+        };
+        responses: {
+            /** @description The calendar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app keeps this calendar */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_kpis_calendars_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A KPI is counted by it, or an app keeps it */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
