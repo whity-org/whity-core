@@ -36,6 +36,19 @@ namespace Whity\Sdk;
  *   URL names no mode: `init_session`, `search_operations`, then each
  *   operation the caller may call as its own tool, with no `call_operation`.
  *   For a connector listed in an AI app's directory.
+ * - `guided` (bool, optional): the same as `listMode: 'guided'`.
+ * - `writesNeedApproval` (bool, optional): a write an AI app asks for in this
+ *   toolset is not run; it waits as a proposal in the person's Approvals until
+ *   they accept it. Reads run as usual.
+ * - `toolListLimit` (int, optional, 10 to 500): the most operations this
+ *   toolset's split lists as their own tools; the rest are found with
+ *   `search_operations`. Reads are listed before writes.
+ *
+ * To make a plugin a directory connector, declare its root toolset with a
+ * title, `titleAr`, a description and `guided: true`. Core does the rest: the
+ * connector's name, one tool per operation with read and change labels from
+ * each route's HTTP method, and the read and edit levels a consent screen
+ * offers for each toolset (`toolset:<id>:read`, `toolset:<id>`).
  *
  * Refused entries are logged against the plugin and skipped; the plugin
  * still loads.
@@ -46,7 +59,7 @@ namespace Whity\Sdk;
 interface PluginMcpToolsetsInterface
 {
     /**
-     * @return list<array{id: string, title: string, titleAr?: string, description: string, split?: bool, requiresEntitlement?: string, listMode?: 'guided'}>
+     * @return list<array{id: string, title: string, titleAr?: string, description: string, split?: bool, requiresEntitlement?: string, listMode?: 'guided', guided?: bool, writesNeedApproval?: bool, toolListLimit?: int}>
      */
     public function getMcpToolsets(): array;
 }
