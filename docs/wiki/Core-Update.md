@@ -107,7 +107,38 @@ would be read as "up to date" by anything naive. Statuses are
 `update_available` (boolean) is the yes/no if you do not want to hard-code
 the vocabulary.
 
-Both routes are READ-ONLY. There is deliberately no "apply" button: applying
+### Before you update: the pre-flight
+
+```bash
+GET /api/v1/platform/version/preflight                 # forecast the latest release
+GET /api/v1/platform/version/preflight?target=0.3.0    # forecast a version you name
+```
+
+Same gate as the two above. It says, before anything is applied, what an
+update to the target would do:
+
+- **which installed plugins it would stop loading, and why.** The plugin
+  loader's own core-version and dependency gates are replayed against the
+  target, so a plugin declaring core `^0.2` shows up here before 0.3.0 is
+  installed, not after (`cause` is `core_constraint`, `unparseable` or
+  `dependency`, with `depends_on` naming the plugin). `quarantine_count`
+  counts only plugins that load today.
+- **what kind of deployment this is** (`deployment`: `image`, `source` or
+  `unknown`, from the same build identity as `/api/build`), which decides what
+  the update involves: pulling images, or checking out and rebuilding the
+  frontend while the site is down.
+
+It does **not** forecast the plugin SDK gate. The target's SDK version is in
+the release's source and is not known until it is installed, so
+`sdk_checked` is `false`; a clean plugin list is not a promise on that axis.
+
+`status` is `ready` when there is a forecast, `no_target` when no target was
+named and there is nothing newer (or the release stream could not be
+reached; `release_status` says which), and `not_an_upgrade` for a target that
+is not newer than the running version. The system dashboard shows the
+forecast in the Latest release card whenever an update is available.
+
+All three routes are READ-ONLY. There is deliberately no "apply" button: applying
 means fetch + checkout + migrate + rebuild for a source deployment and
 something entirely different for an image deployment (whose running container
 cannot replace its own immutable image). The apply step stays the runbook

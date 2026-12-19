@@ -2725,12 +2725,22 @@ $platformVersionHandler = new \Whity\Api\PlatformVersionApiHandler(
         (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
         (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
     ),
-    $settingsService
+    $settingsService,
+    // The update pre-flight replays the plugin loader's core-version and
+    // dependency gates against the target version. Read at request time:
+    // plugins load further down this file.
+    static fn (): array => $pluginLoader->getDeclaredRequirements(),
+    // Image or source checkout decides what the update steps are. Resolved
+    // once at boot, the same way /api/build resolves it.
+    \Whity\Core\BuildIdentity::resolve(dirname(__DIR__))->source
 );
 $router->register('GET', '/api/platform/version',        [$platformVersionHandler, 'version'], null, null, CorePermissions::SETTINGS_MANAGE);
 // Separate route because it reaches out to the release stream: the local
 // snapshot above must stay instant and offline-safe.
 $router->register('GET', '/api/platform/version/latest', [$platformVersionHandler, 'latest'],  null, null, CorePermissions::SETTINGS_MANAGE);
+// WHIT-587: before any update, which plugins the target would quarantine and
+// what kind of update this deployment needs. Read-only, like the two above.
+$router->register('GET', '/api/platform/version/preflight', [$platformVersionHandler, 'preflight'], null, null, CorePermissions::SETTINGS_MANAGE);
 // WHIT-1001: is the document renderer connected, the same release, and
 // accepting the shared secret — and if not, the exact fix.
 $router->register('GET', '/api/platform/renderer',       [$platformVersionHandler, 'renderer'], null, null, CorePermissions::SETTINGS_MANAGE);

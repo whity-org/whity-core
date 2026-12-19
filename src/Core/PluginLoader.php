@@ -377,6 +377,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $disabledDirectoryPlugins = [];
 
     /**
+     * Each discovered plugin's declared requirements, as the gates last saw
+     * them (WHIT-587). The update pre-flight replays the core-version and
+     * dependency gates against a TARGET core version from these, so it must
+     * read the same snapshot the loader decided on, not ask the plugins again.
+     * Keyed by declared plugin name; only plugins whose declaration could be
+     * read are here.
+     *
+     * @var array<string, array{name: string, version: string, core_constraint: string, dependencies: array<string, string>}>
+     */
+    private array $declaredRequirements = [];
+
+    /**
      * Per-plugin lifecycle state machines, keyed by the plugin's original FQCN.
      *
      * Extends (does not duplicate) the registeredPlugins bookkeeping: while
@@ -3743,6 +3755,32 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * Every discovered plugin's declared core constraint and dependencies,
+     * with whether it is loaded right now (WHIT-587 update pre-flight).
+     *
+     * `currently_loaded` is true for a plugin that passed the gates and is
+     * registered, whatever its lifecycle state since; a plugin quarantined at
+     * boot is false. Directory plugins discovered disabled were never read, so
+     * they are not listed: their requirements are unknown until enabled.
+     *
+     * @return list<array{name: string, version: string, core_constraint: string, dependencies: array<string, string>, currently_loaded: bool}>
+     */
+    public function getDeclaredRequirements(): array
+    {
+        $loaded = [];
+        foreach ($this->registeredPlugins as $info) {
+            $loaded[$info['plugin']->getName()] = true;
+        }
+
+        $requirements = [];
+        foreach ($this->declaredRequirements as $name => $declared) {
+            $requirements[] = $declared + ['currently_loaded' => isset($loaded[$name])];
+        }
+
+        return $requirements;
+    }
+
+    /**
      * Get admin-facing metadata for every registered plugin.
      *
      * Combines each plugin's static descriptor (name, version, declared route
@@ -4444,6 +4482,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private function gateAndOrder(array $candidates): array
     {
         $quarantined = [];
+        $this->declaredRequirements = [];
 
         // Index by declared plugin name; duplicates are quarantined. The name
         // and requirements are captured ONCE here — every later phase works
@@ -4475,6 +4514,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 ];
                 continue;
             }
+
+            try {
+                $declaredVersion = $candidate['plugin']->getVersion();
+            } catch (\Throwable) {
+                $declaredVersion = '';
+            }
+            $this->declaredRequirements[$name] = [
+                'name' => $name,
+                'version' => $declaredVersion,
+                'core_constraint' => $candidate['coreConstraint'],
+                'dependencies' => $candidate['deps'],
+            ];
 
             $byName[$name] = $candidate;
         }

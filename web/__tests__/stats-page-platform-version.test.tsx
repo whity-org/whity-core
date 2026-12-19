@@ -66,8 +66,13 @@ function jsonResponse(body: unknown, ok = true, status = 200) {
  * requests from two effects, and an ordered mock would pin an ordering that
  * neither effect promises — the exact way a mount-time fetch desyncs a suite.
  */
-function routeApi(handlers: { stats?: unknown; platform?: unknown; renderer?: unknown; latest?: unknown }) {
+function routeApi(handlers: { stats?: unknown; platform?: unknown; renderer?: unknown; latest?: unknown; preflight?: unknown }) {
   mockApiClient.mockImplementation((url: string) => {
+    if (url.includes('/platform/version/preflight')) {
+      const preflight = handlers.preflight;
+      if (preflight instanceof Error) return Promise.reject(preflight);
+      return Promise.resolve(preflight ?? jsonResponse({ error: 'Insufficient permissions' }, false, 403));
+    }
     if (url.includes('/platform/version/latest')) {
       const latest = handlers.latest;
       if (latest instanceof Error) return Promise.reject(latest);
@@ -292,6 +297,98 @@ describe('/admin/stats — latest release (WHIT-587)', () => {
     render(<AdminStats />);
 
     expect(await screen.findByTestId('latest-release-failed')).toBeInTheDocument();
+  });
+
+  describe('before you update (pre-flight)', () => {
+    const PREFLIGHT = {
+      status: 'ready',
+      current_version: '0.2.40',
+      target_version: '0.2.41',
+      target_source: 'requested',
+      release_status: null,
+      release_url: null,
+      published_at: null,
+      deployment: 'image',
+      quarantine_count: 2,
+      sdk_checked: false,
+      runbook: 'docs/wiki/Core-Update.md',
+      plugins: [
+        {
+          name: 'Elmak', version: '1.0.0', core_constraint: '^0.1', currently_loaded: true,
+          verdict: 'quarantined', cause: 'core_constraint', depends_on: null, reason: 'x',
+        },
+        {
+          name: 'ElmakReports', version: '1.0.0', core_constraint: '', currently_loaded: true,
+          verdict: 'quarantined', cause: 'dependency', depends_on: 'Elmak', reason: 'x',
+        },
+        {
+          name: 'Glossary', version: '1.0.0', core_constraint: '', currently_loaded: true,
+          verdict: 'unaffected', cause: null, depends_on: null, reason: null,
+        },
+        {
+          name: 'AlreadyOff', version: '1.0.0', core_constraint: '^0.1', currently_loaded: false,
+          verdict: 'quarantined', cause: 'core_constraint', depends_on: null, reason: 'x',
+        },
+      ],
+    };
+
+    it('asks about the version the card shows and lists the plugins it would stop', async () => {
+      routeApi({ latest: jsonResponse(RELEASE), preflight: jsonResponse(PREFLIGHT) });
+      render(<AdminStats />);
+
+      expect(await screen.findByTestId('update-preflight-plugins')).toBeInTheDocument();
+      expect(screen.getByText('Before you update')).toBeInTheDocument();
+      expect(screen.getByText('Version 0.2.41 will stop these plugins from loading:')).toBeInTheDocument();
+      expect(screen.getByText('Elmak')).toBeInTheDocument();
+      expect(screen.getByText(/Works with core \^0\.1 only/)).toBeInTheDocument();
+      expect(screen.getByText(/Needs Elmak, which will also stop/)).toBeInTheDocument();
+      // Unaffected, and already not loading, are not "stopped by the update".
+      expect(screen.queryByText('Glossary')).toBeNull();
+      expect(screen.queryByText('AlreadyOff')).toBeNull();
+      expect(screen.getByText(/runs the published images/)).toBeInTheDocument();
+
+      const preflightCall = mockApiClient.mock.calls.find(([url]) => String(url).includes('/platform/version/preflight'));
+      expect(String(preflightCall?.[0])).toContain('target=0.2.41');
+    });
+
+    it('says plainly when no plugin would stop, and what a source checkout involves', async () => {
+      routeApi({
+        latest: jsonResponse(RELEASE),
+        preflight: jsonResponse({
+          ...PREFLIGHT, deployment: 'source', quarantine_count: 0,
+          plugins: [PREFLIGHT.plugins[2]],
+        }),
+      });
+      render(<AdminStats />);
+
+      expect(await screen.findByTestId('update-preflight-clear')).toBeInTheDocument();
+      expect(screen.getByText(/rebuild the web app/)).toBeInTheDocument();
+      expect(screen.getByText(/plugin toolkit can only be checked once/)).toBeInTheDocument();
+    });
+
+    it('is not asked for when there is no update', async () => {
+      routeApi({
+        latest: jsonResponse({ ...RELEASE, status: 'up_to_date', update_available: false, latest_version: '0.2.40' }),
+        preflight: jsonResponse(PREFLIGHT),
+      });
+      render(<AdminStats />);
+
+      await screen.findByText('Up to date');
+      expect(screen.queryByTestId('update-preflight')).toBeNull();
+      expect(mockApiClient.mock.calls.some(([url]) => String(url).includes('/preflight'))).toBe(false);
+    });
+
+    it('shows nothing extra when the pre-flight fails, and the card still works', async () => {
+      routeApi({ latest: jsonResponse(RELEASE), preflight: new Error('offline') });
+      render(<AdminStats />);
+
+      expect(await screen.findByText('Update available')).toBeInTheDocument();
+      await waitFor(() => {
+        expect(mockApiClient.mock.calls.some(([url]) => String(url).includes('/preflight'))).toBe(true);
+      });
+      expect(screen.queryByTestId('update-preflight')).toBeNull();
+      expect(consoleError).not.toHaveBeenCalled();
+    });
   });
 
   it('shows no card at all to someone the endpoint refuses', async () => {
