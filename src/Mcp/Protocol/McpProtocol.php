@@ -98,8 +98,8 @@ final class McpProtocol
     /**
      * The server's identity. `name` stays the stable identifier; `title`
      * (2025-06-18 on, ignored by older clients) is the display name, given
-     * when a plugin named the split's toolset, so a client shows "Elmak"
-     * rather than making a name up from "whity-core/elmak.connector".
+     * when a plugin named the split's toolset, so a client shows the plugin's own name
+     * rather than making a name up from "whity-core/<plugin>.connector".
      *
      * @return array{name: string, version: string, title?: string}
      */
