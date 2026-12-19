@@ -252,4 +252,89 @@ final class TasksApiRealEngineTest extends TestCase
         // The screens label this state in the reader's language from the code, not the sentence.
         self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
     }
+
+    public function testPatchWritesTheDescriptionAsTheTasksDetail(): void
+    {
+        $this->json('get_task_record', ['id' => 'u1']);
+
+        $response = $this->api->update($this->request('PATCH', '/api/tasks/BAKE-3', ['description' => 'Count shelf two first.']), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['task_id' => 'BAKE-3', 'detail' => 'Count shelf two first.'], $this->call('update_task')['arguments']);
+        self::assertSame(422, $this->api->update($this->request('PATCH', '/api/tasks/BAKE-3', ['description' => ['x']]), ['task' => 'BAKE-3'])->getStatusCode());
+    }
+
+    public function testChecklistItemsAreAddedTickedAndDeletedByPosition(): void
+    {
+        $record = ['id' => 'u1', 'milestones' => [['index' => 0, 'text' => 'Count', 'done' => false], ['index' => 1, 'text' => 'Photo', 'done' => true]]];
+
+        $this->json('get_task_record', $record);
+        self::assertSame(201, $this->api->addCheckItem($this->request('POST', '/x', ['text' => ' Weigh ']), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertSame(['task_id' => 'BAKE-3', 'text' => 'Weigh'], $this->call('add_milestone')['arguments']);
+        self::assertSame(422, $this->api->addCheckItem($this->request('POST', '/x', ['text' => '  ']), ['task' => 'BAKE-3'])->getStatusCode());
+
+        $this->json('get_task_record', $record);
+        $this->api->updateCheckItem($this->request('PATCH', '/x', ['done' => true]), ['task' => 'BAKE-3', 'index' => '0']);
+        self::assertSame(['task_id' => 'BAKE-3', 'index' => 0], $this->call('complete_milestone')['arguments']);
+
+        $this->json('get_task_record', $record);
+        $this->api->updateCheckItem($this->request('PATCH', '/x', ['done' => false]), ['task' => 'BAKE-3', 'index' => '1']);
+        self::assertSame(['task_id' => 'BAKE-3', 'index' => 1], $this->call('uncomplete_milestone')['arguments']);
+
+        $this->json('get_task_record', $record);
+        self::assertSame(404, $this->api->deleteCheckItem($this->request('DELETE', '/x'), ['task' => 'BAKE-3', 'index' => '5'])->getStatusCode());
+        $this->json('get_task_record', $record);
+        $this->api->deleteCheckItem($this->request('DELETE', '/x'), ['task' => 'BAKE-3', 'index' => '0']);
+        self::assertSame(['task_id' => 'BAKE-3', 'index' => 0], $this->call('delete_milestone')['arguments']);
+    }
+
+    public function testRenamingAnItemRewritesItAndTheOnesAfterItKeepingTicks(): void
+    {
+        $this->json('get_task_record', ['milestones' => [
+            ['index' => 0, 'text' => 'Count', 'done' => true],
+            ['index' => 1, 'text' => 'Photo', 'done' => true],
+            ['index' => 2, 'text' => 'Sign', 'done' => false],
+        ]]);
+
+        $this->api->updateCheckItem($this->request('PATCH', '/x', ['text' => 'Photo of shelf']), ['task' => 'BAKE-3', 'index' => '1']);
+
+        $sequence = array_map(
+            static fn (array $c): string => $c['name'] . ':' . ($c['arguments']['index'] ?? $c['arguments']['text'] ?? ''),
+            array_values(array_filter($this->calls, static fn (array $c): bool => $c['name'] !== 'get_task_record')),
+        );
+        self::assertSame([
+            'delete_milestone:2', 'delete_milestone:1',
+            'add_milestone:Photo of shelf', 'complete_milestone:1', 'add_milestone:Sign',
+        ], $sequence);
+    }
+
+    public function testCommentsAreListedAndAddedUnderThePersonsName(): void
+    {
+        $this->json('get_task_activity', ['sessions' => []]);
+        self::assertSame(200, $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3'])->getStatusCode());
+
+        $this->json('get_task_activity', ['sessions' => []]);
+        $response = $this->api->addComment($this->request('POST', '/x', ['body' => 'Counted twice.']), ['task' => 'BAKE-3']);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(
+            ['task_id' => 'BAKE-3', 'type' => 'progress', 'body' => 'Counted twice.', 'actor' => 'Amro Saleh'],
+            $this->call('append_session_activity')['arguments'],
+        );
+        self::assertSame(422, $this->api->addComment($this->request('POST', '/x', ['body' => '']), ['task' => 'BAKE-3'])->getStatusCode());
+    }
+
+    public function testMovingToAnotherBoardSetsTheColumnOnTheNewShortId(): void
+    {
+        $this->json('get_task_record', ['short_id' => 'OVEN-9']);
+        $this->json('get_task_record', ['short_id' => 'OVEN-9']);
+
+        $response = $this->api->move($this->request('POST', '/x', ['board' => 'OVEN', 'section' => 'sec-1', 'column' => 'doing']), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['task_id' => 'BAKE-3', 'target_project_id' => 'OVEN', 'target_section_id' => 'sec-1'], $this->call('move_task_to_project')['arguments']);
+        self::assertSame(['task_id' => 'OVEN-9', 'status' => 'in_progress'], $this->call('update_task')['arguments']);
+        self::assertSame(422, $this->api->move($this->request('POST', '/x', ['column' => 'todo']), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertSame(422, $this->api->move($this->request('POST', '/x', ['board' => 'OVEN', 'column' => 'done']), ['task' => 'BAKE-3'])->getStatusCode());
+    }
 }
