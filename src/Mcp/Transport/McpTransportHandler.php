@@ -91,7 +91,7 @@ final class McpTransportHandler
         $rawBody    = $request->getBody();
         $surface    = match (true) {
             $agent !== null                       => ToolSurfaceRequest::forSplit(self::query($request), OAuthAccessTokenVerifier::AGENT_RESOURCE_PREFIX . $agent, []),
-            $split !== null                       => ToolSurfaceRequest::forSplit(self::query($request), $split, $toolsets, $this->splits?->defaultModeOf($split)),
+            $split !== null                       => ToolSurfaceRequest::forSplit(self::query($request), $split, $toolsets, $this->splits->defaultModeOf($split)),
             default                               => ToolSurfaceRequest::fromQuery(self::query($request)),
         };
         $dispatcher = $this->dispatcherFor($surface);
