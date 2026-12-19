@@ -36,6 +36,13 @@ final class PluginNavigationBridge
      */
     private const FALLBACK_ICON = 'puzzle';
 
+    /**
+     * The shell's own groups (web/components/shell/use-shell-nav.tsx,
+     * NAV_GROUP_ORDER). Their headings are core's; a plugin may place its own
+     * group after one of them but not rename it.
+     */
+    private const CORE_GROUPS = ['overview', 'work', 'operations', 'people', 'ai', 'documents', 'platform', 'settings', 'plugins'];
+
     private function __construct()
     {
     }
@@ -61,13 +68,80 @@ final class PluginNavigationBridge
                 $items = $data['items'] ?? [];
                 $code = $language !== null ? $language() : 'en';
 
-                foreach ($loader->getFrontendFeatures() as $feature) {
-                    $items[] = self::toNavItem($feature, $code);
+                $features = $loader->getFrontendFeatures();
+                $groups = self::declaredGroups($features);
+                foreach ($features as $feature) {
+                    // #2888: a screen opened from a list, not a destination.
+                    if (($feature['nav'] ?? true) === false) {
+                        continue;
+                    }
+                    $item = self::toNavItem($feature, $code);
+                    $groupId = $feature['group'] ?? 'plugins';
+                    $group = is_string($groupId) ? ($groups[$groupId] ?? null) : null;
+                    if ($group !== null) {
+                        $item = self::withGroup($item, $group, $code);
+                    }
+                    $items[] = $item;
                 }
 
                 return ['items' => $items];
             }
         );
+    }
+
+    /**
+     * The nav groups the features declare (#2887), by group id: the first
+     * feature to declare a group names it. A plugin cannot rename a core group
+     * (Work, People, …): their headings are the shell's, translated there.
+     *
+     * @param list<array<string, mixed>> $features Validated descriptors.
+     * @return array<string, array{label: mixed, after: string|null}>
+     */
+    public static function declaredGroups(array $features): array
+    {
+        $groups = [];
+        foreach ($features as $feature) {
+            $group = $feature['group'] ?? null;
+            $declared = $feature['navGroup'] ?? null;
+            if (!is_string($group) || !is_array($declared) || isset($groups[$group])) {
+                continue;
+            }
+            if (in_array($group, self::CORE_GROUPS, true)) {
+                continue;
+            }
+            $after = $declared['after'] ?? null;
+            $groups[$group] = [
+                'label' => $declared['label'] ?? null,
+                'after' => is_string($after) && $after !== '' ? $after : null,
+            ];
+        }
+
+        return $groups;
+    }
+
+    /**
+     * An item with its group's heading in the reader's language and the group
+     * it follows, as `groupLabel` and `groupAfter` (#2887). Every client reads
+     * them off the item, so a group needs no endpoint of its own.
+     *
+     * @param array<string, mixed>                     $item
+     * @param array{label: mixed, after: string|null}  $group
+     * @return array<string, mixed>
+     */
+    public static function withGroup(array $item, array $group, string $language = 'en'): array
+    {
+        $label = $group['label'];
+        if (is_array($label)) {
+            $label = LocalizedText::resolve($label, $language);
+        }
+        if (is_string($label) && $label !== '') {
+            $item['groupLabel'] = $label;
+        }
+        if ($group['after'] !== null) {
+            $item['groupAfter'] = $group['after'];
+        }
+
+        return $item;
     }
 
     /**

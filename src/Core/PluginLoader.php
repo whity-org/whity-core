@@ -7096,6 +7096,39 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return $drop('order must be an integer when present', $id);
         }
 
+        // #2888: `nav: false` keeps a screen out of every menu (and so out of
+        // the palette's pages, which read the nav). It stays routable at
+        // /admin/x/{id}, listed by /api/frontend/features and gated by its
+        // permission: a record screen opened from a list, not a destination.
+        $nav = $descriptor['nav'] ?? true;
+        if (!is_bool($nav)) {
+            return $drop('nav must be a boolean when present', $id);
+        }
+
+        // #2887: `navGroup` names this feature's `group` for the menus — a
+        // bilingual heading, and the core group it follows — so a plugin that
+        // is the product a workspace runs is not a block of English headings
+        // under Settings. One feature per group is enough; the first declared
+        // wins (PluginNavigationBridge).
+        $navGroup = $descriptor['navGroup'] ?? null;
+        if ($navGroup !== null) {
+            if (!is_array($navGroup)) {
+                return $drop('navGroup must be an object when present', $id);
+            }
+            $groupLabel = $navGroup['label'] ?? null;
+            $groupLabelEn = BlockText::isLocalized($groupLabel)
+                ? LocalizedText::resolve($groupLabel, 'en')
+                : $groupLabel;
+            if (!is_string($groupLabelEn) || trim($groupLabelEn) === '') {
+                return $drop('navGroup.label must be a non-empty string or {en, ar}', $id);
+            }
+            $after = $navGroup['after'] ?? null;
+            if ($after !== null && (!is_string($after) || $after === '')) {
+                return $drop('navGroup.after must be a group id when present', $id);
+            }
+            $navGroup = ['label' => $groupLabel, 'after' => $after];
+        }
+
         // (d) cross-plugin id uniqueness: first claimant (discovery order)
         // wins; re-claiming one's own id (re-enable) is idempotent.
         $claimant = $this->claimedFeatureIds[$id] ?? null;
@@ -7122,6 +7155,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // every other screen omits the key so the existing contract is unchanged.
         if ($blocks !== null) {
             $normalized['blocks'] = $blocks;
+        }
+
+        // Served only when declared, so a descriptor that says neither keeps
+        // exactly the shape it had (#2887, #2888).
+        if ($nav === false) {
+            $normalized['nav'] = false;
+        }
+        if ($navGroup !== null) {
+            $normalized['navGroup'] = $navGroup;
         }
 
         return $normalized;
