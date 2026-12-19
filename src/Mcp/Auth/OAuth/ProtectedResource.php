@@ -48,7 +48,7 @@ final class ProtectedResource
      * The same server as one split's own resource (WHIT-765): tokens can be
      * issued for it alone, with its own metadata under the well-known path.
      *
-     * $title is the name its plugin gave the split's toolset ("Elmak"), so
+     * $title is the name its plugin gave the split's toolset ("Example Learning"), so
      * an app that shows `resource_name` names the product, not the platform.
      * Without one the name is the server's own plus the split ("Whity · forms").
      */
