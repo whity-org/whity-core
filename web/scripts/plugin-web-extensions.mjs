@@ -95,7 +95,13 @@ function main(argv) {
   }
   const found = findExtensions();
   const text = render(found);
-  const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : null;
+  // Read, not stat-then-read: one call, so nothing can change between them.
+  let current = null;
+  try {
+    current = readFileSync(OUT, 'utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
   if (argv.includes('--check')) {
     if (current !== text) {
       console.error(
