@@ -110,6 +110,11 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
      *                                                            and the client's name when an app a person
      *                                                            signed in with makes its handshake. It has no
      *                                                            token row to mark as used (WHIT-1528).
+     * @param (\Closure(McpPrincipal, ?string, ?string): bool)|null $connectedApp When provided, called on every
+     *                                                            call by an app with its principal, the name
+     *                                                            it gave in a handshake (else null) and the
+     *                                                            split; false refuses the call, because a
+     *                                                            person removed the app's access (WHIT-1670).
      */
     public function __construct(
         private readonly array $handlers,
@@ -119,6 +124,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         private readonly ?ListChangedNotifier $listChangedNotifier = null,
         private readonly ?\Closure $recordTokenUse          = null,
         private readonly ?\Closure $recordSignIn            = null,
+        private readonly ?\Closure $connectedApp            = null,
     ) {}
 
     /** The split this request came in on, as the transport read it; null on `/mcp`. */
@@ -364,6 +370,20 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             $this->noteSignIn($principal, $method, $modern, $params ?? []);
         }
 
+        // WHIT-1670: the connected-apps list, and an app whose access a person removed.
+        if ($this->connectedApp !== null && $principal !== null && $principal->principalKind !== 'session') {
+            $allowed = true;
+            try {
+                $allowed = ($this->connectedApp)($principal, self::clientNameOf($method, $params ?? []), $this->requestSplit());
+            } catch (\Throwable $e) {
+                // Bookkeeping must never cost the caller the call; only a real "removed" refuses.
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] recording a connected app failed (tenant ' . $principal->tenantId . ')', $e);
+            }
+            if (!$allowed) {
+                return $isNotification ? null : $this->makeError($id, ErrorCode::FORBIDDEN, 'This app\'s access to the workspace was removed. Connect it again to use it.');
+            }
+        }
+
         // Every handler sees the version in params._meta, where 2026 clients put
         // it themselves; earlier ones get it written there from the header.
         $params ??= [];
@@ -413,6 +433,19 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             // Bookkeeping, so it must never cost the caller the call.
             \Whity\Core\Log\ScrubbedErrorLog::failure('[mcp] recording a sign-in failed (tenant ' . $principal->tenantId . ')', $e);
         }
+    }
+
+    /**
+     * The name an app gave in its handshake (`initialize`, or a 2026 client's
+     * `_meta`), or null when this call carries none.
+     *
+     * @param array<string, mixed> $params
+     */
+    private static function clientNameOf(string $method, array $params): ?string
+    {
+        $meta   = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
+        $client = ($method === 'initialize' ? ($params['clientInfo'] ?? null) : null) ?? $meta[McpProtocol::META_CLIENT_INFO] ?? null;
+        return is_array($client) && is_string($client['name'] ?? null) && $client['name'] !== '' ? $client['name'] : null;
     }
 
     // ── Server-initiated notifications (#952) ─────────────────────────────────
