@@ -204,7 +204,7 @@ A split serves one slice of the server at its own URL, with the same auth, RBAC,
 | Composite, named by the operator | `MCP_SPLITS=sales=core.forms,acme.*;ops=core.time` |
 | A workspace agent | `/mcp/agents/<slug>` |
 
-A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Elmak"). Core and operator splits keep "Whity · <split>".
+A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Example Learning"). Core and operator splits keep "Whity · <split>".
 
 `GET /api/mcp/splits` lists the splits the signed-in person can reach, with their URLs. Each split is its own OAuth resource, with Protected Resource Metadata at `/.well-known/oauth-protected-resource/mcp/<split>`. A token whose `aud` names a split works only there; a token for `/mcp` works on every split.
 
