@@ -166,7 +166,7 @@ final class TaskaatClient
         if ($response === null) {
             // No exception, no JSON: a timeout, an error page, or an answer cut off at the size
             // limit. Without this line the person sees "not answering" and the log only a 502.
-            error_log(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, (int) ((hrtime(true) - $started) / 1_000_000)));
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, (int) ((hrtime(true) - $started) / 1_000_000)));
         }
 
         return $response;
