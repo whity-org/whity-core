@@ -51,6 +51,14 @@ describe('webContentId', () => {
     expect(webContentId(make({ ...base, 'package-lock.json': '{"x":1}' }))).not.toBe(a);
   });
 
+  it('follows a plugin web extension but not the plugin\'s PHP', () => {
+    const withExtension = { ...base, 'plugins/Elmak/web/whity-web-extension.tsx': 'export default 1;' };
+    const a = webContentId(make(withExtension));
+    expect(a).not.toBe(webContentId(make(base)));
+    expect(webContentId(make({ ...withExtension, 'plugins/Elmak/ElmakPlugin.php': '<?php' }))).toBe(a);
+    expect(webContentId(make({ ...withExtension, 'plugins/Elmak/web/whity-web-extension.tsx': 'export default 2;' }))).not.toBe(a);
+  });
+
   it('is null when there is nothing to fingerprint', () => {
     expect(webContentId(make({ 'README.md': 'x' }))).toBeNull();
   });
