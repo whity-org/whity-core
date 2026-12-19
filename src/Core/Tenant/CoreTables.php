@@ -252,6 +252,11 @@ final class CoreTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // Goals (WHIT-1512, design section 48 §3, §7). Every query binds tenant_id,
+        // except the daily snapshot's list of workspaces with open goals.
+        'goals' => '458_create_goals.php',
+        'goal_updates' => '458_create_goals.php',
+        'goal_snapshots' => '459_create_goal_snapshots.php',
         // AI model usage (WHIT-1631). Every query binds tenant_id.
         'ai_usage' => '447_create_ai_usage.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;

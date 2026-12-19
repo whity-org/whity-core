@@ -20,6 +20,7 @@ import { FinishSettingUp } from './finish-setting-up';
 import { TemplateExamples } from './template-examples';
 import { TemplateUpdateNotices } from '@/components/workspace-templates/template-updates';
 import { HomeApps } from './home-apps';
+import { MyGoals } from './my-goals';
 import { PlatformCards } from './platform-cards';
 import { RecentDocuments } from './recent-documents';
 import { partOfDay } from './relative-time';
@@ -82,6 +83,8 @@ export default function DashboardPage() {
         </div>
         <div className="grid gap-6">
           <AgentsToday refreshKey={refreshKey} />
+          {/* WHIT-1512: the person's own goals, for people who see goals. */}
+          {capabilities.has('goals:read') && <MyGoals />}
           {/* WHIT-1437 (AP.8): this month's appointments, for people who see the reports. */}
           {capabilities.has('calendar:reports') && <AppointmentsReportCard />}
           {capabilities.has('deals:read') && <SalesPipelineCard />}

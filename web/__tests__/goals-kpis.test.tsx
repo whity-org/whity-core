@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: jest.fn() }), useSearchParams: () => new URLSearchParams() }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: jest.fn() }), useSearchParams: () => new URLSearchParams(), usePathname: () => '/goals/kpis' }));
 let permissions: string[] = ['goals:read'];
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ has: (p: string) => permissions.includes(p), hasPermission: (p: string) => permissions.includes(p), loading: false }) }));
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ refresh: jest.fn() }) }));
@@ -30,7 +30,7 @@ jest.mock('@/lib/api/client', () => ({
   },
 }));
 
-import GoalsPage from '@/app/(protected)/goals/page';
+import GoalsPage from '@/app/(protected)/goals/kpis/page';
 import KpiPage from '@/app/(protected)/goals/kpis/[id]/page';
 import { HomeApps } from '@/app/(protected)/dashboard/home-apps';
 import type { Dashboard } from '@/app/(protected)/dashboard/use-dashboard';

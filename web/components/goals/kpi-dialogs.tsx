@@ -27,9 +27,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 
-const NONE = 'none';
+export const NONE = 'none';
 
-function useProblem() {
+export function useProblem() {
   const t = useTranslation('admin');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -48,7 +48,7 @@ function useProblem() {
 }
 
 /** Commas, spaces and Arabic-Indic digits as typed become the plain number the server reads. */
-function plainNumber(text: string): string {
+export function plainNumber(text: string): string {
   return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/٫/g, '.')
@@ -59,7 +59,7 @@ function names(value: BilingualValue): { en?: string; ar?: string } {
   return { ...(value.en?.trim() ? { en: value.en.trim() } : {}), ...(value.ar?.trim() ? { ar: value.ar.trim() } : {}) };
 }
 
-function Shell({ title, description, problem, footer, onOpenChange, children, testId }: { title: string; description: string; problem: string | null; footer: ReactNode; onOpenChange: (open: boolean) => void; children: ReactNode; testId: string }) {
+export function Shell({ title, description, problem, footer, onOpenChange, children, testId }: { title: string; description: string; problem: string | null; footer: ReactNode; onOpenChange: (open: boolean) => void; children: ReactNode; testId: string }) {
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid={testId}>
@@ -79,7 +79,7 @@ function Shell({ title, description, problem, footer, onOpenChange, children, te
   );
 }
 
-function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+export function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-sm font-medium">
@@ -91,7 +91,7 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   );
 }
 
-function Choice({ id, label, hint, value, onChange, options, placeholder }: { id: string; label: string; hint?: string; value: string | undefined; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; placeholder?: string }) {
+export function Choice({ id, label, hint, value, onChange, options, placeholder }: { id: string; label: string; hint?: string; value: string | undefined; onChange: (value: string) => void; options: Array<{ value: string; label: string }>; placeholder?: string }) {
   return (
     <Field id={id} label={label} hint={hint}>
       <Select value={value} onValueChange={onChange}>
@@ -111,7 +111,7 @@ function Choice({ id, label, hint, value, onChange, options, placeholder }: { id
 }
 
 /** A number in the KPI's own unit: money with its currency, or a plain or percent field. */
-function NumberField({ id, label, unit, currency, value, onChange }: { id: string; label: string; unit: KpiUnit; currency?: string | null; value: string; onChange: (value: string) => void }) {
+export function NumberField({ id, label, unit, currency, value, onChange }: { id: string; label: string; unit: KpiUnit; currency?: string | null; value: string; onChange: (value: string) => void }) {
   if (unit === 'money' && currency) {
     return (
       <Field id={id} label={label}>
