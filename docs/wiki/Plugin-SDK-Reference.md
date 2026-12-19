@@ -37,6 +37,7 @@ $ctx->contacts()->findByField('keyhub.supplier_code', 'DK-0042');   // 1.161: Co
 $ctx->timeOff()->byExternalRef('keyhub.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
+$ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
 ```
 
@@ -189,6 +190,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginRolesInterface`, `PluginCustomerPermissionsInterface` | Roles and their permissions; what customers may do | Plugin-Development |
 | `PluginCustomerScreensInterface` (1.174) | Screens in the customer area at /@handle, on routes declared `customer` | Plugin-Development |
 | `PluginFrontendInterface` | Screens: crud, action, blocks, embed | [Plugin-UI-Blocks](Plugin-UI-Blocks.md) |
+| `Contribute\PluginLiveTopicsInterface` (1.223) | Live-updates topics and the permission needed to hear each; blocks follow them with `liveTopic` | [Plugin-UI-Blocks](Plugin-UI-Blocks.md#live-data-livetopic-refreshseconds-and-how-old-the-data-is-sdk-1223-2862) |
 | `PluginDashboardInterface`, `PluginHomeCardInterface` | Dashboard setup points and widgets; the older single home card (deprecated 1.124, D5: use a `stat` widget) | [Plugin-Dashboard](Plugin-Dashboard.md) |
 | `PluginOnboardingInterface` | A guided setup | sdk/README |
 | `PluginWorkspaceTemplatesInterface` | Workspace templates | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
