@@ -116167,6 +116167,103 @@
                 ]
             }
         },
+        "/api/v1/platform/version/preflight": {
+            "get": {
+                "operationId": "get_api_v1_platform_version_preflight",
+                "summary": "What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)",
+                "tags": [
+                    "platform-ops"
+                ],
+                "parameters": [
+                    {
+                        "name": "target",
+                        "in": "query",
+                        "required": false,
+                        "description": "The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PlatformUpdatePreflightResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "`target` is not a MAJOR.MINOR.PATCH version",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/plugin-frames/{feature}/token": {
             "post": {
                 "operationId": "post_api_v1_plugin_frames_feature_token",
@@ -205234,6 +205331,117 @@
                     "why_not",
                     "form",
                     "questions"
+                ]
+            },
+            "PlatformUpdatePreflightPlugin": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "string"
+                    },
+                    "core_constraint": {
+                        "type": "string"
+                    },
+                    "currently_loaded": {
+                        "type": "boolean"
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "enum": [
+                            "quarantined",
+                            "unaffected"
+                        ]
+                    },
+                    "cause": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "depends_on": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "name",
+                    "version",
+                    "core_constraint",
+                    "currently_loaded",
+                    "verdict",
+                    "cause",
+                    "depends_on",
+                    "reason"
+                ]
+            },
+            "PlatformUpdatePreflightResponse": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ready",
+                            "no_target",
+                            "not_an_upgrade"
+                        ]
+                    },
+                    "current_version": {
+                        "type": "string"
+                    },
+                    "target_version": {
+                        "type": "string"
+                    },
+                    "target_source": {
+                        "type": "string",
+                        "enum": [
+                            "latest",
+                            "requested"
+                        ]
+                    },
+                    "release_status": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "release_url": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "published_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "deployment": {
+                        "type": "string",
+                        "enum": [
+                            "image",
+                            "source",
+                            "unknown"
+                        ]
+                    },
+                    "plugins": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PlatformUpdatePreflightPlugin"
+                        }
+                    },
+                    "quarantine_count": {
+                        "type": "integer"
+                    },
+                    "sdk_checked": {
+                        "type": "boolean"
+                    },
+                    "runbook": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status",
+                    "current_version"
                 ]
             },
             "PlatformUpdateRequest": {
