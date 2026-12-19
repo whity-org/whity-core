@@ -304,6 +304,7 @@ final class CoreTables
         'error_groups' => '087_create_error_groups.php',
         'event_outbox' => '066_create_domain_events.php',
         'external_identities' => '047_create_external_identities.php',
+        'identity_account_events' => '454_create_identity_account_events.php',
         'form_fields' => '127_create_forms.php',
         'form_submissions' => '127_create_forms.php',
         'form_uploads' => '133_create_form_uploads.php',

@@ -204,6 +204,10 @@ class EnforceTenantIsolation
         // server to server BEFORE any tenant is chosen (choosing one is what it
         // is for); the handler verifies the issuer-signed assertion itself.
         '/api/v1/oauth/workspaces',
+        // WHIT-1635: Whity ID pushes account events (closed, reopened,
+        // deleted). Server to server, about a person in every workspace at
+        // once; the handler verifies the issuer-signed event itself.
+        '/api/v1/identity/account-events',
         // i18n: public endpoints for language/translation discovery. Clients must
         // fetch available languages and translations before auth is possible
         // (to render the UI in the correct language during login). The settings
