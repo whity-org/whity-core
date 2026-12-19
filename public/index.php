@@ -9576,10 +9576,9 @@ $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{
         : $mcpProtectedResource->forSplit(
             $split,
             $mcpSplits->titleOf($split),
-            // The split's permissions by area, for a consent screen's per-area choices.
+            // The split's areas and their access levels, for a consent screen's per-area choices.
             static fn (): array => \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build(
-                $toolDeriver->deriveTools(),
-                $toolDeriver->buildAccessMap(),
+                [...$toolDeriver->deriveTools(), ...$authoredMcpTools->toolObjects()],
                 $authoredMcpTools->toolsets(),
                 $mcpSplits->toolsetsOf($split) ?? [],
             ),

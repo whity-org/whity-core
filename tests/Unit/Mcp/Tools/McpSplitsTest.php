@@ -245,34 +245,33 @@ final class McpSplitsTest extends TestCase
         self::assertSame(\Whity\Mcp\Tools\ToolSurfaceRequest::BARE_MODE, $none->mode);
     }
 
-    public function testTheScopeCatalogueGroupsPermissionsByArea(): void
+    public function testTheScopeCatalogueOffersReadAndEditPerArea(): void
     {
         $meta  = static fn (string $toolset): array => ['dev.whity/toolset' => $toolset];
         $tools = [
             ['name' => 'listExams', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.exams')],
             ['name' => 'approveExam', 'annotations' => ['readOnlyHint' => false], '_meta' => $meta('acme.exams')],
             ['name' => 'listQuestions', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.questions')],
-            ['name' => 'openTool', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.questions')],
+            ['name' => 'connectorExams', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.connector')],
             ['name' => 'listForms', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('core.forms')],
         ];
-        $access = [
-            'listExams'     => ['requiredRole' => null, 'requiredPermission' => 'acme_exams:read'],
-            'approveExam'   => ['requiredRole' => null, 'requiredPermission' => 'acme_exams:approve'],
-            'listQuestions' => ['requiredRole' => null, 'requiredPermission' => 'acme_questions:read'],
-            'openTool'      => ['requiredRole' => null, 'requiredPermission' => null],
-            'listForms'     => ['requiredRole' => null, 'requiredPermission' => 'forms:read'],
+        $toolsets = [
+            'acme.exams'     => ['title' => 'Exams', 'titleAr' => 'الامتحانات'],
+            // Served as its own address, so not an area of this one.
+            'acme.connector' => ['title' => 'Acme', 'split' => true],
         ];
-        $groups = \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build($tools, $access, ['acme.exams' => ['title' => 'Exams', 'titleAr' => 'الامتحانات']], ['acme.*']);
+        $groups = \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build($tools, $toolsets, ['acme.*']);
 
         self::assertSame([
-            ['id' => 'acme.exams', 'title' => 'Exams', 'titleAr' => 'الامتحانات', 'read' => ['acme_exams:read'], 'write' => ['acme_exams:approve']],
-            ['id' => 'acme.questions', 'title' => 'acme.questions', 'titleAr' => 'acme.questions', 'read' => ['acme_questions:read'], 'write' => []],
+            ['id' => 'acme.exams', 'title' => 'Exams', 'titleAr' => 'الامتحانات', 'levels' => ['read' => 'toolset:acme.exams:read', 'edit' => 'toolset:acme.exams']],
+            ['id' => 'acme.questions', 'title' => 'acme.questions', 'titleAr' => 'acme.questions', 'levels' => ['read' => 'toolset:acme.questions:read']],
         ], $groups);
 
         $resource = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('acme', 'Acme', static fn (): array => $groups);
         $document = json_decode($resource->metadata(new Request('GET', '/', [], ''))->getBody(), true);
         self::assertSame($groups, $document['scope_groups']);
-        self::assertContains('acme_exams:approve', $document['scopes_supported']);
+        self::assertContains('toolset:acme.exams', $document['scopes_supported']);
+        self::assertContains('toolset:acme.exams:read', $document['scopes_supported']);
         self::assertContains('tools:call', $document['scopes_supported']);
 
         $plain = json_decode((new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->metadata(new Request('GET', '/', [], ''))->getBody(), true);

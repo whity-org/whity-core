@@ -39,8 +39,8 @@ final class ProtectedResource
         private readonly string|OAuthIssuer|null $issuer,
         private readonly ?string $resource,
         private readonly string $resourceName = 'Whity',
-        // The split's permission catalogue for consent screens ({@see ScopeCatalogue}), read when asked.
-        /** @var (\Closure(): list<array{id: string, title: string, titleAr: string, read: list<string>, write: list<string>}>)|null */
+        // The split's areas and access levels for consent screens ({@see ScopeCatalogue}), read when asked.
+        /** @var (\Closure(): list<array{id: string, title: string, titleAr: string, levels: array{read?: string, edit?: string}}>)|null */
         private readonly ?\Closure $scopeGroups = null,
     ) {}
 
@@ -181,17 +181,17 @@ final class ProtectedResource
             'bearer_methods_supported' => ['header'],
             'resource_name'            => $this->resourceName,
         ];
-        // A consent screen's per-area choices, and the permission names it may
-        // put in `scope` (each narrows the caller's RBAC, never widens it).
+        // A consent screen's per-area choices, and the scopes it may put in
+        // `scope` (each narrows the caller's RBAC, never widens it).
         $groups = $this->scopeGroups !== null ? ($this->scopeGroups)() : [];
         if ($groups !== []) {
-            $permissions = [];
+            $scopes = [];
             foreach ($groups as $group) {
-                foreach ([...$group['read'], ...$group['write']] as $permission) {
-                    $permissions[$permission] = true;
+                foreach ($group['levels'] as $scope) {
+                    $scopes[$scope] = true;
                 }
             }
-            $document['scopes_supported'] = [...McpScope::CAPABILITIES, ...array_keys($permissions)];
+            $document['scopes_supported'] = [...McpScope::CAPABILITIES, ...array_keys($scopes)];
             $document['scope_groups']     = $groups;
         }
         return new Response(200, (string) json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), [
