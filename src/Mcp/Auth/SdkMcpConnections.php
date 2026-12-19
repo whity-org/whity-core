@@ -78,6 +78,18 @@ final class SdkMcpConnections implements McpConnections, HostWiredService
         return $out;
     }
 
+    public function apps(): array
+    {
+        $tenantId  = TenantContext::getTenantId();
+        $profileId = AuditContext::getActorUserId();
+        if ($tenantId === null || $tenantId === 0 || $profileId === null) {
+            return [];
+        }
+        $all = $this->roleChecker->hasPermissionForProfile($profileId, CorePermissions::MCP_TOKENS_MANAGE, $tenantId);
+
+        return (new ConnectedApps($this->db))->list($tenantId, $all ? null : $profileId);
+    }
+
     /** Stored in the server's zone, as `date()` writes them ({@see McpTokenService}). */
     private static function utc(string $time): string
     {

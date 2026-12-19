@@ -45,4 +45,29 @@ interface McpConnections
      * }>
      */
     public function list(): array;
+
+    /**
+     * The AI apps people connected (SDK 1.228, WHIT-1670), last used first: one
+     * row per person and app, recorded the first time the app used a token in
+     * this workspace, so a plugin can show "Claude connected". `name` is what
+     * the app calls itself; `kind` is how it signs in (`oauth`, `user` for a
+     * personal key, `ai-agent`); `address` is the MCP address it last used
+     * (a split such as `exams`, or null for `/mcp`); `revokedAt` is set while a
+     * person has removed its access. The same people see the same rows as
+     * {@see self::list()}. Times are UTC, ISO 8601.
+     *
+     * Events: {@see \Whity\Sdk\Hooks\Events::MCP_APP_CONNECTED} and `MCP_APP_REVOKED`.
+     *
+     * @return list<array{
+     *     id: int,
+     *     name: string,
+     *     kind: string,
+     *     personId: int,
+     *     address: string|null,
+     *     firstUsedAt: string,
+     *     lastUsedAt: string,
+     *     revokedAt: string|null
+     * }>
+     */
+    public function apps(): array;
 }
