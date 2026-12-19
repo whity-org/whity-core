@@ -145,7 +145,7 @@ final class McpTransportHandler
         if ($status === 401) {
             $resource = match (true) {
                 $agent !== null => $this->protectedResource?->forAgent($agent),
-                $split !== null => $this->protectedResource?->forSplit($split),
+                $split !== null => $this->protectedResource?->forSplit($split, $this->splits?->titleOf($split)),
                 default         => $this->protectedResource,
             };
             $headers['WWW-Authenticate'] = $resource?->challenge() ?? 'Bearer';

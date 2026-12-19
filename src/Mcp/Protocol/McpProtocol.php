@@ -95,10 +95,22 @@ final class McpProtocol
         return is_string($version) && self::isSupported($version) ? $version : self::ASSUMED;
     }
 
-    /** @return array{name: string, version: string} */
-    public static function serverInfo(?string $split = null): array
+    /**
+     * The server's identity. `name` stays the stable identifier; `title`
+     * (2025-06-18 on, ignored by older clients) is the display name, given
+     * when a plugin named the split's toolset, so a client shows "Elmak"
+     * rather than making a name up from "whity-core/elmak.connector".
+     *
+     * @return array{name: string, version: string, title?: string}
+     */
+    public static function serverInfo(?string $split = null, ?string $title = null): array
     {
-        return ['name' => $split === null ? 'whity-core' : 'whity-core/' . $split, 'version' => CoreVersion::VERSION];
+        $info  = ['name' => $split === null ? 'whity-core' : 'whity-core/' . $split, 'version' => CoreVersion::VERSION];
+        $title = $title === null ? '' : trim($title);
+        if ($title !== '') {
+            $info['title'] = $title;
+        }
+        return $info;
     }
 
     /**
