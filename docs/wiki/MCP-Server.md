@@ -211,7 +211,7 @@ A plugin opts in by declaring its root toolset (`getMcpToolsets()`) with a `titl
 
 A plugin toolset can declare `listMode: 'guided'` so its split serves guided mode when the URL names no mode. A split's Protected Resource Metadata also carries `scope_groups`: its areas (toolsets), each with the access `levels` it offers, `read` (`toolset:<id>:read`, only the area's read-only tools) and `edit` (`toolset:<id>`, all of them), and those scopes are added to `scopes_supported`. An authorization server's consent screen can offer No access / Read / Read and edit per area and put the chosen scopes in the token, which narrows the caller's RBAC (never widens it). Levels follow each tool's `readOnlyHint`, not its permission, because a write is often gated by a read permission. Sub-toolsets served as their own split (`split: true`) are left out.
 
-A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Elmak"). Core and operator splits keep "Whity · <split>".
+A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Example Learning"). Core and operator splits keep "Whity · <split>".
 
 `GET /api/mcp/splits` lists the splits the signed-in person can reach, with their URLs. Each split is its own OAuth resource, with Protected Resource Metadata at `/.well-known/oauth-protected-resource/mcp/<split>`. A token whose `aud` names a split works only there; a token for `/mcp` works on every split.
 

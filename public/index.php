@@ -9456,7 +9456,7 @@ $mcpSplits = new \Whity\Mcp\Tools\McpSplits(
         return array_values(array_unique($ids));
     },
     is_string($_ENV['MCP_SPLITS'] ?? getenv('MCP_SPLITS')) ? (string) ($_ENV['MCP_SPLITS'] ?? getenv('MCP_SPLITS')) : null,
-    // A plugin split's display name: its toolset's declared title ("Elmak").
+    // A plugin split's display name: its toolset's declared title ("Example Learning").
     static function () use ($authoredMcpTools): array {
         $titles = [];
         foreach ($authoredMcpTools->toolsets() as $toolset) {
