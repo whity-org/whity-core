@@ -62,14 +62,39 @@ final class NativePush
     }
 
     /**
-     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, type?: string, id?: string, private?: bool, event?: string} $push
+     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, type?: string, id?: string, private?: bool, event?: string, pairing?: string} $push
      * @return array{sent: int, retry: int} how many phones took it, and how many may later
      */
     public function toPerson(int $profileId, array $push): array
     {
+        return $this->deliver($profileId, $this->devices->forPerson($profileId), $push);
+    }
+
+    /**
+     * To the phones the person registered from one sign-in session, or to all
+     * of their phones when that session registered none (whity-desktop ADR
+     * 0006, WHIT-1672: a desktop wakes the phone it is paired with).
+     *
+     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, type?: string, id?: string, private?: bool, event?: string, pairing?: string} $push
+     * @return array{sent: int, retry: int}
+     */
+    public function toSession(int $profileId, int $sessionId, array $push): array
+    {
+        $devices = $this->devices->forSession($profileId, $sessionId);
+
+        return $this->deliver($profileId, $devices !== [] ? $devices : $this->devices->forPerson($profileId), $push);
+    }
+
+    /**
+     * @param list<array{id: int, provider: string, platform: string, app_id: string, token: string, device_name: string, app_version: string, failures: int, created_at: string, last_success_at: string|null}> $devices
+     * @param array{title: string, body: string, url: string, tag: string, tenant_id: int, urgent: bool, type?: string, id?: string, private?: bool, event?: string, pairing?: string} $push
+     * @return array{sent: int, retry: int}
+     */
+    private function deliver(int $profileId, array $devices, array $push): array
+    {
         $sent = 0;
         $retry = 0;
-        foreach ($this->devices->forPerson($profileId) as $device) {
+        foreach ($devices as $device) {
             $sender = $this->senders[$device['provider']] ?? null;
             if ($sender === null || !$sender->configured()) {
                 continue;
