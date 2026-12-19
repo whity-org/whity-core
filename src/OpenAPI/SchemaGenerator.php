@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\OpenAPI;
 
+use Whity\Core\Plugin\PluginPublicRoutes;
 use Whity\Core\PluginLoader;
 use Whity\Core\Router;
 
@@ -171,7 +172,8 @@ class SchemaGenerator
                 $route['method'],
                 $route['path'],
                 $route['requiredRole'] ?? $route['requiredPermission'],
-                $route['schema']
+                $route['schema'],
+                $route['authenticated']
             );
         }
 
@@ -209,7 +211,15 @@ class SchemaGenerator
     /**
      * Collect route declarations from the preferred source.
      *
-     * @return list<array{method: string, path: string, requiredRole: ?string, schema: array<string, mixed>|null}>
+     * `authenticated` says whether a caller needs a bearer token. For a core
+     * route it follows the declared role or permission, as it always has. A
+     * PLUGIN route (WHIT-1629) needs a signed-in session unless the SDK
+     * declaration made it public (`'public' => true|'form'|'read'|'webhook'`)
+     * AND the loader really registered it as public: every other plugin route,
+     * with or without a permission, is refused without a session at runtime,
+     * and service and customer routes are opened by a bearer token too.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>|null, authenticated: bool}>
      */
     private function routeDeclarations(): array
     {
@@ -224,12 +234,23 @@ class SchemaGenerator
                     $schema = $this->coreDeclarationFor($route['method'], $route['path']);
                 }
 
+                $requiredRole = $route['requiredRole'] ?? null;
+                $requiredPermission = $route['requiredPermission'] ?? null;
+                // A plugin route is one a namespace registered; core routes
+                // carry none. The public registry is filled by the loader only
+                // for routes it really made public, so a declaration it
+                // refused or registered PRIVATE is documented as private too.
+                $isPluginRoute = ($route['namespacePrefix'] ?? null) !== null;
+
                 $declarations[] = [
                     'method' => $route['method'],
                     'path' => $route['path'],
-                    'requiredRole' => $route['requiredRole'] ?? null,
-                    'requiredPermission' => $route['requiredPermission'] ?? null,
+                    'requiredRole' => $requiredRole,
+                    'requiredPermission' => $requiredPermission,
                     'schema' => $schema,
+                    'authenticated' => $isPluginRoute
+                        ? !PluginPublicRoutes::allows($route['method'], $route['path'])
+                        : ($requiredRole !== null || $requiredPermission !== null),
                 ];
             }
 
@@ -240,12 +261,18 @@ class SchemaGenerator
         foreach ($this->pluginLoader->getPlugins() as $plugin) {
             foreach ($plugin->getRoutes() as $route) {
                 $schema = isset($route['schema']) && is_array($route['schema']) ? $route['schema'] : null;
+                // No loader ran here, so the SDK declaration is all there is:
+                // public only when the route asked to be (absent or false is private).
+                /** @var array<string, mixed> $declared */
+                $declared = $route;
+                $declaredPublic = array_key_exists('public', $declared) && $declared['public'] !== false;
                 $declarations[] = [
                     'method' => $route['method'],
                     'path' => $route['path'],
                     'requiredRole' => $route['requiredRole'] ?? null,
                     'requiredPermission' => null,
                     'schema' => $schema,
+                    'authenticated' => !$declaredPublic,
                 ];
             }
         }
@@ -320,15 +347,18 @@ class SchemaGenerator
      * @param SchemaBuilder $builder The spec builder.
      * @param string $method HTTP method.
      * @param string $path Route path.
-     * @param string|null $requiredRole Declared role (maps to bearerAuth security).
+     * @param string|null $requiredRole Declared role or permission (maps to 403).
      * @param array<string, mixed>|null $schema The route's typed declaration, if any.
+     * @param bool $authenticated Whether a caller needs a bearer token (maps to
+     *        bearerAuth security and 401). See {@see routeDeclarations()}.
      */
     private function addOperation(
         SchemaBuilder $builder,
         string $method,
         string $path,
         ?string $requiredRole,
-        ?array $schema
+        ?array $schema,
+        bool $authenticated
     ): void {
         // Hoist component schemas the route contributes. An identical
         // re-contribution is idempotent; a CONFLICTING redefinition keeps the
@@ -448,9 +478,11 @@ class SchemaGenerator
             ];
         }
 
-        // Add security requirement if a role/permission is required. This is
-        // the SAME signal used to decide the 401 envelope below.
-        if ($requiredRole !== null) {
+        // Add the security requirement when the route needs a session (a
+        // role/permission for core routes; every non-public route for plugin
+        // routes, WHIT-1629). This is the SAME signal used to decide the 401
+        // envelope below.
+        if ($authenticated) {
             $operation['security'] = [
                 ['bearerAuth' => []],
             ];
