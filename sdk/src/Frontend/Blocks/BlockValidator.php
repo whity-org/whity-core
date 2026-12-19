@@ -357,6 +357,12 @@ final class BlockValidator
             self::validateFlow($node, $path, $errors);
         }
 
+        // #2859: the matrix block's cross-prop rules — `statusField` goes with
+        // `scale: 'status'` and only with it, and a pinned range is a range.
+        if ($type === 'matrix') {
+            self::validateMatrix($node, $path, $errors);
+        }
+
         // SDK 1.113: the values the new inputs carry must be ones they can
         // show — a swatch that is not `#RRGGBB`, or a default time the picker
         // does not offer, would render blank and submit nothing.
@@ -1844,6 +1850,54 @@ final class BlockValidator
                 . "('{$from}') — read as both predecessor and successor it draws an edge in each "
                 . 'direction between the same two nodes for every row, which is a mutual pair rather '
                 . 'than a sequence';
+        }
+    }
+
+    /**
+     * `matrix` (#2859): the rules that span props.
+     *
+     *  - `scale: 'status'` draws each cell from its `statusField`, so it needs
+     *    one; without it every cell would read "No status" and the block would
+     *    look broken rather than misdeclared.
+     *  - `statusField` without `scale: 'status'` is refused rather than ignored:
+     *    an author who wrote it meant the status tones, and silently drawing the
+     *    sequential scale instead is not what they meant.
+     *  - `min`/`max` pin the sequential range, so they are meaningless on the
+     *    status scale and must describe a range when both are given.
+     *  - `rowField` and `columnField` must differ: the same field on both axes
+     *    is a diagonal, not a matrix.
+     *
+     * @param array<mixed>  $node
+     * @param list<string>  $errors by reference
+     */
+    private static function validateMatrix(array $node, string $path, array &$errors): void
+    {
+        $scale = $node['scale'] ?? 'sequential';
+        $statusField = $node['statusField'] ?? null;
+
+        if ($scale === 'status' && (!\is_string($statusField) || $statusField === '')) {
+            $errors[] = "{$path}: 'matrix.scale' 'status' needs a 'statusField' naming the field that carries "
+                . 'good | warning | bad | none for each cell';
+        }
+        if ($scale !== 'status' && \array_key_exists('statusField', $node)) {
+            $errors[] = "{$path}: 'matrix.statusField' is only read with 'scale' => 'status'; "
+                . "set the scale or drop the field";
+        }
+        if ($scale === 'status' && (\array_key_exists('min', $node) || \array_key_exists('max', $node))) {
+            $errors[] = "{$path}: 'matrix.min' and 'matrix.max' pin the sequential range and have no "
+                . "meaning with 'scale' => 'status'";
+        }
+
+        $min = $node['min'] ?? null;
+        $max = $node['max'] ?? null;
+        if (\is_int($min) && \is_int($max) && $min >= $max) {
+            $errors[] = "{$path}: 'matrix.min' must be less than 'matrix.max', got {$min} and {$max}";
+        }
+
+        $rowField = $node['rowField'] ?? null;
+        if (\is_string($rowField) && $rowField !== '' && $rowField === ($node['columnField'] ?? null)) {
+            $errors[] = "{$path}: 'matrix.rowField' and 'matrix.columnField' name the same field "
+                . "('{$rowField}') — every cell would sit on the diagonal";
         }
     }
 

@@ -223,6 +223,23 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                     'components' => self::demoComponents(),
                 ],
             ],
+            // #2859: fixture endpoint for the `matrix` (heatmap) block demo.
+            [
+                'method' => 'GET',
+                'path' => '/api/uikit/demo/matrix-cells',
+                'handler' => [$this, 'demoMatrixCells'],
+                'requiredRole' => null,
+                'requiredPermission' => 'uikit:view',
+                'schema' => [
+                    'summary' => 'Demo cells for the matrix block example',
+                    'tags' => ['uikit-showcase'],
+                    'responses' => [
+                        200 => 'UiKitDemoMatrixCellsResponse',
+                        403 => ['description' => 'Missing uikit:view permission'],
+                    ],
+                    'components' => self::demoComponents(),
+                ],
+            ],
             // #868: fixture endpoint for the workflow `timeline` block demo.
             [
                 'method' => 'GET',
@@ -468,6 +485,43 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                 ['role' => 'Viewer', 'count' => 12, 'lastMonth' => 9],
             ],
         ]);
+    }
+
+    /**
+     * Handle GET /api/uikit/demo/matrix-cells (requires uikit:view).
+     *
+     * A static fixture for the `matrix` block demo (#2859): teams × weeks with
+     * the hours booked, in LONG form — one row per cell. One pair (Deliveries,
+     * W4) is deliberately absent so the demo shows an empty cell. No PDO, no
+     * side effects.
+     *
+     * @param Request               $request The incoming HTTP request.
+     * @param array<string, string> $params  Captured path parameters.
+     * @return Response Static demo matrix cells.
+     */
+    public function demoMatrixCells(Request $request, array $params = []): Response
+    {
+        $cells = [];
+        $hours = [
+            'Kitchen' => [32, 38, 41, 36],
+            'Front of house' => [24, 22, 30, 35],
+            'Deliveries' => [12, 18, 9, null],
+        ];
+        foreach ($hours as $team => $weeks) {
+            foreach ($weeks as $i => $booked) {
+                if ($booked === null) {
+                    continue;
+                }
+                $cells[] = [
+                    'team' => $team,
+                    'week' => 'W' . ($i + 1),
+                    'hours' => $booked,
+                    'load' => $booked >= 38 ? 'bad' : ($booked >= 30 ? 'warning' : 'good'),
+                ];
+            }
+        }
+
+        return Response::json(['data' => $cells]);
     }
 
     /**
@@ -1884,6 +1938,53 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                             }
                             PHP,
                     ),
+                    $this->dataBoundDemo(
+                        'matrix',
+                        'Rows × columns with a toned cell per value (a heatmap). Sequential: lightness '
+                            . 'steps of the main colour; status: good | warning | bad | none, drawn with the '
+                            . 'status tints and written in words. Sticky headers, and "Show as table".',
+                        [
+                            'type' => 'grid',
+                            'columns' => 1,
+                            'children' => [
+                                [
+                                    'type' => 'matrix',
+                                    'source' => '/api/uikit/demo/matrix-cells',
+                                    'rowField' => 'team',
+                                    'columnField' => 'week',
+                                    'valueField' => 'hours',
+                                    'rowLabel' => 'Team',
+                                    'columnLabel' => 'Week',
+                                    'min' => 0,
+                                    'max' => 40,
+                                ],
+                                [
+                                    'type' => 'matrix',
+                                    'source' => '/api/uikit/demo/matrix-cells',
+                                    'rowField' => 'team',
+                                    'columnField' => 'week',
+                                    'valueField' => 'hours',
+                                    'rowLabel' => 'Team',
+                                    'columnLabel' => 'Week',
+                                    'scale' => 'status',
+                                    'statusField' => 'load',
+                                ],
+                            ],
+                        ],
+                        <<<'PHP'
+                            ['type' => 'matrix',
+                             'source' => '/api/uikit/demo/matrix-cells',
+                             'rowField' => 'team', 'columnField' => 'week', 'valueField' => 'hours',
+                             'rowLabel' => 'Team', 'columnLabel' => 'Week',
+                             'min' => 0, 'max' => 40]
+                            // or: 'scale' => 'status', 'statusField' => 'load'
+                            // drill-down: 'cellHref' => '/admin/x/hours?team={row}&week={column}'
+                            PHP,
+                        <<<'PHP'
+                            // GET /api/uikit/demo/matrix-cells — one row per cell:
+                            // { "data": [{"team":"Kitchen","week":"W1","hours":32,"load":"warning"},] }
+                            PHP,
+                    ),
                 ],
             ],
         ];
@@ -2861,6 +2962,26 @@ final class UiKitShowcasePlugin implements PluginInterface, PluginRequirementsIn
                     'data' => [
                         'type' => 'array',
                         'items' => ['$ref' => '#/components/schemas/UiKitDemoChartRow'],
+                    ],
+                ],
+            ],
+            'UiKitDemoMatrixCell' => [
+                'type' => 'object',
+                'required' => ['team', 'week', 'hours', 'load'],
+                'properties' => [
+                    'team' => ['type' => 'string'],
+                    'week' => ['type' => 'string'],
+                    'hours' => ['type' => 'integer'],
+                    'load' => ['type' => 'string', 'enum' => ['good', 'warning', 'bad', 'none']],
+                ],
+            ],
+            'UiKitDemoMatrixCellsResponse' => [
+                'type' => 'object',
+                'required' => ['data'],
+                'properties' => [
+                    'data' => [
+                        'type' => 'array',
+                        'items' => ['$ref' => '#/components/schemas/UiKitDemoMatrixCell'],
                     ],
                 ],
             ],
