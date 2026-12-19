@@ -1,0 +1,317 @@
+/**
+ * Plugin web extensions (`@whity/plugin-sdk/web`): a plugin's own React screen,
+ * compiled into this app from the plugin's `web/` folder.
+ *
+ * Pinned from four sides:
+ *   1. the contract: `defineWebExtension` refuses a malformed extension, and
+ *      the relative-path rule `navigate()` and `href()` follow;
+ *   2. the build step: it finds `plugins/<P>/web/whity-web-extension.tsx`, and
+ *      the checked-in registrations match this repository's plugins;
+ *   3. behaviour: the DemoCatalog extension renders at its feature, owns the
+ *      addresses under it, and gets the host through `useWhityHost()`;
+ *   4. the boundary: the registrations are a client module the shell renders
+ *      (#964), and an extension imports nothing from this app.
+ */
+
+import React from 'react';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { render, screen, waitFor } from '@testing-library/react';
+import {
+  defineWebExtension,
+  resolveExtensionHref,
+  useWhityHost,
+  type WebExtensionScreenProps,
+} from '@whity/plugin-sdk/web';
+import type { PluginFeature } from '@/lib/plugin-features';
+
+let params: Record<string, string | string[]> = {};
+let pathname = '/admin/x/demo-catalog';
+const push = jest.fn();
+const notFound = jest.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+jest.mock('next/navigation', () => ({
+  useParams: () => params,
+  usePathname: () => pathname,
+  useRouter: () => ({ push, replace: jest.fn() }),
+  notFound: () => notFound(),
+}));
+
+let features: PluginFeature[] = [];
+jest.mock('@/lib/plugin-features-context', () => ({
+  usePluginFeatures: () => ({ features, isLoading: false }),
+}));
+
+const mockApiFetch = jest.fn();
+jest.mock('@/lib/api/client', () => ({
+  api: { GET: jest.fn() },
+  apiFetch: (...args: unknown[]) => mockApiFetch(...args),
+}));
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'rtl' }) }));
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { id: 7, email: 'amro@example.com', display_name: 'Amro Saleh', role: 'admin', tenant_id: 3 } }),
+}));
+jest.mock('@/lib/capabilities-context', () => ({
+  useCapabilitiesContext: () => ({ has: (permission: string) => permission === 'demo_catalog:view' }),
+}));
+
+import PluginFeaturePage from '@/app/(protected)/admin/x/[featureId]/page';
+import PluginRecordPage from '@/app/(protected)/admin/x/[featureId]/[recordId]/page';
+import PluginExtensionDeepPage from '@/app/(protected)/admin/x/[featureId]/[recordId]/[...rest]/page';
+import { PluginWebExtensionRegistrations, COMPILED_WEB_EXTENSIONS } from '@/lib/generated/plugin-web-extensions';
+import {
+  extensionPath,
+  isWebExtensionScreen,
+  registerWebExtension,
+} from '@/lib/plugin-web-extensions';
+import { unregisterPluginScreen } from '@/lib/plugin-ui-registry';
+import { execFileSync } from 'node:child_process';
+
+/** The build step, run as the build runs it (an ES module Jest does not load). */
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'plugin-web-extensions.mjs');
+function runGenerator(...args: string[]): string {
+  return execFileSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+}
+
+function feature(overrides: Partial<PluginFeature>): PluginFeature {
+  return {
+    id: 'demo-catalog',
+    plugin: 'DemoCatalog',
+    label: 'Demo Catalog',
+    icon: 'box',
+    group: 'plugins',
+    order: 30,
+    screen: 'custom',
+    resource: null,
+    action: null,
+    embed: null,
+    requiredPermission: 'demo_catalog:view',
+    capabilities: { canCreate: true, canEdit: true, canDelete: true },
+    ...overrides,
+  };
+}
+
+function json(body: unknown, status = 200): Response {
+  return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) } as unknown as Response;
+}
+
+beforeEach(() => {
+  mockApiFetch.mockReset();
+  mockApiFetch.mockResolvedValue(json({ data: [] }));
+  push.mockReset();
+  notFound.mockClear();
+  features = [feature({})];
+});
+
+// ---------------------------------------------------------------------------
+// 1. The contract
+// ---------------------------------------------------------------------------
+
+describe('defineWebExtension', () => {
+  const Screen = () => null;
+
+  it('accepts a plugin with screens keyed by feature id', () => {
+    const extension = defineWebExtension({ plugin: 'Elmak', screens: { 'elmak-questions': Screen } });
+    expect(Object.keys(extension.screens)).toEqual(['elmak-questions']);
+    expect(Object.isFrozen(extension.screens)).toBe(true);
+  });
+
+  it('refuses a missing plugin name, no screens, or an id that is not a feature id', () => {
+    expect(() => defineWebExtension({ plugin: '', screens: { a: Screen } })).toThrow(/name the plugin/);
+    expect(() => defineWebExtension({ plugin: 'Elmak', screens: {} })).toThrow(/at least one screen/);
+    expect(() => defineWebExtension({ plugin: 'Elmak', screens: { 'Elmak Questions': Screen } })).toThrow(
+      /not a feature id/
+    );
+  });
+});
+
+describe('resolveExtensionHref', () => {
+  const base = '/admin/x/elmak-exams';
+
+  it('hangs a relative path off the feature and leaves an app address alone', () => {
+    expect(resolveExtensionHref(base, '12')).toBe('/admin/x/elmak-exams/12');
+    expect(resolveExtensionHref(base, './12/print')).toBe('/admin/x/elmak-exams/12/print');
+    expect(resolveExtensionHref(base, '')).toBe(base);
+    expect(resolveExtensionHref(base, '/admin/x/elmak-banks')).toBe('/admin/x/elmak-banks');
+  });
+});
+
+describe('extensionPath', () => {
+  it('is the decoded segments after the feature, and empty elsewhere', () => {
+    expect(extensionPath('/admin/x/elmak-exams', '/admin/x/elmak-exams')).toEqual([]);
+    expect(extensionPath('/admin/x/elmak-exams/12/print', '/admin/x/elmak-exams')).toEqual(['12', 'print']);
+    expect(extensionPath('/admin/x/elmak-exams/a%20b', '/admin/x/elmak-exams')).toEqual(['a b']);
+    // A sibling feature whose id merely starts the same is not under this one.
+    expect(extensionPath('/admin/x/elmak-exams-archive/1', '/admin/x/elmak-exams')).toEqual([]);
+    expect(extensionPath(null, '/admin/x/elmak-exams')).toEqual([]);
+  });
+});
+
+describe('registerWebExtension', () => {
+  it('refuses two plugins claiming one feature id, naming both', () => {
+    const Screen = () => null;
+    registerWebExtension(defineWebExtension({ plugin: 'Alpha', screens: { 'shared-id': Screen } }));
+    try {
+      expect(() =>
+        registerWebExtension(defineWebExtension({ plugin: 'Beta', screens: { 'shared-id': Screen } }))
+      ).toThrow(/claimed by both Alpha and Beta/);
+    } finally {
+      unregisterPluginScreen('shared-id');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. The build step
+// ---------------------------------------------------------------------------
+
+describe('the build step', () => {
+  const made: string[] = [];
+  afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+  it('finds plugins/<P>/web/whity-web-extension.tsx and nothing else', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'web-ext-'));
+    made.push(root);
+    const touch = (rel: string) => {
+      mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      writeFileSync(path.join(root, rel), 'export default {};');
+    };
+    touch('Elmak/web/whity-web-extension.tsx');
+    touch('Acme/web/whity-web-extension.ts');
+    touch('NoEntry/web/index.tsx');
+    touch('PhpOnly/ElmakPlugin.php');
+    touch('bad-name/web/whity-web-extension.tsx');
+
+    expect(runGenerator('--list', root).trim().split('\n')).toEqual([
+      'Acme\tplugins/Acme/web/whity-web-extension.ts',
+      'Elmak\tplugins/Elmak/web/whity-web-extension.tsx',
+    ]);
+  });
+
+  it('has its checked-in registrations in step with this repository’s plugins', () => {
+    // --check exits non-zero (and execFileSync throws) when they differ.
+    expect(() => runGenerator('--check')).not.toThrow();
+    const checkedIn = readFileSync(path.join(__dirname, '..', 'lib', 'generated', 'plugin-web-extensions.tsx'), 'utf8');
+    expect(checkedIn).toContain("import demoCatalogExtension from '../../../plugins/DemoCatalog/web/whity-web-extension';");
+    expect(checkedIn).toContain('registerWebExtension(demoCatalogExtension);');
+    expect(COMPILED_WEB_EXTENSIONS).toContain('DemoCatalog');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Behaviour
+// ---------------------------------------------------------------------------
+
+describe('the DemoCatalog extension in the host', () => {
+  it('renders at its feature and lists through the host’s session', async () => {
+    params = { featureId: 'demo-catalog' };
+    pathname = '/admin/x/demo-catalog';
+    render(
+      <>
+        <PluginWebExtensionRegistrations />
+        <PluginFeaturePage />
+      </>
+    );
+
+    expect(isWebExtensionScreen('demo-catalog')).toBe(true);
+    await waitFor(() => expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/demo-catalog/items'));
+    expect(screen.queryByText('No screen registered')).toBeNull();
+  });
+
+  it('owns the record address under its feature: /admin/x/demo-catalog/12 opens item 12', async () => {
+    params = { featureId: 'demo-catalog', recordId: '12' };
+    pathname = '/admin/x/demo-catalog/12';
+    mockApiFetch.mockResolvedValue(
+      json({ data: { id: 12, name: 'Cake', description: null, status: 'active', createdAt: null, updatedAt: null } })
+    );
+    render(
+      <>
+        <PluginWebExtensionRegistrations />
+        <PluginRecordPage />
+      </>
+    );
+
+    await waitFor(() => expect(mockApiFetch).toHaveBeenCalledWith('/api/v1/demo-catalog/items/12'));
+    expect(screen.queryByText('This feature provides its own screen')).toBeNull();
+  });
+
+  it('is not found deeper down for a feature no extension renders', () => {
+    features = [
+      feature({ id: 'acme-things', plugin: 'Acme', screen: 'crud', resource: { basePath: '/api/v1/acme/things', titleField: null } }),
+    ];
+    params = { featureId: 'acme-things', recordId: '1', rest: ['print'] };
+    pathname = '/admin/x/acme-things/1/print';
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() => render(<PluginExtensionDeepPage />)).toThrow('NEXT_NOT_FOUND');
+    expect(notFound).toHaveBeenCalled();
+  });
+
+  it('gives a screen the person, language, direction, permissions and its path', () => {
+    let seen: ReturnType<typeof useWhityHost> | null = null;
+    function Probe({ feature: probed }: WebExtensionScreenProps) {
+      seen = useWhityHost();
+      return <p>probe {probed.id}</p>;
+    }
+    registerWebExtension(defineWebExtension({ plugin: 'Probe', screens: { 'probe-screen': Probe } }));
+    features = [feature({ id: 'probe-screen', plugin: 'Probe' })];
+    params = { featureId: 'probe-screen', recordId: '12', rest: ['print'] };
+    pathname = '/admin/x/probe-screen/12/print';
+
+    try {
+      render(<PluginExtensionDeepPage />);
+      expect(screen.getByText('probe probe-screen')).toBeInTheDocument();
+      const host = seen as unknown as ReturnType<typeof useWhityHost>;
+      expect(host.user).toEqual({ id: 7, email: 'amro@example.com', displayName: 'Amro Saleh', workspaceId: 3 });
+      expect(host.direction).toBe('rtl');
+      expect(host.can('demo_catalog:view')).toBe(true);
+      expect(host.can('demo_catalog:manage')).toBe(false);
+      expect(host.basePath).toBe('/admin/x/probe-screen');
+      expect(host.path).toEqual(['12', 'print']);
+      expect(host.text({ en: 'Exams', ar: 'الامتحانات' })).toBe(host.language.startsWith('ar') ? 'الامتحانات' : 'Exams');
+      host.navigate('13');
+      expect(push).toHaveBeenCalledWith('/admin/x/probe-screen/13');
+    } finally {
+      unregisterPluginScreen('probe-screen');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The boundary
+// ---------------------------------------------------------------------------
+
+describe('the boundary', () => {
+  const WEB = path.join(__dirname, '..');
+  const REPO = path.join(WEB, '..');
+
+  it('renders the generated registrations from the shell, as a client module', () => {
+    const generated = readFileSync(path.join(WEB, 'lib', 'generated', 'plugin-web-extensions.tsx'), 'utf8');
+    expect(generated.trimStart().startsWith("'use client';")).toBe(true);
+    const layout = readFileSync(path.join(WEB, 'app', 'layout.tsx'), 'utf8');
+    expect(layout).toMatch(
+      /import\s*\{[^}]*\bPluginWebExtensionRegistrations\b[^}]*\}\s*from\s*['"]@\/lib\/generated\/plugin-web-extensions['"]/
+    );
+    expect(layout).toMatch(/<PluginWebExtensionRegistrations\s*\/>/);
+  });
+
+  it('keeps extensions off this app’s internals: no `@/` imports under plugins/*/web', () => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory() && entry.name !== 'node_modules') walk(full);
+        else if (/\.[cm]?tsx?$/.test(entry.name) && /from\s+['"]@\//.test(readFileSync(full, 'utf8'))) {
+          offenders.push(path.relative(REPO, full));
+        }
+      }
+    };
+    const found = runGenerator('--list').trim().split('\n').filter(Boolean).map((line) => line.split('\t')[0]);
+    expect(found.length).toBeGreaterThan(0); // a scan of nothing proves nothing
+    for (const plugin of found) walk(path.join(REPO, 'plugins', plugin, 'web'));
+    expect(offenders).toEqual([]);
+  });
+});

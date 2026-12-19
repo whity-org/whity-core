@@ -1,0 +1,97 @@
+# Plugin web extensions
+
+A plugin that runs PHP on your server can also ship its own React screens. They are compiled into the web app with it and render inside Whity's shell, so they get the sidebar, Ctrl+K, the phone layout, Arabic, dark mode and Larger text like any built-in page. When Whity releases a new core, rebuilding the web app on the new tag brings every new shell feature to the plugin's screens, with no change to the plugin.
+
+Use blocks (`Plugin-UI-Blocks.md`) when they can draw the screen. Reach for an extension when they can't: an editor, a print layout, a scanner, a grid with its own interactions.
+
+## Who can use it
+
+Only plugins an operator installs for the whole deployment, the same plugins whose PHP already runs on the server. The extension is compiled in at build time; nothing is fetched or run in the browser that wasn't in the image. A workspace can't add one. This keeps decision 1 of `docs/design/VERIFIED-PLUGINS-SECURITY.md`: no publisher's JavaScript is loaded at run time.
+
+## The files
+
+```
+plugins/Elmak/
+  ElmakPlugin.php                 getFrontendFeatures() declares the feature
+  web/
+    whity-web-extension.tsx       default-exports defineWebExtension({...})
+    screens/…                     the plugin's own components
+```
+
+The reference is `plugins/DemoCatalog/web/whity-web-extension.tsx`.
+
+### 1. Declare the feature in PHP
+
+```php
+public function getFrontendFeatures(): array
+{
+    return [[
+        'id' => 'elmak-exams',
+        'label' => ['en' => 'Exams', 'ar' => 'الامتحانات'],
+        'icon' => 'file-certificate',
+        'group' => 'assessment',
+        'order' => 40,
+        'screen' => 'custom',
+        'requiredPermission' => 'elmak_exams:read',
+    ]];
+}
+```
+
+The server still decides who sees it. A person without `elmak_exams:read` never gets the feature, so the screen never renders for them.
+
+### 2. Write the extension
+
+```tsx
+import { defineWebExtension, useWhityHost, type WebExtensionScreenProps } from '@whity/plugin-sdk/web';
+import { PageHeader } from '@whity/ui/page-header';
+
+function ExamsScreen({ feature }: WebExtensionScreenProps) {
+  const host = useWhityHost();
+  const [examId, view] = host.path; // /admin/x/elmak-exams/12/print → ['12', 'print']
+  // …
+  return <PageHeader title={feature.label} />;
+}
+
+export default defineWebExtension({
+  plugin: 'Elmak',
+  screens: { 'elmak-exams': ExamsScreen },
+});
+```
+
+## What the host gives a screen
+
+`useWhityHost()` returns:
+
+| Field | What it is |
+| --- | --- |
+| `user` | `{ id, email, displayName, workspaceId }`, or null while signing in |
+| `language`, `direction` | The reading language (`en`, `ar`) and `ltr` or `rtl` |
+| `can(permission)` | Whether the person holds it. The server checks every request anyway |
+| `request(path, init)` | `fetch` on the app's origin with the person's session; never throws on a status |
+| `toast(message, tone)` | A toast: `success`, `error`, `warning` or `info` |
+| `text(value)` | A `{ en, ar }` value in the reading language |
+| `basePath`, `path` | `/admin/x/<feature id>` and the decoded segments after it |
+| `navigate(to)`, `href(to)` | Go to, or link to, a path relative to `basePath` (`'12'`, `''`), or an app address (`'/inbox'`) |
+
+## Addresses
+
+A screen owns every address under its feature: `/admin/x/elmak-exams`, `/admin/x/elmak-exams/12`, `/admin/x/elmak-exams/12/print`. Each one can be linked, bookmarked and reloaded. Drive the view from `host.path` rather than local state.
+
+## Rules
+
+- **Import only packages**: `react`, `@whity/ui`, `@whity/features`, `@whity/plugin-sdk` and your own files. Never the app's own modules (`@/…`): a test fails if you do, and the app's internals change without notice.
+- **Use the design system.** `@whity/ui` components and tokens, never raw colours; 15px text, 40px controls, one filled main button per view, logical CSS properties, every string in English and Arabic (`CLAUDE.md`, `docs/design/00-decision-register.md`).
+- **One feature id, one plugin.** Two plugins claiming the same id fail the build.
+
+## How it is built
+
+`web/scripts/plugin-web-extensions.mjs` runs before every build and dev server. It finds `plugins/*/web/whity-web-extension.tsx` and writes `web/lib/generated/plugin-web-extensions.tsx`, which the app shell renders. The file is checked in with this repository's own plugins; `npm run extensions:check --workspace web` says whether it is current.
+
+The web image copies each plugin's `web/` folder and nothing else of it (`web/Dockerfile`, `web/Dockerfile.dockerignore`). A product build drops its plugins into `plugins/` and builds the image as usual:
+
+```bash
+cp -r ../elmak-whity-plugin plugins/Elmak
+docker build -f web/Dockerfile -t elmak-web:0.2.36 .
+```
+
+Run that in CI on every core release and a core update becomes a product update.

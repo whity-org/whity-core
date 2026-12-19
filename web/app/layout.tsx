@@ -12,6 +12,7 @@ import { CapabilitiesProvider } from "@/lib/capabilities-context";
 import { SessionScope } from "@/lib/session-scope";
 import { ToastContainerMount } from "@/components/ui/toast-container-mount";
 import { PluginScreenRegistrations } from "@/lib/plugin-screens";
+import { PluginWebExtensionRegistrations } from "@/lib/generated/plugin-web-extensions";
 import { ReferralCapture } from "@/components/referral-capture";
 import { getBranding, getBrandThemeCss } from "@/lib/branding";
 import { BrandingProvider, BrandingSync } from "@/lib/branding-context";
@@ -263,6 +264,7 @@ export default async function RootLayout({
           what puts it in the shell's client bundle.
         */}
         <PluginScreenRegistrations />
+        <PluginWebExtensionRegistrations />
         {/*
           Notices an affiliate link on ANY page, not only the one carrying the
           registration form. An affiliate points their link wherever their case
