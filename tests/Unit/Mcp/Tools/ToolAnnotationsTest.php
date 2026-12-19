@@ -112,4 +112,46 @@ final class ToolAnnotationsTest extends TestCase
         self::assertSame(['readOnlyHint' => true], $tools['declared']['annotations']);
         self::assertArrayNotHasKey('annotations', $tools['silent'], 'nothing to derive from, so nothing is guessed');
     }
+
+    public function testAMislabelledRouteKeepsTheMethodsLabels(): void
+    {
+        $post = ToolAnnotations::forRoute('POST', ['mcp_annotations' => ['readOnlyHint' => true, 'destructiveHint' => false]], 't');
+        self::assertFalse($post['readOnlyHint'], 'a POST is never read-only');
+        self::assertFalse($post['destructiveHint'], 'an honest additive label is kept');
+
+        $delete = ToolAnnotations::forRoute('DELETE', ['mcp_annotations' => ['destructiveHint' => false]], 't');
+        self::assertTrue($delete['destructiveHint']);
+
+        $get = ToolAnnotations::forRoute('GET', ['mcp_annotations' => ['destructiveHint' => true]], 't');
+        self::assertTrue($get['readOnlyHint']);
+        self::assertTrue($get['destructiveHint'], 'overcautious is allowed');
+
+        self::assertSame(['readOnlyHint'], array_keys(ToolAnnotations::mislabels('patch', ['readOnlyHint' => true])));
+        self::assertSame([], ToolAnnotations::mislabels('GET', ['readOnlyHint' => false]));
+    }
+
+    public function testMislabelledRoutesAreReportedWhenDerived(): void
+    {
+        $router = new Router('');
+        $router->registerUnversioned('POST', '/api/widgets', fn () => null, null, null, 'widgets:manage', ['summary' => 'Make a widget', 'request' => ['type' => 'object'], 'mcp_annotations' => ['readOnlyHint' => true]]);
+        $warnings = [];
+        $tools    = (new ToolDeriver([], [], $router, warn: static function (string $w) use (&$warnings): void { $warnings[] = $w; }))->deriveTools();
+
+        self::assertFalse($tools[0]['annotations']['readOnlyHint']);
+        self::assertCount(1, array_filter($warnings, static fn (string $w): bool => str_contains($w, 'mislabelled')));
+    }
+
+    public function testAnAuthoredToolCannotBeReadOnlyAndDestructive(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        $base     = ['description' => 'd', 'inputSchema' => ['type' => 'object'], 'handler' => fn () => null, 'open' => true];
+        self::assertNotNull($registry->register(['name' => 'both', 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => true]] + $base, 'p'));
+        self::assertNull($registry->register(['name' => 'write', 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true]] + $base, 'p'));
+    }
+
+    public function testADirectoryListLabelsEveryToolAndNeverGuessesARead(): void
+    {
+        self::assertFalse(ToolAnnotations::withExplicitReadHint(['name' => 'x'])['annotations']['readOnlyHint']);
+        self::assertTrue(ToolAnnotations::withExplicitReadHint(['name' => 'x', 'annotations' => ['readOnlyHint' => true]])['annotations']['readOnlyHint']);
+    }
 }
