@@ -158,6 +158,7 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 | `/mcp` | the always-on tools, then `search_operations` and `call_operation` |
 | `/mcp?tools=full` | every operation the caller may call (the list before WHIT-750) |
 | `/mcp?tools=discover` | only `search_operations` and `call_operation` |
+| `/mcp?tools=guided` | `init_session`, `search_operations`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
 | `?toolsets=core.forms,acme.*` | limits the list and search to those toolsets, in any mode (calls are not limited; the token's own `toolset:` scope is what restricts) |
 
 The bare URL's mode is one constant, `ToolSurfaceRequest::BARE_MODE`. Calling an operation by its own name with `tools/call` works in every mode. The WHIT-707 tools `search_tools`, `describe_tool` and `call_tool` still answer, unlisted, for one minor release.
@@ -203,6 +204,8 @@ A split serves one slice of the server at its own URL, with the same auth, RBAC,
 | A plugin's toolset | `/mcp/<toolset id>`, or `/mcp/x-<id>` when the id collides with a reserved name |
 | Composite, named by the operator | `MCP_SPLITS=sales=core.forms,acme.*;ops=core.time` |
 | A workspace agent | `/mcp/agents/<slug>` |
+
+A plugin toolset can declare `listMode: 'guided'` so its split serves guided mode when the URL names no mode. A split's Protected Resource Metadata also carries `scope_groups`: its permissions by area (toolset), `read` for those gating read-only operations and `write` for the rest, with the permission names added to `scopes_supported`. An authorization server's consent screen can offer No access / Read / Read and edit per area and put the chosen names in the token's `scope`, which narrows the caller's RBAC (never widens it).
 
 A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Elmak"). Core and operator splits keep "Whity · <split>".
 

@@ -224,6 +224,61 @@ final class McpSplitsTest extends TestCase
         self::assertArrayNotHasKey('title', \Whity\Mcp\Protocol\McpProtocol::serverInfo('forms'));
     }
 
+    public function testAPluginSplitCanDefaultToGuided(): void
+    {
+        $splits = new McpSplits(
+            static fn (): array => ['acme.connector', 'plain'],
+            null,
+            null,
+            static fn (): array => ['acme.connector' => 'guided', 'plain' => 'nonsense'],
+        );
+
+        self::assertSame('guided', $splits->defaultModeOf('acme.connector'));
+        self::assertNull($splits->defaultModeOf('plain'));
+        self::assertNull($splits->defaultModeOf('forms'));
+
+        $bare  = \Whity\Mcp\Tools\ToolSurfaceRequest::forSplit([], 'acme.connector', ['acme.connector.*'], 'guided');
+        $asked = \Whity\Mcp\Tools\ToolSurfaceRequest::forSplit(['tools' => 'full'], 'acme.connector', ['acme.connector.*'], 'guided');
+        $none  = \Whity\Mcp\Tools\ToolSurfaceRequest::forSplit([], 'forms', ['core.forms.*']);
+        self::assertSame('guided', $bare->mode);
+        self::assertSame('full', $asked->mode, 'the URL still wins');
+        self::assertSame(\Whity\Mcp\Tools\ToolSurfaceRequest::BARE_MODE, $none->mode);
+    }
+
+    public function testTheScopeCatalogueGroupsPermissionsByArea(): void
+    {
+        $meta  = static fn (string $toolset): array => ['dev.whity/toolset' => $toolset];
+        $tools = [
+            ['name' => 'listExams', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.exams')],
+            ['name' => 'approveExam', 'annotations' => ['readOnlyHint' => false], '_meta' => $meta('acme.exams')],
+            ['name' => 'listQuestions', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.questions')],
+            ['name' => 'openTool', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.questions')],
+            ['name' => 'listForms', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('core.forms')],
+        ];
+        $access = [
+            'listExams'     => ['requiredRole' => null, 'requiredPermission' => 'acme_exams:read'],
+            'approveExam'   => ['requiredRole' => null, 'requiredPermission' => 'acme_exams:approve'],
+            'listQuestions' => ['requiredRole' => null, 'requiredPermission' => 'acme_questions:read'],
+            'openTool'      => ['requiredRole' => null, 'requiredPermission' => null],
+            'listForms'     => ['requiredRole' => null, 'requiredPermission' => 'forms:read'],
+        ];
+        $groups = \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build($tools, $access, ['acme.exams' => ['title' => 'Exams', 'titleAr' => 'الامتحانات']], ['acme.*']);
+
+        self::assertSame([
+            ['id' => 'acme.exams', 'title' => 'Exams', 'titleAr' => 'الامتحانات', 'read' => ['acme_exams:read'], 'write' => ['acme_exams:approve']],
+            ['id' => 'acme.questions', 'title' => 'acme.questions', 'titleAr' => 'acme.questions', 'read' => ['acme_questions:read'], 'write' => []],
+        ], $groups);
+
+        $resource = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('acme', 'Acme', static fn (): array => $groups);
+        $document = json_decode($resource->metadata(new Request('GET', '/', [], ''))->getBody(), true);
+        self::assertSame($groups, $document['scope_groups']);
+        self::assertContains('acme_exams:approve', $document['scopes_supported']);
+        self::assertContains('tools:call', $document['scopes_supported']);
+
+        $plain = json_decode((new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->metadata(new Request('GET', '/', [], ''))->getBody(), true);
+        self::assertArrayNotHasKey('scope_groups', $plain);
+    }
+
     public function testSplitsBypassTenantResolutionOneSegmentDeep(): void
     {
         self::assertTrue(EnforceTenantIsolation::pathBypassesTenantResolution('/mcp/forms'));

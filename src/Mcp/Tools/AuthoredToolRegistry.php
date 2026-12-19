@@ -69,7 +69,7 @@ final class AuthoredToolRegistry implements HostWiredService
      */
     private array $suppressedPlugins = [];
 
-    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string}> */
+    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string}> */
     private array $toolsets = [];
 
     /** @var list<string> */
@@ -248,6 +248,8 @@ final class AuthoredToolRegistry implements HostWiredService
                     'split'               => $id === $root || ($declaration['split'] ?? false) === true,
                     'requiresEntitlement' => is_string($entitlement) && $entitlement !== '' ? $entitlement : null,
                     'plugin'              => $pluginKey,
+                    // The list a split of this toolset serves when its URL names no mode.
+                    'listMode'            => ($declaration['listMode'] ?? null) === ToolSurfaceRequest::MODE_GUIDED ? ToolSurfaceRequest::MODE_GUIDED : null,
                 ];
             }
         }
@@ -258,7 +260,7 @@ final class AuthoredToolRegistry implements HostWiredService
     /**
      * Every declared plugin toolset, by id.
      *
-     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string}>
+     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string}>
      */
     public function toolsets(): array
     {

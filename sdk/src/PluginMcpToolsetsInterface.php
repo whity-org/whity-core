@@ -32,6 +32,10 @@ namespace Whity\Sdk;
  *   root toolset always has one.
  * - `requiresEntitlement` (string, optional): an entitlement key a tenant
  *   needs for these tools to exist for it at all, for paid features.
+ * - `listMode` (`'guided'`, optional): what the toolset's split lists when its
+ *   URL names no mode: `init_session`, `search_operations`, then each
+ *   operation the caller may call as its own tool, with no `call_operation`.
+ *   For a connector listed in an AI app's directory.
  *
  * Refused entries are logged against the plugin and skipped; the plugin
  * still loads.
@@ -42,7 +46,7 @@ namespace Whity\Sdk;
 interface PluginMcpToolsetsInterface
 {
     /**
-     * @return list<array{id: string, title: string, titleAr?: string, description: string, split?: bool, requiresEntitlement?: string}>
+     * @return list<array{id: string, title: string, titleAr?: string, description: string, split?: bool, requiresEntitlement?: string, listMode?: 'guided'}>
      */
     public function getMcpToolsets(): array;
 }
