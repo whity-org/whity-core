@@ -525,7 +525,7 @@ final class ToolsCallHandler implements MethodHandler
             $access = $authored;
         }
 
-        $this->assertInTokenToolsets($principal, $toolset);
+        $this->assertInTokenToolsets($principal, $toolset, $tool);
         if (AgentScopeGrant::appliesTo($principal)) {
             $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
             if ($mode === AgentScopeGrant::OFF) {
@@ -682,7 +682,7 @@ final class ToolsCallHandler implements MethodHandler
             }
             if ($authored !== null) {
                 try {
-                    $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName));
+                    $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
                     $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved);
                     if ($proposal !== null) {
                         return $proposal;
@@ -725,7 +725,7 @@ final class ToolsCallHandler implements MethodHandler
         // From here the tool is known — audit the invocation regardless of
         // outcome (RBAC denial, handler error, or success).
         try {
-            $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName));
+            $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
             $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved);
             if ($proposal !== null) {
                 return $proposal;
@@ -1085,12 +1085,15 @@ final class ToolsCallHandler implements MethodHandler
      * permission; it is this token that can't reach it, and saying which
      * toolsets it can reach tells the person what to change.
      *
+     * @param array<string, mixed> $tool the tool definition; its readOnlyHint
+     *                                   decides whether a `:read` entry reaches it
      * @throws McpException
      */
-    private function assertInTokenToolsets(McpPrincipal $principal, ?string $toolset): void
+    private function assertInTokenToolsets(McpPrincipal $principal, ?string $toolset, array $tool = []): void
     {
-        $scope = McpScope::of($principal);
-        if (!$scope->allowsToolset($toolset)) {
+        $scope    = McpScope::of($principal);
+        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+        if (!$scope->allowsToolset($toolset, $readOnly)) {
             throw new McpException(
                 ErrorCode::FORBIDDEN,
                 'This token can only use the toolsets: ' . implode(', ', $scope->toolsetEntries()),

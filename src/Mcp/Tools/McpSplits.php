@@ -50,6 +50,8 @@ final class McpSplits
         private readonly ?\Closure $pluginToolsets = null,
         ?string $composite = null,
         private readonly ?\Closure $pluginTitles = null,
+        /** @var (\Closure(): array<string, string>)|null plugin toolset id => its split's default list mode */
+        private readonly ?\Closure $pluginModes = null,
     ) {
         foreach (explode(';', (string) $composite) as $entry) {
             [$name, $toolsets] = array_pad(explode('=', $entry, 2), 2, '');
@@ -77,14 +79,34 @@ final class McpSplits
      */
     public function titleOf(string $name): ?string
     {
+        $id = $this->pluginToolsetOf($name);
+        if ($id === null) {
+            return null;
+        }
+        $titles = $this->pluginTitles !== null ? ($this->pluginTitles)() : [];
+        $title  = $titles[$id] ?? null;
+        return is_string($title) && trim($title) !== '' ? trim($title) : null;
+    }
+
+    /** The list mode a split serves when its URL names none, or null for the server's own default. */
+    public function defaultModeOf(string $name): ?string
+    {
+        $id = $this->pluginToolsetOf($name);
+        if ($id === null || $this->pluginModes === null) {
+            return null;
+        }
+        $mode = ($this->pluginModes)()[$id] ?? null;
+        return is_string($mode) && in_array($mode, ToolSurfaceRequest::MODES, true) ? $mode : null;
+    }
+
+    /** The one plugin toolset a split serves, or null for core, operator and unknown splits. */
+    private function pluginToolsetOf(string $name): ?string
+    {
         $toolsets = $this->toolsetsOf($name);
         if ($toolsets === null || count($toolsets) !== 1 || isset(self::CORE[$name]) || isset($this->composite[$name])) {
             return null;
         }
-        $id     = str_ends_with($toolsets[0], '.*') ? substr($toolsets[0], 0, -2) : $toolsets[0];
-        $titles = $this->pluginTitles !== null ? ($this->pluginTitles)() : [];
-        $title  = $titles[$id] ?? null;
-        return is_string($title) && trim($title) !== '' ? trim($title) : null;
+        return str_ends_with($toolsets[0], '.*') ? substr($toolsets[0], 0, -2) : $toolsets[0];
     }
 
     /** @return array<string, list<string>> every split, name => toolsets */

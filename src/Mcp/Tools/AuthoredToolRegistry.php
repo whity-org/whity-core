@@ -69,7 +69,7 @@ final class AuthoredToolRegistry implements HostWiredService
      */
     private array $suppressedPlugins = [];
 
-    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string}> */
+    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}> */
     private array $toolsets = [];
 
     /** @var list<string> */
@@ -248,6 +248,15 @@ final class AuthoredToolRegistry implements HostWiredService
                     'split'               => $id === $root || ($declaration['split'] ?? false) === true,
                     'requiresEntitlement' => is_string($entitlement) && $entitlement !== '' ? $entitlement : null,
                     'plugin'              => $pluginKey,
+                    // The list a split of this toolset serves when its URL names no mode.
+                    // `guided: true` is the short way to ask for it.
+                    'listMode'            => ($declaration['listMode'] ?? null) === ToolSurfaceRequest::MODE_GUIDED || ($declaration['guided'] ?? false) === true
+                        ? ToolSurfaceRequest::MODE_GUIDED
+                        : null,
+                    // Writes from AI apps become proposals a person accepts.
+                    'writesNeedApproval'  => ($declaration['writesNeedApproval'] ?? false) === true,
+                    // How many operations its split lists; the rest are found with search.
+                    'toolListLimit'       => self::toolListLimit($declaration['toolListLimit'] ?? null),
                 ];
             }
         }
@@ -255,10 +264,23 @@ final class AuthoredToolRegistry implements HostWiredService
         return $refused;
     }
 
+    /** The smallest and largest list a plugin may ask its split to serve. */
+    public const MIN_TOOL_LIST_LIMIT = 10;
+    public const MAX_TOOL_LIST_LIMIT = 500;
+
+    /** A declared `toolListLimit`, clamped to the allowed range; null when none was declared. */
+    private static function toolListLimit(mixed $declared): ?int
+    {
+        if (!is_int($declared)) {
+            return null;
+        }
+        return max(self::MIN_TOOL_LIST_LIMIT, min(self::MAX_TOOL_LIST_LIMIT, $declared));
+    }
+
     /**
      * Every declared plugin toolset, by id.
      *
-     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string}>
+     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}>
      */
     public function toolsets(): array
     {
