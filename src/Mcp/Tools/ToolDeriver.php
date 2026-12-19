@@ -409,6 +409,10 @@ final class ToolDeriver
 
         $inputSchema = $this->buildInputSchema($pathParams, $schema);
         $this->lintMutationSchema($method, $path, $schema, $inputSchema);
+        // WHIT-1670: a declared hint the method contradicts is refused; say so.
+        foreach (ToolAnnotations::mislabels($method, ToolAnnotations::sanitize($schema['mcp_annotations'] ?? null) ?? []) as $why) {
+            ($this->warn)("MCP lint: {$method} {$path} is mislabelled: {$why}; the label was refused.");
+        }
 
         return [
             'name'        => $name,
