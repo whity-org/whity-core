@@ -5,6 +5,7 @@
  * against the contract generated from the PHP SDK (contract.generated.ts):
  * the same props, and every prop the contract requires is required here.
  */
+import type { LocalizedText } from './localized';
 
 /**
  * The SP1 server-driven plugin-UI block set (WC-225/226/227), mirrored from the
@@ -1146,6 +1147,10 @@ export interface PluginFeature {
   blocks?: Block[];
   /** Permission the server used to filter this feature (informational). */
   requiredPermission: string;
+  /** `false` when the screen stays out of the menus (#2888); absent otherwise. */
+  nav?: false;
+  /** The heading and position the plugin declared for this feature's group (#2887). */
+  navGroup?: { label: string | LocalizedText; after: string | null };
   /**
    * Server-computed effective write capabilities for the caller (issue #199):
    * the renderer hides controls the caller cannot use.

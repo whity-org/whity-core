@@ -97,6 +97,40 @@ export const ACCOUNT_SETTINGS_ITEM_ID = 'settings';
 /** The system tenant: the only one that runs the platform itself. */
 export const SYSTEM_TENANT_ID = 0;
 
+/**
+ * The group order with each plugin-declared group placed after the group it
+ * names (#2887). A group placed after another plugin group follows it once
+ * that one is placed; one naming a group that isn't there keeps today's place,
+ * after the declared groups.
+ */
+export function groupOrderWithPluginGroups(
+  base: readonly string[],
+  items: readonly { group?: string; groupAfter?: string }[],
+): string[] {
+  const order = [...base];
+  const pending = new Map<string, string>();
+  for (const item of items) {
+    if (item.group && item.groupAfter && !order.includes(item.group) && !pending.has(item.group)) {
+      pending.set(item.group, item.groupAfter);
+    }
+  }
+  // Groups placed after other plugin groups resolve over a few passes; the
+  // pass count bounds a cycle (a after b, b after a), which then stays put.
+  for (let pass = 0; pass <= pending.size && pending.size > 0; pass++) {
+    for (const [group, after] of [...pending]) {
+      const at = order.indexOf(after);
+      if (at === -1) continue;
+      // After `after` and any plugin groups already placed right behind it,
+      // so two groups following `overview` keep their declaration order.
+      let insertAt = at + 1;
+      while (insertAt < order.length && !base.includes(order[insertAt])) insertAt++;
+      order.splice(insertAt, 0, group);
+      pending.delete(group);
+    }
+  }
+  return order;
+}
+
 /** Fallback heading for a group the shell has no translated label for. */
 function prettifyGroupId(groupId: string): string {
   return groupId
@@ -275,11 +309,21 @@ export function useShellNav(): ShellNav {
           ? { ...item, group: LEGACY_NAV_GROUPS[item.group] }
           : item,
       );
+    // #2887: a plugin's own groups carry their heading (already in the
+    // reader's language) and where they sit, on each of their items.
+    const pluginGroupLabels = new Map<string, string>();
+    for (const item of regrouped) {
+      if (item.group && item.groupLabel && !pluginGroupLabels.has(item.group)) {
+        pluginGroupLabels.set(item.group, item.groupLabel);
+      }
+    }
     const built = navGroupsFromServerItems(regrouped, {
       currentPath: pathname,
-      groupOrder: NAV_GROUP_ORDER,
+      groupOrder: groupOrderWithPluginGroups(NAV_GROUP_ORDER, regrouped),
       groupLabel: (groupId) =>
-        groupId in groupLabels ? groupLabels[groupId] : prettifyGroupId(groupId),
+        groupId in groupLabels
+          ? groupLabels[groupId]
+          : (pluginGroupLabels.get(groupId) ?? prettifyGroupId(groupId)),
       itemLabel: (itemId) => itemLabels[itemId],
       renderIcon: (icon) => {
         const IconComponent = resolveIcon(icon);
