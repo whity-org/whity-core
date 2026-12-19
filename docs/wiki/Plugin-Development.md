@@ -46,7 +46,7 @@ There is **no manual registration step** — dropping a well-formed plugin into
 A plugin MAY additionally implement
 [`Whity\Sdk\PluginRequirementsInterface`](../../sdk/src/PluginRequirementsInterface.php)
 (SDK 1.1, WC-165) to declare a required SDK constraint, a host CORE-version
-constraint (`getCoreConstraint(): '^0.1'`, SDK 1.4 / WC-211), and inter-plugin
+constraint (`getCoreConstraint(): '>=0.2 <1.0'`, SDK 1.4 / WC-211), and inter-plugin
 dependencies in composer constraint syntax (`getSdkConstraint(): '^1.1'`,
 `getPluginDependencies(): ['HelloWorld' => '^1.0']`). The loader evaluates
 these with composer/semver against `Whity\Sdk\Sdk::VERSION`,
@@ -57,6 +57,13 @@ hooks registered) with the reason visible in `GET /api/plugins`. Plugins that
 declare nothing keep loading exactly as before. See the
 [SDK README](../../sdk/README.md) for the versioning policy (1.0 → 1.1 → 1.2,
 additive minors).
+
+**A caret on a zero-major version pins the minor.** Before 1.0, `^0.2` means
+`>=0.2.0 <0.3.0`, not "0.2 or newer", so the next minor release of core
+quarantines the plugin. Write `'>=0.2 <1.0'` if you mean "0.2 or newer". The
+loader warns about a constraint like this while the plugin still loads
+(`Plugin <name> requires core '^0.2', and on a version below 1.0 a caret pins
+the minor …`), so it shows in the log before a release breaks it.
 
 The interface is small and explicit. These are the exact signatures you must
 implement:
