@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.222.0";
+export const SDK_VERSION = "1.223.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -222,6 +222,11 @@ export const BLOCK_CONTRACT = {
       "trendField": { kind: "string", required: false },
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
+      "statusField": { kind: "string", required: false },
+      "statusLabels": { kind: "statusLabels", required: false },
+      "targetField": { kind: "string", required: false },
+      "sparklineField": { kind: "string", required: false },
+      "href": { kind: "rowHref", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -237,6 +242,7 @@ export const BLOCK_CONTRACT = {
       "pageSize": { kind: "int", required: false },
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
+      "href": { kind: "rowHref", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },
@@ -250,6 +256,7 @@ export const BLOCK_CONTRACT = {
       "xField": { kind: "string", required: false },
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
+      "href": { kind: "rowHref", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
     },
   },

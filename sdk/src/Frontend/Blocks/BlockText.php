@@ -63,6 +63,15 @@ final class BlockText
     ];
 
     /**
+     * Fields that hold a MAP of text: every value under them is words a person
+     * reads, keyed by something that is not (`dataStat.statusLabels`, keyed by
+     * status, #2860).
+     *
+     * @var list<string>
+     */
+    public const MAP_FIELDS = ['statusLabels'];
+
+    /**
      * The tree with every localized value replaced by the text for `$language`.
      *
      * Anything that is not a localized value is left as it is, for the
@@ -80,6 +89,15 @@ final class BlockText
             }
             if (is_string($key) && in_array($key, $fields, true) && self::isLocalized($value)) {
                 $node[$key] = LocalizedText::resolve($value, $language) ?? '';
+                continue;
+            }
+            if (is_string($key) && in_array($key, self::MAP_FIELDS, true) && !array_is_list($value)) {
+                foreach ($value as $entry => $text) {
+                    if (is_array($text) && self::isLocalized($text)) {
+                        $value[$entry] = LocalizedText::resolve($text, $language) ?? '';
+                    }
+                }
+                $node[$key] = $value;
                 continue;
             }
             $node[$key] = self::resolve($value, $language);
@@ -106,6 +124,14 @@ final class BlockText
             if (is_string($key) && in_array($key, $fields, true) && self::isLocalized($value)) {
                 if (LocalizedText::resolve($value, 'en') === null) {
                     $problems[] = "{$here}: localized text needs English or Arabic";
+                }
+                continue;
+            }
+            if (is_string($key) && in_array($key, self::MAP_FIELDS, true) && !array_is_list($value)) {
+                foreach ($value as $entry => $text) {
+                    if (is_array($text) && self::isLocalized($text) && LocalizedText::resolve($text, 'en') === null) {
+                        $problems[] = "{$here}.{$entry}: localized text needs English or Arabic";
+                    }
                 }
                 continue;
             }

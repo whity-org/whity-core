@@ -123,11 +123,43 @@ Each declares a `source`: a relative API path the host has **already version-rew
 | type | props | reads | renders |
 |---|---|---|---|
 | `dataTable` | `source`, `columns: { key, label }[]`, `emptyText?` | `{ data: Row[] }` | a table; cell = `String(row[col.key])` |
-| `dataStat` | `source`, `label`, `valueField`, `hintField?`, `trendField?`, `emptyText?` | `{ data: Object }` | a metric tile; value = `String(obj[valueField])` |
-| `dataList` | `source`, `itemField`, `ordered?`, `emptyText?` | `{ data: Row[] }` | a list; item = `String(row[itemField])` |
+| `dataStat` | `source`, `label`, `valueField`, `hintField?`, `trendField?`, `statusField?`, `statusLabels?`, `targetField?`, `sparklineField?`, `href?`, `emptyText?` | `{ data: Object }` | a metric tile; value = `String(obj[valueField])` |
+| `dataList` | `source`, `itemField`, `ordered?`, `href?`, `emptyText?` | `{ data: Row[] }` | a list; item = `String(row[itemField])` |
 
 A non-ok response, a body that is not the `{data}` envelope, or a thrown fetch → **error**;
 an empty collection / missing metric → **empty**.
+
+### Is it OK, and where next? Status, target, sparkline and drill-down links (#2860)
+
+On a decision dashboard every number has to say whether it is OK and where to go next.
+
+- **`dataStat.statusField`** names a field whose value is `good`, `warning`, `bad` or
+  `neutral`. The tile shows it as a **word with an icon** in the status tint (never colour
+  alone): *On track*, *At risk*, *Off track*, *No status* by default, in the reader's language.
+  Any other value shows no status.
+- **`dataStat.statusLabels`** replaces those words: an object keyed by status, each value a
+  string or `{en, ar}`. A status left out keeps the host's word. An unknown key is refused.
+- **`dataStat.targetField`** names the target, shown as *of 70%* beside the status.
+- **`dataStat.sparklineField`** names a list of numbers, drawn as a tiny line with no axis.
+  Entries that are not numbers are skipped; fewer than two numbers draws nothing.
+- **`href`** on `dataStat`, `dataList` and `chart` is where the tile, each item or each point
+  leads. It is the **same templated internal path as a `rowActions` href** and is checked by the
+  same rule: it must start with `/` and not `//`; `{field}` placeholders are filled from the
+  fetched object (`dataStat`) or the item's / point's row, each value URL-encoded. A `chart`
+  with `href` links each point for a pointer and adds a **Show as table** button, where every
+  point is a link a keyboard reaches.
+
+```php
+['type' => 'dataStat', 'source' => '/api/acme/kpis/attendance', 'label' => 'Attendance',
+ 'valueField' => 'value', 'statusField' => 'status', 'targetField' => 'target',
+ 'sparklineField' => 'last_8_weeks', 'href' => '/plugins/acme/sections?term={term}'],
+['type' => 'chart', 'source' => '/api/acme/sections/by-status', 'chartType' => 'bar',
+ 'xField' => 'status', 'series' => [['key' => 'count', 'label' => 'Sections', 'color' => 1]],
+ 'href' => '/plugins/acme/sections?status={status}'],
+```
+
+Dashboard widgets (`PluginDashboardInterface`) are built from blocks, so they get all of this
+with no change of their own.
 
 **Host guarantee:** the host confirms every `source` is a `GET` route the *same plugin*
 registered, then versions it. A plugin cannot bind a block to another plugin's or a core

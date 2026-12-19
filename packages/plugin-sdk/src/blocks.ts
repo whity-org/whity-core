@@ -276,7 +276,26 @@ export interface DataStatBlock {
   trendField?: string;
   emptyText?: string;
   params?: SourceParam[];
+  /**
+   * #2860: the field holding the status (`good` | `warning` | `bad` |
+   * `neutral`), shown as a word with an icon. Any other value shows nothing.
+   */
+  statusField?: string;
+  /** #2860: the words for each status; a status left out keeps the host's word. */
+  statusLabels?: Partial<Record<StatStatus, string>>;
+  /** #2860: the field holding the target, shown as "of {target}". */
+  targetField?: string;
+  /** #2860: the field holding a list of numbers, drawn as a small line with no axis. */
+  sparklineField?: string;
+  /**
+   * #2860: where the tile leads. An internal path with `{field}` placeholders
+   * filled from the fetched object, exactly as a `rowActions` href.
+   */
+  href?: string;
 }
+
+/** #2860: the statuses a `dataStat.statusField` value may take. */
+export type StatStatus = 'good' | 'warning' | 'bad' | 'neutral';
 
 /**
  * Leaf: an ordered or unordered list whose items are fetched at runtime from `source`.
@@ -295,6 +314,8 @@ export interface DataListBlock {
   pageSize?: number;
   emptyText?: string;
   params?: SourceParam[];
+  /** #2860: each item links here, `{field}` filled from its row as a `rowActions` href. */
+  href?: string;
 }
 
 // ---- workflow blocks (#868) ----
@@ -820,6 +841,11 @@ export interface ChartBlock {
   xField?: string;
   emptyText?: string;
   params?: SourceParam[];
+  /**
+   * #2860: each point links here, `{field}` filled from its row as a
+   * `rowActions` href; the links are also listed in "Show as table".
+   */
+  href?: string;
 }
 
 /**

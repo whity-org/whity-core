@@ -491,7 +491,7 @@ final class BlockValidator
      * Validate every declared prop of a node against the type's prop rules.
      *
      * @param array<mixed>  $node
-     * @param array<string, array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList', required: bool, values?: list<string|int>}> $propRules
+     * @param array<string, array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList'|'rowHref'|'statusLabels', required: bool, values?: list<string|int>}> $propRules
      * @param list<string>  $errors by reference
      */
     private static function validateProps(
@@ -520,7 +520,7 @@ final class BlockValidator
      * Validate a single present prop value against its rule.
      *
      * @param mixed $value
-     * @param array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList', values?: list<string|int>, required: bool} $rule
+     * @param array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList'|'rowHref'|'statusLabels', values?: list<string|int>, required: bool} $rule
      * @param list<string> $errors by reference
      */
     private static function validatePropValue(
@@ -658,6 +658,23 @@ final class BlockValidator
             case 'rowActionList':
                 // WC-532 A1: per-row dataTable actions.
                 self::validateRowActionList($value, $type, $prop, $path, $errors);
+
+                break;
+
+            case 'rowHref':
+                // #2860: a drill-down link on `dataStat`, `dataList` items and
+                // `chart` points — the SAME templated internal path a
+                // `rowActions` href is, checked by the same predicate.
+                if (self::isMalformedRowHref($value)) {
+                    $errors[] = "{$path}: '{$type}.{$prop}' must be an internal path starting with '/' "
+                        . '(absolute and protocol-relative URLs are rejected), got ' . self::describeScalar($value);
+                }
+
+                break;
+
+            case 'statusLabels':
+                // #2860: `dataStat.statusLabels`, the words for each status.
+                self::validateStatusLabels($value, $type, $prop, $path, $errors);
 
                 break;
 
@@ -1410,6 +1427,61 @@ final class BlockValidator
     }
 
     /**
+     * The statuses a `dataStat.statusField` value may take (#2860).
+     *
+     * @var list<string>
+     */
+    public const STAT_STATUSES = ['good', 'warning', 'bad', 'neutral'];
+
+    /**
+     * An internal-nav href as a row action and every drill-down `href` (#2860)
+     * take it: a non-empty path starting with `/`, never `//`. `{field}`
+     * placeholders pass through (the renderer URL-encodes each substituted
+     * value). One predicate, so the two spellings of a link cannot drift.
+     */
+    private static function isMalformedRowHref(mixed $href): bool
+    {
+        return !\is_string($href) || $href === '' || $href[0] !== '/' || str_starts_with($href, '//');
+    }
+
+    /**
+     * `dataStat.statusLabels` (#2860): an object whose keys are statuses
+     * ({@see STAT_STATUSES}) and whose values are the words shown for that
+     * status — a non-empty string, or `{en, ar}` text {@see BlockText} resolves
+     * before this runs. Any status left out keeps the host's word.
+     *
+     * @param mixed        $value
+     * @param list<string> $errors by reference
+     */
+    private static function validateStatusLabels(
+        mixed $value,
+        string $type,
+        string $prop,
+        string $path,
+        array &$errors,
+    ): void {
+        if (!\is_array($value) || $value === [] || array_is_list($value)) {
+            $errors[] = "{$path}: '{$type}.{$prop}' must be an object keyed by status ("
+                . implode(', ', self::STAT_STATUSES) . ')';
+
+            return;
+        }
+
+        foreach ($value as $status => $label) {
+            if (!\in_array($status, self::STAT_STATUSES, true)) {
+                $errors[] = "{$path}.{$status}: '{$type}.{$prop}' keys must be one of ["
+                    . implode(', ', self::STAT_STATUSES) . "], got '{$status}'";
+
+                continue;
+            }
+
+            if (!\is_string($label) || trim($label) === '') {
+                $errors[] = "{$path}.{$status}: '{$type}.{$prop}.{$status}' must be non-empty text";
+            }
+        }
+    }
+
+    /**
      * `dataTable.rowActions` (WC-532 A1): a list of per-row affordances. Each
      * entry is `{label: non-empty string}` PLUS exactly one of:
      *   - `href`: an internal relative path (may carry `{field}` placeholders
@@ -1466,7 +1538,7 @@ final class BlockValidator
 
             if ($hasHref) {
                 $href = $item['href'];
-                if (!\is_string($href) || $href === '' || $href[0] !== '/' || str_starts_with($href, '//')) {
+                if (self::isMalformedRowHref($href)) {
                     $errors[] = "{$at}.href: '{$type}.{$prop}' href must be an internal path starting with '/' "
                         . '(absolute and protocol-relative URLs are rejected), got ' . self::describeScalar($href);
                 }
