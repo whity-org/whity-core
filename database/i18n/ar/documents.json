@@ -1034,6 +1034,7 @@
         "preflight.why.template_unpublished": "لم يُنشر هذا القالب بعد",
         "preflight.why.unprintable_block": "في القالب كتلة إضافة لا يمكن طباعتها هنا",
         "print.attachment": "مرفق: {name}",
+        "print.chart.target": "الهدف",
         "print.continued": "{title} · تتمة",
         "print.date": "التاريخ",
         "print.madeFrom": "أُنشئ من النسخة {version} · SHA-256 {hash}",

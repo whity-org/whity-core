@@ -9,7 +9,8 @@ namespace Whity\Core\Document\Embed;
  * labelled values, counted within ONE reader's permissions.
  *
  * load() returns null when the reader may not use the source at all; an empty
- * `points` list means they may, and there is nothing to show.
+ * `points` list means they may, and there is nothing to show. A point may carry
+ * a `target` (#2858): the value it is measured against, printed beside it.
  */
 interface DocumentChartSource
 {
@@ -22,7 +23,7 @@ interface DocumentChartSource
     /**
      * @param callable(string): bool $hasPermission The reader's permissions in this tenant.
      * @param array<string, string>  $params        The block's `source.params`.
-     * @return array{points: list<array{label: string, value: int|float}>, value_label?: string, subtitle?: string}|null
+     * @return array{points: list<array{label: string, value: int|float, target?: int|float}>, value_label?: string, subtitle?: string}|null
      */
     public function load(int $tenantId, int $callerId, callable $hasPermission, array $params): ?array;
 }

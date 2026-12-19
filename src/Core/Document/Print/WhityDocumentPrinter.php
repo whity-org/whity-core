@@ -448,6 +448,11 @@ final class WhityDocumentPrinter
      * E.16: a chart prints as its values at this moment, a table any reader of
      * the paper can check.
      *
+     * #2858: a source whose points carry a `target` (a bullet: a value against
+     * its target) prints a third column, the target, beside the value. Paper
+     * is ink only (6.3), so the value is in ink and nothing takes the series
+     * colour; a point with no target leaves that cell empty.
+     *
      * @param array<string, mixed> $block
      * @param list<array<string, mixed>> $out
      */
@@ -459,13 +464,28 @@ final class WhityDocumentPrinter
         if (!is_array($data) || !is_array($data['points'] ?? null) || $data['points'] === []) {
             return;
         }
-        $rows = [];
-        foreach ($data['points'] as $point) {
-            if (is_array($point)) {
-                $rows[] = [(string) ($point['label'] ?? ''), (string) ($point['value'] ?? '')];
+        $points = array_values(array_filter($data['points'], 'is_array'));
+        $hasTarget = false;
+        foreach ($points as $point) {
+            if (is_int($point['target'] ?? null) || is_float($point['target'] ?? null)) {
+                $hasTarget = true;
+                break;
             }
         }
-        $table = ['type' => 'table', 'columns' => ['', (string) ($data['value_label'] ?? '')], 'rows' => $rows];
+        $rows = [];
+        foreach ($points as $point) {
+            $row = [(string) ($point['label'] ?? ''), (string) ($point['value'] ?? '')];
+            if ($hasTarget) {
+                $target = $point['target'] ?? null;
+                $row[] = is_int($target) || is_float($target) ? (string) $target : '';
+            }
+            $rows[] = $row;
+        }
+        $columns = ['', (string) ($data['value_label'] ?? '')];
+        if ($hasTarget) {
+            $columns[] = $this->labels->chartTarget();
+        }
+        $table = ['type' => 'table', 'columns' => $columns, 'rows' => $rows];
         $caption = trim((string) ($block['title'] ?? ''));
         if ($caption !== '') {
             $table['caption'] = $caption;

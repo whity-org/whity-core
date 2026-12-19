@@ -29901,6 +29901,8 @@ export interface components {
                 points: {
                     label: string;
                     value: number;
+                    /** @description The value this point is measured against, when the source has one (#2858) */
+                    target?: number;
                 }[];
                 value_label?: string;
                 /** @description What the series covers, for example Last 6 months, in the caller language */

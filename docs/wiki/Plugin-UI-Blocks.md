@@ -133,6 +133,41 @@ an empty collection / missing metric → **empty**.
 registered, then versions it. A plugin cannot bind a block to another plugin's or a core
 endpoint (fail-closed); the route's own RBAC + tenant isolation still apply at request time.
 
+### `chart` — bar, line, area, pie and bullet
+
+`chart` reads `{ data: Row[] }` from its `source` like `dataTable`. Every series names one
+of the five chart tokens by number (`color: 1..5`), never a colour value. A **Show as
+table** button beside the chart lists the same rows as a table (2.1), and every mark has a
+tooltip.
+
+| prop | for | what it is |
+|---|---|---|
+| `chartType` | all | `bar`, `line`, `area`, `pie` or `bullet` (SDK 1.223) |
+| `series` | all | `{ key, label, color }[]`; a bullet takes exactly one, the value's colour and name |
+| `xField` | all; required for `bullet` | the category: the x-axis, the slice name, or a bullet row's label |
+| `referenceLines?` | bar, line, area | up to 3 target lines, each `{ value: number, label }` (a fixed target) or `{ valueField, label }` (read from the **first** row, so the route can send the target with the data) |
+| `stacked?` | bar, area | the series drawn on top of each other |
+| `valueField` | bullet, required | the row's value |
+| `targetField` | bullet, required | the row's target, drawn as a short tick |
+| `bandFields?` | bullet | 1–3 thresholds, lowest first (for example poor, fair, good), drawn as neutral tints behind the value |
+
+A **bullet** chart is one horizontal row per data row: the label, then a track with the
+bands, the value as a bar in the series' colour and the target as a tick across it, then
+the value as a number. Use it for "attainment 68% against a 70% target, warning under 60%":
+
+```php
+['type' => 'chart', 'source' => '/api/example/attainment', 'chartType' => 'bullet',
+    'xField' => 'unit', 'valueField' => 'attainment', 'targetField' => 'target',
+    'bandFields' => ['warning', 'fair'],
+    'series' => [['key' => 'attainment', 'label' => 'Attainment', 'color' => 1]]]
+// GET /api/example/attainment → { "data": [ { "unit": "Example Bakery", "attainment": 68, "target": 70, "warning": 60, "fair": 75 } ] }
+```
+
+Values and the track run left to right in Arabic too (2.1b); the labels and the table
+follow the page direction. A prop the chosen type cannot draw (a `targetField` on a bar
+chart, `stacked` on a line) is refused by `BlockValidator`, not dropped. The bullet
+look is a **proposed** entry in the decision register (Charts, 2.7b) awaiting the owner.
+
 ## Interactive blocks (SP3) — forms + mutations
 
 A `form` provides state keyed by each descendant input's `name`; a `submitButton` triggers

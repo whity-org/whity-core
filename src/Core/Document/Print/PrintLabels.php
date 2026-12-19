@@ -23,6 +23,7 @@ use Whity\Core\i18n\ServerLabels;
  *   print.record.status = Status
  *   print.signature = Signature
  *   print.date = Date
+ *   print.chart.target = Target
  *   print.madeFrom = Made from version {version} · SHA-256 {hash}
  */
 final class PrintLabels
@@ -76,6 +77,12 @@ final class PrintLabels
     public function date(): string
     {
         return $this->get('print.date', 'Date');
+    }
+
+    /** #2858: the target column of a printed chart whose points carry one. */
+    public function chartTarget(): string
+    {
+        return $this->get('print.chart.target', 'Target');
     }
 
     /** WHIT-921: the closing line of a route's final document. */

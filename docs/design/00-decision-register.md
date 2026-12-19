@@ -99,6 +99,14 @@ Overall ratio: side 8, offset 3, radius 2, edge 1.
 | 2.7 | Contrast between series | The smallest OKLab difference is 0.08 under deuteranopia and protanopia. |
 | 2.7 | Rules | Series 1 is always the tenant's main colour. Ordered (sequential) data uses lightness steps of the main colour. |
 
+**PROPOSED, awaiting the owner's approval (issue #2858).** Not decided: built behind the plugin `chart` block only, so it can be changed or removed before anything else uses it.
+
+| # | Decision | Proposed value |
+| --- | --- | --- |
+| 2.7b | Bullet chart | A fourth chart type beside bar, line and donut, for a value against its target and bands. One horizontal row per item: the label, a track, then the value as a number. The value is a bar in the series colour (series 1 by default), at most 12px thick on a 24px track, square ends; the target is a 2px tick in the foreground colour, the track's full height; up to three bands (lowest threshold first) are neutral tints from the muted token, darkest for the lowest band, never status colours. Values and the track run left to right in both languages (2.1b); a tooltip on every row and "Show as table" as on every chart. On paper (6.3) the track and bands are grey and the value and target in ink; printed as a table of label, value and target. |
+| 2.7c | Target lines | Bar, line and area charts may draw up to three horizontal target lines: 1px solid in the muted foreground colour, the label at the line's end in the caption size. Solid, because dashed means "not happened yet". |
+| 2.7d | Stacking | Bar and area charts may stack their series; series order and colours as 2.7, the first series at the baseline. |
+
 ### Tenant colour rules
 | # | Decision | Locked value |
 | --- | --- | --- |
