@@ -182,8 +182,8 @@ class EnforceTenantIsolation
         // sign-in like branding. Public text for the workspace a handle, the
         // session or the host names; never person or workspace data.
         '/api/v1/app-messages',
-        // KeyHub KiCad plugin native-client login — issues JWTs to the desktop app.
-        '/api/v1/keyhub/auth/token',
+        // Northwind KiCad plugin native-client login — issues JWTs to the desktop app.
+        '/api/v1/northwind/auth/token',
         // WC-b-device-tokens: device-credential exchange. Self-authenticating via
         // the long-lived device credential (type='device') — like the MCP bearer
         // surface, the standard access-token flow would reject it, so it bypasses

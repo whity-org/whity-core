@@ -8,7 +8,7 @@
  * anything, printed as undifferentiated prose. The canvas half of the designer
  * has had inline runs since it shipped (`TextRun` in
  * `packages/ui/src/documents/types.ts`, carrying `bold` and `italic` over
- * slices of a text element), and the flowing half never got them. Elmak
+ * slices of a text element), and the flowing half never got them. Learnco
  * reported it as "a paragraph prints as plain text and loses emphasis", and
  * that is exactly right for flow and exactly wrong for canvas, which is what
  * made it confusing to place.

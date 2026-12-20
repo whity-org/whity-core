@@ -64,7 +64,7 @@ final class CustomFieldImportTargets implements ImportTargets
                 'names' => array_values(array_filter([
                     CustomFieldService::labelText($def, 'en'),
                     CustomFieldService::labelText($def, 'ar'),
-                    // A plugin's field also matches on its own name: `supplier code` for keyhub.supplier_code.
+                    // A plugin's field also matches on its own name: `supplier code` for northwind.supplier_code.
                     str_replace('_', ' ', self::localKey((string) $def['field_key'])),
                 ])),
             ];
@@ -132,7 +132,7 @@ final class CustomFieldImportTargets implements ImportTargets
         return (bool) (self::$activePermissionChecker)($perm);
     }
 
-    /** The key without a plugin's name in front: `supplier_code` for `keyhub.supplier_code`. */
+    /** The key without a plugin's name in front: `supplier_code` for `northwind.supplier_code`. */
     private static function localKey(string $key): string
     {
         $dot = strrpos($key, '.');

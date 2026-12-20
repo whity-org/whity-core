@@ -1032,6 +1032,14 @@
       "since": "0.2.6"
     },
     {
+      "path": "/admin/x/:featureId/:recordId/:rest*",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.36"
+    },
+    {
       "path": "/admin/x/forms-builder",
       "kind": "page",
       "area": "protected",

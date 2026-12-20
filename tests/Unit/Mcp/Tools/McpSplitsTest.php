@@ -189,6 +189,95 @@ final class McpSplitsTest extends TestCase
         self::assertNull($splits->toolsetsOf('Not Valid'));
     }
 
+    public function testAPluginSplitIsNamedByItsToolsetTitle(): void
+    {
+        $splits = new McpSplits(
+            static fn (): array => ['acme.connector', 'documents', 'untitled'],
+            'sales=core.forms,acme.*',
+            static fn (): array => ['acme.connector' => ' Acme ', 'documents' => 'Docs plugin', 'untitled' => ''],
+        );
+
+        self::assertSame('Acme', $splits->titleOf('acme.connector'));
+        self::assertSame('Docs plugin', $splits->titleOf('x-documents'), 'the renamed split keeps its plugin title');
+        self::assertNull($splits->titleOf('documents'), 'a core split has no plugin title');
+        self::assertNull($splits->titleOf('sales'), 'an operator split has no plugin title');
+        self::assertNull($splits->titleOf('untitled'));
+        self::assertNull($splits->titleOf('nope'));
+    }
+
+    public function testATitledSplitNamesItselfInMetadataAndServerInfo(): void
+    {
+        $resource = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('acme.connector', 'Acme');
+        $metadata = json_decode($resource->metadata(new Request('GET', '/', [], ''))->getBody(), true);
+        self::assertSame('Acme', $metadata['resource_name']);
+        self::assertSame('https://app.whity.test/mcp/acme.connector', $metadata['resource']);
+
+        $untitled = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('forms', '  ');
+        self::assertSame('Whity · forms', json_decode($untitled->metadata(new Request('GET', '/', [], ''))->getBody(), true)['resource_name']);
+
+        $handler = new \Whity\Mcp\Lifecycle\InitializeHandler(splitTitle: static fn (string $split): ?string => $split === 'acme.connector' ? 'Acme' : null);
+        $info    = $handler(['protocolVersion' => '2025-06-18', '_meta' => []], null)['serverInfo'];
+        self::assertSame('whity-core', $info['name']);
+        self::assertArrayNotHasKey('title', $info, 'the whole server keeps its own name');
+
+        self::assertSame(['name' => 'whity-core/acme.connector', 'version' => \Whity\Core\CoreVersion::VERSION, 'title' => 'Acme'], \Whity\Mcp\Protocol\McpProtocol::serverInfo('acme.connector', 'Acme'));
+        self::assertArrayNotHasKey('title', \Whity\Mcp\Protocol\McpProtocol::serverInfo('forms'));
+    }
+
+    public function testAPluginSplitCanDefaultToGuided(): void
+    {
+        $splits = new McpSplits(
+            static fn (): array => ['acme.connector', 'plain'],
+            null,
+            null,
+            static fn (): array => ['acme.connector' => 'guided', 'plain' => 'nonsense'],
+        );
+
+        self::assertSame('guided', $splits->defaultModeOf('acme.connector'));
+        self::assertNull($splits->defaultModeOf('plain'));
+        self::assertNull($splits->defaultModeOf('forms'));
+
+        $bare  = \Whity\Mcp\Tools\ToolSurfaceRequest::forSplit([], 'acme.connector', ['acme.connector.*'], 'guided');
+        $asked = \Whity\Mcp\Tools\ToolSurfaceRequest::forSplit(['tools' => 'full'], 'acme.connector', ['acme.connector.*'], 'guided');
+        $none  = \Whity\Mcp\Tools\ToolSurfaceRequest::forSplit([], 'forms', ['core.forms.*']);
+        self::assertSame('guided', $bare->mode);
+        self::assertSame('full', $asked->mode, 'the URL still wins');
+        self::assertSame(\Whity\Mcp\Tools\ToolSurfaceRequest::BARE_MODE, $none->mode);
+    }
+
+    public function testTheScopeCatalogueOffersReadAndEditPerArea(): void
+    {
+        $meta  = static fn (string $toolset): array => ['dev.whity/toolset' => $toolset];
+        $tools = [
+            ['name' => 'listExams', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.exams')],
+            ['name' => 'approveExam', 'annotations' => ['readOnlyHint' => false], '_meta' => $meta('acme.exams')],
+            ['name' => 'listQuestions', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.questions')],
+            ['name' => 'connectorExams', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('acme.connector')],
+            ['name' => 'listForms', 'annotations' => ['readOnlyHint' => true], '_meta' => $meta('core.forms')],
+        ];
+        $toolsets = [
+            'acme.exams'     => ['title' => 'Exams', 'titleAr' => 'الامتحانات'],
+            // Served as its own address, so not an area of this one.
+            'acme.connector' => ['title' => 'Acme', 'split' => true],
+        ];
+        $groups = \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build($tools, $toolsets, ['acme.*']);
+
+        self::assertSame([
+            ['id' => 'acme.exams', 'title' => 'Exams', 'titleAr' => 'الامتحانات', 'levels' => ['read' => 'toolset:acme.exams:read', 'edit' => 'toolset:acme.exams']],
+            ['id' => 'acme.questions', 'title' => 'acme.questions', 'titleAr' => 'acme.questions', 'levels' => ['read' => 'toolset:acme.questions:read']],
+        ], $groups);
+
+        $resource = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('acme', 'Acme', static fn (): array => $groups);
+        $document = json_decode($resource->metadata(new Request('GET', '/', [], ''))->getBody(), true);
+        self::assertSame($groups, $document['scope_groups']);
+        self::assertContains('toolset:acme.exams', $document['scopes_supported']);
+        self::assertContains('toolset:acme.exams:read', $document['scopes_supported']);
+        self::assertContains('tools:call', $document['scopes_supported']);
+
+        $plain = json_decode((new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->metadata(new Request('GET', '/', [], ''))->getBody(), true);
+        self::assertArrayNotHasKey('scope_groups', $plain);
+    }
+
     public function testSplitsBypassTenantResolutionOneSegmentDeep(): void
     {
         self::assertTrue(EnforceTenantIsolation::pathBypassesTenantResolution('/mcp/forms'));

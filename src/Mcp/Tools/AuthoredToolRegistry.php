@@ -69,7 +69,7 @@ final class AuthoredToolRegistry implements HostWiredService
      */
     private array $suppressedPlugins = [];
 
-    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string}> */
+    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}> */
     private array $toolsets = [];
 
     /** @var list<string> */
@@ -152,6 +152,10 @@ final class AuthoredToolRegistry implements HostWiredService
             return "tool '{$name}' names a toolset outside its plugin's own ('{$root}')";
         }
         $annotations = ToolAnnotations::sanitize($descriptor['annotations'] ?? null);
+        $contradiction = ToolAnnotations::contradiction($annotations);
+        if ($contradiction !== null) {
+            return "tool '{$name}' {$contradiction}";
+        }
         $visibility  = $descriptor['visibility'] ?? ToolSurface::VISIBILITY_DISCOVERABLE;
         if (!in_array($visibility, [ToolSurface::VISIBILITY_ALWAYS_ON, ToolSurface::VISIBILITY_DISCOVERABLE], true)) {
             return "tool '{$name}' has visibility " . json_encode($visibility) . "; use 'always-on' or 'discoverable'";
@@ -248,6 +252,15 @@ final class AuthoredToolRegistry implements HostWiredService
                     'split'               => $id === $root || ($declaration['split'] ?? false) === true,
                     'requiresEntitlement' => is_string($entitlement) && $entitlement !== '' ? $entitlement : null,
                     'plugin'              => $pluginKey,
+                    // The list a split of this toolset serves when its URL names no mode.
+                    // `guided: true` is the short way to ask for it.
+                    'listMode'            => ($declaration['listMode'] ?? null) === ToolSurfaceRequest::MODE_GUIDED || ($declaration['guided'] ?? false) === true
+                        ? ToolSurfaceRequest::MODE_GUIDED
+                        : null,
+                    // Writes from AI apps become proposals a person accepts.
+                    'writesNeedApproval'  => ($declaration['writesNeedApproval'] ?? false) === true,
+                    // How many operations its split lists; the rest are found with search.
+                    'toolListLimit'       => self::toolListLimit($declaration['toolListLimit'] ?? null),
                 ];
             }
         }
@@ -255,10 +268,23 @@ final class AuthoredToolRegistry implements HostWiredService
         return $refused;
     }
 
+    /** The smallest and largest list a plugin may ask its split to serve. */
+    public const MIN_TOOL_LIST_LIMIT = 10;
+    public const MAX_TOOL_LIST_LIMIT = 500;
+
+    /** A declared `toolListLimit`, clamped to the allowed range; null when none was declared. */
+    private static function toolListLimit(mixed $declared): ?int
+    {
+        if (!is_int($declared)) {
+            return null;
+        }
+        return max(self::MIN_TOOL_LIST_LIMIT, min(self::MAX_TOOL_LIST_LIMIT, $declared));
+    }
+
     /**
      * Every declared plugin toolset, by id.
      *
-     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string}>
+     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}>
      */
     public function toolsets(): array
     {
@@ -444,6 +470,23 @@ final class AuthoredToolRegistry implements HostWiredService
     {
         // The toolset the descriptor declared, as accepted at registration (SDK 1.52).
         return isset($this->tools[$name]) ? $this->tools[$name]['toolset'] : null;
+    }
+
+    /**
+     * Whether a toolset is served as a directory connector: it, or a toolset
+     * it sits under, declared `guided` (WHIT-1670).
+     */
+    public function isGuided(?string $toolset): bool
+    {
+        if ($toolset === null) {
+            return false;
+        }
+        foreach ($this->toolsets as $id => $declared) {
+            if ($declared['listMode'] === ToolSurfaceRequest::MODE_GUIDED && ToolSurface::isWithin($toolset, $id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function has(string $name): bool

@@ -6,6 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.224
+
+KPIS BY THE WORKSPACE'S OWN PERIODS AND FOR A UNIT'S TREE (#2863): `Metrics\Metric::PERIOD` is a new cadence, the periods of one of the workspace's own calendars (terms, semesters, fiscal years), each with its own first and last day. A metric that counts by its dates alone offers it by adding `PERIOD` to `cadences()`; `Metrics\MetricRequest` then carries `periodId` and `periodKey` with the same `from`, `to`, `fromAt`, `untilAt` and `asOf`. `Metrics\PeriodCalendars`, a host service, lets a plugin keep its own calendar in step with its own table of terms: `for($this)->sync($key, $name, $periods)` with `Metrics\CalendarPeriod`s (a stable key, a name in English or Arabic, two days), `periods($key)` and `remove($key)`; its keys go under the plugin's namespace, people can't change it in the settings, and refusals throw `Metrics\PeriodCalendarRejected`. `Metrics\CountsByOu`, an optional interface beside `Metric`, says with `byOu()` that a metric can be counted for an organisational unit and every unit beneath it; `MetricRequest::$ouId` names the unit and `$ouIds` lists it with its descendants, walked by core inside the workspace.
+
+Purely additive: a new constant on `Metric`, an optional interface instead of a new method on `Metric` (so 1.221 metrics keep compiling), new trailing constructor arguments with defaults on `MetricRequest`, and a new host service. Week, month, quarter and branch KPIs are asked exactly as before.
+
+## 1.223
+
+LIVE UPDATES FOR PLUGIN DATA (#2862): a plugin declares the topics it says changed with `Contribute\PluginLiveTopicsInterface` (`getLiveTopics()`: topic => the permission needed to hear it, the plugin's own or a core one), and says one changed with `PluginScope::liveUpdates()->changed('results', $examId)` (`Live\LiveUpdates`; `Context\Service::LIVE_UPDATES` for plugins that declare their services). The browsers of people in the same workspace who hold the topic's permission, where the plugin is on, hear `{plugin, topic, scope}` on the live-updates line and nothing more. Every data-bound display block (`dataTable`, `dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`; not `dataRecord`, whose children may be a form) accepts `liveTopic` (one of the plugin's own topics, written bare; the host qualifies it with the plugin's namespace) and `refreshSeconds` (60 to 86400, how often it fetches again while the line is not open); the block fetches its own `source` again with the person's session, a moment after the nudge. `Live\LiveTopic` holds the shapes. Where there is no hub (the queue worker, the command line) nothing is sent.
+
+Purely additive: one new host service on `PluginScope`, one new contribution interface, two new optional block props and new classes.
+
 ## 1.222
 
 ASK AN AI MODEL (WHIT-1631): `Ai\Models`, a host service that asks the model the workspace can use, through one interface over the Anthropic Messages API, the Google Gemini API and a Claude Code or Codex the operator runs on the server. A `Ai\ModelRequest` names a tier (`best`, `balanced`, `fast`) or a model id, the messages (`Ai\ModelMessage` of `Ai\ModelPart`s), the tools the model may ask for (`Ai\ModelTool`) and what the call is for; `ask()` answers an `Ai\ModelReply` (text, `Ai\ToolCall`s, a stop reason, `Ai\ModelUsage`), `stream()` hands `Ai\ModelEvent`s on as the model writes, `countTokens()` asks the provider's counter and `available()` says which providers can answer and whose key they would use. The workspace's own key comes first, then the operator's when the operator shares it, then the server's environment; keys never reach a plugin. Nothing runs a tool: tool calls come back to the caller, and anything with consequences still goes to a person through proposals or an agent's Off / Ask first / Allowed. Every call is counted for the workspace (migration 447). Refusals throw `Ai\ModelRefused` with stable reasons; `Testing\FakeModels` answers from a script.
@@ -495,7 +507,7 @@ Purely additive.
 
 ## 1.119
 
-CONTACTS: the host service `Contacts\Contacts` lists, reads, finds by a custom field, creates and updates core's customers and suppliers without HTTP, writes acting as a person who holds `contacts:write`, and `PluginContactFieldsInterface` declares a plugin's own fields on contacts (`keyhub.supplier_code`), checked by `Manifest\ContactFieldValidator`, made in each workspace where the plugin is on and archived with their values kept where it is off (WHIT-1209, #2131).
+CONTACTS: the host service `Contacts\Contacts` lists, reads, finds by a custom field, creates and updates core's customers and suppliers without HTTP, writes acting as a person who holds `contacts:write`, and `PluginContactFieldsInterface` declares a plugin's own fields on contacts (`northwind.supplier_code`), checked by `Manifest\ContactFieldValidator`, made in each workspace where the plugin is on and archived with their values kept where it is off (WHIT-1209, #2131).
 
 Purely additive.
 

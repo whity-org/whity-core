@@ -76,6 +76,14 @@ final class HostPluginServices
         } catch (\RuntimeException | \InvalidArgumentException) {
             // Left unregistered: \Whity\app(Models::class) answers null, as on an older host.
         }
+        // SDK 1.224 (#2863): a plugin keeps its own calendar of terms or
+        // fiscal years in step, for KPIs counted by the workspace's periods.
+        \Whity\register_service(\Whity\Sdk\Metrics\PeriodCalendars::class, new \Whity\Core\Goals\HostPeriodCalendars(
+            new \Whity\Core\Goals\KpiPeriodCalendars(
+                new \Whity\Core\Inventory\InventoryDb($pdo),
+                static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            ),
+        ));
         // SDK 1.84: plans and prices need only the database, so every entry
         // point has them (a billing plugin's renewal job runs in the worker).
         \Whity\register_service(\Whity\Sdk\Billing\PlanCatalogue::class, new \Whity\Core\Plan\HostPlanCatalogue($pdo));

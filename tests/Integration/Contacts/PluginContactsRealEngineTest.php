@@ -27,7 +27,7 @@ use Whity\Sdk\Contacts\Contacts;
 /**
  * A plugin keeps its suppliers as core contacts (SDK 1.119, WHIT-1209, #2131).
  *
- * KeyHub declares its own fields on `contact`; the workspace gets them when
+ * Northwind declares its own fields on `contact`; the workspace gets them when
  * the plugin is on, loses sight of them (values kept) when it is off, and the
  * plugin creates, updates and finds a supplier by its own field through
  * {@see Contacts}, with no HTTP call and no session.
@@ -44,7 +44,7 @@ final class PluginContactsRealEngineTest extends TestCase
     private PluginContactFields $pluginFields;
     private Contacts $contacts;
 
-    /** @var array<int, bool> tenant id => KeyHub on */
+    /** @var array<int, bool> tenant id => Northwind on */
     private array $on = [1 => true, 2 => true];
 
     private bool $loaded = true;
@@ -76,15 +76,15 @@ final class PluginContactsRealEngineTest extends TestCase
         $this->imports = new ContactImportService($this->pdo, $repo, $tags, new ContactImportRepository($this->pdo));
         $this->imports->addTargets(new CustomFieldImportTargets($this->fields, $fieldRepo, 'contact'));
 
-        $keyhub = PluginContactFields::normalize('KeyHub', [
+        $northwind = PluginContactFields::normalize('Northwind', [
             ['key' => 'supplier_code', 'label' => ['en' => 'Supplier code', 'ar' => 'رمز المورّد'], 'type' => 'text', 'inList' => true],
-            ['key' => 'keyhub.distributor_account', 'label' => ['en' => 'Distributor account', 'ar' => 'حساب الموزّع'], 'type' => 'text'],
+            ['key' => 'northwind.distributor_account', 'label' => ['en' => 'Distributor account', 'ar' => 'حساب الموزّع'], 'type' => 'text'],
             ['key' => 'supplier_kind', 'label' => ['en' => 'Supplier kind', 'ar' => 'نوع المورّد'], 'type' => 'select', 'options' => ['Distributor', 'PCB house', 'Manufacturer']],
         ]);
-        self::assertCount(3, $keyhub);
+        self::assertCount(3, $northwind);
         $this->pluginFields = new PluginContactFields(
             $this->fields,
-            fn (int $tenantId): ?array => !$this->loaded ? null : (($this->on[$tenantId] ?? false) ? ['KeyHub' => $keyhub] : []),
+            fn (int $tenantId): ?array => !$this->loaded ? null : (($this->on[$tenantId] ?? false) ? ['Northwind' => $northwind] : []),
         );
         $this->fields->useOwnedFieldSync($this->pluginFields->syncer());
 
@@ -106,32 +106,32 @@ final class PluginContactsRealEngineTest extends TestCase
             'is_supplier' => true,
             'email' => 'orders@example.com',
             'tags' => ['Electronics'],
-            'fields' => ['keyhub.supplier_code' => 'DK-0042', 'keyhub.supplier_kind' => 'distributor'],
+            'fields' => ['northwind.supplier_code' => 'DK-0042', 'northwind.supplier_kind' => 'distributor'],
         ], 11);
         self::assertTrue($digikey->isSupplier);
         self::assertFalse($digikey->isCustomer);
         self::assertSame(['Electronics'], $digikey->tags);
-        self::assertSame('DK-0042', $digikey->field('keyhub.supplier_code'));
-        self::assertSame('Distributor', $digikey->field('keyhub.supplier_kind'), 'checked like any field: the choice as declared');
+        self::assertSame('DK-0042', $digikey->field('northwind.supplier_code'));
+        self::assertSame('Distributor', $digikey->field('northwind.supplier_kind'), 'checked like any field: the choice as declared');
         self::assertSame(11, $this->number('SELECT created_by_profile_id FROM contacts WHERE id = ' . $digikey->id), 'the contact records who added it, as over HTTP');
 
-        $this->contacts->create(1, ['name' => 'Example Boards', 'is_supplier' => true, 'fields' => ['keyhub.supplier_code' => 'PCB-7']], 11);
+        $this->contacts->create(1, ['name' => 'Example Boards', 'is_supplier' => true, 'fields' => ['northwind.supplier_code' => 'PCB-7']], 11);
         $this->contacts->create(1, ['name' => 'Example Café'], 11);
 
-        $updated = $this->contacts->update(1, $digikey->id, ['fields' => ['keyhub.distributor_account' => 'ACC-991']], 11);
-        self::assertSame('ACC-991', $updated->field('keyhub.distributor_account'));
-        self::assertSame('DK-0042', $updated->field('keyhub.supplier_code'), 'fields left out are untouched');
+        $updated = $this->contacts->update(1, $digikey->id, ['fields' => ['northwind.distributor_account' => 'ACC-991']], 11);
+        self::assertSame('ACC-991', $updated->field('northwind.distributor_account'));
+        self::assertSame('DK-0042', $updated->field('northwind.supplier_code'), 'fields left out are untouched');
 
-        $found = $this->contacts->findByField(1, 'keyhub.supplier_code', 'dk-0042');
+        $found = $this->contacts->findByField(1, 'northwind.supplier_code', 'dk-0042');
         self::assertNotNull($found);
         self::assertSame($digikey->id, $found->id);
-        self::assertNull($this->contacts->findByField(1, 'keyhub.supplier_code', 'NOPE'));
+        self::assertNull($this->contacts->findByField(1, 'northwind.supplier_code', 'NOPE'));
         self::assertNull($this->contacts->findByField(1, 'acme.code', 'DK-0042'), 'no such field: nobody');
-        self::assertNull($this->contacts->findByField(2, 'keyhub.supplier_code', 'DK-0042'), 'another workspace finds nothing');
+        self::assertNull($this->contacts->findByField(2, 'northwind.supplier_code', 'DK-0042'), 'another workspace finds nothing');
 
         self::assertSame(['Example Boards', 'Example Components'], array_map(static fn ($c) => $c->name, $this->contacts->list(1, ['is_supplier' => true])));
         self::assertSame(['Example Café'], array_map(static fn ($c) => $c->name, $this->contacts->list(1, ['is_supplier' => false])));
-        self::assertSame(['Example Components'], array_map(static fn ($c) => $c->name, $this->contacts->list(1, ['field' => ['keyhub.supplier_kind' => 'Distributor']])));
+        self::assertSame(['Example Components'], array_map(static fn ($c) => $c->name, $this->contacts->list(1, ['field' => ['northwind.supplier_kind' => 'Distributor']])));
         self::assertSame(['Example Components'], array_map(static fn ($c) => $c->name, $this->contacts->list(1, ['tag' => 'electronics'])));
         self::assertSame([], $this->contacts->list(1, ['tag' => 'No such tag']));
         self::assertCount(1, $this->contacts->list(1, [], 1, 1));
@@ -143,17 +143,17 @@ final class PluginContactsRealEngineTest extends TestCase
     public function testThePluginsFieldsShowOnTheScreensAndInImportsWithoutCountingTowardTheLimit(): void
     {
         $defs = $this->fields->definitions(1, 'contact');
-        self::assertSame(['keyhub.supplier_code', 'keyhub.distributor_account', 'keyhub.supplier_kind'], array_column($defs, 'key'));
-        self::assertSame(['KeyHub'], array_values(array_unique(array_column($defs, 'owner_plugin'))));
+        self::assertSame(['northwind.supplier_code', 'northwind.distributor_account', 'northwind.supplier_kind'], array_column($defs, 'key'));
+        self::assertSame(['Northwind'], array_values(array_unique(array_column($defs, 'owner_plugin'))));
         self::assertSame(['en' => 'Supplier code', 'ar' => 'رمز المورّد'], $defs[0]['label']);
         self::assertTrue($defs[0]['show_in_list']);
-        self::assertSame('{{contact.keyhub.supplier_code}}', $defs[0]['merge_field']);
+        self::assertSame('{{contact.northwind.supplier_code}}', $defs[0]['merge_field']);
 
         $import = $this->imports->upload(1, 11, 'suppliers.csv', "Name,Supplier code,رمز المورّد\nExample Components,DK-1,\n");
-        self::assertSame('field:keyhub.supplier_code', $import['columns'][1]['suggestion']['target']);
+        self::assertSame('field:northwind.supplier_code', $import['columns'][1]['suggestion']['target']);
 
         try {
-            $this->fields->create(1, ['record_type' => 'contact', 'key' => 'keyhub.sneaky', 'label' => 'Sneaky', 'kind' => 'text'], 11);
+            $this->fields->create(1, ['record_type' => 'contact', 'key' => 'northwind.sneaky', 'label' => 'Sneaky', 'kind' => 'text'], 11);
             self::fail('a person made a key under a plugin');
         } catch (ContactRejectedException $e) {
             self::assertSame('key', $e->extra['field']);
@@ -172,7 +172,7 @@ final class PluginContactsRealEngineTest extends TestCase
 
     public function testTurningThePluginOffHidesItsFieldsAndKeepsTheValues(): void
     {
-        $supplier = $this->contacts->create(1, ['name' => 'Example Components', 'is_supplier' => true, 'fields' => ['keyhub.supplier_code' => 'DK-0042']], 11);
+        $supplier = $this->contacts->create(1, ['name' => 'Example Components', 'is_supplier' => true, 'fields' => ['northwind.supplier_code' => 'DK-0042']], 11);
         $code = $this->fields->definitions(1, 'contact')[0];
         $this->fields->update(1, $code['id'], ['label' => ['en' => 'Our supplier no.', 'ar' => 'رقم المورّد لدينا'], 'show_in_list' => false]);
 
@@ -199,7 +199,7 @@ final class PluginContactsRealEngineTest extends TestCase
 
         $this->on[1] = true;
         $this->pluginFields->reconcile(1);
-        self::assertSame('DK-0042', $this->contacts->get(1, $supplier->id)?->field('keyhub.supplier_code'), 'back with its value');
+        self::assertSame('DK-0042', $this->contacts->get(1, $supplier->id)?->field('northwind.supplier_code'), 'back with its value');
         $code = $this->fields->definitions(1, 'contact')[0];
         self::assertSame('Our supplier no.', $code['label']['en'], 'what the workspace changed is not overwritten');
         self::assertFalse($code['show_in_list']);
@@ -258,10 +258,10 @@ final class PluginContactsRealEngineTest extends TestCase
             self::assertSame('email', $e->field);
         }
         try {
-            $this->contacts->create(1, ['name' => 'Example Components', 'fields' => ['keyhub.supplier_kind' => 'Wholesaler']], 11);
+            $this->contacts->create(1, ['name' => 'Example Components', 'fields' => ['northwind.supplier_kind' => 'Wholesaler']], 11);
             self::fail('a choice that is not offered was saved');
         } catch (ContactRejected $e) {
-            self::assertSame('fields.keyhub.supplier_kind', $e->field);
+            self::assertSame('fields.northwind.supplier_kind', $e->field);
         }
 
         $other = $this->contacts->create(2, ['name' => 'Other Components'], 21);

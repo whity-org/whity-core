@@ -35,6 +35,9 @@ final class InitializeHandler implements MethodHandler
         // WHIT-794: the short "start here" for clients that read it, the same
         // for every caller. The per-caller briefing is the init_session tool.
         private readonly ?string $instructions = null,
+        // The display name of a split (its plugin toolset's title), or null.
+        /** @var (\Closure(string): ?string)|null */
+        private readonly ?\Closure $splitTitle = null,
     ) {}
 
     public function __invoke(?array $params, ?string $bearerToken): mixed
@@ -49,8 +52,10 @@ final class InitializeHandler implements MethodHandler
                 'resources' => ['subscribe' => false, 'listChanged' => $this->listChanged],
                 'prompts'   => ['listChanged' => $this->listChanged],
             ],
-            'serverInfo' => McpProtocol::serverInfo(ToolSurfaceRequest::fromParams($params)->split),
         ];
+        $split                = ToolSurfaceRequest::fromParams($params)->split;
+        $title                = $split !== null && $this->splitTitle !== null ? ($this->splitTitle)($split) : null;
+        $result['serverInfo'] = McpProtocol::serverInfo($split, $title);
         if ($this->instructions !== null) {
             $result['instructions'] = $this->instructions;
         }
