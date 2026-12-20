@@ -4502,6 +4502,11 @@ $router->register('PUT',    '/api/kpis/{id:\d+}/targets', [$kpisHandler, 'setTar
 $router->register('GET',    '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'history'],    null, null, CorePermissions::GOALS_READ);
 $router->register('POST',   '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'enter'],      null, null, CorePermissions::KPIS_ENTER);
 $router->register('POST',   '/api/kpis/{id:\d+}/count',   [$kpisHandler, 'count'],      null, null, CorePermissions::GOALS_READ);
+// #2863: the workspace's own period calendars (terms, fiscal years).
+$router->register('GET',    '/api/kpis/calendars',          [$kpisHandler, 'calendars'],      null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/kpis/calendars',          [$kpisHandler, 'createCalendar'], null, null, CorePermissions::GOALS_MANAGE);
+$router->register('PUT',    '/api/kpis/calendars/{id:\d+}', [$kpisHandler, 'updateCalendar'], null, null, CorePermissions::GOALS_MANAGE);
+$router->register('DELETE', '/api/kpis/calendars/{id:\d+}', [$kpisHandler, 'deleteCalendar'], null, null, CorePermissions::GOALS_MANAGE);
 $feedKeys = new \Whity\Core\Report\Feed\Keys\FeedKeys($db->getPdo());
 $feedPermissionsFor = static fn (int $profileId, int $tenantId): callable
     => \Whity\Core\RBAC\ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId);
