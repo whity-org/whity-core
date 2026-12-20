@@ -21,6 +21,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import {
   defineWebExtension,
   resolveExtensionHref,
+  ScreenLayout,
   useWhityHost,
   type WebExtensionScreenProps,
 } from '@whity/plugin-sdk/web';
@@ -67,6 +68,8 @@ import { PluginWebExtensionRegistrations, COMPILED_WEB_EXTENSIONS } from '@/lib/
 import {
   extensionPath,
   isWebExtensionScreen,
+  pluginAssetHref,
+  pluginAssetsPath,
   registerWebExtension,
 } from '@/lib/plugin-web-extensions';
 import { unregisterPluginScreen } from '@/lib/plugin-ui-registry';
@@ -157,6 +160,21 @@ describe('resolveExtensionHref', () => {
     expect(resolveExtensionHref(base, '')).toBe(base);
     expect(resolveExtensionHref(base, '/admin/x/learnco-banks')).toBe('/admin/x/learnco-banks');
     expect(resolveExtensionHref(base, '?course=12')).toBe('/admin/x/learnco-exams?course=12');
+    // A query-only change stays on the page the screen is on.
+    expect(resolveExtensionHref(base, '?tab=marks', '/admin/x/learnco-exams/12')).toBe('/admin/x/learnco-exams/12?tab=marks');
+    expect(resolveExtensionHref(base, '?tab=marks', '/admin/x/learnco-banks/3')).toBe('/admin/x/learnco-exams?tab=marks');
+    expect(resolveExtensionHref(base, '13', '/admin/x/learnco-exams/12')).toBe('/admin/x/learnco-exams/13');
+  });
+});
+
+describe('plugin assets', () => {
+  it('serves a plugin’s files under /plugin-assets/<Plugin>, and refuses to leave them', () => {
+    const base = pluginAssetsPath('Learnco');
+    expect(base).toBe('/plugin-assets/Learnco');
+    expect(pluginAssetHref(base, 'scan/zbar.wasm')).toBe('/plugin-assets/Learnco/scan/zbar.wasm');
+    expect(pluginAssetHref(base, '/fonts/a b.woff2')).toBe('/plugin-assets/Learnco/fonts/a%20b.woff2');
+    expect(pluginAssetHref(base, './logo.svg')).toBe('/plugin-assets/Learnco/logo.svg');
+    expect(() => pluginAssetHref(base, '../Other/secret.js')).toThrow(/leaves the plugin/);
   });
 });
 
@@ -212,12 +230,58 @@ describe('the build step', () => {
     ]);
   });
 
+  /** Run one of the script's exported helpers in a child node (Jest can't load the .mjs). */
+  function runHelper(code: string): string {
+    const specifier = JSON.stringify(SCRIPT);
+    return execFileSync(process.execPath, ['--input-type=module', '-e', `import * as g from ${specifier};\n${code}`], {
+      encoding: 'utf8',
+    });
+  }
+
+  it('refuses a plugin web package that brings its own React, Next or @whity, or has no lockfile', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'web-ext-pkg-'));
+    made.push(root);
+    const write = (rel: string, text: string) => {
+      mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      writeFileSync(path.join(root, rel), text);
+    };
+    write('Good/web/whity-web-extension.tsx', 'export default {};');
+    write('Good/web/package.json', JSON.stringify({ dependencies: { 'pdfjs-dist': '^5.0.0' }, peerDependencies: { react: '*' } }));
+    write('Good/web/package-lock.json', '{}');
+    write('Bad/web/whity-web-extension.tsx', 'export default {};');
+    write('Bad/web/package.json', JSON.stringify({ dependencies: { react: '^19.0.0', '@whity/ui': '*' } }));
+    write('Plain/web/whity-web-extension.tsx', 'export default {};');
+
+    const problems = JSON.parse(runHelper(`console.log(JSON.stringify(g.allWebPackageProblems(${JSON.stringify(root)})));`));
+    expect(problems).toEqual([
+      expect.stringContaining('plugins/Bad/web/package.json lists react in dependencies'),
+      expect.stringContaining('lists @whity/ui in dependencies'),
+      expect.stringContaining('plugins/Bad/web/package.json has no package-lock.json'),
+    ]);
+  });
+
+  it('copies each plugin’s web/public to plugin-assets/<Plugin>, replacing the last copy', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'web-ext-assets-'));
+    made.push(root);
+    const plugins = path.join(root, 'plugins');
+    const out = path.join(root, 'out');
+    mkdirSync(path.join(plugins, 'Learnco', 'web', 'public', 'scan'), { recursive: true });
+    writeFileSync(path.join(plugins, 'Learnco', 'web', 'whity-web-extension.tsx'), 'export default {};');
+    writeFileSync(path.join(plugins, 'Learnco', 'web', 'public', 'scan', 'zbar.wasm'), 'wasm');
+    mkdirSync(path.join(out, 'Gone'), { recursive: true });
+    writeFileSync(path.join(out, 'Gone', 'old.txt'), 'old');
+
+    runHelper(`g.copyAssets(g.findExtensions(${JSON.stringify(plugins)}), ${JSON.stringify(plugins)}, ${JSON.stringify(out)});`);
+    expect(readFileSync(path.join(out, 'Learnco', 'scan', 'zbar.wasm'), 'utf8')).toBe('wasm');
+    expect(readdirSync(out)).toEqual(['Learnco']);
+  });
+
   it('has its checked-in registrations in step with this repository’s plugins', () => {
     // --check exits non-zero (and execFileSync throws) when they differ.
     expect(() => runGenerator('--check')).not.toThrow();
     const checkedIn = readFileSync(path.join(__dirname, '..', 'lib', 'generated', 'plugin-web-extensions.tsx'), 'utf8');
     expect(checkedIn).toContain("import demoCatalogExtension from '../../../plugins/DemoCatalog/web/whity-web-extension';");
-    expect(checkedIn).toContain('registerWebExtension(demoCatalogExtension);');
+    expect(checkedIn).toContain("registerWebExtension(demoCatalogExtension, { folder: 'DemoCatalog' });");
     expect(COMPILED_WEB_EXTENSIONS).toContain('DemoCatalog');
   });
 });
@@ -294,9 +358,11 @@ describe('the DemoCatalog extension in the host', () => {
       expect(host.basePath).toBe('/admin/x/probe-screen');
       expect(host.path).toEqual(['12', 'print']);
       expect(host.search.get('course')).toBe('12');
+      expect(host.asset('scan/zbar 1.wasm')).toMatch(/^\/plugin-assets\/[^/]+\/scan\/zbar%201\.wasm$/);
       expect(host.text({ en: 'Exams', ar: 'الامتحانات' })).toBe(host.language.startsWith('ar') ? 'الامتحانات' : 'Exams');
       host.navigate('13');
       expect(push).toHaveBeenCalledWith('/admin/x/probe-screen/13');
+      expect(host.href('?tab=marks')).toBe('/admin/x/probe-screen/12/print?tab=marks');
     } finally {
       search = '';
       unregisterPluginScreen('probe-screen');
@@ -307,6 +373,42 @@ describe('the DemoCatalog extension in the host', () => {
 // ---------------------------------------------------------------------------
 // 4. The boundary
 // ---------------------------------------------------------------------------
+
+describe('ScreenLayout', () => {
+  const WEB = path.join(__dirname, '..');
+
+  it('marks full width, and focus (which is full width too), as a hidden marker', () => {
+    const { container, rerender } = render(<ScreenLayout width="full" />);
+    let marker = container.querySelector('[data-whity-screen-layout]') as HTMLElement;
+    expect(marker.hidden).toBe(true);
+    expect(marker.hasAttribute('data-full-width')).toBe(true);
+    expect(marker.hasAttribute('data-whity-focus')).toBe(false);
+
+    rerender(<ScreenLayout focus />);
+    marker = container.querySelector('[data-whity-screen-layout]') as HTMLElement;
+    expect(marker.hasAttribute('data-full-width')).toBe(true);
+    expect(marker.hasAttribute('data-whity-focus')).toBe(true);
+
+    rerender(<ScreenLayout />);
+    marker = container.querySelector('[data-whity-screen-layout]') as HTMLElement;
+    expect(marker.hasAttribute('data-full-width')).toBe(false);
+    expect(marker.hasAttribute('data-whity-focus')).toBe(false);
+  });
+
+  it('is read by the staff shell: chrome, root and content are marked, and the CSS hides the chrome', () => {
+    const shell = readFileSync(path.join(WEB, 'app', '(protected)', 'layout.tsx'), 'utf8');
+    expect(shell).toMatch(/data-shell-root=""/);
+    expect(shell.match(/data-shell-chrome=""/g)?.length).toBe(2);
+    expect(shell).toMatch(/data-shell-content=""/);
+    // The sidebar and the top bar sit inside the chrome.
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*<Sidebar \/>/);
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*<TopBar \/>/);
+
+    const css = readFileSync(path.join(WEB, 'app', 'globals.css'), 'utf8');
+    expect(css).toMatch(/body:has\(\[data-whity-focus\]\) \[data-shell-chrome\]/);
+    expect(css).toMatch(/@media print \{\s*\[data-shell-chrome\]/);
+  });
+});
 
 describe('the boundary', () => {
   const WEB = path.join(__dirname, '..');

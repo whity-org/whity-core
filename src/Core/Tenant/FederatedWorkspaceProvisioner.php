@@ -223,7 +223,17 @@ final class FederatedWorkspaceProvisioner
                 return null;
             }
 
-            $founded = $founder->found($profileId, $name ?? $profile['display_name'], $roleId, $paymentRequired);
+            // `workspaces.first_trial`: the first workspace starts on the
+            // paid plan in its trial instead of behind the closed gate. This
+            // path only ever makes a person's first workspace (they hold no
+            // membership), so the owned count is 0. A paid workspace writes
+            // its own plan row, so the founder must not also write the gate.
+            $additional = new AdditionalWorkspacePlan($this->db, $this->settings);
+            $paidPlan = $additional->forOwnedCount(0);
+            $founded = $founder->found($profileId, $name ?? $profile['display_name'], $roleId, $paymentRequired && $paidPlan === null);
+            if ($paidPlan !== null) {
+                $additional->start($founded['tenant_id'], $paidPlan, $profileId);
+            }
 
             $this->db->commit();
         } catch (\Throwable $e) {

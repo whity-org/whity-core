@@ -75,6 +75,10 @@ COPY web web
 # a product image built with its own plugins in plugins/ compiles their screens
 # in, and the plain Whity image compiles the reference plugins this repo tracks.
 COPY plugins plugins
+# A plugin web extension's own libraries (plugins/<P>/web/package.json and its
+# lockfile): npm ci beside the plugin's code, without peers, so the host's React
+# stays the only one. Nothing to do for plugins without a package.json.
+RUN node web/scripts/plugin-web-extensions.mjs --install
 
 # The bundle's IDENTITY, baked in at build time (WHIT-587).
 #
