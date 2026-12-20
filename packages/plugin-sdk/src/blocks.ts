@@ -61,6 +61,21 @@ export interface BlockFacets {
   visibleWhen?: VisibleWhen;
 }
 
+/**
+ * The live facet of every data-bound display block
+ * (`BlockContract::LIVE_DATA_PROPS`, SDK 1.223, #2862).
+ *
+ * `liveTopic` is one of the plugin's own topics, written bare (`results`); the
+ * host serves it qualified with the plugin's namespace (`exam_board:results`)
+ * and the block fetches its own `source` again when that topic changes.
+ * `refreshSeconds` (60 to 86400) is how often it fetches again while the
+ * live-updates line is not open.
+ */
+export interface LiveDataFacets {
+  liveTopic?: string;
+  refreshSeconds?: number;
+}
+
 /** Container: a labelled vertical grouping of blocks. */
 export interface SectionBlock {
   type: 'section';
@@ -254,7 +269,7 @@ export interface SourceParam {
   from: string;
 }
 
-export interface DataTableBlock {
+export interface DataTableBlock extends LiveDataFacets {
   type: 'dataTable';
   source: string;
   columns: { key: string; label: string; sortable?: boolean; filterable?: boolean }[];
@@ -267,7 +282,7 @@ export interface DataTableBlock {
 /**
  * Leaf: a single metric tile whose value is fetched at runtime from `source`.
  */
-export interface DataStatBlock {
+export interface DataStatBlock extends LiveDataFacets {
   type: 'dataStat';
   source: string;
   label: string;
@@ -285,7 +300,7 @@ export interface DataStatBlock {
  * turns on a search box over `itemField`; `pageSize` turns on client-side
  * pagination. All three apply to the rows already fetched from `source`.
  */
-export interface DataListBlock {
+export interface DataListBlock extends LiveDataFacets {
   type: 'dataList';
   source: string;
   itemField: string;
@@ -304,7 +319,7 @@ export interface DataListBlock {
  * `dataStat`: one ownership-checked `source`, then per-field mappings. Declares
  * no endpoint and no verb, so read-only is a property of the type.
  */
-export interface TimelineBlock {
+export interface TimelineBlock extends LiveDataFacets {
   type: 'timeline';
   source: string;
   actorField: string;
@@ -369,7 +384,7 @@ export interface ItemAction {
  * a node, declared through `nodeActions` — the same `RowAction` shape
  * `dataTable.rowActions` uses, rendered by the same code path.
  */
-export interface FlowBlock {
+export interface FlowBlock extends LiveDataFacets {
   type: 'flow';
   source: string;
   nodeIdField: string;
@@ -392,7 +407,7 @@ export interface FlowBlock {
  * The plugin supplies the items (`source`); core resolves which actions are
  * permitted, per item, via `POST /api/v1/me/permitted-actions`.
  */
-export interface InboxBlock {
+export interface InboxBlock extends LiveDataFacets {
   type: 'inbox';
   source: string;
   idField: string;
@@ -812,7 +827,7 @@ export interface ActionButtonBlock {
  * CSS through this prop. `xField` names the category/label field in each row
  * (the x-axis for bar/line/area, the slice label for pie).
  */
-export interface ChartBlock {
+export interface ChartBlock extends LiveDataFacets {
   type: 'chart';
   source: string;
   chartType: 'bar' | 'line' | 'area' | 'pie';

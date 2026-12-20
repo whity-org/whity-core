@@ -183,6 +183,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
     /** What KPIs can be counted from (SDK 1.221, WHIT-1511). */
     private ?\Whity\Core\Goals\MetricRegistry $metrics = null;
+    private ?\Whity\Core\Realtime\PluginLiveTopics $liveTopics = null;
 
     /** Where a plugin's licence seller goes (SDK 1.86); null means plugins cannot sell licences. */
     private ?HostLicenceSales $licenceSales = null;
@@ -581,6 +582,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setMetrics(\Whity\Core\Goals\MetricRegistry $metrics): void
     {
         $this->metrics = $metrics;
+    }
+
+    /** Accept plugins' live-updates topics (SDK 1.223, #2862). */
+    public function setLiveTopics(\Whity\Core\Realtime\PluginLiveTopics $liveTopics): void
+    {
+        $this->liveTopics = $liveTopics;
     }
 
     /** Accept plugins' loyalty card issuers (SDK 1.201, WHIT-1525). */
@@ -5735,6 +5742,30 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
         }
 
+        // 2a-quater-sexies. Accept a plugin's LIVE-UPDATES TOPICS (SDK 1.223,
+        //     #2862), each gated on a permission of the plugin's or core's and
+        //     heard only where the plugin is on. A bad one is left out with a
+        //     logged reason.
+        if ($this->liveTopics !== null && $feedSlug !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginLiveTopicsInterface) {
+            try {
+                $coreNames = array_flip(\Whity\Core\RBAC\CorePermissions::all());
+                $refusedTopics = $this->liveTopics->registerPlugin(
+                    $feedSlug,
+                    $plugin->getLiveTopics(),
+                    array_values(array_map('strval', $plugin->getPermissions())),
+                    static fn (string $permission): bool => isset($coreNames[$permission]),
+                    fn (int $tenantId): bool => !isset($this->administrativelyDisabled[$pluginKey])
+                        && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true
+                        && !$this->isOffForWorkspace($pluginKey, $tenantId),
+                );
+                foreach ($refusedTopics as $refusedTopic) {
+                    $this->logWarning("Plugin {$pluginKey} declares a live topic that was left out: {$refusedTopic}.");
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getLiveTopics');
+            }
+        }
+
         // 2a-quinquies. Accept a plugin's STORE-LICENCE SELLER (SDK 1.86,
         //     WHIT-1013). One per deployment, stamped with the plugin's own
         //     name: the store must reach exactly one seller and know which, so
@@ -6748,6 +6779,23 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                             return null;
                         }
                         $node['source'] = $router->versionedPath($source);
+                    }
+
+                    // (c3-l) `liveTopic` (SDK 1.223, #2862) names a topic of THIS
+                    // plugin, written bare (`results`). The host qualifies it
+                    // with the plugin's namespace (`exam_board:results`), the key
+                    // the renderer matches a nudge's {plugin, topic} against, so a
+                    // block can only ever follow its own plugin's topics. A
+                    // plugin that writes a qualified name itself is refused like
+                    // a foreign `source`: it meant someone else's topic.
+                    if (array_key_exists('liveTopic', $node)) {
+                        $liveTopic = $node['liveTopic'];
+                        if ($slug === null || !is_string($liveTopic) || !\Whity\Sdk\Live\LiveTopic::isName($liveTopic)) {
+                            $dropReason = "liveTopic '" . (is_string($liveTopic) ? $liveTopic : '') . "' must be one of this plugin's own topics, written without a namespace";
+
+                            return null;
+                        }
+                        $node['liveTopic'] = $slug . \Whity\Sdk\PluginNamespace::SEPARATOR . $liveTopic;
                     }
 
                     // (c3-g) A `form`'s PRELOAD endpoint. Same gate as `source`

@@ -28,7 +28,7 @@ interface Metric
     public const QUARTER = 'quarter';
     /**
      * The periods of one of the workspace's own calendars: terms, semesters,
-     * fiscal years (SDK 1.223). Each has its own first and last day, and the
+     * fiscal years (SDK 1.224). Each has its own first and last day, and the
      * request names it in {@see MetricRequest::$periodId}. A metric that counts
      * by its dates alone can offer it with no other change.
      */
@@ -60,13 +60,13 @@ interface Metric
      */
     public function permission(): string;
 
-    /** @return list<string> of {@see self::WEEK}, {@see self::MONTH}, {@see self::QUARTER}, and from SDK 1.223 {@see self::PERIOD} */
+    /** @return list<string> of {@see self::WEEK}, {@see self::MONTH}, {@see self::QUARTER}, and from SDK 1.224 {@see self::PERIOD} */
     public function cadences(): array;
 
     /**
      * Whether it can be counted for one branch; when false, `branchId` is always null.
      * To count an organisational unit together with the units beneath it, also
-     * implement {@see CountsByOu} (SDK 1.223).
+     * implement {@see CountsByOu} (SDK 1.224).
      */
     public function byBranch(): bool;
 

@@ -643,7 +643,7 @@ final class Kpis
         return $id;
     }
 
-    /** Whether a metric can be counted for a unit and the units beneath it (SDK 1.223). */
+    /** Whether a metric can be counted for a unit and the units beneath it (SDK 1.224). */
     public static function byOu(Metric $metric): bool
     {
         return $metric instanceof CountsByOu && $metric->byOu();

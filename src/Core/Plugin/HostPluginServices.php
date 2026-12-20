@@ -76,7 +76,7 @@ final class HostPluginServices
         } catch (\RuntimeException | \InvalidArgumentException) {
             // Left unregistered: \Whity\app(Models::class) answers null, as on an older host.
         }
-        // SDK 1.223 (#2863): a plugin keeps its own calendar of terms or
+        // SDK 1.224 (#2863): a plugin keeps its own calendar of terms or
         // fiscal years in step, for KPIs counted by the workspace's periods.
         \Whity\register_service(\Whity\Sdk\Metrics\PeriodCalendars::class, new \Whity\Core\Goals\HostPeriodCalendars(
             new \Whity\Core\Goals\KpiPeriodCalendars(

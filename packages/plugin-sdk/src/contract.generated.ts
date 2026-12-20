@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.223.0";
+export const SDK_VERSION = "1.224.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -209,6 +209,8 @@ export const BLOCK_CONTRACT = {
       "rowActions": { kind: "rowActionList", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "dataStat": {
@@ -223,6 +225,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "dataList": {
@@ -238,6 +242,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "chart": {
@@ -251,6 +257,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "selector": {
@@ -281,6 +289,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "inbox": {
@@ -299,6 +309,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "flow": {
@@ -317,6 +329,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "dataRecord": {

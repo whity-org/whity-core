@@ -8,7 +8,7 @@ use Whity\Sdk\PluginInterface;
 
 /**
  * The workspace's own period calendars, for KPIs counted by term, semester or
- * fiscal year (SDK 1.223, #2863). A host service:
+ * fiscal year (SDK 1.224, #2863). A host service:
  *
  *     \Whity\app(PeriodCalendars::class)?->for($this)->sync('terms', ['en' => 'Terms', 'ar' => 'الفصول'], [
  *         new CalendarPeriod('2026_27_t1', ['en' => '2026/27 Term 1', 'ar' => 'الفصل الأول 2026/27'], '2026-09-01', '2026-12-20'),

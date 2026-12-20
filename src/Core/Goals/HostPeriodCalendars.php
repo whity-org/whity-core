@@ -13,7 +13,7 @@ use Whity\Sdk\Metrics\PluginPeriodCalendars;
 use Whity\Sdk\PluginInterface;
 
 /**
- * The SDK's `Metrics\PeriodCalendars` (SDK 1.223, #2863): a plugin keeps its
+ * The SDK's `Metrics\PeriodCalendars` (SDK 1.224, #2863): a plugin keeps its
  * own calendar of terms in step, in the workspace in context. Which plugin is
  * asking comes from the loader ({@see PluginIdentity}), never from the plugin,
  * so no plugin reaches another's calendar.

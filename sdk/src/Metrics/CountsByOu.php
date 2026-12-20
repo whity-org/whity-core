@@ -6,7 +6,7 @@ namespace Whity\Sdk\Metrics;
 
 /**
  * A {@see Metric} that can be counted for an organisational unit and every
- * unit beneath it (SDK 1.223, #2863): a faculty with its departments, a
+ * unit beneath it (SDK 1.224, #2863): a faculty with its departments, a
  * region with its branches.
  *
  * Optional, so that metrics written for SDK 1.221 keep working unchanged: a

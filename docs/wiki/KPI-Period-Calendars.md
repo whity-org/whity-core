@@ -1,7 +1,7 @@
 # KPI period calendars and unit scope
 
 KPIs (design section 48 §4) are counted every week, month or quarter, for the
-whole workspace or one branch. Two more choices exist since #2863 (SDK 1.223):
+whole workspace or one branch. Two more choices exist since #2863 (SDK 1.224):
 
 - **By the workspace's own periods.** A school counts by term, a company by a
   fiscal year that doesn't start in January. A *period calendar* is a named

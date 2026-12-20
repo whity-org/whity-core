@@ -7,7 +7,7 @@ namespace Whity\Sdk\Metrics;
 use Whity\Sdk\SdkException;
 
 /**
- * A period calendar the host would not keep (SDK 1.223, #2863): periods that
+ * A period calendar the host would not keep (SDK 1.224, #2863): periods that
  * overlap, too many of them, no workspace in context, or a calendar still used
  * by a KPI. The message says what to change.
  */

@@ -19,7 +19,7 @@ namespace Whity\Sdk\Metrics;
  * - `currency`: for a money metric, the KPI's currency. Count amounts in this
  *   currency only, and name the others in the answer; never add them up.
  *
- * Since SDK 1.223 (#2863):
+ * Since SDK 1.224 (#2863):
  *
  * - `ouId`: for a {@see CountsByOu} metric, the unit the KPI is about, or null.
  * - `ouIds`: that unit and every unit beneath it, in this workspace. Empty

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Metrics;
 
 /**
- * One plugin's period calendars in the workspace in context (SDK 1.223,
+ * One plugin's period calendars in the workspace in context (SDK 1.224,
  * #2863). From {@see PeriodCalendars::for()}.
  *
  * A calendar key is the plugin's own (`terms`), lowercase letters, digits and

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Metrics;
 
 /**
- * One period of a workspace's own calendar (SDK 1.223, #2863): a term, a
+ * One period of a workspace's own calendar (SDK 1.224, #2863): a term, a
  * semester, a fiscal year. Both days are included, written `Y-m-d`.
  *
  * `key` is the plugin's own stable name for it (`2026_27_t1`): syncing again
