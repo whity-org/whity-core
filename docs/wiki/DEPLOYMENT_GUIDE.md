@@ -157,6 +157,37 @@ inside FrankenPHP, so there is no extra service, port or secret.
   about changes made through the container they are connected to. The rest arrive by
   the slower poll, within 30 seconds.
 
+## Application logs (WHIT-180)
+
+The app writes its own records (audit events, plugin errors, tenant isolation
+warnings) to stderr, where `docker compose logs` and a log collector pick them
+up. Two environment variables shape them; set them for the app and the
+workers alike.
+
+| Variable | Values | Default |
+|---|---|---|
+| `LOG_LEVEL` | `debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency` | unset: every record is written |
+| `LOG_FORMAT` | `line` or `json` | `line` |
+
+- `LOG_LEVEL` drops records below the level you name, so `LOG_LEVEL=warning`
+  keeps warnings and everything more serious. A value it does not recognise
+  is treated as unset, so nothing is lost by a typo.
+- `LOG_FORMAT=line` keeps the familiar `[level] message {context}` line.
+- `LOG_FORMAT=json` writes one JSON object per line, ready for a collector:
+
+  ```json
+  {"ts":"2026-12-17T09:30:12.415Z","level":"error","message":"Plugin hook failed","context":{"plugin":"example","exception":{"class":"RuntimeException","message":"…","file":"/app/plugins/example/src/Hook.php","line":42}}}
+  ```
+
+  `ts` is ISO 8601 in UTC. An exception in the context is reduced to its
+  class, message, file and line (and up to three earlier exceptions it
+  wraps); no stack trace is written. Other objects appear as `"[object]"`.
+
+Both formats are scrubbed first: a context key that names a secret loses its
+value, and email addresses, tokens and connection strings are redacted from
+the message and the context. PHP itself (PHP's own warnings and fatal errors)
+and the web server keep their own formats.
+
 ## The app runs as www-data (READINESS CO-26)
 
 From this release the app image runs the web server and every worker as

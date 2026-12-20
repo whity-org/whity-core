@@ -2,7 +2,7 @@
 
 Status: **decided 25 Nov 2026** (owner's answers in §9; register rows WT.1-WT.4). Q5 changed on 26 Nov 2026 (§5, §9). Built in steps, §7.
 
-Owner, 25 Nov 2026: "we need from you to also help us create a better SDK for the templates feature" and "remove all baked in templates to their plugins please". The SDK stays on 1.x and only adds (owner, 24 Nov).
+The ask (25 Nov 2026): a better SDK for workspace templates, with every built-in template moved into its own plugin. The SDK stays on 1.x and only adds (owner, 24 Nov).
 
 ## 1. What there is today (develop at SDK 1.168)
 
@@ -172,7 +172,7 @@ Built in WHIT-1419 (SDK 1.172) with two differences from the above: a pipeline i
 
 No new card: WT.1 and WT.2 reuse the picker and guided setup screens. A brand ask covers the preview panel and the update point.
 
-## 7. Build order (each its own PR; numbers from the orchestrator)
+## 7. Build order (each its own PR; numbers from the maintainers)
 
 1. **SDK: engine, ledger, dry run, test helper** (SDK 1.169, migration 358, WHIT-1409, PR #2470). Core's `TemplateApplier` becomes a thin wrapper over `TemplateEngine`; behaviour unchanged; preview API.
 2. **SDK: manifest v2** (SDK minor B, one migration for the item fingerprint): `extends`, `remove`, `hidesParent`, `changes`, extensions interface, composer, `plugin.json` keys, schema, builder. Update offers on the list API; per-item "Use the template's version" (`POST /api/workspace/templates/{key}/items/{part}/{itemKey}/adopt`). The dashboard setup point (WT.2) ships in the web PR with the screen it opens, so nothing visible lands half-built.
@@ -190,7 +190,7 @@ No new card: WT.1 and WT.2 reuse the picker and guided setup screens. A brand as
 
 ## 9. Questions for the owner, and the answers (25 Nov 2026)
 
-Relayed by the orchestrator on 25 Nov 2026. Q1: "Review routes now (Recommended)". Q3: "Offer per item" (not the recommendation; §2.4 rule 3, WT.2 and WT.3 follow it). Q2, Q4, Q5, Q6 and Q7: "Accept all (Recommended)".
+Answered on 25 Nov 2026. Q1: "Review routes now (Recommended)". Q3: "Offer per item" (not the recommendation; §2.4 rule 3, WT.2 and WT.3 follow it). Q2, Q4, Q5, Q6 and Q7: "Accept all (Recommended)".
 
 1. **"Pipelines": which thing?** a) review routes in Flows for a template's forms and documents (recommended: it is core, free, and has a builder); b) Taskaat boards and task statuses (T.3 says Taskaat owns them, so a template would ask Taskaat to make a board); c) a sales pipeline of stages for leads (core has none today). Recommended **a**, with **b** later through Taskaat.
 2. **Plugin names and look in Settings › Plugins:** "Clinic template" per plugin (recommended), or one "Templates" group listing them?

@@ -42,7 +42,7 @@ final class ExpiredSwitchJwtParser extends JwtParser
 }
 
 /**
- * Switching into an EXPIRED workspace (2026-11-22, Almolakhas Org. on
+ * Switching into an EXPIRED workspace (2026-11-22, Sunrise Org. on
  * app.whity.dev): `POST /api/v1/auth/switch-tenant` answered 402, so the owner
  * of an expired workspace could never open it to reach Billing and pay.
  *
@@ -58,7 +58,7 @@ final class ExpiredWorkspaceSwitchTest extends TestCase
     private const SECRET = 'expired-workspace-switch-secret-padded-to-32-bytes';
 
     private const HOME = 1;      // where the person is now
-    private const EXPIRED = 2;   // expired, no plan (Almolakhas)
+    private const EXPIRED = 2;   // expired, no plan (Sunrise)
     private const TRIAL_ENDED = 3; // a trial that ended unpaid (Coffee)
 
     private PDO $pdo;

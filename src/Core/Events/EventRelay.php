@@ -7,6 +7,7 @@ namespace Whity\Core\Events;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\Actor;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Tenant\TenantContext;
@@ -121,6 +122,16 @@ final class EventRelay
             // relay started, and carry the previous event's actor into its
             // audit rows.
             self::resetPerEventState();
+            // Then the event's own actor (WHIT-745): a listener that writes an
+            // audit entry or a document record while handling the event
+            // attributes it to the person or agent who raised it, not to the
+            // system. An event with no actor leaves the context empty, which
+            // reads as the system. The `finally` below clears it again, so it
+            // never reaches the next event.
+            $actor = self::actorOf($event);
+            if ($actor !== null) {
+                AuditContext::setActor($actor);
+            }
             $this->hooks->deliver($eventName, $payload, $eventId);
             $this->store->markRelayed($eventId);
 
@@ -171,6 +182,35 @@ final class EventRelay
     {
         RoleChecker::clearCache();
         AuditContext::reset();
+    }
+
+    /**
+     * Who raised the event, from the actor recorded on its row, or null for the
+     * system (no actor recorded).
+     *
+     * - `agent` with its principal: the agent acting for its person.
+     * - any other row with an actor id: that profile. This covers `person`,
+     *   rows written before the actor columns existed (kind NULL), and
+     *   `plugin`, whose slug the event row does not carry, so the plugin's
+     *   service-account profile is kept rather than dropped to the system.
+     *
+     * @param array<string, mixed> $event
+     */
+    private static function actorOf(array $event): ?Actor
+    {
+        $kind = isset($event['actor_kind']) ? (string) $event['actor_kind'] : null;
+        $userId = isset($event['actor_user_id']) ? (int) $event['actor_user_id'] : null;
+        $principal = isset($event['agent_principal_id']) ? (string) $event['agent_principal_id'] : '';
+        $onBehalfOf = isset($event['on_behalf_of_profile_id']) ? (int) $event['on_behalf_of_profile_id'] : $userId;
+
+        if ($kind === Actor::AGENT && $principal !== '' && $onBehalfOf !== null) {
+            return Actor::agent($principal, $onBehalfOf);
+        }
+        if ($kind === Actor::SYSTEM || $userId === null) {
+            return null;
+        }
+
+        return Actor::person($userId);
     }
 
     /**

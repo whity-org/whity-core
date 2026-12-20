@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Inventory\InventoryDb;
+use Whity\Core\Ou\OuSubtree;
 use Whity\Core\Platform\InWorkspace;
 use Whity\Sdk\Metrics\Metric;
 use Whity\Sdk\Metrics\MetricRequest;
@@ -25,6 +26,11 @@ use Whity\Sdk\Metrics\MetricRequest;
  *
  * Every workspace is counted in its own context and one KPI's failure stops
  * no other.
+ *
+ * A KPI by the `period` cadence is counted for its calendar's periods that
+ * have started (#2863): the running one, if today is in one, and the one
+ * before; on a day between two terms, the last two. A unit's KPI is asked for
+ * the unit and every unit beneath it, walked here inside the workspace.
  */
 final class KpiCounter
 {
@@ -98,11 +104,13 @@ final class KpiCounter
         $ok = true;
         try {
             $metric = $this->metrics->get((string) $kpi['metric_key'], $tenantId);
-            if ($metric === null || (DbBool::of($kpi['for_branch']) && $kpi['ou_id'] === null)) {
-                throw new \RuntimeException($metric === null ? 'its metric is not available here' : 'its branch was deleted');
+            $scoped = DbBool::of($kpi['for_branch']) || DbBool::of($kpi['for_ou'] ?? false);
+            if ($metric === null || ($scoped && $kpi['ou_id'] === null)) {
+                throw new \RuntimeException($metric === null ? 'its metric is not available here' : 'its branch or unit was deleted');
             }
+            $ous = DbBool::of($kpi['for_ou'] ?? false) ? $this->ouTree($tenantId, (int) $kpi['ou_id']) : [];
             foreach ($this->periods($tenantId, $kpi, $metric, $day) as $period) {
-                $this->countPeriod($tenantId, $kpi, $metric, $period, $day, $actor);
+                $this->countPeriod($tenantId, $kpi, $metric, $period, $day, $actor, $ous);
             }
         } catch (\Throwable $e) {
             $ok = false;
@@ -118,11 +126,28 @@ final class KpiCounter
 
     /**
      * @param array<string, mixed> $kpi
-     * @return list<array{0: string, 1: string}> oldest first
+     * @return list<array{0: string, 1: string, 2?: int, 3?: ?string}> oldest first; a calendar period carries its id and key
      */
     private function periods(int $tenantId, array $kpi, Metric $metric, string $day): array
     {
         $cadence = (string) $kpi['cadence'];
+        if ($cadence === Metric::PERIOD) {
+            $calendar = InventoryDb::int($kpi['period_calendar_id'] ?? null);
+            if ($calendar === null || !$this->kpis->calendars()->exists($tenantId, $calendar)) {
+                throw new \RuntimeException('its calendar is not there');
+            }
+            $back = !$metric->countsPast() ? 1 : ($kpi['last_tried_at'] === null ? self::FIRST_PERIODS : 2);
+            $periods = [];
+            foreach ($this->kpis->calendars()->startedBy($tenantId, $calendar, $day, $back) as $p) {
+                // A metric that knows only now is asked only for the period today is in.
+                if (!$metric->countsPast() && $p['to'] < $day) {
+                    continue;
+                }
+                $periods[] = [$p['from'], $p['to'], $p['id'], $p['key']];
+            }
+
+            return array_reverse($periods);
+        }
         $weekStart = $this->kpis->calendar($tenantId)->weekStart;
         $period = KpiPeriods::containing($cadence, $day, $weekStart);
         $periods = [$period];
@@ -138,11 +163,29 @@ final class KpiCounter
     }
 
     /**
-     * @param array<string, mixed> $kpi
-     * @param array{0: string, 1: string} $period
+     * A unit and every unit beneath it, sorted.
+     *
+     * @return list<int>
      */
-    private function countPeriod(int $tenantId, array $kpi, Metric $metric, array $period, string $day, ?int $actor): void
+    private function ouTree(int $tenantId, int $ouId): array
     {
+        $ids = OuSubtree::descendantIds($this->db->pdo, $tenantId, [$ouId]);
+        if ($ids === []) {
+            throw new \RuntimeException('its unit was deleted');
+        }
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * @param array<string, mixed> $kpi
+     * @param array{0: string, 1: string, 2?: int, 3?: ?string} $period
+     * @param list<int> $ous for a unit's KPI, the unit and the units beneath it
+     */
+    private function countPeriod(int $tenantId, array $kpi, Metric $metric, array $period, string $day, ?int $actor, array $ous = []): void
+    {
+        $forOu = $ous !== [];
         [$fromAt, $untilAt] = KpiPeriods::moments($period[0], $period[1], $this->kpis->calendar($tenantId)->zone);
         $value = $metric->value(new MetricRequest(
             $tenantId,
@@ -151,8 +194,12 @@ final class KpiCounter
             $fromAt,
             $untilAt,
             min($period[1], $day),
-            InventoryDb::int($kpi['ou_id']),
+            $forOu ? null : InventoryDb::int($kpi['ou_id']),
             is_string($kpi['currency']) ? $kpi['currency'] : null,
+            $forOu ? InventoryDb::int($kpi['ou_id']) : null,
+            $ous,
+            $period[2] ?? null,
+            $period[3] ?? null,
         ));
         if ($value === null) {
             $this->kpis->values()->clear($tenantId, (int) $kpi['id'], $period[0]);
@@ -164,6 +211,6 @@ final class KpiCounter
         }
         // Still running, unless the period's last day has ended in the workspace.
         $running = $period[1] >= $this->kpis->today($tenantId);
-        $this->kpis->values()->record($tenantId, (int) $kpi['id'], $period, $value->amount, KpiValues::COUNTED, $running, $actor, '', $value->otherCurrencies);
+        $this->kpis->values()->record($tenantId, (int) $kpi['id'], [$period[0], $period[1]], $value->amount, KpiValues::COUNTED, $running, $actor, '', $value->otherCurrencies);
     }
 }

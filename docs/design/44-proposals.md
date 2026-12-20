@@ -4,7 +4,7 @@
 
 Business model (BM, 21 November 2026): proposals are core and free on every plan and self-hosted. What is paid is seats and volume, and outside integrations a proposal may use later (a provider price feed, an outside e-signature service). Nothing in this section is a paid plugin.
 
-A proposal is how a service business (an agency, a builder, a consultant, a clinic fitting out a branch) answers "what will it cost?": it picks options from its own catalog, each with a written scope and its hours, and the price comes from what an hour really costs the business. The working example is the Almolakhas quote site (`almolakhas/quote-site`, outside this repository): a three-app builder, a 141-option marketplace in 10 phases, a running-costs calculator with dated provider prices, and a bilingual PDF whose scope becomes Annex A of the contract. This section takes its rules, not its code.
+A proposal is how a service business (an agency, a builder, a consultant, a clinic fitting out a branch) answers "what will it cost?": it picks options from its own catalog, each with a written scope and its hours, and the price comes from what an hour really costs the business. The working example is an existing quote tool outside this repository: a three-app builder, a 141-option marketplace in 10 phases, a running-costs calculator with dated provider prices, and a bilingual PDF whose scope becomes Annex A of the contract. This section takes its rules, not its code.
 
 ## 1. What exists today (origin/develop at a1088f389)
 
@@ -226,7 +226,7 @@ Change requests are new proposals cloned from the accepted one with only the new
 
 **Agents and MCP.** Tools derived from `/api/proposals/*` and `/api/time/*` in a toolset `core.proposals`. Reads: catalog, proposals, price book, calibration. Writes are proposals under Ask first: a draft proposal from a deal's notes (tier 1), sending (tier 2), a price update with its source (tier 1), a rate or default hours change (tier 2), time entries (tier 1). English and Arabic tool names in `database/mcp-tool-names.json`.
 
-**SDK** (`Whity\Sdk\Proposals\…`): `Catalog` (read, `importOptions`), `Proposals` (`list`, `get`, `createDraft`, `addItems`, `price`, `send`), `PriceBook` (read, `proposeUpdate`), `TimeEntries` (`log`, `list` own). Events `proposals.proposal.sent`, `proposals.phase.accepted`, `proposals.phase.declined`, `proposals.rate.approved`, `proposals.option.published`, `time.entry.logged`, each with its `.async` twin, in the webhook catalogue. Filter hook `proposals.proposal.sending` may veto. Report sources for proposals, items (estimate vs actual) and time entries. One SDK minor per phase, from the orchestrator.
+**SDK** (`Whity\Sdk\Proposals\…`): `Catalog` (read, `importOptions`), `Proposals` (`list`, `get`, `createDraft`, `addItems`, `price`, `send`), `PriceBook` (read, `proposeUpdate`), `TimeEntries` (`log`, `list` own). Events `proposals.proposal.sent`, `proposals.phase.accepted`, `proposals.phase.declined`, `proposals.rate.approved`, `proposals.option.published`, `time.entry.logged`, each with its `.async` twin, in the webhook catalogue. Filter hook `proposals.proposal.sending` may veto. Report sources for proposals, items (estimate vs actual) and time entries. One SDK minor per phase, from the maintainers.
 
 **Arabic and right to left**: every option text and term is bilingual and required in both; Arabic screens and PDFs are checked in a browser, both themes and phone width, before each phase is called done.
 
@@ -268,7 +268,7 @@ The owner answered **"Accept all (Recommended)"**, so each recommendation below 
 
 ## 14. Asks for the brand team
 
-No card exists. Until cards arrive, screens follow section 21 and the quote screens. One ask goes to `brand-asks/brand-ask-proposals.md`: the builder (option cards, summary panel, desktop and phone), the catalog editor, the price book, the rate page with its working, Calibration, My time, the client proposal page, the PDF `TplDocProposal` with Annex A, and the guided setup with its short animations, each in English and Arabic, light and dark.
+No card exists. Until cards arrive, screens follow section 21 and the quote screens. One ask goes to the brand team: the builder (option cards, summary panel, desktop and phone), the catalog editor, the price book, the rate page with its working, Calibration, My time, the client proposal page, the PDF `TplDocProposal` with Annex A, and the guided setup with its short animations, each in English and Arabic, light and dark.
 
 ## 15. Not in scope
 

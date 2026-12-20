@@ -2,7 +2,7 @@
 
 # Design 3.5 working plan (16 Nov 2026)
 
-The working plan for design system 3.5, checked against `develop` at `66b67adf` on 16 Nov 2026 (WHIT-1092). This is step 1 of `START-HERE.md`: organise, no feature code. The 3.5 files were unpacked with 3.5.1 in WHIT-1085 (#1988), together with `START-HERE.md` moved here and the snippet's two new rules in `CLAUDE.md`. 3.5 adds two milestones to `PLAN.md`: **A16** (the calendar, like Google Calendar, CV.1–CV.11) and **A17** (one chat, UC.1–UC.13). Both have their own sessions building them. The 3.4 plan below is kept as it was; where this section disagrees with it, this section is newer.
+The working plan for design system 3.5, checked against `develop` at `66b67adf` on 16 Nov 2026 (WHIT-1092). This is step 1 of the design hand-over: organise, no feature code. The 3.5 files were unpacked with 3.5.1 in WHIT-1085 (#1988), together with `START-HERE.md` moved here and the snippet's two new rules in `CLAUDE.md`. 3.5 adds two milestones to `PLAN.md`: **A16** (the calendar, like Google Calendar, CV.1–CV.11) and **A17** (one chat, UC.1–UC.13). Both have their own sessions building them. The 3.4 plan below is kept as it was; where this section disagrees with it, this section is newer.
 
 How it was checked: the code on `origin/develop`, the merged pull requests by WHIT id, whity-web and whity-id at their `origin/main`. "Done" means merged and meeting the milestone's main "done when" in code. No screen was compared with its screenshots here, and nothing marked "unverified" was checked live.
 
@@ -106,7 +106,7 @@ The A17 session's plan is WHIT-1093 to WHIT-1099 on migrations 278–282.
 | A13 Lottie and Animations | Done | #1836, #1869 | Business moments ship with plugins |
 | A14 Web app on a phone | Done, with diffs | `86549ca0`, `9024020c`, #1962–#1970, #1997; web push #1976–#1980 (the owner approved the web push plan on 15 Nov, so #1978 and #1979 merged with approval) | Create opens the page; no Find or Version history; "Choose all" covers the screen only; 360px and live push unverified; `PwMessages` and `PwCalendar` replaced (above) |
 | A15 Screens with no card | Done, with diffs | #1958, #1961, #1964, #1966, #1984, #1986, #1973, #1971, #1947; passes #1985–#1995 | #2007; API-limited diffs (WHIT-1044 notes); `MsgCustomerMessages`, `TplWhityAgent`, `TplWhityIdMore` in their repositories, unverified; E.23a leftovers (M7) |
-| P1 Form printouts | Partial | #1916, #1917, #1922, #1923, #1925, #1957 | Customise in the editor and `DocFormBlocks`; "Conditionally approved"; AAU page-for-page check waits on AAU's tenant |
+| P1 Form printouts | Partial | #1916, #1917, #1922, #1923, #1925, #1957 | Customise in the editor and `DocFormBlocks`; "Conditionally approved"; the page-for-page check against a real printout is still open |
 | A16 Calendar | In progress | #2012–#2014 merged; #2016, #2018 queued | Most CV gaps above are built by its session: per-person view settings in `calendar_view_preferences` (migration 278, `GET/PUT /api/v1/calendar/my-view`); move takes `duration_minutes`, `notify` and `book_anyway`; Undo restores the old time and length. Still to change for Q35.7 and Q35.8: no resizing customer bookings, and the warning when "Email the new time" is unticked |
 | A17 One chat | Open | Above | UC.1–UC.13 (its own session, WHIT-1093–1099) |
 | W1 whity.dev | Done in code | whity-web `1880670`, #11–#13 (US dollars, checked live 16 Nov) | 390px check |
@@ -212,7 +212,7 @@ For the design team: `CLAUDE-snippet.md` still gives "JOD 49.000" as the money e
 
 # Design 3.4 working plan (14 Nov 2026)
 
-The working plan for design system 3.4, checked against `develop` at `1b681fd7` on 14 Nov 2026 (WHIT-1019). This is step 1 of `START-HERE.md`: organise, no feature code. 3.4 adds four milestones to `PLAN.md`: A14 (the web app on a phone), A15 (screens and surfaces with no card before 3.4), P1 (form printouts) and E2 (the ten 3.4 emails). The 3.3 working plan of 12 Nov is kept unchanged [below](#design-33-working-plan-12-nov-2026), and so are the 2.9 plan and the M0 notes under it.
+The working plan for design system 3.4, checked against `develop` at `1b681fd7` on 14 Nov 2026 (WHIT-1019). This is step 1 of the design hand-over: organise, no feature code. 3.4 adds four milestones to `PLAN.md`: A14 (the web app on a phone), A15 (screens and surfaces with no card before 3.4), P1 (form printouts) and E2 (the ten 3.4 emails). The 3.3 working plan of 12 Nov is kept unchanged [below](#design-33-working-plan-12-nov-2026), and so are the 2.9 plan and the M0 notes under it.
 
 How it was checked: the code was read on `origin/develop` and the merged commits were listed by WHIT id. No screen was compared with its screenshots; each milestone does that.
 
@@ -224,7 +224,7 @@ Unlike 3.3, the 3.4 package was drawn from this folder: the register keeps E.40-
 | --- | --- | --- |
 | Added | 252 | 43 new cards (`Pw*`, `DocForm*`, `TplFormPrintStyle`, three `Email*`, `MsgCustomerMessages`, two `Site*`, 24 `Tpl*`) with a light and a dark screenshot each, ten new emails in English and Arabic, `handoff/print/FORM-PRINTOUTS.md`, `ANSWERS-3.4.md`, the 3.4 PDF |
 | Changed | 148 | Register (+97 lines, nothing removed: PW, SC, Q34, E.23a, FP, SU), `13-app-map.md` (every row names a card), `PLAN.md` (A14, A15, P1, E2), `CLAUDE-snippet.md` (three rules), `HANDOFF.md`, `HANDOFF-PROMPT.md`, `cards.html`, `handoff/editor/whity-document.ts` (E.23a and `FormPrintoutStyle`), seven icons, the 15 3.3 emails (one line each), and real dark screenshots for the `Email*` and eight Arabic cards (Q10 of 3.3) |
-| Removed | 1 | `Whity-Brand-Guidelines-v3.3.pdf`, replaced by 3.4's (byte-for-byte the copy in `D:\Projects\Whity`) |
+| Removed | 1 | `Whity-Brand-Guidelines-v3.3.pdf`, replaced by 3.4's |
 | Moved | 1 | `START-HERE.md` from the repository root to `docs/design/` |
 
 Outside `docs/design/`:
@@ -359,7 +359,7 @@ About **36-40 pull requests**: A14 12-13, A15 9-10, P1 8-10, E2 5, E.23a 1. They
 4. **Printouts (P1):** the contract and theme PR at once; blocks and the automatic printout follow; `TplFormPrintStyle` once `TplDocThemes` is in. WHIT-1016-1018 (the IRB gaps) come before the decision and approvals blocks.
 5. **Emails (E2):** bookings and joining at once; the form decision email last, after P1.
 
-Every merge deploys to app.whity.dev, so each must leave the app working on its own. Migration numbers (E.23a, web push, Team invites if any) come from the orchestrator.
+Every merge deploys to app.whity.dev, so each must leave the app working on its own. Migration numbers (E.23a, web push, Team invites if any) come from the maintainers.
 
 ## Design asks 3.4 answers
 
@@ -388,7 +388,7 @@ Numbered after 3.3's Q1-Q17. Each keeps its default until answered.
 
 | # | Question | Default until answered |
 | --- | --- | --- |
-| Q18 | Step 1 says to apply E.23a in this pull request and also "no feature code". E.23a touches about twenty files and migrates live documents on app.whity.dev. | Its own pull request straight after this one, under WHIT-992, with a migration number from the orchestrator |
+| Q18 | Step 1 says to apply E.23a in this pull request and also "no feature code". E.23a touches about twenty files and migrates live documents on app.whity.dev. | Its own pull request straight after this one, under WHIT-992, with a migration number from the maintainers |
 | Q19 | E.23a says old rows migrate once. Published template versions (`document_source_versions`) are frozen copies; rewriting their `overrides` keys changes a frozen record. | Rewrite drafts, saved blocks and their versions; for frozen published copies, map `<blockId>#i` to `perDocumentParts[i].key` when reading, for the release `perDocumentKeys` stays |
 | Q20 | The 3.4 `CLAUDE-snippet.md` again lacks the team's rule on size tokens (WHIT-846). | Kept in `CLAUDE.md` under "Team additions"; ask the brand team to add it to the snippet |
 | Q21 | `HANDOFF.md` says `handoff/icons/` has 156 icons; `icons.json` has 163 and `ANSWERS-3.4.md` lists the seven new ones. | The code follows `icons.json` (163) |
@@ -397,7 +397,7 @@ Numbered after 3.3's Q1-Q17. Each keeps its default until answered.
 | Q24 | PW.11 asks for notifications once, but there is no web push at all (keys, subscriptions, sender). | In A14, server first; the install offer can ship before it |
 | Q25 | `MsgCustomerMessages` (WhatsApp and SMS templates) is listed in A15, but those channels are paid plugins. | Built in the plugins (whity-org/whity-plugins), not core |
 | Q26 | P1's approvals block ("Not counted" supervisors) and references overlap the IRB gaps WHIT-1016-1018. | Do WHIT-1016-1018 first; P1 prints their data |
-| Q27 | `ANSWERS-3.4.md` says the four briefs (limit warning, issue a document, two-column sign-in, Whity ID) weren't in the repository; they are in `D:\Projects\Whity` (`brand-ask-*.md`), outside it, so the cards follow notes and built code. Send the briefs for a check? | Build to the cards; send the briefs with the next asks |
+| Q27 | `ANSWERS-3.4.md` says the four briefs (limit warning, issue a document, two-column sign-in, Whity ID) weren't in the repository; they are kept outside the repository, so the cards follow notes and built code. Send the briefs for a check? | Build to the cards; send the briefs with the next asks |
 | Q28 | SC.11 adds **Team invites** (a customer company inviting its own people up to a number), which isn't in the asks or the code. In A15? | In A15, after the gaps, with its own server PR |
 | Q29 | Where do A14, A15, P1 and E2 sit against the 3.3 lanes still open? | Run alongside them as four more lanes; E.23a first |
 
@@ -425,7 +425,7 @@ Asks approved by the owner on 14 Nov: `HANDOFF.md`'s icon count is 163 (Q21); re
 
 # Design 3.3 working plan (12 Nov 2026)
 
-The working plan for design system 3.3, checked against `develop` at `b7aae8e5` on 12 Nov 2026 (WHIT-952). This is step 1 of `START-HERE.md`: organise, no feature code.
+The working plan for design system 3.3, checked against `develop` at `b7aae8e5` on 12 Nov 2026 (WHIT-952). This is step 1 of the design hand-over: organise, no feature code.
 
 **Target: the whole 3.3 redesign ships in 0.2.29** (owner, 12 Nov 2026: "The full new redesign is planned for the next release"; 0.2.28 is the latest release). Every milestone in `PLAN.md` is in scope for 0.2.29; none is marked later. How the work is split into a shared foundation and parallel lanes is in [Release 0.2.29](#release-0229). What looks unlikely to land with the rest is under [Questions for the owner](#questions-for-the-owner-1), not dropped. The 2.9 working plan of 2 Nov and the M0 notes of 29 Oct are kept unchanged [below](#design-29-working-plan-2-nov-2026); their done and partly-done status is carried into the tables here.
 
@@ -447,7 +447,7 @@ How it was checked: the code was read on `origin/develop` and the merged pull re
 | Removed | 1 | `Whity-Brand-Guidelines-v2.9.pdf`, replaced by 3.3's |
 | Moved | 1 | `START-HERE.md` from the zip's root to `docs/design/` |
 
-The business model PDFs in `business/` and the 3.3 guideline PDF are byte-for-byte the copies in `D:\Projects\Whity`.
+The business model PDFs in `business/` and the 3.3 guideline PDF match the published copies.
 
 Outside `docs/design/`: `CLAUDE.md` takes the merged snippet and keeps its own rule on size tokens. 3.3 grows the curated icons from 116 to 156, and `web/__tests__/design-system-rules.test.ts` holds `packages/ui/src/icon-map.ts` equal to `icons.json` with a fixed count, so the map was regenerated with `scripts/generate-icon-map.mjs` and the count changed to 156. Every new Tabler name exists in `@tabler/icons-react` 3.49, below the 3.50 the lock file installs. Nothing uses the new icons yet.
 
@@ -589,7 +589,7 @@ Each lane owns its files. The columns say what each one may touch, so lanes that
 - **Team chat** and **Agent notifications** both read `src/Core/Messaging`; neither changes it, and Team chat owns `src/Core/Chat`.
 - **Calendar extras** and **People and approvals** don't share files; Calendar extras owns `src/Core/Calendar` and `/calendar`.
 
-**Files every lane touches, as in 2.9** (add only your own lines): `src/OpenAPI/CoreApiSchemas.php`, `packages/api-client/src/schema.d.ts`, `database/i18n/*` (Arabic kept sorted), nav in `public/index.php` (orders unique within a group), `packages/ui/src/index.ts`, the permission area grid. **Migration numbers and SDK minors come from the orchestrator** before each server PR; Editor M7 and possibly Contacts and Taskaat need SDK minors.
+**Files every lane touches, as in 2.9** (add only your own lines): `src/OpenAPI/CoreApiSchemas.php`, `packages/api-client/src/schema.d.ts`, `database/i18n/*` (Arabic kept sorted), nav in `public/index.php` (orders unique within a group), `packages/ui/src/index.ts`, the permission area grid. **Migration numbers and SDK minors come from the maintainers** before each server PR; Editor M7 and possibly Contacts and Taskaat need SDK minors.
 
 ### Size
 
@@ -881,7 +881,7 @@ Server: S8. P01 Front Office is a separate product, and nothing here builds it.
 
 ## Questions for the owner
 
-The two registers merged with no conflict: no row was changed on both sides. The real conflicts are between 2.9 and decisions recorded elsewhere in the repo, or between 2.9's own files. The owner answered Q1, Q2, Q3 and Q7 on 2 Nov 2026, as relayed by the orchestrator session. The others keep their defaults until the owner says otherwise.
+The two registers merged with no conflict: no row was changed on both sides. The real conflicts are between 2.9 and decisions recorded elsewhere in the repo, or between 2.9's own files. The owner answered Q1, Q2, Q3 and Q7 on 2 Nov 2026. The others keep their defaults until the owner says otherwise.
 
 | # | Conflict | Answer or default |
 | --- | --- | --- |

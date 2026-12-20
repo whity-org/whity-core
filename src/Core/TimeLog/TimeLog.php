@@ -98,13 +98,22 @@ final class TimeLog
         });
     }
 
-    /** @return list<array<string, mixed>> open codes in order, and closed ones with `$withClosed` */
-    public function codes(int $tenantId, bool $withClosed = false): array
+    /**
+     * @param string|null $taskRef only the codes tied to this Taskaat task (WHIT-1677)
+     * @return list<array<string, mixed>> open codes in order, and closed ones with `$withClosed`
+     */
+    public function codes(int $tenantId, bool $withClosed = false, ?string $taskRef = null): array
     {
         $this->ensureDefaults($tenantId);
+        $params = [':tenant_id' => $tenantId];
+        $task = '';
+        if ($taskRef !== null) {
+            $task = ' AND taskaat_task_ref = :task';
+            $params[':task'] = self::taskRef($taskRef);
+        }
         $rows = $this->db->all(
-            'SELECT * FROM time_codes WHERE tenant_id = :tenant_id' . ($withClosed ? '' : ' AND closed_at IS NULL') . ' ORDER BY position, id',
-            [':tenant_id' => $tenantId]
+            'SELECT * FROM time_codes WHERE tenant_id = :tenant_id' . $task . ($withClosed ? '' : ' AND closed_at IS NULL') . ' ORDER BY position, id',
+            $params
         );
 
         return array_map(static fn (array $r): array => self::presentCode($r), $rows);
@@ -160,6 +169,83 @@ final class TimeLog
     }
 
     /**
+     * The code for a Taskaat task (WHIT-1677): the one already tied to the
+     * task's ref, or a new general code for it. Anyone who logs time may ask,
+     * so a person can time a task without first asking for a code; only the
+     * workspace's settings rename or close it afterwards. An open code is
+     * preferred over a closed one; a task whose only code is closed gets that
+     * closed code back (it takes no new time until it is opened again).
+     *
+     * @param array<string, mixed> $data `taskaat_task_ref` (needed), `name` (text or {en, ar}; the ref when left out), `billable`
+     * @return array{code: array<string, mixed>, created: bool}
+     */
+    public function codeForTask(int $tenantId, array $data, ?int $actor): array
+    {
+        $ref = self::taskRef($data['taskaat_task_ref'] ?? null);
+        $found = $this->taskCode($tenantId, $ref);
+        if ($found !== null) {
+            return ['code' => $found, 'created' => false];
+        }
+        $key = self::taskCodeKey($ref);
+        $create = [
+            'code' => $key,
+            'name' => $data['name'] ?? $ref,
+            'billable' => $data['billable'] ?? false,
+        ];
+        try {
+            return ['code' => $this->createCode($tenantId, $create, $actor, ['taskaat_task_ref' => $ref]), 'created' => true];
+        } catch (TimeLogRejectedException $e) {
+            if ($e->status !== 409) {
+                throw $e;
+            }
+        } catch (\PDOException) {
+            // Two people asked at once and the other insert won the unique key.
+        }
+        $found = $this->taskCode($tenantId, $ref);
+        if ($found !== null) {
+            return ['code' => $found, 'created' => false];
+        }
+        // The key is taken by a code that isn't this task's: make it unique to the ref.
+        $create['code'] = substr($key, 0, 31) . '-' . substr(hash('sha256', $ref), 0, 8);
+
+        return ['code' => $this->createCode($tenantId, $create, $actor, ['taskaat_task_ref' => $ref]), 'created' => true];
+    }
+
+    /** @return array<string, mixed>|null the task's open code, or its newest closed one */
+    private function taskCode(int $tenantId, string $ref): ?array
+    {
+        $row = $this->db->one(
+            'SELECT * FROM time_codes WHERE tenant_id = :tenant_id AND taskaat_task_ref = :task
+              ORDER BY CASE WHEN closed_at IS NULL THEN 0 ELSE 1 END, id DESC LIMIT 1',
+            [':tenant_id' => $tenantId, ':task' => $ref]
+        );
+
+        return $row === null ? null : self::presentCode($row);
+    }
+
+    /** A Taskaat task ref, such as `WHIT-1677`: up to 128 letters, digits, dots, dashes, underscores, colons or slashes. */
+    public static function taskRef(mixed $value): string
+    {
+        if (!is_string($value) || preg_match('#^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$#', $value) !== 1) {
+            throw TimeLogRejectedException::field('taskaat_task_ref', 'taskaat_task_ref is a task reference, such as ABC-12');
+        }
+
+        return $value;
+    }
+
+    /** `task-` and the ref in lowercase, kept to a code's 40 characters. */
+    private static function taskCodeKey(string $ref): string
+    {
+        $clean = trim((string) preg_replace('/[^a-z0-9_.-]+/', '-', strtolower($ref)), '-');
+        $key = 'task-' . $clean;
+        if ($clean === '' || strlen($key) > 40) {
+            $key = 'task-' . substr($clean, 0, 26) . '-' . substr(hash('sha256', $ref), 0, 8);
+        }
+
+        return $key;
+    }
+
+    /**
      * Renames a code, changes whether it is billable, or closes and reopens it.
      *
      * @param array<string, mixed> $changes `name`, `billable`, `closed`
@@ -207,14 +293,26 @@ final class TimeLog
      * Entries between two days (inclusive), newest day first. Without
      * `$canSeeAll` only the viewer's own; asking for someone else's refuses.
      *
-     * @param array<string, mixed> $filter `from`, `to` (YYYY-MM-DD, needed), `profile_id`, `time_code_id`, `billable`
+     * With `taskaat_task_ref` (WHIT-1677) only time against that task's codes,
+     * and then the days are optional: left out, all of the task's time.
+     *
+     * @param array<string, mixed> $filter `from`, `to` (YYYY-MM-DD, needed unless `taskaat_task_ref`), `profile_id`, `time_code_id`, `billable`, `taskaat_task_ref`
      * @return array{data: list<array<string, mixed>>, total_minutes: int, billable_minutes: int}
      */
     public function entries(int $tenantId, int $viewer, bool $canSeeAll, array $filter): array
     {
-        [$from, $to] = $this->range($filter);
-        $where = ['e.work_date >= :from', 'e.work_date <= :to'];
-        $params = [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to];
+        $where = [];
+        $params = [':tenant_id' => $tenantId];
+        $taskRef = isset($filter['taskaat_task_ref']) ? self::taskRef($filter['taskaat_task_ref']) : null;
+        if ($taskRef === null || isset($filter['from']) || isset($filter['to'])) {
+            [$from, $to] = $this->range($filter);
+            $where = ['e.work_date >= :from', 'e.work_date <= :to'];
+            $params += [':from' => $from, ':to' => $to];
+        }
+        if ($taskRef !== null) {
+            $where[] = 'c.taskaat_task_ref = :task';
+            $params[':task'] = $taskRef;
+        }
         $person = $filter['profile_id'] ?? null;
         if ($person === 'all') {
             if (!$canSeeAll) {

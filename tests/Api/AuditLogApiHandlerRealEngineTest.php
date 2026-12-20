@@ -11,6 +11,7 @@ use Whity\Api\AuditLogApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Http\StreamedResponse;
 
 /**
  * Real-engine (in-memory SQLite) tests for {@see AuditLogApiHandler} (WC-34).
@@ -313,6 +314,136 @@ final class AuditLogApiHandlerRealEngineTest extends TestCase
         $this->assertSame('audit:read', $body['details']['required']);
     }
 
+    // ==================== Export: format=ndjson (WHIT-230) ====================
+
+    public function testNdjsonExportWritesOneObjectPerRowWithMetadataAsObject(): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO audit_log (tenant_id, actor_user_id, action, target_type, target_id, metadata, ip_address, created_at)
+             VALUES (1, 10, 'role.created', 'role', 5, :meta, '203.0.113.7', '2026-06-01 00:00:00')"
+        )->execute([':meta' => json_encode(['name' => 'editor'])]);
+        $this->seedRow(1, 10, 'user.created', 'user', 200);
+
+        TenantContext::setTenantId(1);
+        $response = $this->handler()->export(
+            $this->authedRequest('/api/audit-logs/export?format=ndjson&technical=1', 10)
+        );
+
+        $this->assertInstanceOf(StreamedResponse::class, $response);
+        $this->assertSame(200, $response->getStatusCode());
+        $headers = array_change_key_case($response->getHeaders());
+        $this->assertSame('application/x-ndjson', $headers['content-type']);
+        $this->assertMatchesRegularExpression(
+            '/^attachment; filename="audit-log-\d{4}-\d{2}-\d{2}\.ndjson"$/',
+            $headers['content-disposition']
+        );
+
+        $body = self::bodyOf($response);
+        $this->assertStringStartsNotWith("\xEF\xBB\xBF", $body, 'NDJSON carries no byte order mark');
+        $this->assertStringEndsWith("\n", $body);
+        $lines = self::ndjsonLines($body);
+        $this->assertCount(2, $lines);
+
+        // Newest first: the later insert comes out first.
+        $this->assertSame('user.created', $lines[0]['action']);
+        $this->assertSame(
+            ['createdAt', 'sentence', 'who', 'agent', 'area', 'how', 'action', 'targetType', 'targetId', 'ipAddress', 'metadata'],
+            array_keys($lines[1])
+        );
+        $this->assertSame('role.created', $lines[1]['action']);
+        $this->assertSame('role', $lines[1]['targetType']);
+        $this->assertSame(5, $lines[1]['targetId']);
+        $this->assertSame('203.0.113.7', $lines[1]['ipAddress']);
+        $this->assertSame(['name' => 'editor'], $lines[1]['metadata']);
+        $this->assertIsString($lines[1]['sentence']);
+
+        // Empty metadata is still an object, never [] and never a string.
+        $raw = explode("\n", rtrim($body, "\n"));
+        $this->assertStringEndsWith('"metadata":{}}', $raw[0]);
+    }
+
+    public function testNdjsonExportWithoutTechnicalLeavesOutCodesAndIps(): void
+    {
+        $this->seedRow(1, 10, 'role.created', 'role', 100);
+
+        TenantContext::setTenantId(1);
+        $lines = self::ndjsonLines(self::bodyOf($this->handler()->export(
+            $this->authedRequest('/api/audit-logs/export?format=ndjson', 10)
+        )));
+
+        $this->assertCount(1, $lines);
+        $this->assertSame(['createdAt', 'sentence', 'who', 'agent', 'area', 'how', 'metadata'], array_keys($lines[0]));
+    }
+
+    public function testNdjsonExportStaysTenantScoped(): void
+    {
+        $this->seedRow(1, 10, 'role.created', 'role', 100);
+        $this->seedRow(1, 10, 'user.created', 'user', 200);
+        $this->seedRow(2, 20, 'role.deleted', 'role', 300);
+
+        TenantContext::setTenantId(1);
+        $lines = self::ndjsonLines(self::bodyOf($this->handler()->export(
+            $this->authedRequest('/api/audit-logs/export?format=ndjson&technical=1', 10)
+        )));
+        $this->assertEqualsCanonicalizing(['role.created', 'user.created'], array_column($lines, 'action'));
+        $this->assertArrayNotHasKey('workspace', $lines[0], 'only the system tenant sees the workspace column');
+
+        TenantContext::reset();
+        TenantContext::setTenantId(2);
+        $lines = self::ndjsonLines(self::bodyOf($this->handler()->export(
+            $this->authedRequest('/api/audit-logs/export?format=ndjson&technical=1', 20)
+        )));
+        $this->assertSame(['role.deleted'], array_column($lines, 'action'));
+
+        // The system tenant reads every workspace and is told which one.
+        TenantContext::reset();
+        TenantContext::setTenantId(0);
+        $lines = self::ndjsonLines(self::bodyOf($this->handler()->export(
+            $this->authedRequest('/api/audit-logs/export?format=ndjson&technical=1', 1)
+        )));
+        $this->assertCount(3, $lines);
+        $this->assertEqualsCanonicalizing(['tenant-a', 'tenant-a', 'tenant-b'], array_column($lines, 'workspace'));
+    }
+
+    public function testExportWithUnknownFormatIs422(): void
+    {
+        $this->seedRow(1, 10, 'role.created', 'role', 100);
+
+        TenantContext::setTenantId(1);
+        foreach (['xml', 'json', 'NDJSON', ''] as $format) {
+            $response = $this->handler()->export(
+                $this->authedRequest('/api/audit-logs/export?format=' . $format, 10)
+            );
+            $this->assertSame(422, $response->getStatusCode(), "format={$format}");
+            $body = json_decode($response->getBody(), true);
+            $this->assertSame(['csv', 'ndjson'], $body['details']['allowed']);
+        }
+    }
+
+    public function testExportPermissionIsCheckedBeforeTheFormat(): void
+    {
+        TenantContext::setTenantId(1);
+        $response = $this->handler(false)->export(
+            $this->authedRequest('/api/audit-logs/export?format=xml', 10)
+        );
+
+        $this->assertSame(403, $response->getStatusCode());
+    }
+
+    public function testExportDefaultsToCsv(): void
+    {
+        $this->seedRow(1, 10, 'role.created', 'role', 100);
+
+        TenantContext::setTenantId(1);
+        foreach (['/api/audit-logs/export', '/api/audit-logs/export?format=csv'] as $path) {
+            $response = $this->handler()->export($this->authedRequest($path, 10));
+            $headers = array_change_key_case($response->getHeaders());
+            $this->assertStringStartsWith('text/csv', $headers['content-type'], $path);
+            $this->assertStringEndsWith('.csv"', $headers['content-disposition'], $path);
+            $this->assertStringStartsWith("\xEF\xBB\xBF", self::bodyOf($response), $path);
+        }
+    }
+
     // ==================== Self-service: listOwn() ====================
 
     public function testListOwnReturnsOnlyTheCallersOwnRows(): void
@@ -396,6 +527,36 @@ final class AuditLogApiHandlerRealEngineTest extends TestCase
         $request = new Request('GET', $path);
         $request->user = (object) ['profile_id' => $userId];
         return $request;
+    }
+
+    /**
+     * Run a streamed export's body into a string. send() would also emit
+     * headers, which PHPUnit's output has already made impossible.
+     */
+    private static function bodyOf(\Whity\Sdk\Http\Response $response): string
+    {
+        self::assertInstanceOf(StreamedResponse::class, $response);
+        $streamer = (new \ReflectionProperty(StreamedResponse::class, 'streamer'))->getValue($response);
+        ob_start();
+        $streamer();
+
+        return (string) ob_get_clean();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function ndjsonLines(string $body): array
+    {
+        $lines = [];
+        foreach (explode("\n", rtrim($body, "\n")) as $line) {
+            if ($line === '') {
+                continue;
+            }
+            $decoded = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+            self::assertIsArray($decoded);
+            $lines[] = $decoded;
+        }
+
+        return $lines;
     }
 
     private function seedRow(int $tenantId, ?int $actorId, string $action, ?string $targetType, ?int $targetId): void

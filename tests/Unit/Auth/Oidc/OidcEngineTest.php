@@ -217,6 +217,56 @@ final class OidcEngineTest extends TestCase
             $this->provider()
         ));
     }
+
+    public function testVerifyIdTokenRejectsTokenSignedByAnotherKey(): void
+    {
+        // Same kid and claims as a valid token, but signed by a key the
+        // provider's JWKS does not hold.
+        $res = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        if ($res === false) {
+            self::fail('key gen failed');
+        }
+        openssl_pkey_export($res, $otherPem);
+        $now = time();
+        $token = JWT::encode([
+            'iss' => self::ISSUER, 'aud' => self::CLIENT_ID, 'sub' => 'sub-1',
+            'email' => 'user@idp.example', 'email_verified' => true,
+            'iat' => $now, 'exp' => $now + 3600,
+        ], $otherPem, 'RS256', $this->kid);
+
+        self::assertNull($this->engine()->verifyIdToken(
+            $token,
+            $this->discovery,
+            self::CLIENT_ID,
+            self::ISSUER,
+            null,
+            $this->provider()
+        ));
+    }
+
+    public function testVerifyIdTokenRejectsAlgNone(): void
+    {
+        // An unsigned token (alg "none", empty signature) naming a real kid
+        // must never be accepted.
+        $now = time();
+        $header = self::b64url((string) json_encode(['typ' => 'JWT', 'alg' => 'none', 'kid' => $this->kid]));
+        $payload = self::b64url((string) json_encode([
+            'iss' => self::ISSUER, 'aud' => self::CLIENT_ID, 'sub' => 'sub-1',
+            'email' => 'user@idp.example', 'email_verified' => true,
+            'iat' => $now, 'exp' => $now + 3600,
+        ]));
+
+        foreach ([$header . '.' . $payload . '.', $header . '.' . $payload] as $token) {
+            self::assertNull($this->engine()->verifyIdToken(
+                $token,
+                $this->discovery,
+                self::CLIENT_ID,
+                self::ISSUER,
+                null,
+                $this->provider()
+            ));
+        }
+    }
 }
 
 /**

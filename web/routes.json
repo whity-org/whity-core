@@ -540,6 +540,18 @@
       "since": "0.1.0"
     },
     {
+      "path": "/admin/settings/ai-models",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "ai-models"
+      ],
+      "since": "0.2.36"
+    },
+    {
       "path": "/admin/settings/branding",
       "kind": "page",
       "area": "protected",
@@ -876,6 +888,18 @@
       "since": "0.1.0"
     },
     {
+      "path": "/admin/settings/whity-id/connected",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "general"
+      ],
+      "since": "0.2.35"
+    },
+    {
       "path": "/admin/setup/:plugin",
       "kind": "page",
       "area": "protected",
@@ -1006,6 +1030,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.6"
+    },
+    {
+      "path": "/admin/x/:featureId/:recordId/:rest*",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.36"
     },
     {
       "path": "/admin/x/forms-builder",

@@ -446,7 +446,7 @@ const TwoFactorProofDialog: React.FC<TwoFactorProofDialogProps> = ({
             {passwordAvailable && (
               <button
                 type="button"
-                className="mt-2 text-sm text-primary underline-offset-4 hover:underline"
+                className="mt-2 text-sm text-link underline-offset-4 hover:underline"
                 onClick={() => switchMode(mode === 'code' ? 'password' : 'code')}
               >
                 {mode === 'code'

@@ -84,10 +84,10 @@ PHP plugin code is **not sandboxed**: once enabled it runs in-process with the h
 
 This is why a no-code plugin must not be code: data the host interprets is the only kind of tenant-authored extension that can be safe without a sandbox core doesn't have.
 
-### 1.6 Distribution, and Elmak
+### 1.6 Distribution, and first-party plugin products
 
 - **Real plugins live in their own repositories** and are deploy-copied into `plugins/` (`Plugin-Distribution.md`); `plugins/.gitignore` keeps them out of core. Other routes: a zip upload (`POST /api/plugins/upload`, 32 MiB), an allow-listed store install trusted by host and TLS only, and obfuscated desktop releases (`src/Core/DesktopPlugins`). There's no plugin update flow.
-- **Elmak** is the in-house product built as plugins outside this repository. WHIT-683 records its experience in one sentence: "Today each plugin builds the PDF layout itself". Each Elmak feature is its own PHP, migrations, permission-grant migration, screens and deploy, even where it only needs records, a form, a list and a document. That is the shape most company logic takes, and it's what the builder makes declarative.
+- **First-party products** are built as plugins outside this repository. WHIT-683 records its experience in one sentence: "Today each plugin builds the PDF layout itself". Each such feature is its own PHP, migrations, permission-grant migration, screens and deploy, even where it only needs records, a form, a list and a document. That is the shape most company logic takes, and it's what the builder makes declarative.
 
 ### 1.7 Why it is technical and hard
 
@@ -326,7 +326,7 @@ Export turns a builder plugin into a repository a developer owns, with no change
 
 ### 2.10 Who uses it
 
-The first market is MENA SMEs, starting in Jordan. Everything the builder produces has English and Arabic labels (the validator refuses a missing one), mirrors in RTL, shows Western digits, and treats money as JOD with 3 decimals by default (`"currency": "JOD"` stores minor units of 1/1000).
+Small and mid-sized companies anywhere. Everything the builder produces has English and Arabic labels (the validator refuses a missing one), mirrors in RTL, shows Western digits, and stores money in the currency's own minor units (`"currency": "JOD"`, for example, stores 1/1000).
 
 - **A company's admin or owner**, non-technical, building their own logic, mostly by talking to their AI.
 - **Whitiers** (teams building products on Whity) building logic for their own clients and reusing it: a builder plugin can be saved as a template and installed in other workspaces they manage (phase 4).
@@ -350,7 +350,7 @@ Whity Builder is one of the closed, paid services that plug into the free core n
 
 | Paid service | What it is | Core's open, standard side |
 | --- | --- | --- |
-| **Whity ID** | OIDC and identity, rebuilt from Nuqta | OAuth resource server (ADR 0015) |
+| **Whity ID** | OIDC and identity | OAuth resource server (ADR 0015) |
 | **Whity Pay** | Payments and subscriptions | Payment-webhook consumer, entitlements |
 | **Whity Render** | PDF and document output | `DocumentIssuing` and the render protocol (WHIT-740, WHIT-741) |
 | **Whity Builder** | No-code plugin building with AI | Manifest format, validator and runtime (this document) |
@@ -407,7 +407,7 @@ Rules:
 
 Suggested order, so nothing waits on the builder and each step is useful on its own:
 
-1. **Format first, on disk** (P1, P2, P10). Code plugins can already ship their declarative parts as `plugin.json`, which helps Elmak and M7 regardless of the builder.
+1. **Format first, on disk** (P1, P2, P10). Code plugins can already ship their declarative parts as `plugin.json`, which helps first-party plugins and M7 regardless of the builder.
 2. **Make it per tenant** (P3, P4, P8, P9), after the MCP tool-surface design lands, since P3 extends its tool lists and namespaces.
 3. **Make it behave** (P5, P6, P7, P11), after the document automation work (WHIT-741, WHIT-745) so the issue step has one service to call.
 4. **Then the paid service** (section 5, phase B onward).
@@ -429,7 +429,7 @@ Phases A and B are the minimum that delivers the owner's sentence: users and the
 
 ## 6. Risks
 
-- **Scope.** Phase A is several engineer-months of core work on a framework with one maintainer, under a freeze meant to stop exactly this growth. Mitigation: each prerequisite is useful to code plugins first (P1, P2, P4 reduce boilerplate in Elmak-style plugins), and the owner has ruled (WHIT-667, 31 Oct 2026) that it extends the plugin host, so it is in scope.
+- **Scope.** Phase A is several engineer-months of core work on a framework with one maintainer, under a freeze meant to stop exactly this growth. Mitigation: each prerequisite is useful to code plugins first (P1, P2, P4 reduce boilerplate in first-party plugins), and the owner has ruled (WHIT-667, 31 Oct 2026) that it extends the plugin host, so it is in scope.
 - **Two ways to do everything.** If manifest plugins grow features PHP plugins lack, or the other way round, the "one runtime" promise breaks. Mitigation: every manifest feature is a declaration a PHP plugin can make too, and the conformance kit runs both.
 - **Performance of the record store.** JSON rows with declared indexes are slower than tables. Mitigation: indexes are declared and enforced, limits are entitlements, and table-backed export exists for the plugins that outgrow it.
 - **Per-tenant MCP and OpenAPI.** Tools and the OpenAPI document are derived once per worker today. Tenant plugins make both per tenant. Mitigation: designed with the MCP tool-surface session (P3); the published `openapi.json` stays core-only.

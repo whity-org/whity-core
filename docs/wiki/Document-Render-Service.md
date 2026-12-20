@@ -612,6 +612,40 @@ fit fails the render rather than overflowing:
 `render-service/scripts/generate-flow-form-fixture.js` builds a document using
 all of them but `signByHand` (that one is in `generate-flow-cover-fixture.js`); CI renders it in both directions.
 
+### Charts on paper: `barChart`
+
+A chart prints the way the decision register says a chart prints on paper:
+**grey, the one bar that matters in ink, values on the bars, no legend**
+(section 6, because 6.3 keeps the tenant colour on the title only). The block
+takes no colour at all, so a caller cannot get this wrong.
+
+```json
+{ "type": "barChart", "title": "Orders by week", "valueLabel": "Orders",
+  "bars": [ { "label": "Week 50", "value": 30 },
+            { "label": "Week 51", "value": 42, "display": "42" } ],
+  "highlight": 1 }
+```
+
+| Field | Rule |
+|---|---|
+| `bars` | 1-40 `{label, value, display?}`. `value` is a finite number and only sizes the bar; `display` is the text printed on it (a currency, a percentage), else the number. A negative value draws no bar and still prints its value. |
+| `highlight` | Optional: the index of the one bar printed in ink. |
+| `title`, `valueLabel`, `note` | Optional strings of at most 200 characters. |
+
+Bars run along the line, so a label of any length sits beside its bar and an
+Arabic chart mirrors with the page. The chart is one unit the paginator keeps
+together; one chart is one series, and its title names it. Styles:
+`src/flow/assets/chart.css`; code: `src/flow/chart.js`; tests:
+`test/flow-bar-chart.test.js`.
+
+### Screen snapshots
+
+Core's `POST /api/v1/screens/{featureId}/print` prints a plugin's blocks screen
+as a dated PDF snapshot through this mode (#2864): a title, "Made by ... on
+... at ...", the screen's selections as key facts, then what the screen
+showed as headings, paragraphs, `facts`, `table`, `list` and `barChart`. See
+[Plugin UI Blocks](Plugin-UI-Blocks.md#print-or-save-as-pdf).
+
 ### Flowing-mode configuration
 
 | Variable | Default | Notes |

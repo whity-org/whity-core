@@ -295,7 +295,7 @@ function Application({ application, questions }: { application: PlatformApplicat
       {application.form_submission_id !== null && (
         <Link
           href={`/admin/routes/form_submission/${application.form_submission_id}`}
-          className="inline-flex min-h-10 items-center text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-10 items-center text-link underline-offset-4 hover:underline"
           data-testid="application-form"
         >
           {t('marketplace.readForm', 'Read its answers to your form')}

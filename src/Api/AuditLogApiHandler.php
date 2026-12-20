@@ -79,6 +79,9 @@ final class AuditLogApiHandler
 
     private const EXPORT_BATCH = 1000;
 
+    /** What `format` may be on the export; csv when it is left out. */
+    private const EXPORT_FORMATS = ['csv', 'ndjson'];
+
     private const COLUMNS = 'id, tenant_id, actor_user_id, actor_kind, agent_principal_id, on_behalf_of_profile_id,
                     action, target_type, target_id, metadata, ip_address, created_at';
 
@@ -276,6 +279,10 @@ final class AuditLogApiHandler
      * `technical=1` adds the codes, ids and IP addresses, as Show technical
      * details does on the page.
      *
+     * `format=ndjson` writes the same rows as newline-delimited JSON instead,
+     * one object per line, with the metadata as an object. Any other `format`
+     * is refused with 422.
+     *
      * The file is built before anything is sent, in temp storage rather than
      * memory. A failure halfway is then a proper error, not a download that looks
      * complete and isn't, and the words are still in the caller's language.
@@ -291,6 +298,14 @@ final class AuditLogApiHandler
             }
 
             $query = $this->queryOf($request);
+            $format = $query['format'] ?? 'csv';
+            if (!in_array($format, self::EXPORT_FORMATS, true)) {
+                return Response::error(
+                    'Unknown export format. Use csv or ndjson.',
+                    422,
+                    ['format' => $format, 'allowed' => self::EXPORT_FORMATS]
+                );
+            }
             [$where, $params] = $this->filters($tenantId, $query);
 
             // @tenant-guard-ignore: tenant_id predicate is in $where for every tenant but the system tenant, which reads all audit rows by design
@@ -309,16 +324,22 @@ final class AuditLogApiHandler
             if ($stream === false) {
                 return Response::error('Failed to export audit logs', 500);
             }
-            $this->writeExport($stream, $tenantId, $query);
+            if ($format === 'ndjson') {
+                $this->writeNdjsonExport($stream, $tenantId, $query);
+            } else {
+                $this->writeExport($stream, $tenantId, $query);
+            }
             rewind($stream);
 
             $this->audit?->record('audit.exported', [
                 'target_type' => 'audit_log',
                 'tenant_id' => $tenantId,
                 'metadata' => ['rows' => $total, 'filters' => array_intersect_key($query, array_flip(
-                    ['action', 'actor', 'agent', 'area', 'target_type', 'target_id', 'from', 'to', 'technical']
+                    ['action', 'actor', 'agent', 'area', 'target_type', 'target_id', 'from', 'to', 'technical', 'format']
                 ))],
             ]);
+
+            $filename = 'audit-log-' . gmdate('Y-m-d') . '.' . $format;
 
             return new StreamedResponse(
                 200,
@@ -327,8 +348,8 @@ final class AuditLogApiHandler
                     fclose($stream);
                 },
                 [
-                    'Content-Type' => 'text/csv; charset=utf-8',
-                    'Content-Disposition' => 'attachment; filename="audit-log-' . gmdate('Y-m-d') . '.csv"',
+                    'Content-Type' => $format === 'ndjson' ? 'application/x-ndjson' : 'text/csv; charset=utf-8',
+                    'Content-Disposition' => 'attachment; filename="' . $filename . '"',
                     'Cache-Control' => 'no-store',
                 ]
             );
@@ -347,7 +368,6 @@ final class AuditLogApiHandler
      */
     public function writeExport($stream, int $tenantId, array $query): void
     {
-        [$where, $params] = $this->filters($tenantId, $query);
         $technical = ($query['technical'] ?? '') === '1';
         $isSystem = $tenantId === self::SYSTEM_TENANT_ID;
 
@@ -372,6 +392,83 @@ final class AuditLogApiHandler
             $header[] = $this->label('audit.csv.ip', 'IP address');
         }
         CsvCell::writeRow($stream, $header);
+
+        foreach ($this->exportBatches($tenantId, $query) as [$rows, $presented, $workspaces, $areaNames]) {
+            foreach ($rows as $i => $row) {
+                $words = $presented[$i];
+                $cells = [
+                    (string) ($row['created_at'] ?? ''),
+                    $words['sentence'],
+                    $words['actor']['forPerson'] ?? $words['actor']['name'],
+                    $words['actor']['agent'] ?? '',
+                    $areaNames[$words['area']] ?? $words['area'],
+                    $words['how'] ?? '',
+                ];
+                if ($isSystem) {
+                    $cells[] = $workspaces[(int) $row['tenant_id']] ?? '';
+                }
+                if ($technical) {
+                    $cells[] = (string) ($row['action'] ?? '');
+                    $cells[] = (string) ($row['target_type'] ?? '');
+                    $cells[] = (string) ($row['target_id'] ?? '');
+                    $cells[] = (string) ($row['ip_address'] ?? '');
+                }
+                CsvCell::writeRow($stream, $cells);
+            }
+        }
+    }
+
+    /**
+     * The NDJSON export: the CSV's fields, one JSON object per line, with the
+     * metadata decoded to an object. Same rows, order, scope and batching.
+     *
+     * @param resource              $stream
+     * @param array<string, string> $query
+     */
+    public function writeNdjsonExport($stream, int $tenantId, array $query): void
+    {
+        $technical = ($query['technical'] ?? '') === '1';
+        $isSystem = $tenantId === self::SYSTEM_TENANT_ID;
+        $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
+
+        foreach ($this->exportBatches($tenantId, $query) as [$rows, $presented, $workspaces, $areaNames]) {
+            foreach ($rows as $i => $row) {
+                $words = $presented[$i];
+                $line = [
+                    'createdAt' => isset($row['created_at']) ? (string) $row['created_at'] : null,
+                    'sentence' => $words['sentence'],
+                    'who' => $words['actor']['forPerson'] ?? $words['actor']['name'],
+                    'agent' => $words['actor']['agent'] ?? null,
+                    'area' => $areaNames[$words['area']] ?? $words['area'],
+                    'how' => $words['how'] ?? null,
+                ];
+                if ($isSystem) {
+                    $line['workspace'] = $workspaces[(int) $row['tenant_id']] ?? null;
+                }
+                if ($technical) {
+                    $line['action'] = (string) ($row['action'] ?? '');
+                    $line['targetType'] = isset($row['target_type']) ? (string) $row['target_type'] : null;
+                    $line['targetId'] = isset($row['target_id']) ? (int) $row['target_id'] : null;
+                    $line['ipAddress'] = isset($row['ip_address']) ? (string) $row['ip_address'] : null;
+                }
+                $line['metadata'] = $this->toPublicEntry($row)['metadata'];
+                fwrite($stream, json_encode($line, $flags) . "\n");
+            }
+        }
+    }
+
+    /**
+     * The matching rows, newest first, a batch at a time so a big export
+     * doesn't hold every row in memory. Each batch comes with its words, the
+     * workspace names (system tenant only) and the area names.
+     *
+     * @param array<string, string> $query
+     * @return \Generator<int, array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: array<int, string>, 3: array<string, string>}>
+     */
+    private function exportBatches(int $tenantId, array $query): \Generator
+    {
+        [$where, $params] = $this->filters($tenantId, $query);
+        $isSystem = $tenantId === self::SYSTEM_TENANT_ID;
 
         $areaNames = [];
         foreach (AuditSentences::AREAS as $area) {
@@ -401,27 +498,9 @@ final class AuditLogApiHandler
             $presented = $this->presenter->present($rows);
             $workspaces = $isSystem ? $this->workspaceNames($rows) : [];
 
-            foreach ($rows as $i => $row) {
-                $words = $presented[$i];
-                $cells = [
-                    (string) ($row['created_at'] ?? ''),
-                    $words['sentence'],
-                    $words['actor']['forPerson'] ?? $words['actor']['name'],
-                    $words['actor']['agent'] ?? '',
-                    $areaNames[$words['area']] ?? $words['area'],
-                    $words['how'] ?? '',
-                ];
-                if ($isSystem) {
-                    $cells[] = $workspaces[(int) $row['tenant_id']] ?? '';
-                }
-                if ($technical) {
-                    $cells[] = (string) ($row['action'] ?? '');
-                    $cells[] = (string) ($row['target_type'] ?? '');
-                    $cells[] = (string) ($row['target_id'] ?? '');
-                    $cells[] = (string) ($row['ip_address'] ?? '');
-                }
-                CsvCell::writeRow($stream, $cells);
-                $before = (int) $row['id'];
+            if ($rows !== []) {
+                yield [$rows, $presented, $workspaces, $areaNames];
+                $before = (int) $rows[array_key_last($rows)]['id'];
             }
         } while (count($rows) === self::EXPORT_BATCH);
     }

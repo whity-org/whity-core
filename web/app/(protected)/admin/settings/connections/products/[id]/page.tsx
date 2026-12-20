@@ -139,7 +139,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
         title={data?.name ?? t('products.title', 'Connected products')}
         description={data === null ? undefined : stateText(data, t, dates)}
         breadcrumb={
-          <Link href="/admin/settings/connections" className="text-sm text-primary hover:underline max-sm:hidden">
+          <Link href="/admin/settings/connections" className="text-sm text-link hover:underline max-sm:hidden">
             {t('connections.title', 'Connections')}
           </Link>
         }

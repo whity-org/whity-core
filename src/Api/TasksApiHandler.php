@@ -16,12 +16,20 @@ use Whity\Core\Tenant\TenantContext;
  * no copy: every call goes to Taskaat's record tools, which answer in JSON.
  *
  * - GET   /api/tasks/boards              the boards (Taskaat projects)
+ * - POST  /api/tasks/boards              a new board (a Taskaat project): name, optional prefix
  * - GET   /api/tasks/boards/{board}      one board: columns, sections, labels, tasks
+ * - PATCH /api/tasks/boards/{board}      rename a board, or change its prefix
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
  * - POST  /api/tasks                     a new task, optionally with someone on it
  * - PATCH /api/tasks/{task}              title, due date, priority, who, or the column
  * - POST  /api/tasks/{task}/review       the gate: accept as done, or send back with a reason
+ * - POST   /api/tasks/{task}/checklist          add a checklist item (a Taskaat milestone)
+ * - PATCH  /api/tasks/{task}/checklist/{index}  rename and/or tick an item
+ * - DELETE /api/tasks/{task}/checklist/{index}  remove an item
+ * - GET    /api/tasks/{task}/comments           the task's activity thread, newest first
+ * - POST   /api/tasks/{task}/comments           add a comment, written under the person's name
+ * - POST   /api/tasks/{task}/move               to another board of this workspace, and a column
  *
  * Reads need `tasks:read`, writes `tasks:write`. Agents use the `taskaat_*` MCP tools instead,
  * where their writes are proposals; these routes are not exposed as MCP tools.
@@ -34,6 +42,8 @@ final class TasksApiHandler
     private const ID = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/';
     private const COLUMNS = ['todo' => 'pending', 'doing' => 'in_progress'];
     private const PRIORITIES = ['rush', 'high', 'medium', 'low'];
+    private const PREFIX = '/^[A-Z0-9]{2,6}$/';
+    private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 
     public function __construct(
         private readonly TaskaatClient $client,
@@ -60,6 +70,70 @@ final class TasksApiHandler
         return $this->run($request, fn (int $tenantId): Response => Response::json([
             'data' => $this->client->callJson($tenantId, 'get_board', ['project_id' => $board]),
         ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function createBoard(Request $request, array $params = []): Response
+    {
+        return $this->run($request, function (int $tenantId) use ($request): Response {
+            $body = self::body($request);
+            $name = self::text($body['name'] ?? null, 200);
+            if ($name === null) {
+                return Response::error('Give the board a name of up to 200 characters.', 422);
+            }
+            $arguments = ['name' => $name];
+            $prefix = $body['prefix'] ?? null;
+            if ($prefix !== null && $prefix !== '') {
+                if (!is_string($prefix) || preg_match(self::PREFIX, $prefix) !== 1) {
+                    return Response::error('prefix is 2 to 6 capital letters or digits, like OPS.', 422);
+                }
+                $arguments['prefix'] = $prefix;
+            }
+
+            $this->write($tenantId, 'create_project', $arguments);
+
+            return Response::json(['data' => [
+                'created' => true,
+                'board' => $this->findBoard($tenantId, $name, $arguments['prefix'] ?? null),
+            ]], 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function updateBoard(Request $request, array $params = []): Response
+    {
+        $board = (string) ($params['board'] ?? '');
+        if (preg_match(self::ID, $board) !== 1) {
+            return Response::error('No such board.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $board): Response {
+            $body = self::body($request);
+            $arguments = ['project_id' => $board];
+            if (array_key_exists('name', $body)) {
+                $name = self::text($body['name'], 200);
+                if ($name === null) {
+                    return Response::error('Give the board a name of up to 200 characters.', 422);
+                }
+                $arguments['name'] = $name;
+            }
+            if (array_key_exists('prefix', $body)) {
+                if (!is_string($body['prefix']) || preg_match(self::PREFIX, $body['prefix']) !== 1) {
+                    return Response::error('prefix is 2 to 6 capital letters or digits, like OPS.', 422);
+                }
+                $arguments['prefix'] = $body['prefix'];
+            }
+            if (count($arguments) === 1) {
+                return Response::error('Change the name or the prefix.', 422);
+            }
+
+            $this->write($tenantId, 'update_project', $arguments);
+
+            // A board asked for by its old prefix is found again under the new one.
+            $lookup = isset($arguments['prefix']) && preg_match(self::UUID, $board) !== 1 ? $arguments['prefix'] : $board;
+
+            return Response::json(['data' => $this->client->callJson($tenantId, 'get_board', ['project_id' => $lookup])]);
+        });
     }
 
     /** @param array<string, string> $params */
@@ -175,6 +249,12 @@ final class TasksApiHandler
                 }
                 $arguments['text'] = $title;
             }
+            if (array_key_exists('description', $body)) {
+                if (!is_string($body['description']) || mb_strlen($body['description']) > 20000) {
+                    return Response::error('description is text of up to 20000 characters.', 422);
+                }
+                $arguments['detail'] = $body['description'];
+            }
             $refusal = self::fields($body, $arguments);
             if ($refusal !== null) {
                 return $refusal;
@@ -267,7 +347,241 @@ final class TasksApiHandler
         });
     }
 
+    /** @param array<string, string> $params */
+    public function addCheckItem(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        if (preg_match(self::ID, $task) !== 1) {
+            return Response::error('No such task.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $task): Response {
+            $text = self::text(self::body($request)['text'] ?? null, 500);
+            if ($text === null) {
+                return Response::error('Give the item text of up to 500 characters.', 422);
+            }
+            $this->write($tenantId, 'add_milestone', ['task_id' => $task, 'text' => $text]);
+
+            return $this->record($tenantId, $task, 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function updateCheckItem(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        $index = self::index($params['index'] ?? null);
+        if (preg_match(self::ID, $task) !== 1 || $index === null) {
+            return Response::error('No such item.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $task, $index): Response {
+            $body = self::body($request);
+            $text = null;
+            if (array_key_exists('text', $body)) {
+                $text = self::text($body['text'], 500);
+                if ($text === null) {
+                    return Response::error('Give the item text of up to 500 characters.', 422);
+                }
+            }
+            $done = $body['done'] ?? null;
+            if ($done !== null && !is_bool($done)) {
+                return Response::error('done is true or false.', 422);
+            }
+            if ($text === null && $done === null) {
+                return Response::error('Send text, done, or both.', 422);
+            }
+
+            $items = $this->items($tenantId, $task);
+            if (!isset($items[$index])) {
+                return Response::error('No such item.', 404);
+            }
+            if ($text !== null && $text !== $items[$index]['text']) {
+                // Taskaat has no rename: rewrite this item and the ones after it, in order, keeping
+                // what was ticked.
+                $items[$index]['text'] = $text;
+                for ($i = count($items) - 1; $i >= $index; $i--) {
+                    $this->write($tenantId, 'delete_milestone', ['task_id' => $task, 'index' => $i]);
+                }
+                foreach (array_slice($items, $index, null, true) as $i => $item) {
+                    $this->write($tenantId, 'add_milestone', ['task_id' => $task, 'text' => $item['text']]);
+                    $tick = $i === $index && $done !== null ? $done : $item['done'];
+                    if ($tick) {
+                        $this->write($tenantId, 'complete_milestone', ['task_id' => $task, 'index' => $i]);
+                    }
+                }
+            } elseif ($done !== null && $done !== $items[$index]['done']) {
+                $this->write($tenantId, $done ? 'complete_milestone' : 'uncomplete_milestone', ['task_id' => $task, 'index' => $index]);
+            }
+
+            return $this->record($tenantId, $task);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function deleteCheckItem(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        $index = self::index($params['index'] ?? null);
+        if (preg_match(self::ID, $task) !== 1 || $index === null) {
+            return Response::error('No such item.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($task, $index): Response {
+            if (!isset($this->items($tenantId, $task)[$index])) {
+                return Response::error('No such item.', 404);
+            }
+            $this->write($tenantId, 'delete_milestone', ['task_id' => $task, 'index' => $index]);
+
+            return $this->record($tenantId, $task);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function comments(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        if (preg_match(self::ID, $task) !== 1) {
+            return Response::error('No such task.', 404);
+        }
+
+        return $this->run($request, fn (int $tenantId): Response => Response::json([
+            'data' => $this->client->callJson($tenantId, 'get_task_activity', ['task_id' => $task, 'limit' => 100]),
+        ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function addComment(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        if (preg_match(self::ID, $task) !== 1) {
+            return Response::error('No such task.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId, int $actor) use ($request, $task): Response {
+            $body = self::text(self::body($request)['body'] ?? null, 5000);
+            if ($body === null) {
+                return Response::error('Write the comment, up to 5000 characters.', 422);
+            }
+            $who = $this->people->person($tenantId, $actor);
+            $this->write($tenantId, 'append_session_activity', array_filter([
+                'task_id' => $task,
+                'type' => 'progress',
+                'body' => $body,
+                'actor' => $who['name'] ?? null,
+            ], static fn (mixed $v): bool => $v !== null));
+
+            return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_activity', ['task_id' => $task, 'limit' => 100])], 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function move(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        if (preg_match(self::ID, $task) !== 1) {
+            return Response::error('No such task.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $task): Response {
+            $body = self::body($request);
+            $board = is_string($body['board'] ?? null) ? $body['board'] : '';
+            if (preg_match(self::ID, $board) !== 1) {
+                return Response::error('Choose a board.', 422);
+            }
+            $section = $body['section'] ?? null;
+            if ($section !== null && (!is_string($section) || preg_match(self::ID, $section) !== 1)) {
+                return Response::error('section is the id of a section on that board.', 422);
+            }
+            $column = $body['column'] ?? null;
+            if ($column !== null && (!is_string($column) || !isset(self::COLUMNS[$column]))) {
+                return Response::error('column is todo or doing.', 422);
+            }
+
+            $arguments = ['task_id' => $task, 'target_project_id' => $board];
+            if ($section !== null) {
+                $arguments['target_section_id'] = $section;
+            }
+            $this->write($tenantId, 'move_task_to_project', $arguments);
+            if ($column !== null) {
+                // The move gives the task a new short id, so the column is set on the id the
+                // record now carries.
+                $moved = $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]);
+                $id = is_string($moved['short_id'] ?? null) ? $moved['short_id'] : $task;
+                $this->write($tenantId, 'update_task', ['task_id' => $id, 'status' => self::COLUMNS[$column]]);
+
+                return $this->record($tenantId, $id);
+            }
+
+            return $this->record($tenantId, $task);
+        });
+    }
+
     // ── Helpers ─────────────────────────────────────────────────────────────
+
+    private function record(int $tenantId, string $task, int $status = 200): Response
+    {
+        return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])], $status);
+    }
+
+    /**
+     * The board just made, from the list: by its prefix when one was given, else the newest with
+     * that name. Null when the list does not show it (the client then reloads the list).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findBoard(int $tenantId, string $name, ?string $prefix): ?array
+    {
+        $list = $this->client->callJson($tenantId, 'list_boards', []);
+        $boards = $list['boards'] ?? $list['projects'] ?? [];
+        $found = null;
+        foreach (is_array($boards) ? $boards : [] as $board) {
+            if (!is_array($board)) {
+                continue;
+            }
+            $matches = $prefix !== null
+                ? strcasecmp((string) ($board['prefix'] ?? ''), $prefix) === 0
+                : ($board['name'] ?? null) === $name;
+            if ($matches) {
+                $found = $board;
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return array<int, array{text: string, done: bool}> the checklist by position */
+    private function items(int $tenantId, string $task): array
+    {
+        $record = $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]);
+        $items = [];
+        foreach (is_array($record['milestones'] ?? null) ? $record['milestones'] : [] as $position => $m) {
+            if (is_array($m)) {
+                $items[is_int($m['index'] ?? null) ? $m['index'] : (int) $position] = [
+                    'text' => is_string($m['text'] ?? null) ? $m['text'] : '',
+                    'done' => ($m['done'] ?? false) === true,
+                ];
+            }
+        }
+        ksort($items);
+
+        return $items;
+    }
+
+    private static function index(mixed $value): ?int
+    {
+        return is_string($value) && preg_match('/^\d{1,4}$/', $value) === 1 ? (int) $value : null;
+    }
+
+    private static function text(mixed $value, int $max): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $value = trim($value);
+
+        return $value === '' || mb_strlen($value) > $max ? null : $value;
+    }
 
     /**
      * Who the task is with, as Taskaat stores it, from {kind: person|agent, id} or null.

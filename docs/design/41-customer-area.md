@@ -2,7 +2,7 @@
 
 **Status: decided by the owner on 25 November 2026 (WHIT-1414): "Accept all (Recommended)", every question in section 16 as recommended.** The register rows are CA.1–CA.24 (section "Customer area"). Building starts with milestone CA1 (section 15).
 
-The owner, 25 November 2026, after reading the LMS gap list (WHIT-1411, `docs/wiki/Plugin-SDK-LMS-Gaps.md`): "for lms student facing pages is very big point for whity and can be generalized for lot's of applications".
+The ask (25 November 2026, after a review of what a learning product would need from the SDK, WHIT-1411): customer-facing pages matter a great deal, first for learners, and should be generalised for many kinds of plugin.
 
 A workspace's customers today get links: a booking link, a quote link, a chat box, a form. Each works alone and none remembers them. The customer area is one signed-in place, in the workspace's brand, where a customer sees everything the workspace has for them, and where plugins add their own tabs. It serves:
 
@@ -278,7 +278,7 @@ A new settings page (`settings:write`), following section 21 and PW.8 on a phone
 
 ## 15. Milestones (after the owner answers)
 
-One branch and PR each, cut from `origin/develop`. Migration numbers and SDK minors come from the orchestrator before each PR.
+One branch and PR each, cut from `origin/develop`. Migration numbers and SDK minors come from the maintainers before each PR.
 
 | # | What | Migration | SDK |
 | --- | --- | --- | --- |
@@ -312,7 +312,7 @@ Each has a recommendation. **Answered 25 November 2026: "Accept all (Recommended
 
 ## 17. Asks for the brand team
 
-A request file goes to `D:\Projects\Whity\brand-asks\` once the owner answers: the area's desktop top bar with tabs, the phone bar with a plugin tab and More, Home with Waiting for you cards, Bills list and an invoice with Pay now and How to pay, Bookings, Account, the branded sign-in and join pages, an empty area, and a full-screen plugin frame, all in light, dark and Arabic.
+A design request goes to the brand team: the area's desktop top bar with tabs, the phone bar with a plugin tab and More, Home with Waiting for you cards, Bills list and an invoice with Pay now and How to pay, Bookings, Account, the branded sign-in and join pages, an empty area, and a full-screen plugin frame, all in light, dark and Arabic.
 
 ## 18. Not in scope
 

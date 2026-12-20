@@ -107,7 +107,38 @@ would be read as "up to date" by anything naive. Statuses are
 `update_available` (boolean) is the yes/no if you do not want to hard-code
 the vocabulary.
 
-Both routes are READ-ONLY. There is deliberately no "apply" button: applying
+### Before you update: the pre-flight
+
+```bash
+GET /api/v1/platform/version/preflight                 # forecast the latest release
+GET /api/v1/platform/version/preflight?target=0.3.0    # forecast a version you name
+```
+
+Same gate as the two above. It says, before anything is applied, what an
+update to the target would do:
+
+- **which installed plugins it would stop loading, and why.** The plugin
+  loader's own core-version and dependency gates are replayed against the
+  target, so a plugin declaring core `^0.2` shows up here before 0.3.0 is
+  installed, not after (`cause` is `core_constraint`, `unparseable` or
+  `dependency`, with `depends_on` naming the plugin). `quarantine_count`
+  counts only plugins that load today.
+- **what kind of deployment this is** (`deployment`: `image`, `source` or
+  `unknown`, from the same build identity as `/api/build`), which decides what
+  the update involves: pulling images, or checking out and rebuilding the
+  frontend while the site is down.
+
+It does **not** forecast the plugin SDK gate. The target's SDK version is in
+the release's source and is not known until it is installed, so
+`sdk_checked` is `false`; a clean plugin list is not a promise on that axis.
+
+`status` is `ready` when there is a forecast, `no_target` when no target was
+named and there is nothing newer (or the release stream could not be
+reached; `release_status` says which), and `not_an_upgrade` for a target that
+is not newer than the running version. The system dashboard shows the
+forecast in the Latest release card whenever an update is available.
+
+All three routes are READ-ONLY. There is deliberately no "apply" button: applying
 means fetch + checkout + migrate + rebuild for a source deployment and
 something entirely different for an image deployment (whose running container
 cannot replace its own immutable image). The apply step stays the runbook
@@ -332,6 +363,50 @@ For a compose-based deployment (the per-product deployment anatomy in
    Its `core_version` must equal the other two. See
    [Document-Render-Service.md](./Document-Render-Service.md).
 
+## Upgrade paths
+
+**Forward only, from any earlier release to any later one.** Migrations in
+`database/migrations/` are numbered and recorded one by one as they run, and
+`migrate run` runs every one not yet recorded, in order. An install that is
+several releases behind therefore runs the migrations of every release it
+skipped in a single step, and ends on the same schema as one that took each
+release in turn. Skipping releases is supported; you do not need to step
+through each one. Check what will run first with `migrate plan`.
+
+When you skip releases:
+
+- **Read the notes of every release you skip**, not just the target's: the
+  release notes and the [notes for particular versions](#notes-for-particular-versions)
+  below. A one-time step in a skipped release (for example the REINDEX above,
+  or approving plugin roles after 0.2.26) still applies to you.
+- **Stop the app while migrations run.** A release that removes a column or
+  table does it a release after the code stopped using it, which protects an
+  upgrade from the release just before. An install jumping further can have
+  old code still running against a schema that no longer has what it reads.
+  `whity update` already stops everything except the database before it
+  migrates; on the manual runbook, stop the app before step 3.
+- **Upgrade the plugins with core.** A skipped release can raise the plugin SDK
+  contract (`sdk_version` on `/api/health`) more than once; check each
+  installed plugin supports the target's.
+
+**Not supported:**
+
+- **Downgrades.** Migrations only go forward, so moving to an older release
+  is a restore, not an update: see [Rolling back](#rolling-back). `whity update`
+  refuses a target older than the installed version.
+- **Mixed versions.** The API, UI and render images of one deployment run the
+  same release (see [Versioning](#versioning)).
+- **`whity update` before v0.2.21.** The CLI installs and updates to v0.2.21 or
+  later; an install on an older release follows the manual runbook.
+
+**Before 1.0 there are no compatibility layers.** Whity is pre-1.0: a minor
+release can change route shapes, the schema and the plugin SDK contract, and
+old behaviour is removed rather than kept beside the new one. The upgrade path
+is the migrations and the notes for each release. Only the latest release is
+supported: fixes, security fixes included, ship in the next release and are
+not backported to older ones (see [SECURITY.md](../../SECURITY.md)). Pin an
+exact version and upgrade deliberately.
+
 ## Notes for particular versions
 
 ### Upgrading across 0.2.26: plugin roles made before it
@@ -404,8 +479,13 @@ and `calendar:manage`.
 
 ## Rolling back
 
-Check out the previous tag and restart (steps 5–6). Migrations are
-backward-compatible and non-destructive by project policy, so the previous
-code runs against the newer schema; rolling the schema itself back uses
+Check out the previous tag and restart (steps 5–6). The previous release's
+code runs against the newer schema because a migration never takes away
+what the previous release still uses: anything destructive, such as dropping a
+column, waits for a later release than the one that stopped using it (see
+"Two releases for anything destructive" in
+[docs/ops/migrations.md](../ops/migrations.md)). So rolling
+the code back one release is safe, but going back further may meet a column
+that is already gone. Rolling the schema itself back uses
 `migrate rollback` (mind the global-LIFO caveat documented in
 [Plugin-Distribution.md](./Plugin-Distribution.md)) or the step-1 backup.

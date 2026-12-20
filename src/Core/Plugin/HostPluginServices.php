@@ -62,6 +62,28 @@ final class HostPluginServices
         // SDK 1.124 (D3): the one entry point; it reaches the factories below
         // and the ones each entry point binds itself, at call time.
         \Whity\register_service(\Whity\Sdk\PluginContext::class, new HostPluginContext());
+        // SDK 1.222 (WHIT-1631): ask an AI model with the workspace's key or
+        // the operator's. Without a key ring (no ENCRYPTION_KEY outside
+        // development) there are no stored keys to read, so no service.
+        try {
+            $env = \Whity\Core\Ai\AiServices::environment();
+            \Whity\register_service(\Whity\Sdk\Ai\Models::class, \Whity\Core\Ai\AiServices::build(
+                $pdo,
+                \Whity\Core\Security\EncryptedSecretStore::fromEnv($env),
+                $audit,
+                $env,
+            )->models);
+        } catch (\RuntimeException | \InvalidArgumentException) {
+            // Left unregistered: \Whity\app(Models::class) answers null, as on an older host.
+        }
+        // SDK 1.224 (#2863): a plugin keeps its own calendar of terms or
+        // fiscal years in step, for KPIs counted by the workspace's periods.
+        \Whity\register_service(\Whity\Sdk\Metrics\PeriodCalendars::class, new \Whity\Core\Goals\HostPeriodCalendars(
+            new \Whity\Core\Goals\KpiPeriodCalendars(
+                new \Whity\Core\Inventory\InventoryDb($pdo),
+                static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+            ),
+        ));
         // SDK 1.84: plans and prices need only the database, so every entry
         // point has them (a billing plugin's renewal job runs in the worker).
         \Whity\register_service(\Whity\Sdk\Billing\PlanCatalogue::class, new \Whity\Core\Plan\HostPlanCatalogue($pdo));

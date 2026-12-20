@@ -103,7 +103,7 @@ final class AgentGrantView
         foreach ($this->operations as $op) {
             if (($held !== null && !in_array($op['permission'], $held, true))
                 || !$narrow->allowsPermission($op['permission'])
-                || !$narrow->allowsToolset($op['toolset'] ?? null)) {
+                || !$narrow->allowsToolset($op['toolset'] ?? null, $op['readOnly'] === true)) {
                 continue;
             }
             $mode = $grant->effectiveMode($op['permission'], $op['readOnly'], $op['agentPolicy'], ($op['undoWindowSeconds'] ?? null) !== null);

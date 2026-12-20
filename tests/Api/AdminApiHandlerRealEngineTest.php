@@ -33,6 +33,8 @@ final class AdminApiHandlerRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        // stats() caches per worker (WHIT-426); each test reads its own database.
+        AdminApiHandler::resetStatsCache();
         $this->pdo = self::makeSqliteSchema();
     }
 

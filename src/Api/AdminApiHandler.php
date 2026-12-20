@@ -44,13 +44,47 @@ class AdminApiHandler
      */
     private const DEFAULT_STATS_QUERY_TIMEOUT_MS = 5000;
 
+    /**
+     * How long, in seconds, one worker reuses the figures it gathered (WHIT-426).
+     */
+    private const STATS_CACHE_TTL_SECONDS = 60;
+
+    /**
+     * Figures already gathered by this worker, keyed by the caller's tenant id.
+     *
+     * Static so it outlives the request under FrankenPHP worker mode: the COUNT
+     * queries then run at most once a minute per worker. Keyed by tenant so one
+     * tenant's figures are never served to another, even if stats() is ever
+     * opened beyond the system tenant.
+     *
+     * @var array<int, array{expires_at: int, timestamp: string, stats: array<string, mixed>}>
+     */
+    private static array $statsCache = [];
+
     private Database $db;
     private string $migrationDir;
 
-    public function __construct(Database $db, string $migrationDir)
+    /** @var \Closure(): int Current Unix time in seconds; injectable for tests. */
+    private \Closure $clock;
+
+    /**
+     * @param (\Closure(): int)|null $clock Current Unix time in seconds; defaults to time().
+     */
+    public function __construct(Database $db, string $migrationDir, ?\Closure $clock = null)
     {
         $this->db = $db;
         $this->migrationDir = $migrationDir;
+        $this->clock = $clock ?? static fn (): int => time();
+    }
+
+    /**
+     * Forget every worker-cached figure. For tests, which share one process.
+     *
+     * @internal
+     */
+    public static function resetStatsCache(): void
+    {
+        self::$statsCache = [];
     }
 
     /**
@@ -63,8 +97,15 @@ class AdminApiHandler
      */
     public function stats(Request $request): Response
     {
-        if (TenantContext::getTenantId() !== self::SYSTEM_TENANT_ID) {
+        $tenantId = TenantContext::getTenantId();
+        if ($tenantId !== self::SYSTEM_TENANT_ID) {
             return Response::error('Server statistics are for the system tenant', 403);
+        }
+
+        $now = ($this->clock)();
+        $cached = self::$statsCache[$tenantId] ?? null;
+        if ($cached !== null && $now < $cached['expires_at']) {
+            return $this->statsResponse($cached['timestamp'], $cached['stats']);
         }
 
         try {
@@ -85,9 +126,8 @@ class AdminApiHandler
                 if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
                     $pdo->exec('SET LOCAL statement_timeout = ' . max(1, $timeoutMs));
                 }
-                $response = $this->collectStats($pdo);
+                $stats = $this->collectStats($pdo);
                 $pdo->commit();
-                return $response;
             } catch (\Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -98,13 +138,54 @@ class AdminApiHandler
             error_log('[AdminApiHandler] stats failed: ' . $e->getMessage());
             return Response::error('Failed to fetch system stats', 500);
         }
+
+        // Drop expired entries so the cache never outgrows the live tenants.
+        foreach (self::$statsCache as $key => $entry) {
+            if ($now >= $entry['expires_at']) {
+                unset(self::$statsCache[$key]);
+            }
+        }
+        $timestamp = date('Y-m-d H:i:s', $now);
+        self::$statsCache[$tenantId] = [
+            'expires_at' => $now + self::STATS_CACHE_TTL_SECONDS,
+            'timestamp' => $timestamp,
+            'stats' => $stats,
+        ];
+
+        return $this->statsResponse($timestamp, $stats);
+    }
+
+    /**
+     * The response for gathered figures. The system section (memory in use) is
+     * read fresh each time; it costs no query and would mislead if cached.
+     *
+     * @param array<string, mixed> $stats
+     */
+    private function statsResponse(string $timestamp, array $stats): Response
+    {
+        $stats['system'] = [
+            'php_version' => PHP_VERSION,
+            'memory_usage' => $this->formatBytes(memory_get_usage()),
+            'peak_memory' => $this->formatBytes(memory_get_peak_usage()),
+            'os' => PHP_OS,
+            'server' => $_SERVER['SERVER_SOFTWARE'] ?? 'Unknown',
+        ];
+
+        return Response::json([
+            'status' => 'success',
+            'timestamp' => $timestamp,
+            'stats' => $stats,
+        ]);
     }
 
     /**
      * The actual stats-gathering body, run inside the timeout-scoped
-     * transaction {@see stats()} opens.
+     * transaction {@see stats()} opens. Its result is cached per worker and
+     * tenant for {@see self::STATS_CACHE_TTL_SECONDS} (WHIT-426).
+     *
+     * @return array<string, mixed>
      */
-    private function collectStats(PDO $pdo): Response
+    private function collectStats(PDO $pdo): array
     {
             // 1. Basic Totals (platform-wide)
             // ROLE/TENANT data: this is an ACTIVE-MEMBERSHIP count, not a profile
@@ -159,44 +240,31 @@ class AdminApiHandler
             $dbSize = $pdo->query("SELECT pg_size_pretty(pg_database_size(current_database()))")->fetchColumn();
             $pgVersion = $pdo->query("SHOW server_version")->fetchColumn();
 
-            // 6. System Info
-            $systemInfo = [
-                'php_version' => PHP_VERSION,
-                'memory_usage' => $this->formatBytes(memory_get_usage()),
-                'peak_memory' => $this->formatBytes(memory_get_peak_usage()),
-                'os' => PHP_OS,
-                'server' => $_SERVER['SERVER_SOFTWARE'] ?? 'Unknown',
+            // 6. System Info is added fresh per response by statsResponse().
+            return [
+                'totals' => [
+                    'users' => (int)$totalUsers,
+                    'tenants' => (int)$totalTenants,
+                    'roles' => (int)$totalRoles,
+                    'permissions' => (int)$totalPermissions,
+                ],
+                'breakdown' => [
+                    'users_per_role' => $usersPerRole,
+                ],
+                'growth' => [
+                    'users' => $this->fillMissingDates($userGrowth),
+                    'tenants' => $this->fillMissingDates($tenantGrowth),
+                ],
+                'maintenance' => [
+                    'migrations_executed' => (int)$executedMigrations,
+                    'migrations_total' => $allMigrationFiles,
+                    'pending_migrations' => max(0, $allMigrationFiles - (int)$executedMigrations),
+                ],
+                'database' => [
+                    'size' => $dbSize,
+                    'version' => $pgVersion,
+                ],
             ];
-
-            return Response::json([
-                'status' => 'success',
-                'timestamp' => date('Y-m-d H:i:s'),
-                'stats' => [
-                    'totals' => [
-                        'users' => (int)$totalUsers,
-                        'tenants' => (int)$totalTenants,
-                        'roles' => (int)$totalRoles,
-                        'permissions' => (int)$totalPermissions,
-                    ],
-                    'breakdown' => [
-                        'users_per_role' => $usersPerRole,
-                    ],
-                    'growth' => [
-                        'users' => $this->fillMissingDates($userGrowth),
-                        'tenants' => $this->fillMissingDates($tenantGrowth),
-                    ],
-                    'maintenance' => [
-                        'migrations_executed' => (int)$executedMigrations,
-                        'migrations_total' => $allMigrationFiles,
-                        'pending_migrations' => max(0, $allMigrationFiles - (int)$executedMigrations),
-                    ],
-                    'database' => [
-                        'size' => $dbSize,
-                        'version' => $pgVersion,
-                    ],
-                    'system' => $systemInfo
-                ]
-            ]);
     }
 
     /**

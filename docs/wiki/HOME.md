@@ -23,6 +23,8 @@ Welcome to the Whity Core documentation.
 - **[Webhooks](Webhooks.md)** — Tell another program when something happens here: the events, checking the signature, retries, the worker.
 - **[Data feed](Data-Feed.md)** — Let Power BI, Excel or Tableau read the workspace's figures over OData: feed keys, datasets, filters, paging and limits.
 - **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
+- **[AI models](AI-Models.md)** — Anthropic and Google keys (operator and workspace), the local runner, which model answers, usage, and the `Ai\Models` SDK service.
+- **[KPI period calendars](KPI-Period-Calendars.md)** — KPIs by term, semester or fiscal year, KPIs for a unit and the units beneath it, and the `Metrics\PeriodCalendars` SDK service.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.
 - **[Tenant Isolation](TENANT_ISOLATION.md)** — Multi-tenancy, `TenantContext`, query scoping.
 - **[Monetization & Metering](Monetization-and-Metering.md)** — Entitlements → plans → subscriptions → payment wall → rate limits: the one runtime access gate, per-tenant enforcement modes, and plan-driven throughput (the operator never walls themselves).
@@ -37,6 +39,7 @@ Welcome to the Whity Core documentation.
 - **[Plugin Dashboard](Plugin-Dashboard.md)** — Setup points on Finish setting up and dashboard widgets (stat, list, chart, actions) from a plugin (SDK 1.115).
 - **[Workspace Templates](Plugin-Workspace-Templates.md)** — Ready starts for one kind of business, applied as the person choosing them, with a paid plugin offered on trial (SDK 1.116).
 - **[Plugin UI Blocks](Plugin-UI-Blocks.md)** — Server-driven UI: the platform-neutral block contract (display / data-bound / interactive) plugins declare and each platform renders.
+- **[Plugin Web Extensions](Plugin-Web-Extensions.md)** — A code plugin's own React screens, compiled into the web app and rendered inside Whity's shell, with their own addresses.
 - **[Plugin Data Types](Plugin-Data-Types.md)** — `registerDataType`: a plugin declares its records' lifecycle (trashed ≠ retired) and reference graph as data; core owns the guard evaluation, the refusals, and the generated trash/restore/retire surface.
 - **[Family Relations](RELATIONS.md)** — Person-node graph, relationship types, the relations API + admin hub.
 - **[Document & Label Designer (removed)](Document-Designer.md)** — The old canvas designer was replaced by the document editor in 0.2.20: what the upgrade converts, what it leaves out, and what happens to documents issued from it.

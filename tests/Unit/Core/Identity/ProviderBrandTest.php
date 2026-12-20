@@ -13,8 +13,8 @@ final class ProviderBrandTest extends TestCase
     public function testNamesAreCleanedAndSorted(): void
     {
         self::assertSame(
-            ['ar' => 'نقطة', 'en' => 'Nuqta', 'pt-br' => 'Nuqta BR'],
-            ProviderBrand::names(['en' => ' Nuqta ', 'AR' => 'نقطة', 'pt-BR' => 'Nuqta BR', 'fr' => '  ']),
+            ['ar' => 'مدار', 'en' => 'Orbit', 'pt-br' => 'Orbit BR'],
+            ProviderBrand::names(['en' => ' Orbit ', 'AR' => 'مدار', 'pt-BR' => 'Orbit BR', 'fr' => '  ']),
         );
         self::assertSame([], ProviderBrand::names(null));
         self::assertSame([], ProviderBrand::names([]));
@@ -22,10 +22,10 @@ final class ProviderBrandTest extends TestCase
 
     public function testBadNamesAreRefusedInWords(): void
     {
-        self::assertIsString(ProviderBrand::names('Nuqta'));
-        self::assertIsString(ProviderBrand::names(['Nuqta']));
-        self::assertIsString(ProviderBrand::names(['english' => 'Nuqta']));
-        self::assertIsString(ProviderBrand::names(['en' => ['Nuqta']]));
+        self::assertIsString(ProviderBrand::names('Orbit'));
+        self::assertIsString(ProviderBrand::names(['Orbit']));
+        self::assertIsString(ProviderBrand::names(['english' => 'Orbit']));
+        self::assertIsString(ProviderBrand::names(['en' => ['Orbit']]));
         self::assertIsString(ProviderBrand::names(['en' => str_repeat('a', 256)]));
         $many = [];
         foreach (range(0, 20) as $i) {
@@ -37,7 +37,7 @@ final class ProviderBrandTest extends TestCase
     public function testIconIsAnHttpsAddressOrAPathOnThisSite(): void
     {
         self::assertSame(['https://id.example.org/i.svg'], ProviderBrand::iconUrl('https://id.example.org/i.svg'));
-        self::assertSame(['/brand/nuqta.svg'], ProviderBrand::iconUrl(' /brand/nuqta.svg '));
+        self::assertSame(['/brand/orbit.svg'], ProviderBrand::iconUrl(' /brand/orbit.svg '));
         self::assertSame([null], ProviderBrand::iconUrl(''));
         self::assertSame([null], ProviderBrand::iconUrl(null));
         foreach (['http://id.example.org/i.svg', '//evil.example/i.svg', 'javascript:alert(1)', 'data:image/svg+xml,x', '/a"onerror=x', '/\\evil', 42] as $bad) {
@@ -47,13 +47,13 @@ final class ProviderBrandTest extends TestCase
 
     public function testStoredNamesReadBackAndABadRowReadsAsNone(): void
     {
-        $stored = ProviderBrand::encodeNames(['ar' => 'نقطة', 'en' => 'Nuqta']);
-        self::assertSame('{"ar":"نقطة","en":"Nuqta"}', $stored);
-        self::assertSame(['ar' => 'نقطة', 'en' => 'Nuqta'], ProviderBrand::decodeNames($stored));
+        $stored = ProviderBrand::encodeNames(['ar' => 'مدار', 'en' => 'Orbit']);
+        self::assertSame('{"ar":"مدار","en":"Orbit"}', $stored);
+        self::assertSame(['ar' => 'مدار', 'en' => 'Orbit'], ProviderBrand::decodeNames($stored));
         self::assertNull(ProviderBrand::encodeNames([]));
         self::assertSame([], ProviderBrand::decodeNames(null));
         self::assertSame([], ProviderBrand::decodeNames('not json'));
         self::assertSame([], ProviderBrand::decodeNames('["a"]'));
-        self::assertSame(['en' => 'Nuqta'], ProviderBrand::decodeNames('{"en":"Nuqta","ar":5}'));
+        self::assertSame(['en' => 'Orbit'], ProviderBrand::decodeNames('{"en":"Orbit","ar":5}'));
     }
 }

@@ -12,6 +12,7 @@ use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Tools\CoreToolsets;
+use Whity\Mcp\Tools\ToolAnnotations;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Mcp\Tools\ToolsListHandler;
 use Whity\Mcp\Tools\ToolSurface;
@@ -194,6 +195,111 @@ final class DiscoveryTools
                 return $this->discovery->call($params, $bearerToken);
             }
         };
+    }
+
+    /**
+     * The tools/list handler for `?tools=guided`: init_session and
+     * search_operations, then the full list this caller may call (the same
+     * filter as `?tools=full`: exposure, RBAC, the token's permissions and
+     * toolsets, the request's toolsets). No call_operation: every operation is
+     * called by its own name and keeps its own annotations.
+     */
+    public function guidedListHandler(MethodHandler $fullList, ?\Closure $limitOf = null): MethodHandler
+    {
+        return new class ($fullList, $limitOf) implements MethodHandler {
+            /** @param (\Closure(string): ?int)|null $limitOf split => the most operations it lists (WHIT-1670) */
+            public function __construct(private readonly MethodHandler $fullList, private readonly ?\Closure $limitOf) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $full  = ($this->fullList)($params, $bearerToken);
+                $tools = is_array($full) && is_array($full['tools'] ?? null) ? array_values(array_filter($full['tools'], 'is_array')) : [];
+                // Keep whatever else the full list returns (a cursor), replace the tools.
+                $result = is_array($full) ? $full : [];
+                // WHIT-1670: every tool says whether it changes data.
+                $tools  = array_map(static fn (array $tool): array => ToolAnnotations::withExplicitReadHint($tool), $tools);
+                $split  = ToolSurfaceRequest::fromParams($params)->split;
+                $limit  = $split !== null && $this->limitOf !== null ? ($this->limitOf)($split) : null;
+                if ($limit !== null && count($tools) > $limit) {
+                    // WHIT-1670: the rest are found with search_operations and called by name.
+                    $result['_meta'] = (is_array($result['_meta'] ?? null) ? $result['_meta'] : [])
+                        + [DiscoveryTools::META_UNLISTED => count($tools) - $limit];
+                    $tools = DiscoveryTools::capped($tools, $limit);
+                }
+                $result['tools'] = [DiscoveryTools::initDefinition(), DiscoveryTools::guidedSearchDefinition(), ...$tools];
+                return $result;
+            }
+        };
+    }
+
+    /** How many operations a capped guided list left out (WHIT-1670). */
+    public const META_UNLISTED = 'dev.whity/unlistedOperations';
+
+    /**
+     * The first $limit tools of a guided list, reads before writes, each group
+     * in its own order: a person asking an AI app about their data most often
+     * reads, and a write left out is still found with search (WHIT-1670).
+     *
+     * @param list<array<string, mixed>> $tools
+     * @return list<array<string, mixed>>
+     */
+    public static function capped(array $tools, int $limit): array
+    {
+        $reads  = [];
+        $writes = [];
+        foreach ($tools as $tool) {
+            $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+            if ($readOnly) {
+                $reads[] = $tool;
+            } else {
+                $writes[] = $tool;
+            }
+        }
+        return array_slice([...$reads, ...$writes], 0, max(0, $limit));
+    }
+
+    /**
+     * The tools/call handler for `?tools=guided`: like search and call, but
+     * call_operation (and its WHIT-707 name) is refused with a pointer to the
+     * operation's own tool, so nothing bypasses the per-operation annotations.
+     */
+    public function guidedCallHandler(): MethodHandler
+    {
+        $self = $this;
+        return new class ($self) implements MethodHandler {
+            public function __construct(private readonly DiscoveryTools $discovery) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $name = $params['name'] ?? null;
+                if ($name === DiscoveryTools::CALL || $name === DiscoveryTools::LEGACY_CALL) {
+                    throw new McpException(
+                        ErrorCode::INVALID_PARAMS,
+                        'On this address each operation is its own tool: call it by its operationId instead of call_operation.',
+                    );
+                }
+                return $this->discovery->call($params, $bearerToken);
+            }
+        };
+    }
+
+    /**
+     * search_operations as guided mode offers it: the same tool, pointing at
+     * the operations' own tools rather than call_operation.
+     *
+     * @return array<string, mixed>
+     */
+    public static function guidedSearchDefinition(): array
+    {
+        $search                = self::definitions()[0];
+        $search['description'] = 'Find what you can do here. Search with a few words ("list exams", "approve exam", '
+            . '"إجازة"); an empty query lists the areas. Pass operationId to get one operation in full: '
+            . 'its arguments, whether it changes data, and whether it needs a person to approve it. '
+            . 'Each operation is its own tool, named by its operationId. On a large address not every operation '
+            . 'is in the tool list: search finds the rest, and each is still called by its operationId.';
+        return $search;
     }
 
     /**

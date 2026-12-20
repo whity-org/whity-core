@@ -10,7 +10,7 @@
 
 ## Context
 
-Whity-Core powers several of the project owner's applications (notably **KeyHub**)
+Whity-Core powers several of the project owner's applications (notably **Northwind**)
 that share features. The driving question was strategic: keep investing in
 the bespoke Whity-Core framework, or rebase the platform onto **Laravel** to get an
 ecosystem "for free" — with the real goal being *transporting features between apps

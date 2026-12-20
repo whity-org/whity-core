@@ -1929,6 +1929,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workspace's AI usage by provider, model, purpose and day
+         * @description Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace's own usage ledger. Days are UTC dates. No prompts, answers, keys or people.
+         */
+        get: operations["get_api_v1_ai_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/app-messages": {
         parameters: {
             query?: never;
@@ -2175,8 +2195,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The matching audit entries as a CSV
-         * @description The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.
+         * The matching audit entries as a CSV or NDJSON file
+         * @description The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.
          */
         get: operations["get_api_v1_audit_logs_export"];
         put?: never;
@@ -12334,6 +12354,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kpis/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List period calendars
+         * @description The workspace's own calendars, such as terms or fiscal years, each with its periods, earliest first. A KPI with the `period` cadence is counted for each period of one. `plugin` names the app that keeps a calendar in step with its own dates; only that app changes it.
+         */
+        get: operations["get_api_v1_kpis_calendars"];
+        put?: never;
+        /**
+         * Add a period calendar
+         * @description A name and its periods, each with a first and last day. Periods never overlap.
+         */
+        post: operations["post_api_v1_kpis_calendars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/calendars/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a period calendar
+         * @description Renames it and replaces its periods with the list given: a period sent with its `id` keeps it, one left out is removed. Numbers already counted keep their days.
+         */
+        put: operations["put_api_v1_kpis_calendars_id"];
+        post?: never;
+        /**
+         * Remove a period calendar
+         * @description Refused while a KPI is counted by it, archived ones included, or when an app keeps it.
+         */
+        delete: operations["delete_api_v1_kpis_calendars_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kpis/choices": {
         parameters: {
             query?: never;
@@ -13240,6 +13308,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/assistant/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The work the caller handed to their assistant, newest first
+         * @description Each call it made waits in Approvals, ran, or failed; a step that waited takes its proposal's outcome.
+         */
+        get: operations["get_api_v1_me_assistant_tasks"];
+        put?: never;
+        /**
+         * Hand work to the caller's assistant, which runs it now as their workspace agent
+         * @description The calls go through the agent's grant: Off refuses, Ask first leaves proposals in Approvals, Allowed runs them. The workspace's assistant is added from the core.whity-assistant preset the first time someone who may manage agents uses it (409 otherwise).
+         */
+        post: operations["post_api_v1_me_assistant_tasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/audit-logs": {
         parameters: {
             query?: never;
@@ -13274,6 +13366,26 @@ export interface paths {
         post?: never;
         /** Back early: end your away period at once */
         delete: operations["delete_api_v1_me_away"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What needs the caller today, one line per area they may see (the Whity app's morning briefing)
+         * @description Counts and the one telling fact per line, never amounts. An area the caller may not read is left out; one that fails is named in `unavailable` and the rest is still served. Not for agents.
+         */
+        get: operations["get_api_v1_me_briefing"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -16373,6 +16485,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/version/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only) */
+        get: operations["get_api_v1_platform_version_preflight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugin-frames/{feature}/token": {
         parameters: {
             query?: never;
@@ -18994,6 +19123,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote/desktop/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store the hash of a pairing code (desktop)
+         * @description The lowercase hex SHA-256 of the one-time code the desktop shows in its QR; core never sees the code. Valid 120 seconds, used once, dead after five wrong tries; a new one replaces the device's earlier one.
+         */
+        post: operations["post_api_v1_remote_desktop_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This desktop's pairings (desktop)
+         * @description Pending and active, oldest first. Expired, revoked and cut pairings never appear.
+         */
+        get: operations["get_api_v1_remote_desktop_pairings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/pairings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a pairing (desktop) */
+        delete: operations["delete_api_v1_remote_desktop_pairings_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/pairings/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a phone at the desktop (desktop)
+         * @description Pending becomes active. Confirming an active pairing returns it as it is.
+         */
+        post: operations["post_api_v1_remote_desktop_pairings_id_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wake the paired phones (desktop)
+         * @description A push to the phone of each active pairing saying only "<desktop name> needs you", with data {type: remote.wake, pairing}. At most one per pairing every 30 seconds; extra calls send nothing.
+         */
+        post: operations["post_api_v1_remote_desktop_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Frames waiting for the caller
+         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.
+         */
+        get: operations["get_api_v1_remote_frames"];
+        put?: never;
+        /**
+         * Send a frame to the other party of an active pairing
+         * @description Opaque ciphertext, at most 256 KiB decoded, kept five minutes. At most 120 a minute per pairing and direction.
+         */
+        post: operations["post_api_v1_remote_frames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/phone/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pairings made from this sign-in (phone) */
+        get: operations["get_api_v1_remote_phone_pairings"];
+        put?: never;
+        /**
+         * Pair with a desktop by its code (phone)
+         * @description Only the person the desktop works as, an active member, with the desktop's live code. A desktop holds at most 10 pairings. The pairing waits for confirming at the desktop for 10 minutes.
+         */
+        post: operations["post_api_v1_remote_phone_pairings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/phone/pairings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a pairing (phone) */
+        delete: operations["delete_api_v1_remote_phone_pairings_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's private topic on the live hub
+         * @description A subscriber token for exactly the caller's topic, where core says {remote: frames, seq} as a frame arrives. 404 when the workspace has no hub: poll GET /remote/frames.
+         */
+        get: operations["get_api_v1_remote_subscribe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports": {
         parameters: {
             query?: never;
@@ -19776,6 +20084,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/screens/{featureId}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print a blocks screen as a dated PDF snapshot
+         * @description What the screen shows now, with its selections, as a PDF headed with who made it and when (the session and the server clock, in the workspace time zone). The screen must be one GET /api/frontend/features serves the caller, of screen blocks, and not opted out with `printable: false`. Nothing is stored. One render against the workspace render limits.
+         */
+        post: operations["post_api_v1_screens_featureid_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -20258,7 +20586,8 @@ export interface paths {
         /** List the boards (Taskaat projects) */
         get: operations["get_api_v1_tasks_boards"];
         put?: never;
-        post?: never;
+        /** Create a board (a Taskaat project) */
+        post: operations["post_api_v1_tasks_boards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20282,7 +20611,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename a board, or change its prefix */
+        patch: operations["patch_api_v1_tasks_boards_board"];
         trace?: never;
     };
     "/api/v1/tasks/{task}": {
@@ -20307,6 +20637,88 @@ export interface paths {
          * @description Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified.
          */
         patch: operations["patch_api_v1_tasks_task"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a checklist item to a task */
+        post: operations["post_api_v1_tasks_task_checklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/checklist/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a checklist item
+         * @description Items after it move up one position.
+         */
+        delete: operations["delete_api_v1_tasks_task_checklist_index"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename, tick or untick a checklist item
+         * @description `index` is the item's position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.
+         */
+        patch: operations["patch_api_v1_tasks_task_checklist_index"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a task's comments and activity */
+        get: operations["get_api_v1_tasks_task_comments"];
+        put?: never;
+        /**
+         * Add a comment to a task
+         * @description Comments cannot be edited or deleted afterwards. They are written under the signed-in person's name.
+         */
+        post: operations["post_api_v1_tasks_task_comments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a task to another board of the workspace, and a column on it
+         * @description The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.
+         */
+        post: operations["post_api_v1_tasks_task_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/tasks/{task}/review": {
@@ -20986,7 +21398,7 @@ export interface paths {
         };
         /**
          * List logged time
-         * @description Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all.
+         * @description Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all. With `taskaat_task_ref` the days are optional: left out, all of the task's time.
          */
         get: operations["get_api_v1_time_entries"];
         put?: never;
@@ -21040,6 +21452,26 @@ export interface paths {
         get: operations["get_api_v1_time_summary"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time/task-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find or add the time code for a task
+         * @description The code already tied to `taskaat_task_ref` (200), or a new code for it (201), so time can be logged and timed against a Taskaat task. An open code is preferred over a closed one. Anyone who logs time may ask; renaming or closing it stays with the workspace's settings.
+         */
+        post: operations["post_api_v1_time_task_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -21651,6 +22083,87 @@ export interface paths {
          */
         post: operations["post_api_v1_webhooks_payments_gateway"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/whity-id/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask Whity ID again whether this installation is verified */
+        post: operations["post_api_v1_whity_id_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/whity-id/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Begin connecting this installation to Whity ID
+         * @description Operator only. Returns the Whity ID address to send the operator's browser to, with PKCE (S256) and state. Whity ID returns them to /admin/settings/whity-id/connected.
+         */
+        post: operations["post_api_v1_whity_id_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/whity-id/connect/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish connecting with the code Whity ID sent back
+         * @description Operator only. Claims the code with the PKCE verifier, saves the global-trust `whity_id` single sign-on provider (secret encrypted) and the issuer, then checks. Single use.
+         */
+        post: operations["post_api_v1_whity_id_connect_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/whity-id/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether this installation is connected to Whity ID
+         * @description Operator only. The Whity ID instance, its client id, the last check and whether the server's configuration (MCP_OAUTH_ISSUER) decides the issuer. Never returns a secret.
+         */
+        get: operations["get_api_v1_whity_id_connection"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect this installation from Whity ID
+         * @description Operator only. Removes the `whity_id` provider and the saved issuer, then asks Whity ID to switch the instance off (best effort).
+         */
+        delete: operations["delete_api_v1_whity_id_connection"];
         options?: never;
         head?: never;
         patch?: never;
@@ -23907,6 +24420,8 @@ export interface components {
             /** @enum {integer} */
             tier: 1 | 2 | 3;
             summary: string;
+            /** @description What it acts on, in one line: number, amount in the record's own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can't say; show the summary then. */
+            subject?: string | null;
             arguments: {
                 [key: string]: unknown;
             };
@@ -23972,6 +24487,54 @@ export interface components {
         AgentUnassignResponse: {
             data: {
                 revokedCredentials: number;
+            };
+        };
+        AiUsageCounts: {
+            calls: number;
+            input_tokens: number;
+            output_tokens: number;
+            cache_read_tokens: number;
+            cache_write_tokens: number;
+        };
+        AiUsageResponse: {
+            data: {
+                /** Format: date */
+                since: string;
+                totals: components["schemas"]["AiUsageCounts"];
+                by_provider: {
+                    provider: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
+                by_model: {
+                    provider: string;
+                    model: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
+                by_purpose: {
+                    purpose: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
+                by_day: {
+                    /** Format: date */
+                    day: string;
+                    calls: number;
+                    input_tokens: number;
+                    output_tokens: number;
+                    cache_read_tokens: number;
+                    cache_write_tokens: number;
+                }[];
             };
         };
         AppMessage: {
@@ -24238,6 +24801,38 @@ export interface components {
                 /** @description Why the last fetch did not give a statement, such as `not_connected` */
                 problem: string | null;
             };
+        };
+        AssistantTask: {
+            id: number;
+            kind: string;
+            /** @enum {string} */
+            status: "running" | "waiting" | "done" | "partly_done" | "failed" | "declined" | "nothing_to_do" | "off";
+            message?: string | null;
+            counts: {
+                total: number;
+                waiting: number;
+                done: number;
+                failed: number;
+                declined: number;
+            };
+            steps: {
+                ref: string | null;
+                proposal_id: number | null;
+                status: string | null;
+                error: string | null;
+            }[];
+            created_at?: string | null;
+            updated_at?: string | null;
+        };
+        AssistantTaskListResponse: {
+            data: components["schemas"]["AssistantTask"][];
+        };
+        AssistantTaskRequest: {
+            /** @enum {string} */
+            kind: "invoices.resend_overdue";
+        };
+        AssistantTaskResponse: {
+            data: components["schemas"]["AssistantTask"];
         };
         AuditLogEntry: {
             id: number;
@@ -24544,6 +25139,25 @@ export interface components {
         };
         BrandingResponse: {
             data: components["schemas"]["Branding"];
+        };
+        BriefingResponse: {
+            data: {
+                name: string | null;
+                sections: components["schemas"]["BriefingSection"][];
+                unavailable: string[];
+            };
+        };
+        BriefingSection: {
+            /** @description approvals, waiting, overdue_invoices, appointments_today, customers_waiting or goals_off_track */
+            key: string;
+            count: number;
+            oldest_at?: string | null;
+            oldest_days?: number | null;
+            first_at?: string | null;
+            unconfirmed?: number | null;
+            items?: {
+                [key: string]: unknown;
+            }[];
         };
         BuildIdentityResponse: {
             commit: string | null;
@@ -31689,6 +32303,11 @@ export interface components {
             blocks?: {
                 [key: string]: unknown;
             }[];
+            print?: {
+                printable: boolean;
+                /** @enum {string} */
+                orientation: "portrait" | "landscape";
+            };
         };
         FrontendFeatureListResponse: {
             data: components["schemas"]["FrontendFeature"][];
@@ -31912,7 +32531,7 @@ export interface components {
             scopes: string;
             domain?: string | null;
             enabled: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -31923,7 +32542,7 @@ export interface components {
         };
         IdentityProviderCreateRequest: {
             /** @enum {string} */
-            provider_key: "google" | "microsoft" | "oidc";
+            provider_key: "google" | "microsoft" | "oidc" | "whity_id";
             display_name: string;
             client_id: string;
             /** Format: uri */
@@ -31934,7 +32553,7 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -31949,7 +32568,7 @@ export interface components {
         };
         IdentityProviderUpdateRequest: {
             /** @enum {string} */
-            provider_key?: "google" | "microsoft" | "oidc";
+            provider_key?: "google" | "microsoft" | "oidc" | "whity_id";
             display_name?: string;
             client_id?: string;
             /** Format: uri */
@@ -31960,7 +32579,7 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -33292,9 +33911,23 @@ export interface components {
              */
             direction: "up" | "down";
             /** @enum {string} */
-            cadence: "week" | "month" | "quarter";
+            cadence: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: the calendar whose periods it is counted for. */
+            period_calendar: {
+                id: number | null;
+                name: string | null;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
             /** @description The branch or team it is about; its id is null once the branch was deleted. */
             branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted. */
+            ou: {
                 id: number | null;
                 name: string | null;
             } | null;
@@ -33343,8 +33976,10 @@ export interface components {
                  * @enum {string}
                  */
                 direction: "up" | "down";
-                cadences: ("week" | "month" | "quarter")[];
+                cadences: ("week" | "month" | "quarter" | "period")[];
                 by_branch: boolean;
+                /** @description It can be counted for a unit and every unit beneath it. */
+                by_ou: boolean;
                 counts_past: boolean;
             }[];
             people: {
@@ -33354,6 +33989,14 @@ export interface components {
             branches: {
                 id: number;
                 name: string;
+            }[];
+            calendars: {
+                id: number;
+                name: string;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
             }[];
             currency: string;
         };
@@ -33367,6 +34010,11 @@ export interface components {
             period_from: string;
             /** Format: date */
             period_to: string;
+            /** @description For the `period` cadence: the calendar period's name, such as 2026/27 Term 1. */
+            period_names: {
+                en?: string;
+                ar?: string;
+            } | null;
             /** @description The period isn't over, or wasn't when this was counted. */
             running: boolean;
             /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
@@ -33381,6 +34029,60 @@ export interface components {
             at: string | null;
             /** @description Currencies with amounts this number leaves out. */
             other_currencies: string[];
+        };
+        KpiPeriod: {
+            id: number;
+            /** @description The app's own name for it; null for one made in the settings. */
+            key: string | null;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+        };
+        KpiPeriodCalendar: {
+            id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            /** @description The app that keeps it in step with its own dates; null for one made in the settings. */
+            plugin: string | null;
+            /** @description KPIs counted by it, archived ones included. */
+            kpi_count: number;
+            periods: components["schemas"]["KpiPeriod"][];
+        };
+        KpiPeriodCalendarRequest: {
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Every period, none overlapping another. */
+            periods?: {
+                /** @description To keep a period already there. */
+                id?: number | null;
+                /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+                name: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /**
+                 * Format: date
+                 * @description Its first day.
+                 */
+                starts_on: string;
+                /**
+                 * Format: date
+                 * @description Its last day, included.
+                 */
+                ends_on: string;
+            }[];
         };
         KpiRecord: {
             id: number;
@@ -33410,9 +34112,23 @@ export interface components {
              */
             direction: "up" | "down";
             /** @enum {string} */
-            cadence: "week" | "month" | "quarter";
+            cadence: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: the calendar whose periods it is counted for. */
+            period_calendar: {
+                id: number | null;
+                name: string | null;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
             /** @description The branch or team it is about; its id is null once the branch was deleted. */
             branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted. */
+            ou: {
                 id: number | null;
                 name: string | null;
             } | null;
@@ -33472,12 +34188,16 @@ export interface components {
              */
             direction?: "up" | "down";
             /**
-             * @description How often there is a number: every `week`, `month` or `quarter`.
+             * @description How often there is a number: every `week`, `month` or `quarter`, or each `period` of a calendar.
              * @enum {string}
              */
-            cadence?: "week" | "month" | "quarter";
+            cadence?: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: a calendar from GET /api/kpis/calendars. */
+            period_calendar_id?: number | null;
             /** @description The branch or team it is about; the whole workspace when null. */
             branch_id?: number | null;
+            /** @description A unit it is about, counted with every unit beneath it. Not with `branch_id`. */
+            ou_id?: number | null;
             /** @description You, unless given. */
             owner_profile_id?: number | null;
             /** @description Show the number to everyone who sees KPIs. False by default for a counted KPI. */
@@ -33530,6 +34250,11 @@ export interface components {
             period_from: string;
             /** Format: date */
             period_to: string;
+            /** @description For the `period` cadence: the calendar period's name, such as 2026/27 Term 1. */
+            period_names: {
+                en?: string;
+                ar?: string;
+            } | null;
             /** @description The period isn't over, or wasn't when this was counted. */
             running: boolean;
             /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
@@ -36082,6 +36807,34 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             questions: components["schemas"]["PlatformField"][];
+        };
+        PlatformUpdatePreflightPlugin: {
+            name: string;
+            version: string;
+            core_constraint: string;
+            currently_loaded: boolean;
+            /** @enum {string} */
+            verdict: "quarantined" | "unaffected";
+            cause: string | null;
+            depends_on: string | null;
+            reason: string | null;
+        };
+        PlatformUpdatePreflightResponse: {
+            /** @enum {string} */
+            status: "ready" | "no_target" | "not_an_upgrade";
+            current_version: string;
+            target_version?: string;
+            /** @enum {string} */
+            target_source?: "latest" | "requested";
+            release_status?: string | null;
+            release_url?: string | null;
+            published_at?: string | null;
+            /** @enum {string} */
+            deployment?: "image" | "source" | "unknown";
+            plugins?: components["schemas"]["PlatformUpdatePreflightPlugin"][];
+            quarantine_count?: number;
+            sdk_checked?: boolean;
+            runbook?: string;
         };
         PlatformUpdateRequest: {
             /** @description The platform's name: text, or {en, ar}. */
@@ -39273,6 +40026,49 @@ export interface components {
         RelationshipTypeListResponse: {
             data: components["schemas"]["RelationshipType"][];
         };
+        RemoteCodeRequest: {
+            /** @description Lowercase hex SHA-256 of the one-time code. */
+            code_hash: string;
+        };
+        RemoteFrame: {
+            seq: number;
+            pairing: string;
+            /** @description Base64 ciphertext. */
+            frame: string;
+            /** Format: date-time */
+            at: string;
+        };
+        RemoteFrameRequest: {
+            pairing: string;
+            /** @description Base64 ciphertext, at most 256 KiB decoded. */
+            frame: string;
+        };
+        RemotePairRequest: {
+            device_id: number;
+            code: string;
+            /** @description This phone's name, 1 to 80 characters. */
+            name: string;
+            /** @description Base64, at most 4096 bytes decoded. */
+            public_key: string;
+        };
+        RemotePairing: {
+            id: string;
+            device_id: number;
+            device_name: string;
+            phone_name: string;
+            /** @description Base64, opaque to core. */
+            phone_public_key: string;
+            /** @enum {string} */
+            status: "pending" | "active";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            confirmed_at: string | null;
+            /** Format: date-time */
+            last_seen_at: string | null;
+            /** Format: date-time */
+            expires_at: string;
+        };
         RemoveWorkspaceTemplateExamplesResponse: {
             data: {
                 removed: number;
@@ -40290,6 +41086,22 @@ export interface components {
         SavedSignatureResponse: {
             data: components["schemas"]["SignatureAppearance"] | null;
         };
+        ScreenPrintRequest: {
+            /**
+             * @description The language the screen was shown in; Arabic prints right to left.
+             * @enum {string}
+             */
+            lang?: "en" | "ar";
+            /** @description The values the screen's selectors hold, printed under the header. */
+            selections?: {
+                label: string;
+                value: string;
+            }[];
+            /** @description What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300). */
+            content: {
+                [key: string]: unknown;
+            }[];
+        };
         SearchGroup: {
             type: string;
             label: components["schemas"]["SearchLabel"];
@@ -40816,7 +41628,7 @@ export interface components {
         SsoProvider: {
             provider_key: string;
             display_name: string;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names: {
                 [key: string]: string;
             };
@@ -41132,6 +41944,12 @@ export interface components {
         TagUpdateRequest: {
             name: string;
         };
+        TaskActivityResponse: {
+            /** @description The task's activity thread as Taskaat returns it, newest first. */
+            data: {
+                [key: string]: unknown;
+            };
+        };
         TaskAssignee: {
             /** @enum {string} */
             kind: "person" | "agent";
@@ -41147,6 +41965,19 @@ export interface components {
             /** @description A person's profile id or an agent's id in this workspace. */
             id: number;
         } | null;
+        TaskBoardCreateRequest: {
+            /** @description Up to 200 characters. */
+            name: string;
+            /** @description The short id prefix of the board's tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out. */
+            prefix?: string;
+        };
+        TaskBoardCreatedResponse: {
+            data: {
+                created: boolean;
+                /** @description The new board, or null when the list did not show it yet. */
+                board?: components["schemas"]["TaskBoardSummary"];
+            };
+        };
         TaskBoardResponse: {
             data: {
                 project: {
@@ -41180,10 +42011,26 @@ export interface components {
             done_count?: number;
             url: string;
         };
+        TaskBoardUpdateRequest: {
+            /** @description Up to 200 characters. */
+            name?: string;
+            /** @description 2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids. */
+            prefix?: string;
+        };
         TaskBoardsResponse: {
             data: {
                 boards: components["schemas"]["TaskBoardSummary"][];
             };
+        };
+        TaskChecklistAddRequest: {
+            text: string;
+        };
+        TaskChecklistUpdateRequest: {
+            text?: string;
+            done?: boolean;
+        };
+        TaskCommentRequest: {
+            body: string;
         };
         TaskCreateRequest: {
             /** @description The board: a Taskaat project prefix, slug or id. */
@@ -41254,6 +42101,14 @@ export interface components {
                 next_cursor?: string | null;
             };
         };
+        TaskMoveRequest: {
+            /** @description The destination board of this workspace: a Taskaat project prefix, slug or id. */
+            board: string;
+            /** @description A section id on the destination board. Without it the task lands with no section. */
+            section?: string;
+            /** @enum {string} */
+            column?: "todo" | "doing";
+        };
         TaskPerson: {
             ref: string;
             name: string;
@@ -41301,6 +42156,8 @@ export interface components {
         };
         TaskUpdateRequest: {
             title?: string;
+            /** @description Replaces the task's description (up to 20000 characters). */
+            description?: string;
             due_date?: string;
             /** @enum {string} */
             priority?: "rush" | "high" | "medium" | "low";
@@ -41741,6 +42598,7 @@ export interface components {
             /** @description Whether time against it is billable by default. */
             billable: boolean;
             proposal_item_id?: number | null;
+            /** @description The Taskaat task the code is for, if any. */
             taskaat_task_ref?: string | null;
             contact_id?: number | null;
             position: number;
@@ -41859,6 +42717,17 @@ export interface components {
                 /** @description The billable part. */
                 billable_minutes: number;
             }[];
+        };
+        TimeTaskCodeRequest: {
+            /** @description The Taskaat task, such as `ABC-12`. */
+            taskaat_task_ref: string;
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Whether a new code's time is billable by default. False when left out. */
+            billable?: boolean;
         };
         TimeTimerRequest: {
             /** @description What the time is for: an open code. */
@@ -42629,6 +43498,42 @@ export interface components {
             events?: string[];
             /** @description Send the record too, as its owner may see it. Off: the kind, the id and a link. */
             full_record?: boolean;
+        };
+        WhityIdConnectCompleteRequest: {
+            /** @description The one-time code Whity ID sent back to /admin/settings/whity-id/connected. */
+            code: string;
+            /** @description The state sent back with the code; it must match the connect this operator started. */
+            state: string;
+        };
+        WhityIdConnectResponse: {
+            data: {
+                url: string;
+            };
+        };
+        WhityIdConnection: {
+            connected: boolean;
+            /** @description The Whity ID this installation connects to. */
+            whity_id: string;
+            /** @description Where Whity ID returns the operator. */
+            return_uri: string;
+            /** @description MCP_OAUTH_ISSUER is set, so it decides the issuer. */
+            set_by_environment: boolean;
+            environment_issuer?: string | null;
+            issuer?: string;
+            client_id?: string;
+            instance_id?: string | null;
+            provider_id?: number | null;
+            connected_at?: string;
+            /** @description Whity ID's answer to the last check (connected, waiting, check_failed, switched_off), or unreachable / provider_missing from here. */
+            status?: string | null;
+            /** @description Why, in plain words, when not connected. */
+            reason?: string | null;
+            checked_at?: string | null;
+            /** @description After a disconnect: whether Whity ID confirmed it. */
+            switched_off?: boolean;
+        };
+        WhityIdConnectionResponse: {
+            data: components["schemas"]["WhityIdConnection"];
         };
         WorkspaceCodePlugin: {
             /** @description The plugin's name */
@@ -52888,6 +53793,83 @@ export interface operations {
             };
         };
     };
+    get_api_v1_ai_usage: {
+        parameters: {
+            query?: {
+                /** @description A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's AI usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsageResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description since is not a date, or outside the allowed range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_app_messages: {
         parameters: {
             query?: {
@@ -54063,6 +55045,8 @@ export interface operations {
                 to?: string;
                 /** @description 1 adds event codes, ids and IP addresses */
                 technical?: string;
+                /** @description csv (the default) or ndjson */
+                format?: "csv" | "ndjson";
             };
             header?: never;
             path?: never;
@@ -54070,13 +55054,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The CSV, UTF-8 with a byte order mark */
+            /** @description The CSV, UTF-8 with a byte order mark, or with format=ndjson one JSON object per line */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "text/csv": string;
+                    "application/x-ndjson": string;
                 };
             };
             /** @description Missing or invalid authentication */
@@ -54115,7 +55100,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Too many entries to export at once */
+            /** @description Too many entries to export at once, or an unknown format */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -97931,6 +98916,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -101116,6 +102110,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Greeting"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Not found */
@@ -108893,6 +109896,354 @@ export interface operations {
             };
         };
     };
+    get_api_v1_kpis_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"][];
+                        can: {
+                            manage: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_kpis_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPeriodCalendarRequest"];
+            };
+        };
+        responses: {
+            /** @description The calendar */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace has as many calendars as it can */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_kpis_calendars_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPeriodCalendarRequest"];
+            };
+        };
+        responses: {
+            /** @description The calendar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app keeps this calendar */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_kpis_calendars_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A KPI is counted by it, or an app keeps it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_kpis_choices: {
         parameters: {
             query?: never;
@@ -113564,6 +114915,167 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_assistant_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hand-offs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTaskListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_assistant_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Where it stands */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTaskResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The assistant is not on in this workspace, or is paused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An unknown kind */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_audit_logs: {
         parameters: {
             query?: {
@@ -113833,6 +115345,71 @@ export interface operations {
                 };
             };
             /** @description You aren't away */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_briefing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lines */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -130184,6 +131761,83 @@ export interface operations {
             };
         };
     };
+    get_api_v1_platform_version_preflight: {
+        parameters: {
+            query?: {
+                /** @description The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream. */
+                target?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUpdatePreflightResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `target` is not a MAJOR.MINOR.PATCH version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_plugin_frames_feature_token: {
         parameters: {
             query?: never;
@@ -143064,6 +144718,942 @@ export interface operations {
             };
         };
     };
+    post_api_v1_remote_desktop_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a lowercase hex SHA-256 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_desktop_pairings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pairings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_remote_desktop_pairings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or already gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_desktop_pairings_id_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pairing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's live pairings */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_desktop_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many phones took it */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            sent: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_frames: {
+        parameters: {
+            query?: {
+                /** @description The last seq the caller has; 0 to start. */
+                after?: number;
+                /** @description Seconds to wait when nothing is waiting, 0 to 25. */
+                wait?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frames */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemoteFrame"][];
+                        next: number;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description after or wait is not a whole number */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_frames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteFrameRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            seq: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's live pairings */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The pairing is not confirmed yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Over 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a pairing id, or not base64 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many frames; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_phone_pairings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pairings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_phone_pairings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemotePairRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending pairing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The desktop has 10 pairings already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A wrong, used or expired code, or a value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_remote_phone_pairings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or already gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_subscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hub, topic and token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            hub: string;
+                            topic: string;
+                            token: string;
+                            expires_in: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No live hub here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_reports: {
         parameters: {
             query?: never;
@@ -147622,6 +150212,113 @@ export interface operations {
             };
         };
     };
+    post_api_v1_screens_featureid_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                featureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF, named after the screen and the day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such screen for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The screen opted out of printing, or the snapshot is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_search: {
         parameters: {
             query: {
@@ -150926,6 +153623,120 @@ export interface operations {
             };
         };
     };
+    post_api_v1_tasks_boards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskBoardCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardCreatedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A missing name, a malformed prefix, or Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_tasks_boards_board: {
         parameters: {
             query?: never;
@@ -150984,6 +153795,122 @@ export interface operations {
             };
             /** @description The workspace is not connected to Taskaat, or the connection lapsed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_tasks_boards_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskBoardUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such board */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing to change, a malformed prefix, or Taskaat's reason */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -151126,6 +154053,660 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TaskUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused, with Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_task_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChecklistAddRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, with its checklist in `milestones` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_tasks_task_checklist_index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+                index: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_tasks_task_checklist_index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+                index: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChecklistUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing to change */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_tasks_task_comments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The activity thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskActivityResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_task_comments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The activity thread */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskActivityResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No comment text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_task_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskMoveRequest"];
             };
         };
         responses: {
@@ -154815,6 +158396,8 @@ export interface operations {
             query?: {
                 /** @description `true` to include closed codes. */
                 closed?: string;
+                /** @description Only the codes tied to this Taskaat task, such as `ABC-12`. */
+                taskaat_task_ref?: string;
             };
             header?: never;
             path?: never;
@@ -155089,6 +158672,8 @@ export interface operations {
                 profile_id?: string;
                 /** @description Only time against this code. */
                 time_code_id?: number;
+                /** @description Only time against the codes tied to this Taskaat task, such as `ABC-12`. */
+                taskaat_task_ref?: string;
                 /** @description `true` or `false`: only billable, or only not billable, time. */
                 billable?: string;
             };
@@ -155571,6 +159156,106 @@ export interface operations {
                 };
             };
             /** @description Someone else's time needs time:read:all */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_time_task_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeTaskCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description The task's code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TimeCode"];
+                    };
+                };
+            };
+            /** @description The new code for the task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TimeCode"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -159056,6 +162741,380 @@ export interface operations {
             };
             /** @description Send it again in a moment */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_whity_id_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Whity ID connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhityIdConnectionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the operator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not connected to Whity ID */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_whity_id_connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to approve the connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhityIdConnectResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the operator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This installation cannot connect as configured */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_whity_id_connect_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhityIdConnectCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description The Whity ID connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhityIdConnectionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the operator who started connecting */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Expired, or not started here */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Whity ID did not connect this installation */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_whity_id_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Whity ID connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhityIdConnectionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the operator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_whity_id_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhityIdConnectionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not the operator */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

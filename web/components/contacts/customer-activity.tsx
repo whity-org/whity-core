@@ -94,7 +94,7 @@ export function CustomerActivity({ contactId }: { contactId: number }) {
                   return (
                     <li key={item.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                       {href !== null ? (
-                        <Link href={href} className="text-primary hover:underline">
+                        <Link href={href} className="text-link hover:underline">
                           {label}
                         </Link>
                       ) : (

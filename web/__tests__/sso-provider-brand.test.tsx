@@ -8,25 +8,25 @@ import { ProviderIcon, providerName } from '@/components/sso-login-buttons';
  * configuration alone. display_name stays the fallback.
  */
 describe('sign-in provider brand', () => {
-  const nuqta = {
+  const orbit = {
     provider_key: 'whity_id',
-    display_name: 'Nuqta',
-    display_names: { ar: 'نقطة', en: 'Nuqta', pt: 'Nuqta PT' },
-    icon_url: '/brand/nuqta.svg',
+    display_name: 'Orbit',
+    display_names: { ar: 'مدار', en: 'Orbit', pt: 'Orbit PT' },
+    icon_url: '/brand/orbit.svg',
   };
 
   it('picks the name in the reader’s language, then its base language, then display_name', () => {
-    expect(providerName(nuqta, 'ar')).toBe('نقطة');
-    expect(providerName(nuqta, 'pt-BR')).toBe('Nuqta PT');
-    expect(providerName(nuqta, 'fr')).toBe('Nuqta');
-    expect(providerName(nuqta, null)).toBe('Nuqta');
+    expect(providerName(orbit, 'ar')).toBe('مدار');
+    expect(providerName(orbit, 'pt-BR')).toBe('Orbit PT');
+    expect(providerName(orbit, 'fr')).toBe('Orbit');
+    expect(providerName(orbit, null)).toBe('Orbit');
     expect(providerName({ provider_key: 'google', display_name: 'Google' }, 'ar')).toBe('Google');
     expect(providerName({ provider_key: 'google', display_name: 'Google', display_names: { ar: '  ' } }, 'ar')).toBe('Google');
   });
 
   it('shows the provider’s own icon instead of the built-in one', () => {
-    const { container } = render(<ProviderIcon providerKey="whity_id" iconUrl={nuqta.icon_url} />);
-    expect(container.querySelector('img')?.getAttribute('src')).toBe('/brand/nuqta.svg');
+    const { container } = render(<ProviderIcon providerKey="whity_id" iconUrl={orbit.icon_url} />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('/brand/orbit.svg');
   });
 
   it('keeps the built-in icon when the provider has none', () => {

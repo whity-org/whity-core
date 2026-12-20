@@ -87,6 +87,7 @@ const GROUP_OF: Readonly<Record<string, GroupId>> = {
   bookings: 'data',
   'feature-flags': 'advanced',
   'error-tracking': 'advanced',
+  'ai-models': 'advanced',
 };
 
 const GROUP_ORDER: GroupId[] = ['mine', 'here', 'workspace', 'security', 'email', 'data', 'platform', 'advanced'];
@@ -196,6 +197,7 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   translations: 'text',
   'feature-flags': 'trigger',
   'error-tracking': 'error',
+  'ai-models': 'robot',
   devices: 'desktop',
   'document-themes': 'branding',
   'document-stamps': 'approval',

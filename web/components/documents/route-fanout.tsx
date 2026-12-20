@@ -456,7 +456,7 @@ export function RouteFanout({
               <button
                 type="button"
                 onClick={() => setExpandedChains(true)}
-                className="mt-2 text-xs text-primary underline"
+                className="mt-2 text-xs text-link underline"
               >
                 {t('routing.fanout.chains.showAll', 'Show the remaining {count} branches', {
                   count: chains.length - visibleChains.length,

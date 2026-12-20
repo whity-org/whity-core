@@ -86,7 +86,7 @@ Plugin items keep their own `group` (default `plugins`, after the core groups).
 
 ## 4. Decisions for the owner
 
-Asked one at a time through the orchestrator.
+Asked one at a time through the maintainers.
 
 - **D1 Settings structure.** The app map lists Settings as a sidebar group of four items; the owner asked to "unify settings". Recommended: one Settings entry opening a settings area with its own grouped sub-nav (Workspace, Sign-in and security, Email, Data, Advanced), and the personal account in the user menu.
 - **D2 "Ask an agent" in ⌘K.** 2.1c says the last row hands the words to an agent that comes back with a proposal. Whity has no agent of its own: agents are outside MCP clients. Options: (a) build an in-product agent, (b) show the row and send the request to a connected agent as a task, (c) show the row only when one is connected, otherwise "Connect an agent". Recommended: (c) now, (a) later as a paid service.

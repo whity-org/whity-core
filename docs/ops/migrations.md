@@ -115,7 +115,8 @@ PostgreSQL in the dialect shards.
 
 ### When a baseline migration changes
 
-Migrations that have shipped must not change. If one does, its fingerprint no
+A migration that has been applied anywhere must not change (see
+[Always](#always)). If one does, its fingerprint no
 longer matches: `migrate run` refuses the baseline and replays instead (and
 says so), and CI fails (`php scripts/migration-baseline.php check` and the
 equivalence test) until the baseline is made again.
@@ -151,6 +152,13 @@ A migration is a file `database/migrations/NNN_snake_case.php` with a class in
 
 ### Always
 
+- **Forward only.** A migration that has been applied anywhere is never
+  edited. Once it is merged to `develop`, assume it has run on staging and on
+  installs: they record it by name and will not run it again, so an edit never
+  reaches them and leaves their schema different from a fresh install's. To fix
+  or change it, ship a **new** migration that moves the schema forward and is
+  idempotent, so it is safe on databases that ran the old one and on those that
+  did not.
 - **Idempotent.** It must be safe to run twice, because a failed run is fixed
   by running again. `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX … IF NOT EXISTS`,
   `ADD COLUMN IF NOT EXISTS`, `DROP … IF EXISTS`, `INSERT … ON CONFLICT DO NOTHING`.
@@ -280,7 +288,7 @@ Migration numbers are three digits and must be unique and in order: the number
 is the order they run in, and every install records each one by its file name.
 
 - **Ask before you number.** Parallel lanes would otherwise pick the same next
-  number. The orchestrator session hands out numbers (and SDK minors) per lane
+  number. The maintainers hand out numbers (and SDK minors) per lane
   before a whity-core PR is opened, and keeps the list of who holds which.
 - **CI checks it.** `scripts/ci-migration-number-collision.php` (the
   history-guards job) fails a branch whose new migration reuses a number
@@ -289,6 +297,7 @@ is the order they run in, and every install records each one by its file name.
   renamed.
 - **A number that will never be used** (reserved and then not needed) is
   listed in `$permanentlySkipped` in `tests/Database/MigrationSchemaTest.php`
-  with its reason, once the orchestrator confirms nothing holds it.
+  with its reason, once the maintainers confirm nothing holds it.
+  Only the orchestrator adds to that list; a skipped number is never reused.
 - **Never renumber or rename a merged migration.** Installs have recorded it
   by name; a new name runs it again.

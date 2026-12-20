@@ -8,7 +8,7 @@ The editor is designed (section 18, decisions E.1–E.39, the Document editor ca
 
 ## M0 · Survey and server proposal (no feature code)
 
-1. Read `docs/design/HANDOFF.md`, `00-decision-register.md`, section 12, section 18, `handoff/editor/README.md` and `whity-document.ts`.
+1. Read `00-decision-register.md`, section 12, section 18, `handoff/editor/README.md` and `whity-document.ts`.
 2. Survey the repository: the apps, `packages/ui`, `packages/tokens` (or `src/design/tokens`), the documents and templates code behind `/admin/documents`, Whity Render, the MCP server, AI principals and permissions.
 3. Write `docs/design/IMPLEMENTATION-NOTES.md`:
    - **Foundation status:** which of section 12's items 1–12 are done, partly done or missing.

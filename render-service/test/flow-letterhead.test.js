@@ -54,6 +54,17 @@ describe('letterhead', () => {
     expect(branded).toContain('--flow-title: #b74c05;');
   });
 
+  test('an Arabic letterhead keeps an email address in one isolate (WHIT-1624)', () => {
+    const payload = doc(
+      [{ type: 'letterhead', start: { name: 'مثال', lines: ['البريد: irb@example.edu · هاتف +962 6 123'] } }],
+      { direction: 'rtl' }
+    );
+    expect(validateFlowPayload(payload)).toBeNull();
+    const html = body(payload);
+    expect(html).toContain('<bdi>irb@example.edu</bdi>');
+    expect(html).not.toContain('<bdi>irb</bdi>');
+  });
+
   test('either side may be left out', () => {
     expect(validateFlowPayload(doc([{ type: 'letterhead', end: { title: 'Statement' } }]))).toBeNull();
     expect(body(doc([{ type: 'letterhead', end: { title: 'Statement' } }]))).toContain('class="flow-letterhead-start"></div>');

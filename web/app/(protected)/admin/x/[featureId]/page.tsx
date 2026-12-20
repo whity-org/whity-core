@@ -1,6 +1,7 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import type { PluginFeature } from '@/lib/plugin-features';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
 import {
@@ -11,6 +12,11 @@ import { CrudScreen } from '@/components/plugin/crud-screen';
 import { ActionScreen } from '@/components/plugin/action-screen';
 import { EmbedScreen } from '@/components/plugin/embed-screen';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
+import {
+  PrintCollector,
+  PrintCollectorProvider,
+  PrintScreenButton,
+} from '@/components/plugin/blocks/print-snapshot';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Skeleton } from '@whity/ui/skeleton';
 import { AccessDenied } from '@/components/ui/access-denied';
@@ -86,6 +92,30 @@ function PluginAccessBanner() {
   );
 }
 
+/**
+ * A `screen: 'blocks'` feature, with "Print or save as PDF" unless its plugin
+ * opted out (#2864): the button prints what the blocks below show right now.
+ */
+function BlocksScreen({ feature, urlQuery }: { feature: PluginFeature; urlQuery: string }) {
+  const t = useTranslation('plugin');
+  // One collector per screen, kept across renders.
+  const [collector] = useState(() => new PrintCollector());
+  const printable = feature.print?.printable !== false;
+  const renderer = <BlockRenderer blocks={feature.blocks ?? []} urlQuery={urlQuery} />;
+  return (
+    <div className="space-y-8">
+      <AdminHeader
+        title={feature.label}
+        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
+          plugin: feature.plugin,
+        })}
+        action={printable ? <PrintScreenButton featureId={feature.id} collector={collector} /> : undefined}
+      />
+      {printable ? <PrintCollectorProvider collector={collector}>{renderer}</PrintCollectorProvider> : renderer}
+    </div>
+  );
+}
+
 function PluginFeatureScreen() {
   // Client pages read dynamic segments via useParams (Next 16 app router).
   // The single [featureId] segment is always a string, but the hook's honest
@@ -94,6 +124,9 @@ function PluginFeatureScreen() {
   const featureId = Array.isArray(params.featureId)
     ? params.featureId[0]
     : params.featureId;
+  // #2861: a blocks screen's selectors keep their values in the URL, so a
+  // filtered screen can be bookmarked, shared or linked to.
+  const urlQuery = useSearchParams()?.toString() ?? '';
 
   const { features, isLoading } = usePluginFeatures();
   // The `plugin` domain, not `admin`: this screen is the host every plugin
@@ -159,17 +192,7 @@ function PluginFeatureScreen() {
   }
 
   if (feature.screen === 'blocks') {
-    return (
-      <div className="space-y-8">
-        <AdminHeader
-          title={feature.label}
-          description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-            plugin: feature.plugin,
-          })}
-        />
-        <BlockRenderer blocks={feature.blocks ?? []} />
-      </div>
-    );
+    return <BlocksScreen feature={feature} urlQuery={urlQuery} />;
   }
 
   return (

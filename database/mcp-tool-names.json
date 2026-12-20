@@ -413,6 +413,10 @@
   "get_api_agent_presets": {
     "ar": "عرض نماذج الوكلاء الجاهزة"
   },
+  "get_api_ai_usage": {
+    "en": "See the workspace's AI usage",
+    "ar": "عرض استخدام الذكاء الاصطناعي في مساحة العمل"
+  },
   "get_api_agents": {
     "ar": "عرض وكلاء مساحة العمل"
   },
@@ -1256,6 +1260,10 @@
   "get_api_platform_version_latest": {
     "en": "Check whether a newer Whity release is available",
     "ar": "مقارنة الإصدار الحالي بأحدث إصدار"
+  },
+  "get_api_platform_version_preflight": {
+    "en": "See what updating Whity to a version would do",
+    "ar": "عرض ما سيحدث عند تحديث Whity إلى إصدار"
   },
   "get_api_plugins": {
     "en": "List all plugins",
@@ -2640,6 +2648,10 @@
     "en": "Export a draft theme for another tool",
     "ar": "تصدير مسودة مظهر لأداة أخرى"
   },
+  "post_api_time_task_code": {
+    "en": "Find or add the time code for a task",
+    "ar": "إيجاد رمز الوقت لمهمة أو إضافته"
+  },
   "post_api_time_window_types": {
     "en": "Add a period kind, or adopt a built-in one",
     "ar": "إضافة نوع فترة"
@@ -3452,6 +3464,22 @@
     "en": "Count a KPI now",
     "ar": "حساب مؤشر أداء الآن"
   },
+  "get_api_kpis_calendars": {
+    "en": "List period calendars",
+    "ar": "عرض تقاويم الفترات"
+  },
+  "post_api_kpis_calendars": {
+    "en": "Add a period calendar",
+    "ar": "إضافة تقويم فترات"
+  },
+  "put_api_kpis_calendars_id": {
+    "en": "Change a period calendar",
+    "ar": "تعديل تقويم فترات"
+  },
+  "delete_api_kpis_calendars_id": {
+    "en": "Remove a period calendar",
+    "ar": "حذف تقويم فترات"
+  },
   "get_api_time_codes": {
     "en": "List time codes",
     "ar": "عرض رموز الوقت"
@@ -4019,5 +4047,25 @@
   "get_api_platform_customers": {
     "en": "List the platform's customers",
     "ar": "عرض عملاء المنصة"
+  },
+  "get_api_whity_id_connection": {
+    "en": "See this installation's Whity ID connection",
+    "ar": "عرض ربط هذا التثبيت بـ Whity ID"
+  },
+  "post_api_whity_id_connect": {
+    "en": "Start connecting to Whity ID",
+    "ar": "بدء الربط بـ Whity ID"
+  },
+  "post_api_whity_id_connect_complete": {
+    "en": "Finish connecting to Whity ID",
+    "ar": "إكمال الربط بـ Whity ID"
+  },
+  "post_api_whity_id_check": {
+    "en": "Check the Whity ID connection again",
+    "ar": "التحقق من الربط بـ Whity ID مرة أخرى"
+  },
+  "delete_api_whity_id_connection": {
+    "en": "Disconnect from Whity ID",
+    "ar": "فصل الربط بـ Whity ID"
   }
 }

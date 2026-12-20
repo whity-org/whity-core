@@ -17,6 +17,18 @@ class SchemaBuilderTest extends TestCase
         $this->assertEquals('1.0.0', $spec['info']['version']);
     }
 
+    /**
+     * WHIT-299: the server is relative, so the committed spec does not depend
+     * on the machine that generated it, and paths keep their full prefix.
+     */
+    public function testServerIsRelativeToTheServingHost(): void
+    {
+        $spec = (new SchemaBuilder('Test API', '1.0.0'))->build();
+
+        $this->assertSame('/', $spec['servers'][0]['url']);
+        $this->assertCount(1, $spec['servers']);
+    }
+
     public function testAddPathWithMethod(): void
     {
         $builder = new SchemaBuilder('Test API', '1.0.0');

@@ -30,12 +30,12 @@ final class AgentPresetRegistryTest extends TestCase
         }
     }
 
-    public function testCoreShipsSixPresetsInBothLanguages(): void
+    public function testCoreShipsSevenPresetsInBothLanguages(): void
     {
         $presets = (new AgentPresetRegistry())->all();
 
         self::assertSame(
-            ['core.billing-assistant', 'core.document-drafter', 'core.finance-clerk', 'core.front-desk', 'core.hr-assistant', 'core.sales-assistant'],
+            ['core.billing-assistant', 'core.document-drafter', 'core.finance-clerk', 'core.front-desk', 'core.hr-assistant', 'core.sales-assistant', 'core.whity-assistant'],
             array_column($presets, 'key'),
         );
         foreach ($presets as $preset) {
@@ -130,7 +130,7 @@ final class AgentPresetRegistryTest extends TestCase
         $preset = $registry->find(1, 'hello-world.greeter');
         self::assertSame('Greeter', $preset['name'] ?? null);
         self::assertSame('مرحِّب', $preset['name_ar'] ?? null);
-        self::assertCount(7, $registry->forTenant(1));
+        self::assertCount(8, $registry->forTenant(1));
 
         $registry->unregisterPlugin('Plugins\HelloWorld\HelloWorldPlugin');
         self::assertNull($registry->find(1, 'hello-world.greeter'));
@@ -140,7 +140,7 @@ final class AgentPresetRegistryTest extends TestCase
     public static function badPluginPresets(): iterable
     {
         yield 'a write starting Allowed' => [['grant' => ['documents:issue' => 'allow']], "can't start Allowed"];
-        yield "another plugin's toolset" => [['toolsets' => ['elmak.invoices']], "another plugin's"];
+        yield "another plugin's toolset" => [['toolsets' => ['learnco.invoices']], "another plugin's"];
         yield 'an unknown core toolset' => [['toolsets' => ['core.nowhere']], 'not a core toolset'];
         yield 'an unknown permission' => [['grant' => ['nothing:read' => 'allow']], "doesn't exist"];
     }

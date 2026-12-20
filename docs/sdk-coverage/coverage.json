@@ -1,7 +1,7 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.221.0",
-    "core_version": "0.2.37",
+    "sdk_version": "1.232.0",
+    "core_version": "0.2.38",
     "updated": "2026-12-20",
     "ratings": {
         "full": "A plugin can read, change, react to and extend this area through a published SDK contract.",
@@ -1091,6 +1091,10 @@
                 {
                     "what": "Contribute\\WorkspaceMetrics: a plugin's own numbers as KPIs with targets, counted every night and shown only to people who hold the data's permission, with Metrics\\Metric, MetricRequest and MetricValue",
                     "since": "1.221"
+                },
+                {
+                    "what": "KPIs by the workspace's own periods (terms, fiscal years) with Metrics\\Metric::PERIOD and the Metrics\\PeriodCalendars host service a plugin keeps its calendar in step with, and for a unit with the units beneath it with Metrics\\CountsByOu",
+                    "since": "1.224"
                 }
             ],
             "missing": [
@@ -1790,6 +1794,18 @@
                 {
                     "what": "Screens for a workspace's customers in their customer area at /@handle (a tab, a Home card or a page), on routes declared customer, with CustomerCall and CustomerIsolationTestCase (Contribute PluginCustomerScreensInterface)",
                     "since": "1.174"
+                },
+                {
+                    "what": "Live updates for plugin data: a plugin declares topics with the permission needed to hear them (Contribute\\PluginLiveTopicsInterface) and says one changed with PluginScope::liveUpdates() (Live\\LiveUpdates); data-bound blocks follow a topic with liveTopic, poll with refreshSeconds when the line is not open, and say how old their data is",
+                    "since": "1.223"
+                },
+                {
+                    "what": "Cascading selectors: a selector filtered by another (params), a default selection (default, defaultField), an All option (allowAll), and selections kept in the screen's URL (syncToUrl)",
+                    "since": "1.231"
+                },
+                {
+                    "what": "Print or save a blocks screen as a dated PDF snapshot of what the person sees, made with their own session; printable false opts a screen out and printOrientation picks the paper",
+                    "since": "1.232"
                 }
             ],
             "missing": [
@@ -1932,6 +1948,14 @@
                 {
                     "what": "MCP connections, read without secrets, and connection events",
                     "since": "1.79"
+                },
+                {
+                    "what": "Connected AI apps: McpConnections::apps(), recorded on first use, with mcp.app.connected and mcp.app.revoked",
+                    "since": "1.228"
+                },
+                {
+                    "what": "Ai\\Models host service: ask the Anthropic, Google Gemini or local model the workspace can use, by tier or model id, with tools returned and never run, streaming, token counts and usage counted per workspace; Testing\\FakeModels",
+                    "since": "1.222"
                 }
             ],
             "missing": [],

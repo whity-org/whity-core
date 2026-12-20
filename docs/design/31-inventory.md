@@ -198,7 +198,7 @@ The printed copies are documents issued through the existing issuing service wit
 
 ### 4.4 Contacts
 
-Suppliers and customers are core contacts (`is_supplier`, `is_customer`). Inventory adds to the contact page: "Supplies" (supplier items and prices), "Purchase orders" and "Sales orders" tabs, as tabs on the contact record page. No second address book. Archiving a contact with open orders asks first. KeyHub's component suppliers (already contacts, WHIT-1209) can link to items with no changes.
+Suppliers and customers are core contacts (`is_supplier`, `is_customer`). Inventory adds to the contact page: "Supplies" (supplier items and prices), "Purchase orders" and "Sales orders" tabs, as tabs on the contact record page. No second address book. Archiving a contact with open orders asks first. Northwind's component suppliers (already contacts, WHIT-1209) can link to items with no changes.
 
 ### 4.5 Whity Pay
 
@@ -243,7 +243,7 @@ The Stock assistant preset (AI.2) gets these tools, the below-reorder and expiri
 
 ## 5. Screens
 
-The designs already cover most of it. What is missing goes to the brand team as one ask (`brand-asks/brand-ask-inventory.md`, 19 November 2026).
+The designs already cover most of it. What is missing goes to the brand team as one ask (19 November 2026).
 
 | Screen | Card | State |
 | --- | --- | --- |
@@ -344,7 +344,7 @@ The build work goes into a new Taskaat section, "Inventory in core", one task pe
 
 ## 8. Build plan, before v0.2.40
 
-Each phase is one pull request (or two where marked), merged on green, with its migration numbers from the reserved set and its SDK minor from the orchestrator. Every phase ships its SDK surface, its MCP read tools, tests (unit, real-engine on both dialects, cross-tenant rows, RBAC on every route) and English and Arabic strings. Release numbers are a target; a phase can land in the next release.
+Each phase is one pull request (or two where marked), merged on green, with its migration numbers from the reserved set and its SDK minor from the maintainers. Every phase ships its SDK surface, its MCP read tools, tests (unit, real-engine on both dialects, cross-tenant rows, RBAC on every route) and English and Arabic strings. Release numbers are a target; a phase can land in the next release.
 
 | Phase | Release | What | Migrations | Screens |
 | --- | --- | --- | --- | --- |

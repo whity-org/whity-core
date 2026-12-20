@@ -148,6 +148,7 @@ final class CoreApiSchemas
             self::planRoutes(),
             self::billingRoutes(),
             self::subscriptionRoutes(),
+            self::aiUsageRoutes(),
             self::featureRoutes(),
             self::documentSourceRoutes(),
             self::documentCollabRoutes(),
@@ -195,6 +196,7 @@ final class CoreApiSchemas
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
+            RemoteApiSchemas::routes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -3154,8 +3156,8 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/audit-logs/export', 'audit:read', [
-                'summary' => 'The matching audit entries as a CSV',
-                'description' => 'The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.',
+                'summary' => 'The matching audit entries as a CSV or NDJSON file',
+                'description' => 'The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.',
                 'tags' => ['audit-logs'],
                 'parameters' => [
                     self::queryParam('actor', 'integer', 'Filter by actor user id'),
@@ -3167,13 +3169,17 @@ final class CoreApiSchemas
                     self::queryParam('from', 'string', 'Inclusive ISO-8601 lower bound'),
                     self::queryParam('to', 'string', 'Inclusive ISO-8601 upper bound'),
                     self::queryParam('technical', 'string', '1 adds event codes, ids and IP addresses'),
+                    ['name' => 'format', 'in' => 'query', 'required' => false, 'description' => 'csv (the default) or ndjson', 'schema' => ['type' => 'string', 'enum' => ['csv', 'ndjson'], 'default' => 'csv']],
                 ],
                 'responses' => [
                     200 => [
-                        'description' => 'The CSV, UTF-8 with a byte order mark',
-                        'content' => ['text/csv' => ['schema' => ['type' => 'string']]],
+                        'description' => 'The CSV, UTF-8 with a byte order mark, or with format=ndjson one JSON object per line',
+                        'content' => [
+                            'text/csv' => ['schema' => ['type' => 'string']],
+                            'application/x-ndjson' => ['schema' => ['type' => 'string']],
+                        ],
                     ],
-                    422 => self::errorResponse('Too many entries to export at once'),
+                    422 => self::errorResponse('Too many entries to export at once, or an unknown format'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -3795,6 +3801,21 @@ final class CoreApiSchemas
                         'The renderer state, with a plain sentence and the exact fix when it is not ready',
                         'PlatformRendererResponse'
                     ),
+                ] + self::authErrors(),
+            ]),
+            // WHIT-587: the update pre-flight. Read-only; nothing is applied.
+            self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
+                'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
+                'tags' => ['platform-ops'],
+                'parameters' => [
+                    self::queryParam('target', 'string', 'The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse(
+                        'The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast',
+                        'PlatformUpdatePreflightResponse'
+                    ),
+                    422 => self::errorResponse('`target` is not a MAJOR.MINOR.PATCH version'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/platform/version/latest', 'settings:manage', [
@@ -5322,6 +5343,38 @@ final class CoreApiSchemas
                     'checked_at' => self::str(true),
                 ], ['state', 'message']),
             ], ['data']),
+            // WHIT-1623: Connect to Whity ID.
+            'WhityIdConnection' => self::object([
+                'connected' => self::bool(),
+                'whity_id' => array_merge(self::str(), ['description' => 'The Whity ID this installation connects to.']),
+                'return_uri' => array_merge(self::str(), ['description' => 'Where Whity ID returns the operator.']),
+                'set_by_environment' => array_merge(self::bool(), ['description' => 'MCP_OAUTH_ISSUER is set, so it decides the issuer.']),
+                'environment_issuer' => self::str(true),
+                'issuer' => self::str(),
+                'client_id' => self::str(),
+                'instance_id' => self::str(true),
+                'provider_id' => ['type' => 'integer', 'nullable' => true],
+                'connected_at' => self::str(),
+                'status' => array_merge(self::str(true), ['description' => 'Whity ID\'s answer to the last check (connected, '
+                    . 'waiting, check_failed, switched_off), or unreachable / provider_missing from here.']),
+                'reason' => array_merge(self::str(true), ['description' => 'Why, in plain words, when not connected.']),
+                'checked_at' => self::str(true),
+                'switched_off' => array_merge(self::bool(), ['description' => 'After a disconnect: whether Whity ID confirmed it.']),
+            ], ['connected', 'whity_id', 'return_uri', 'set_by_environment']),
+            'WhityIdConnectionResponse' => self::object([
+                'data' => ['$ref' => '#/components/schemas/WhityIdConnection'],
+            ], ['data']),
+            'WhityIdConnectResponse' => self::object([
+                'data' => self::object(['url' => self::str()], ['url']),
+            ], ['data']),
+            'WhityIdConnectCompleteRequest' => self::object([
+                'code' => array_merge(self::str(), [
+                    'description' => 'The one-time code Whity ID sent back to /admin/settings/whity-id/connected.',
+                ]),
+                'state' => array_merge(self::str(), [
+                    'description' => 'The state sent back with the code; it must match the connect this operator started.',
+                ]),
+            ], ['code', 'state']),
             'StoreConnectCompleteRequest' => self::object([
                 'code' => array_merge(self::str(), [
                     'description' => 'The authorization code Whity ID sent back to /admin/plugins/store/connect.',
@@ -5401,6 +5454,18 @@ final class CoreApiSchemas
                 'labels' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'color' => self::str(true)], ['id', 'name'])],
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
             ], ['project', 'columns', 'tasks'])),
+            'TaskBoardCreateRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+                'prefix' => array_merge(self::str(), ['description' => 'The short id prefix of the board\'s tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out.']),
+            ], ['name']),
+            'TaskBoardUpdateRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+                'prefix' => array_merge(self::str(), ['description' => '2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids.']),
+            ], []),
+            'TaskBoardCreatedResponse' => self::dataEnvelope(self::object([
+                'created' => self::bool(),
+                'board' => array_merge(['$ref' => '#/components/schemas/TaskBoardSummary'], ['nullable' => true, 'description' => 'The new board, or null when the list did not show it yet.']),
+            ], ['created'])),
             'TaskListResponse' => self::dataEnvelope(self::object([
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
                 'next_cursor' => self::str(true),
@@ -5449,11 +5514,24 @@ final class CoreApiSchemas
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
+                'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
                 'due_date' => self::str(),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
+            'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
+            'TaskChecklistUpdateRequest' => self::object([
+                'text' => self::str(),
+                'done' => self::bool(),
+            ], []),
+            'TaskCommentRequest' => self::object(['body' => self::str()], ['body']),
+            'TaskMoveRequest' => self::object([
+                'board' => array_merge(self::str(), ['description' => 'The destination board of this workspace: a Taskaat project prefix, slug or id.']),
+                'section' => array_merge(self::str(), ['description' => 'A section id on the destination board. Without it the task lands with no section.']),
+                'column' => ['type' => 'string', 'enum' => ['todo', 'doing']],
+            ], ['board']),
+            'TaskActivityResponse' => self::dataEnvelope(['type' => 'object', 'additionalProperties' => true, 'description' => 'The task\'s activity thread as Taskaat returns it, newest first.']),
             'TaskReviewRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['accept', 'send_back']],
                 'note' => array_merge(self::str(), ['description' => 'Required to send back: what to change.']),
@@ -5691,7 +5769,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -5704,7 +5782,7 @@ final class CoreApiSchemas
             // provider_key is constrained to the currently-configurable set; issuer
             // and discovery_url must be https URLs; client_secret is write-only.
             'IdentityProviderCreateRequest' => self::object([
-                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc']],
+                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc', 'whity_id']],
                 'display_name' => self::str(),
                 'client_id' => self::str(),
                 'issuer' => ['type' => 'string', 'format' => 'uri'],
@@ -5713,13 +5791,13 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
             // re-encrypts and replaces it; omitting it leaves the stored one.
             'IdentityProviderUpdateRequest' => self::object([
-                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc']],
+                'provider_key' => ['type' => 'string', 'enum' => ['google', 'microsoft', 'oidc', 'whity_id']],
                 'display_name' => self::str(),
                 'client_id' => self::str(),
                 'issuer' => ['type' => 'string', 'format' => 'uri'],
@@ -5728,7 +5806,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
@@ -5738,7 +5816,7 @@ final class CoreApiSchemas
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
@@ -6949,6 +7027,16 @@ final class CoreApiSchemas
             ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode']),
             'SubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('Subscription')),
             'SelfSubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('SelfSubscription')),
+            // WHIT-1642: GET /api/ai/usage. Calls and tokens only: the ledger keeps no cost.
+            'AiUsageCounts' => self::object(self::aiUsageCounts(), array_keys(self::aiUsageCounts())),
+            'AiUsageResponse' => self::dataEnvelope(self::object([
+                'since' => self::date(),
+                'totals' => SchemaBuilder::ref('AiUsageCounts'),
+                'by_provider' => self::aiUsageRows(['provider']),
+                'by_model' => self::aiUsageRows(['provider', 'model']),
+                'by_purpose' => self::aiUsageRows(['purpose']),
+                'by_day' => self::aiUsageRows(['day']),
+            ], ['since', 'totals', 'by_provider', 'by_model', 'by_purpose', 'by_day'])),
             // All fields optional. plan_id applies a plan (materialising its
             // entitlements); null clears a billing column.
             'SubscriptionPutRequest' => self::object([
@@ -8757,6 +8845,44 @@ final class CoreApiSchemas
                 'key' => self::str(),
                 'hidden' => ['type' => 'boolean'],
             ], ['key', 'hidden'])),
+            // WHIT-1633: the Whity app's morning briefing, one line per area the caller may see.
+            'BriefingSection' => self::object([
+                'key' => ['type' => 'string', 'description' => 'approvals, waiting, overdue_invoices, appointments_today, customers_waiting or goals_off_track'],
+                'count' => self::int(),
+                'oldest_at' => self::str(true),
+                'oldest_days' => self::int(true),
+                'first_at' => self::str(true),
+                'unconfirmed' => self::int(true),
+                'items' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
+            ], ['key', 'count']),
+            'BriefingResponse' => self::dataEnvelope(self::object([
+                'name' => self::str(true),
+                'sections' => ['type' => 'array', 'items' => SchemaBuilder::ref('BriefingSection')],
+                'unavailable' => ['type' => 'array', 'items' => self::str()],
+            ], ['name', 'sections', 'unavailable'])),
+            // WHIT-1633: work handed to the person's assistant agent, and where each call stands.
+            'AssistantTask' => self::object([
+                'id' => self::int(),
+                'kind' => self::str(),
+                'status' => ['type' => 'string', 'enum' => ['running', 'waiting', 'done', 'partly_done', 'failed', 'declined', 'nothing_to_do', 'off']],
+                'message' => self::str(true),
+                'counts' => self::object([
+                    'total' => self::int(), 'waiting' => self::int(), 'done' => self::int(), 'failed' => self::int(), 'declined' => self::int(),
+                ], ['total', 'waiting', 'done', 'failed', 'declined']),
+                'steps' => ['type' => 'array', 'items' => self::object([
+                    'ref' => self::str(true),
+                    'proposal_id' => self::int(true),
+                    'status' => self::str(true),
+                    'error' => self::str(true),
+                ], ['ref', 'proposal_id', 'status', 'error'])],
+                'created_at' => self::str(true),
+                'updated_at' => self::str(true),
+            ], ['id', 'kind', 'status', 'counts', 'steps']),
+            'AssistantTaskListResponse' => self::listEnvelope('AssistantTask'),
+            'AssistantTaskResponse' => self::dataEnvelope(SchemaBuilder::ref('AssistantTask')),
+            'AssistantTaskRequest' => self::object([
+                'kind' => ['type' => 'string', 'enum' => ['invoices.resend_overdue']],
+            ], ['kind']),
             'WaitingListResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingRow')],
                 'counts' => self::object([
@@ -8809,6 +8935,8 @@ final class CoreApiSchemas
                 // AQ.1: 1 Ordinary, 2 Check first, 3 Needs verifying. Only Ordinary ones can be approved together.
                 'tier' => ['type' => 'integer', 'enum' => [1, 2, 3]],
                 'summary' => self::str(),
+                // WHIT-1641: what it acts on, in one line ("INV-2026-0002 · $522.00 · Example Bakery").
+                'subject' => self::str(true) + ['description' => 'What it acts on, in one line: number, amount in the record\'s own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can\'t say; show the summary then.'],
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
@@ -9957,6 +10085,23 @@ final class CoreApiSchemas
                 ], ['key', 'type', 'overridable', 'label', 'labelAr'])],
                 'form' => ['type' => 'object', 'description' => 'The Form printouts tab (design 3.4): the entitlement that unlocks it, whether this workspace holds it (allowed), each option with its standard value and English and Arabic labels, the footer parts and the marks limit.'],
             ], ['tokens']),
+            // #2864: what a blocks screen showed, in the print vocabulary the
+            // web app turns each visible block into. Checked in full by
+            // ScreenSnapshotPrinter::errors(); the parts stay open here so the
+            // two cannot drift into disagreeing about a shape.
+            'ScreenPrintRequest' => self::object([
+                'lang' => ['type' => 'string', 'enum' => ['en', 'ar'], 'description' => 'The language the screen was shown in; Arabic prints right to left.'],
+                'selections' => [
+                    'type' => 'array',
+                    'description' => 'The values the screen\'s selectors hold, printed under the header.',
+                    'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value']),
+                ],
+                'content' => [
+                    'type' => 'array',
+                    'description' => 'What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300).',
+                    'items' => ['type' => 'object', 'additionalProperties' => true],
+                ],
+            ], ['content']),
             'FormPrintoutPreviewRequest' => self::object([
                 'form' => ['type' => 'object', 'description' => 'Unsaved `form` options (FormPrintoutStyle) to preview.'],
                 'letterhead' => ['type' => 'object', 'description' => 'Unsaved letterhead options, `layout` among them.'],
@@ -12945,6 +13090,13 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => ['type' => 'object', 'additionalProperties' => true],
                 ],
+                // #2864: present ONLY for screen='blocks' — whether the screen
+                // offers "Print or save as PDF" (POST /api/screens/{id}/print)
+                // and on which paper.
+                'print' => self::object([
+                    'printable' => self::bool(),
+                    'orientation' => ['type' => 'string', 'enum' => ['portrait', 'landscape']],
+                ], ['printable', 'orientation']),
             ], ['id', 'plugin', 'label', 'icon', 'group', 'order', 'screen', 'resource', 'action', 'embed', 'requiredPermission', 'capabilities', 'capabilityReasons']),
             // #951: one denied capability, explained for both audiences at once.
             // `code` is the stable machine discriminant the renderer keys its
@@ -13353,6 +13505,36 @@ final class CoreApiSchemas
                 'failure_reason' => self::str(true),
                 'detail' => self::str(true),
             ], ['status', 'update_available', 'repository', 'current_version']),
+
+            // GET /api/platform/version/preflight (WHIT-587). `status` is
+            // `ready` when there is a forecast; the other two carry only the
+            // versions and, for no_target, the release verdict that explains it.
+            'PlatformUpdatePreflightPlugin' => self::object([
+                'name' => self::str(),
+                'version' => self::str(),
+                'core_constraint' => self::str(),
+                'currently_loaded' => self::bool(),
+                'verdict' => ['type' => 'string', 'enum' => ['quarantined', 'unaffected']],
+                // Why, as data: `core_constraint`, `unparseable` or `dependency`
+                // (then `depends_on` names the plugin). Null when unaffected.
+                'cause' => self::str(true),
+                'depends_on' => self::str(true),
+                'reason' => self::str(true),
+            ], ['name', 'version', 'core_constraint', 'currently_loaded', 'verdict', 'cause', 'depends_on', 'reason']),
+            'PlatformUpdatePreflightResponse' => self::object([
+                'status' => ['type' => 'string', 'enum' => ['ready', 'no_target', 'not_an_upgrade']],
+                'current_version' => self::str(),
+                'target_version' => self::str(),
+                'target_source' => ['type' => 'string', 'enum' => ['latest', 'requested']],
+                'release_status' => self::str(true),
+                'release_url' => self::str(true),
+                'published_at' => self::str(true),
+                'deployment' => ['type' => 'string', 'enum' => ['image', 'source', 'unknown']],
+                'plugins' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformUpdatePreflightPlugin']],
+                'quarantine_count' => self::int(),
+                'sdk_checked' => self::bool(),
+                'runbook' => self::str(),
+            ], ['status', 'current_version']),
 
             // GET /api/instance/status (WC-instance-first-run)
             'InstanceStatusResponse' => self::object([
@@ -14586,7 +14768,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -15121,6 +15303,60 @@ final class CoreApiSchemas
                     204 => ['description' => 'Identity provider deleted'],
                     400 => self::errorResponse('Invalid id or missing tenant context'),
                     404 => self::errorResponse('Identity provider not found'),
+                ] + self::authErrors(),
+            ]),
+            // WHIT-1623: Connect to Whity ID (the operator's Sign-in settings).
+            self::permissionRoute('GET', '/api/whity-id/connection', 'auth_providers:manage', [
+                'summary' => 'Whether this installation is connected to Whity ID',
+                'description' => 'Operator only. The Whity ID instance, its client id, the last check and whether the '
+                    . 'server\'s configuration (MCP_OAUTH_ISSUER) decides the issuer. Never returns a secret.',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('The Whity ID connection', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/whity-id/connect', 'auth_providers:manage', [
+                'summary' => 'Begin connecting this installation to Whity ID',
+                'description' => 'Operator only. Returns the Whity ID address to send the operator\'s browser to, with '
+                    . 'PKCE (S256) and state. Whity ID returns them to /admin/settings/whity-id/connected.',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('Where to approve the connection', 'WhityIdConnectResponse'),
+                    403 => self::errorResponse('Not the operator'),
+                    422 => self::errorResponse('This installation cannot connect as configured'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/whity-id/connect/complete', 'auth_providers:manage', [
+                'summary' => 'Finish connecting with the code Whity ID sent back',
+                'description' => 'Operator only. Claims the code with the PKCE verifier, saves the global-trust '
+                    . '`whity_id` single sign-on provider (secret encrypted) and the issuer, then checks. Single use.',
+                'tags' => ['sso'],
+                'request' => 'WhityIdConnectCompleteRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The Whity ID connection', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator who started connecting'),
+                    422 => self::errorResponse('Expired, or not started here'),
+                    502 => self::errorResponse('Whity ID did not connect this installation'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/whity-id/check', 'auth_providers:manage', [
+                'summary' => 'Ask Whity ID again whether this installation is verified',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('The Whity ID connection', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator'),
+                    409 => self::errorResponse('Not connected to Whity ID'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/whity-id/connection', 'auth_providers:manage', [
+                'summary' => 'Disconnect this installation from Whity ID',
+                'description' => 'Operator only. Removes the `whity_id` provider and the saved issuer, then asks Whity ID '
+                    . 'to switch the instance off (best effort).',
+                'tags' => ['sso'],
+                'responses' => [
+                    200 => self::jsonResponse('Disconnected', 'WhityIdConnectionResponse'),
+                    403 => self::errorResponse('Not the operator'),
                 ] + self::authErrors(),
             ]),
             $ssoProviders,
@@ -18137,6 +18373,30 @@ final class CoreApiSchemas
     }
 
     /**
+     * What the workspace's AI model calls used (WHIT-1642). Read only, behind
+     * `settings:read`, and only the calling workspace's own usage.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function aiUsageRoutes(): array
+    {
+        return [
+            self::permissionRoute('GET', '/api/ai/usage', 'settings:read', [
+                'summary' => 'The workspace\'s AI usage by provider, model, purpose and day',
+                'description' => 'Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace\'s own usage ledger. Days are UTC dates. No prompts, answers, keys or people.',
+                'tags' => ['settings'],
+                'parameters' => [
+                    self::queryParam('since', 'string', 'A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s AI usage', 'AiUsageResponse'),
+                    422 => self::errorResponse('since is not a date, or outside the allowed range'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
      * Subscription (billing-state) routes (WC-billing): operator set/read of a
      * tenant's subscription (gated `subscriptions:manage` + system tenant) and the
      * tenant-self read (gated `settings:read`, payment-wall exempt).
@@ -19176,6 +19436,53 @@ final class CoreApiSchemas
                     ],
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/briefing',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What needs the caller today, one line per area they may see (the Whity app\'s morning briefing)',
+                    'description' => 'Counts and the one telling fact per line, never amounts. An area the caller may not read is left out; '
+                        . 'one that fails is named in `unavailable` and the rest is still served. Not for agents.',
+                    'tags' => ['inbox'],
+                    'responses' => [
+                        200 => self::jsonResponse('The lines', 'BriefingResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/assistant/tasks',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The work the caller handed to their assistant, newest first',
+                    'description' => 'Each call it made waits in Approvals, ran, or failed; a step that waited takes its proposal\'s outcome.',
+                    'tags' => ['me'],
+                    'responses' => [
+                        200 => self::jsonResponse('The hand-offs', 'AssistantTaskListResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/assistant/tasks',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Hand work to the caller\'s assistant, which runs it now as their workspace agent',
+                    'description' => 'The calls go through the agent\'s grant: Off refuses, Ask first leaves proposals in Approvals, Allowed runs them. '
+                        . 'The workspace\'s assistant is added from the core.whity-assistant preset the first time someone who may manage agents uses it (409 otherwise).',
+                    'tags' => ['me'],
+                    'request' => 'AssistantTaskRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('Where it stands', 'AssistantTaskResponse'),
+                        409 => self::errorResponse('The assistant is not on in this workspace, or is paused'),
+                        422 => self::errorResponse('An unknown kind'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -21378,6 +21685,25 @@ final class CoreApiSchemas
                     422 => self::errorResponse('Invalid ref, overrides or kind'),
                 ] + self::authErrors(),
             ]),
+            // #2864: a blocks screen as a dated PDF snapshot. Any signed-in
+            // person; the screen is the gate (the handler looks it up in what
+            // /api/frontend/features serves this caller).
+            self::ungatedRoute('POST', '/api/screens/{featureId:[a-z0-9-]+}/print', [
+                'summary' => 'Print a blocks screen as a dated PDF snapshot',
+                'description' => 'What the screen shows now, with its selections, as a PDF headed with who made it and '
+                    . 'when (the session and the server clock, in the workspace time zone). The screen must be one '
+                    . 'GET /api/frontend/features serves the caller, of screen blocks, and not opted out with '
+                    . '`printable: false`. Nothing is stored. One render against the workspace render limits.',
+                'tags' => ['frontend'],
+                'request' => 'ScreenPrintRequest',
+                'responses' => [
+                    200 => ['description' => 'The PDF, named after the screen and the day', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such screen for this caller'),
+                    422 => self::errorResponse('The screen opted out of printing, or the snapshot is not valid'),
+                    429 => self::errorResponse('The document render limit has been reached'),
+                    503 => self::errorResponse('PDFs are turned off, or the render service is unavailable'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('POST', '/api/document-themes/form-printout-preview', 'documents:themes', [
                 'summary' => 'Preview form printouts with unsaved theme options',
                 'description' => 'Design 3.4 (`TplFormPrintStyle`): the workspace’s latest form response (or `submissionId`) '
@@ -21912,6 +22238,20 @@ final class CoreApiSchemas
                 'mcp' => $notMcp,
                 'responses' => [200 => self::jsonResponse('The boards', 'TaskBoardsResponse')] + $taskaat + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/tasks/boards', 'tasks:write', [
+                'summary' => 'Create a board (a Taskaat project)',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskBoardCreateRequest',
+                'responses' => [201 => self::jsonResponse('Created', 'TaskBoardCreatedResponse'), 422 => self::errorResponse('A missing name, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/boards/{board}', 'tasks:write', [
+                'summary' => 'Rename a board, or change its prefix',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskBoardUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The board', 'TaskBoardResponse'), 404 => self::errorResponse('No such board'), 422 => self::errorResponse('Nothing to change, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/tasks/boards/{board}', 'tasks:read', [
                 'summary' => 'Read a board: its columns, sections, labels and tasks',
                 'description' => 'Columns are To do, Doing, Awaiting review and Done. Done holds tasks finished in the last 14 days.',
@@ -21950,6 +22290,50 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
+                'summary' => 'Add a checklist item to a task',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistAddRequest',
+                'responses' => [201 => self::jsonResponse('The task, with its checklist in `milestones`', 'TaskDetailResponse'), 422 => self::errorResponse('No text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Rename, tick or untick a checklist item',
+                'description' => '`index` is the item\'s position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item'), 422 => self::errorResponse('Nothing to change')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Delete a checklist item',
+                'description' => 'Items after it move up one position.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/tasks/{task}/comments', 'tasks:read', [
+                'summary' => 'List a task\'s comments and activity',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 404 => self::errorResponse('No such task')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/comments', 'tasks:write', [
+                'summary' => 'Add a comment to a task',
+                'description' => 'Comments cannot be edited or deleted afterwards. They are written under the signed-in person\'s name.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskCommentRequest',
+                'responses' => [201 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 422 => self::errorResponse('No comment text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/move', 'tasks:write', [
+                'summary' => 'Move a task to another board of the workspace, and a column on it',
+                'description' => 'The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskMoveRequest',
                 'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/{task}/review', 'tasks:write', [
@@ -24112,6 +24496,39 @@ final class CoreApiSchemas
     private static function dataEnvelope(array $itemSchema): array
     {
         return self::object(['data' => $itemSchema], ['data']);
+    }
+
+    /**
+     * The counts every AI usage row carries (WHIT-1642).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function aiUsageCounts(): array
+    {
+        return [
+            'calls' => self::int(),
+            'input_tokens' => self::int(),
+            'output_tokens' => self::int(),
+            'cache_read_tokens' => self::int(),
+            'cache_write_tokens' => self::int(),
+        ];
+    }
+
+    /**
+     * A list of AI usage rows grouped by these string keys (`day` is a date).
+     *
+     * @param list<string> $keys
+     * @return array<string, mixed>
+     */
+    private static function aiUsageRows(array $keys): array
+    {
+        $properties = [];
+        foreach ($keys as $key) {
+            $properties[$key] = $key === 'day' ? self::date() : self::str();
+        }
+        $properties += self::aiUsageCounts();
+
+        return ['type' => 'array', 'items' => self::object($properties, array_keys($properties))];
     }
 
     /**

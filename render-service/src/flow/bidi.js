@@ -59,7 +59,12 @@ const RTL_CLASS = '\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF';
 /* An amount can start with its currency's symbol or a minus (CU.2: "$312.00",
  * "−$35.00"). Neither is a Latin letter or digit, so without them here the
  * symbol stays outside the isolate and an Arabic page prints "312.00$". */
-const LTR_RUN = /[$€£¥−A-Za-z0-9][A-Za-z0-9._,\-–\/+:#()$€£¥ ]*/g;
+/* An email address or a web address is one run too (WHIT-1624): without "@"
+ * here, "irb@example.edu" split into two isolates around the "@" and an Arabic
+ * letterhead printed "example.edu@irb". "?", "=", "&" and "~" keep a query
+ * string whole. "%" stays out on purpose: "50%" in Arabic text keeps its sign
+ * on the reading side, as before. */
+const LTR_RUN = /[$€£¥−A-Za-z0-9][A-Za-z0-9._,\-–\/+:#()$€£¥@?=&~ ]*/g;
 
 /* Also one class, also linear — see the note on LTR_RUN. */
 function rtlRun() {

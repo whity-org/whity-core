@@ -151,6 +151,12 @@ final class ToolDeriver
                 $schema,
             );
             $tool = self::withCoreReadDecision($tool, $route);
+            // WHIT-1670: a plugin route's label the method contradicts was refused; say so.
+            if (is_string($route['namespacePrefix'] ?? null) && $route['namespacePrefix'] !== '') {
+                foreach (ToolAnnotations::mislabels((string) ($route['method'] ?? ''), ToolAnnotations::sanitize($schema['mcp_annotations'] ?? null) ?? []) as $why) {
+                    ($this->warn)("MCP lint: {$route['method']} {$route['path']} is mislabelled: {$why}; the label was refused.");
+                }
+            }
             $tool['_meta'] = $this->surfaceMeta($route, (string) $tool['name'], ($tool['annotations']['readOnlyHint'] ?? false) === true);
             $tools[] = $tool;
         }
@@ -316,6 +322,30 @@ final class ToolDeriver
     }
 
     /**
+     * The tool name of the route registered as `$method $path` (the path as
+     * registered, e.g. `/api/accounting/invoices/{id:\d+}/send`), or null when
+     * that route declares no schema and so is no tool (WHIT-1633: the Whity
+     * app's assistant calls core's operations by name, like any agent).
+     */
+    public function toolNameForRoute(string $method, string $path): ?string
+    {
+        $plain = static fn (string $p): string => (string) preg_replace('#^/api/v\d+/#', '/api/', $p);
+        $wanted = $plain($this->sanitizePath($path)['path']);
+        foreach ($this->mergedDeclarations() as $decl) {
+            $schema = $decl['schema'] ?? null;
+            if (!is_array($schema) || $schema === [] || strtoupper((string) ($decl['method'] ?? '')) !== strtoupper($method)) {
+                continue;
+            }
+            ['path' => $cleanPath] = $this->sanitizePath((string) ($decl['path'] ?? ''));
+            if ($plain($cleanPath) === $wanted) {
+                return $this->toolName($decl);
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Return the merged list of schema-bearing declarations (static + router).
      *
      * Result is stored in {@see self::$declarationsCache} so the Router is
@@ -385,7 +415,6 @@ final class ToolDeriver
 
         $inputSchema = $this->buildInputSchema($pathParams, $schema);
         $this->lintMutationSchema($method, $path, $schema, $inputSchema);
-
         return [
             'name'        => $name,
             'description' => $description,
@@ -477,6 +506,10 @@ final class ToolDeriver
         }
         $annotations = is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [];
         $annotations['readOnlyHint'] = false;
+        // WHIT-1670: nor can a plugin's DELETE say it is harmless.
+        if (strtoupper((string) ($route['method'] ?? '')) === 'DELETE') {
+            $annotations['destructiveHint'] = true;
+        }
         $tool['annotations'] = $annotations;
 
         return $tool;

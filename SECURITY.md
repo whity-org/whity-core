@@ -95,6 +95,40 @@ Task::where('title', $title)->get();
 Task::whereRaw("title = '" . $title . "'");
 ```
 
+## Plugins and trust
+
+Whity has two kinds of plugin, and they are trusted very differently.
+
+**Code plugins run in-process with full host privileges.** A code plugin is PHP
+in `plugins/`, loaded into the same FrankenPHP worker as core. There is no
+sandbox: its routes, hooks and jobs can use the shared database connection,
+read the process environment (including secrets), change the tenant context and
+open any network connection. Treat installing one like deploying code to the
+server. For that reason only the operator (the system workspace) can upload,
+install, enable, update or remove a code plugin (`PluginOperatorGate`); a
+workspace admin can only switch on, for their own workspace, a plugin the
+operator has already installed. The route permissions and the SDK's
+`requiredPermission` checks protect callers from each other; they do not
+protect the host from the plugin.
+
+**Manifest (workspace) plugins are data, not code.** A workspace plugin is a
+`plugin.json` manifest published into one workspace. The host interprets it
+with its own screens, blocks and record routes; nothing in it runs as code, and
+it cannot reach SQL or make HTTP calls. The workspace-plugin policy
+(`TenantManifestPolicy`) refuses tables, limits, dependencies, permissions
+outside the plugin's own name, roles that inherit from roles it does not own,
+and API paths outside its own record routes. Its worst case is limited to its
+own workspace's records and screens. A `plugin.json` shipped with a code plugin
+describes that plugin; it does not restrict its PHP.
+
+**A signature or a Verified mark is not a sandbox.** It says who published and
+reviewed one version and that it was not changed afterwards. It does not limit
+what a code plugin can do once it runs.
+
+See [Workspace plugins](docs/wiki/Workspace-Plugins.md), the
+[Threat Model's plugin boundary](docs/wiki/Threat-Model.md#4-the-plugin-boundary-e---elevation-of-privilege-first)
+and [Verified plugins: security design](docs/design/VERIFIED-PLUGINS-SECURITY.md).
+
 ## Encryption Standards
 
 - **In Transit:** TLS 1.3+
@@ -130,4 +164,4 @@ Log all permission denials and data modifications with user, tenant, IP, timesta
 
 ---
 
-*Last updated: 2026-08-05*
+*Last updated: 2026-12-17*

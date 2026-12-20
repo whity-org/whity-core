@@ -3052,6 +3052,111 @@ final class BlockValidatorTest extends TestCase
         $this->assertStringContainsString("missing required prop 'name'", implode(' | ', $result2['errors']));
     }
 
+    // ==================== #2861: cascading selectors, default, URL ====================
+
+    /**
+     * term → faculty → programme: each selector narrows its own owned `source`
+     * from the one before it, the first starts on the row flagged current, and
+     * every one mirrors itself to the URL and offers "All".
+     */
+    public function testCascadingSelectorsWithDefaultsAndUrlSyncAreValid(): void
+    {
+        $tree = [
+            ['type' => 'selector', 'name' => 'term', 'label' => 'Term',
+             'source' => '/api/x/terms', 'valueField' => 'id', 'labelField' => 'name',
+             'defaultField' => 'is_current', 'syncToUrl' => true],
+            ['type' => 'selector', 'name' => 'faculty', 'label' => 'Faculty',
+             'source' => '/api/x/faculties', 'valueField' => 'id', 'labelField' => 'name',
+             'params' => [['param' => 'term', 'from' => 'term']], 'allowAll' => true],
+            ['type' => 'selector', 'name' => 'programme', 'label' => 'Programme',
+             'source' => '/api/x/programmes', 'valueField' => 'id', 'labelField' => 'name',
+             'params' => [['param' => 'faculty', 'from' => 'faculty']],
+             'default' => 'all-day', 'syncToUrl' => false],
+            ['type' => 'dataTable', 'source' => '/api/x/courses',
+             'columns' => [['key' => 'n', 'label' => 'N']],
+             'params' => [['param' => 'programme', 'from' => 'programme']]],
+        ];
+        $this->assertSame(['ok' => true, 'errors' => []], BlockValidator::validate($tree));
+    }
+
+    /**
+     * The URL half: a row action on another block can open a screen already
+     * filtered, because its `href` may carry the selector's query param.
+     */
+    public function testARowActionHrefMayOpenAScreenPreFiltered(): void
+    {
+        $result = BlockValidator::validate([
+            ['type' => 'dataTable', 'source' => '/api/x/faculties',
+             'columns' => [['key' => 'id', 'label' => 'ID']],
+             'rowActions' => [['label' => 'Courses', 'href' => '/admin/x/courses?faculty={id}']]],
+        ]);
+        $this->assertSame(['ok' => true, 'errors' => []], $result);
+    }
+
+    public function testSelectorParamsUseTheSameSourceParamRules(): void
+    {
+        $result = BlockValidator::validate([
+            ['type' => 'selector', 'name' => 'faculty', 'label' => 'Faculty',
+             'source' => '/api/x/faculties', 'valueField' => 'id', 'labelField' => 'name',
+             'params' => [['param' => 'term']]],
+        ]);
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString(
+            '{param: non-empty string, from: a selector name or "{targetId}.{field}"}',
+            implode(' | ', $result['errors'])
+        );
+    }
+
+    public function testSelectorMayNotFilterItsOwnOptionsByItsOwnSelection(): void
+    {
+        $result = BlockValidator::validate([
+            ['type' => 'selector', 'name' => 'term', 'label' => 'Term',
+             'source' => '/api/x/terms', 'valueField' => 'id', 'labelField' => 'name',
+             'params' => [['param' => 'term', 'from' => 'term']]],
+        ]);
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString("may not filter its own options by its own selection ('term')", implode(' | ', $result['errors']));
+    }
+
+    public function testSelectorTakesDefaultOrDefaultFieldNotBoth(): void
+    {
+        $result = BlockValidator::validate([
+            ['type' => 'selector', 'name' => 'term', 'label' => 'Term',
+             'source' => '/api/x/terms', 'valueField' => 'id', 'labelField' => 'name',
+             'default' => '2026-1', 'defaultField' => 'is_current'],
+        ]);
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString("takes 'default' or 'defaultField', not both", implode(' | ', $result['errors']));
+    }
+
+    /**
+     * @return array<string, array{0: array<string, mixed>, 1: string}>
+     */
+    public static function badSelectorDefaults(): array
+    {
+        return [
+            'empty default' => [['default' => ''], "'selector.default' may not be empty"],
+            'empty defaultField' => [['defaultField' => ''], "'selector.defaultField' may not be empty"],
+            'non-string default' => [['default' => 3], "'selector.default' must be a string"],
+            'non-bool syncToUrl' => [['syncToUrl' => 'yes'], "'selector.syncToUrl' must be"],
+            'non-bool allowAll' => [['allowAll' => 1], "'selector.allowAll' must be"],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     */
+    #[DataProvider('badSelectorDefaults')]
+    public function testSelectorRefusesMalformedCascadeProps(array $extra, string $expected): void
+    {
+        $result = BlockValidator::validate([
+            ['type' => 'selector', 'name' => 'term', 'label' => 'Term',
+             'source' => '/api/x/terms', 'valueField' => 'id', 'labelField' => 'name'] + $extra,
+        ]);
+        $this->assertFalse($result['ok']);
+        $this->assertStringContainsString($expected, implode(' | ', $result['errors']));
+    }
+
     // ==================== WC-532 A7: selector + data-bound params ====================
 
     public function testSelectorAndDataTableParamsMasterDetailIsValid(): void

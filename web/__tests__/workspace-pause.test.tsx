@@ -2,7 +2,7 @@ import React from 'react';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 
 /**
- * 2026-11-22: an EXPIRED workspace (Almolakhas Org. on app.whity.dev) could not
+ * 2026-11-22: an EXPIRED workspace (Sunrise Org. on app.whity.dev) could not
  * be opened: the switch answered 402, the page jumped to Billing and the
  * switcher said nothing. Now an owner gets it read-only with Billing, people
  * who can't pay get a plain paused page naming the owners, and a refused

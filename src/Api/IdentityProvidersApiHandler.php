@@ -35,8 +35,11 @@ use Whity\Http\JsonBody;
  */
 final class IdentityProvidersApiHandler
 {
-    /** Provider keys we currently support configuring. */
-    private const ALLOWED_PROVIDERS = ['google', 'microsoft', 'oidc'];
+    /**
+     * Provider keys we currently support configuring. WHIT-1623: `whity_id`
+     * is the provider Connect to Whity ID makes, editable here like the others.
+     */
+    private const ALLOWED_PROVIDERS = ['google', 'microsoft', 'oidc', 'whity_id'];
 
     /**
      * Backing-column widths. An over-long value is caught here as a 422 rather

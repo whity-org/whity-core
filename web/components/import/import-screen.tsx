@@ -533,7 +533,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
                       <li key={r.row}>{t('import.skipRow', 'Row {row}: {reason}', { row: r.row, reason: r.reason ?? '' })}</li>
                     ))}
                   </ul>
-                  <a href={importApi.skippedUrl(kind, checked.id)} className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+                  <a href={importApi.skippedUrl(kind, checked.id)} className="inline-flex items-center gap-1 text-sm text-link hover:underline">
                     <Icon name="download" size={16} />
                     {t('import.downloadSkipped', 'Download the skipped rows')}
                   </a>
@@ -578,7 +578,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
               {(checked.summary?.skip ?? 0) > 0 && (
                 <p className="text-sm text-muted-foreground" data-testid="import-done-skipped">
                   {t('import.doneSkipped', '{skip} rows were skipped.', { skip: checked.summary?.skip ?? 0 })}{' '}
-                  <a href={importApi.skippedUrl(kind, checked.id)} className="text-primary hover:underline">
+                  <a href={importApi.skippedUrl(kind, checked.id)} className="text-link hover:underline">
                     {t('import.downloadSkipped', 'Download the skipped rows')}
                   </a>
                 </p>
