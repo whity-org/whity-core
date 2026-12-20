@@ -3123,6 +3123,10 @@ $router->register('PUT',    '/api/workspace/ai/keys/{provider:[a-z]+}',     [$ai
 $router->register('DELETE', '/api/workspace/ai/keys/{provider:[a-z]+}',     [$aiSettingsHandler, 'removeWorkspaceKey'], null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('POST',   '/api/workspace/ai/keys/{provider:[a-z]+}/test',[$aiSettingsHandler, 'testWorkspaceKey'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('PUT',    '/api/workspace/ai/default-provider',           [$aiSettingsHandler, 'setDefaultProvider'], null, null, CorePermissions::SETTINGS_MANAGE);
+// WHIT-1642: what the workspace's AI calls used, by provider, model, purpose
+// and day. Read only, settings:read (the handler checks it too).
+$aiUsageHandler = new \Whity\Api\AiUsageApiHandler($aiServices->ledger, $roleChecker);
+$router->register('GET',    '/api/ai/usage',                                [$aiUsageHandler, 'usage'],                 null, null, CorePermissions::SETTINGS_READ);
 
 // 12. Languages API (WC-i18n). i18n language management and user language preference.
 // GET /api/v1/languages — public endpoint, returns list of available languages (no auth required).
@@ -9067,6 +9071,12 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
+$router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'deleteCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('GET',    '/api/tasks/{task}/comments',          [$tasksHandler, 'comments'],        null, null, CorePermissions::TASKS_READ);
+$router->register('POST',   '/api/tasks/{task}/comments',          [$tasksHandler, 'addComment'],      null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/move',              [$tasksHandler, 'move'],            null, null, CorePermissions::TASKS_WRITE);
 // WHIT-754: the plugin MCP tools a workspace turned on as always-on.
 $mcpEnabledPluginAlwaysOn = static function (int $tenantId) use ($settingsService): array {
     $raw = (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::MCP_ALWAYS_ON_PLUGIN_TOOLS] ?? '');
@@ -9143,7 +9153,17 @@ $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 // an agent must not be able to approve its own proposal.
 // WHIT-816: a workspace agent's proposal runs under the person's assignment as it is now.
 $agentAssignments = new \Whity\Core\Agent\AgentAssignmentRepository($db->getPdo(), $mcpConnectionEvents);
-$agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler($agentProposals, $mcpToolsCallHandler, $auditLogger, $agentAssignments, $agentActions, $mcpToolCatalogue, $gatedApproval, $mcpTokenService);
+// WHIT-1641: what each proposal acts on ("INV-2026-0002 · $522.00 · Example
+// Bakery"), worked out on read from the route its tool runs.
+$agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects(
+    $db->getPdo(),
+    static function (string $tool) use ($toolDeriver): ?string {
+        $path = $toolDeriver->findDeclarationByName($tool)['path'] ?? null;
+
+        return is_string($path) ? $path : null;
+    },
+);
+$agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler($agentProposals, $mcpToolsCallHandler, $auditLogger, $agentAssignments, $agentActions, $mcpToolCatalogue, $gatedApproval, $mcpTokenService, $agentProposalSubjects);
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/identity-check', [$agentProposalsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/approve',  [$agentProposalsHandler, 'approve'], null);
@@ -9151,7 +9171,7 @@ $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline',  [$agentPr
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
 // WHIT-872 (H.2): every inbox source and the caller's proposals in one list, oldest
 // first. Session-gated and self-scoped like the two surfaces it reads.
-$meWaitingHandler = new \Whity\Api\MeWaitingApiHandler($inboxSourceRegistry, $agentProposals, $agentAssignments);
+$meWaitingHandler = new \Whity\Api\MeWaitingApiHandler($inboxSourceRegistry, $agentProposals, $agentAssignments, $agentProposalSubjects);
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only
 // what the caller holds the permission for, and each card's data is its own route.
@@ -9308,7 +9328,11 @@ $router->register('GET',  '/api/me/briefing',        [$assistantHandler, 'briefi
 $router->register('GET',  '/api/me/assistant/tasks', [$assistantHandler, 'tasks'],    null);
 $router->register('POST', '/api/me/assistant/tasks', [$assistantHandler, 'start'],    null);
 $mcpHandlers = [
-    'initialize'              => new InitializeHandler(listChanged: true),
+    // The splits are built further down; by reference so a split's display
+    // name is still found when initialize runs.
+    'initialize'              => new InitializeHandler(listChanged: true, splitTitle: static function (string $split) use (&$mcpSplits): ?string {
+        return $mcpSplits instanceof \Whity\Mcp\Tools\McpSplits ? $mcpSplits->titleOf($split) : null;
+    }),
     // WHIT-708: required of every 2026-07-28 server.
     'server/discover'         => new DiscoverHandler(),
     'ping'                    => new PingHandler(),
@@ -9443,7 +9467,16 @@ $mcpSplits = new \Whity\Mcp\Tools\McpSplits(
         return array_values(array_unique($ids));
     },
     is_string($_ENV['MCP_SPLITS'] ?? getenv('MCP_SPLITS')) ? (string) ($_ENV['MCP_SPLITS'] ?? getenv('MCP_SPLITS')) : null,
+    // A plugin split's display name: its toolset's declared title ("Example Learning").
+    static function () use ($authoredMcpTools): array {
+        $titles = [];
+        foreach ($authoredMcpTools->toolsets() as $toolset) {
+            $titles[$toolset['id']] = $toolset['title'];
+        }
+        return $titles;
+    },
 );
+$mcpSplitTitle = static fn (string $split): ?string => $mcpSplits->titleOf($split);
 $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
     $mcpSplits,
     $roleChecker,
@@ -9480,7 +9513,7 @@ $mcpTransportHandler = new McpTransportHandler(
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false),
+            'initialize' => new InitializeHandler(listChanged: false, splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 'This server offers its operations through search_operations: search for what you need, search again with its operationId to see its arguments, then call_operation.',
             ),
@@ -9500,7 +9533,7 @@ $mcpTransportHandler = new McpTransportHandler(
     // the always-on set does, so it announces no list_changed either.
     defaultDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions()),
+            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
             ),
@@ -9523,7 +9556,7 @@ $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{
     $split = (string) ($params['split'] ?? '');
     return $mcpSplits->toolsetsOf($split) === null
         ? \Whity\Core\Response::error('Not found', 404)
-        : $mcpProtectedResource->forSplit($split)->metadata($request, $params);
+        : $mcpProtectedResource->forSplit($split, $mcpSplits->titleOf($split))->metadata($request, $params);
 });
 // WHIT-819: a workspace agent as its own OAuth resource. Before the splits only
 // by reading order: `agents` is a reserved name, and a split has one segment.

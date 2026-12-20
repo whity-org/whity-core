@@ -38,6 +38,8 @@ final class KpisApiHandlerRealEngineTest extends TestCase
     protected function setUp(): void
     {
         ActiveApiKey::reset();
+        // Role ids repeat across test classes; never inherit another test's resolved permissions.
+        RoleChecker::clearCache();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Example Cafe', 'example-cafe')");
         $this->pdo->exec(
@@ -70,6 +72,7 @@ final class KpisApiHandlerRealEngineTest extends TestCase
     protected function tearDown(): void
     {
         ActiveApiKey::reset();
+        RoleChecker::clearCache();
         TenantContext::reset();
         $_GET = [];
     }
@@ -163,6 +166,23 @@ final class KpisApiHandlerRealEngineTest extends TestCase
     private function key(array $areas): void
     {
         ActiveApiKey::set(new ActiveApiKey(1, 1, 11, 'personal', 'Website', $areas, null));
+    }
+
+    /**
+     * WHIT-1628: RoleChecker caches a role's permissions by role id for the whole
+     * process. An earlier test in the same shard that gave role 101 fewer
+     * permissions must not decide what this one sees.
+     */
+    public function testAPermissionCacheLeftByAnEarlierTestDoesNotChangeTheAnswer(): void
+    {
+        RoleChecker::clearCache();
+        $this->pdo->exec("DELETE FROM role_permissions WHERE role_id = 101 AND permission_id = (SELECT id FROM permissions WHERE name = '" . CorePermissions::INVOICES_READ . "')");
+        self::assertSame(422, $this->call('create', 'POST', '/api/kpis', ['name' => 'Invoiced', 'source' => 'counted', 'metric' => 'invoiced'])['status']);
+
+        // A new test starts: fresh database with the full role, same process.
+        $this->setUp();
+
+        self::assertSame(201, $this->call('create', 'POST', '/api/kpis', ['name' => 'Invoiced', 'source' => 'counted', 'metric' => 'invoiced'])['status']);
     }
 
     /** @param list<string> $permissions */

@@ -148,6 +148,7 @@ final class CoreApiSchemas
             self::planRoutes(),
             self::billingRoutes(),
             self::subscriptionRoutes(),
+            self::aiUsageRoutes(),
             self::featureRoutes(),
             self::documentSourceRoutes(),
             self::documentCollabRoutes(),
@@ -5485,11 +5486,24 @@ final class CoreApiSchemas
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
+                'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
                 'due_date' => self::str(),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
+            'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
+            'TaskChecklistUpdateRequest' => self::object([
+                'text' => self::str(),
+                'done' => self::bool(),
+            ], []),
+            'TaskCommentRequest' => self::object(['body' => self::str()], ['body']),
+            'TaskMoveRequest' => self::object([
+                'board' => array_merge(self::str(), ['description' => 'The destination board of this workspace: a Taskaat project prefix, slug or id.']),
+                'section' => array_merge(self::str(), ['description' => 'A section id on the destination board. Without it the task lands with no section.']),
+                'column' => ['type' => 'string', 'enum' => ['todo', 'doing']],
+            ], ['board']),
+            'TaskActivityResponse' => self::dataEnvelope(['type' => 'object', 'additionalProperties' => true, 'description' => 'The task\'s activity thread as Taskaat returns it, newest first.']),
             'TaskReviewRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['accept', 'send_back']],
                 'note' => array_merge(self::str(), ['description' => 'Required to send back: what to change.']),
@@ -6985,6 +6999,16 @@ final class CoreApiSchemas
             ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode']),
             'SubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('Subscription')),
             'SelfSubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('SelfSubscription')),
+            // WHIT-1642: GET /api/ai/usage. Calls and tokens only: the ledger keeps no cost.
+            'AiUsageCounts' => self::object(self::aiUsageCounts(), array_keys(self::aiUsageCounts())),
+            'AiUsageResponse' => self::dataEnvelope(self::object([
+                'since' => self::date(),
+                'totals' => SchemaBuilder::ref('AiUsageCounts'),
+                'by_provider' => self::aiUsageRows(['provider']),
+                'by_model' => self::aiUsageRows(['provider', 'model']),
+                'by_purpose' => self::aiUsageRows(['purpose']),
+                'by_day' => self::aiUsageRows(['day']),
+            ], ['since', 'totals', 'by_provider', 'by_model', 'by_purpose', 'by_day'])),
             // All fields optional. plan_id applies a plan (materialising its
             // entitlements); null clears a billing column.
             'SubscriptionPutRequest' => self::object([
@@ -8883,6 +8907,8 @@ final class CoreApiSchemas
                 // AQ.1: 1 Ordinary, 2 Check first, 3 Needs verifying. Only Ordinary ones can be approved together.
                 'tier' => ['type' => 'integer', 'enum' => [1, 2, 3]],
                 'summary' => self::str(),
+                // WHIT-1641: what it acts on, in one line ("INV-2026-0002 · $522.00 · Example Bakery").
+                'subject' => self::str(true) + ['description' => 'What it acts on, in one line: number, amount in the record\'s own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can\'t say; show the summary then.'],
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
@@ -18265,6 +18291,30 @@ final class CoreApiSchemas
     }
 
     /**
+     * What the workspace's AI model calls used (WHIT-1642). Read only, behind
+     * `settings:read`, and only the calling workspace's own usage.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function aiUsageRoutes(): array
+    {
+        return [
+            self::permissionRoute('GET', '/api/ai/usage', 'settings:read', [
+                'summary' => 'The workspace\'s AI usage by provider, model, purpose and day',
+                'description' => 'Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace\'s own usage ledger. Days are UTC dates. No prompts, answers, keys or people.',
+                'tags' => ['settings'],
+                'parameters' => [
+                    self::queryParam('since', 'string', 'A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s AI usage', 'AiUsageResponse'),
+                    422 => self::errorResponse('since is not a date, or outside the allowed range'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
      * Subscription (billing-state) routes (WC-billing): operator set/read of a
      * tenant's subscription (gated `subscriptions:manage` + system tenant) and the
      * tenant-self read (gated `settings:read`, payment-wall exempt).
@@ -22127,6 +22177,50 @@ final class CoreApiSchemas
                 'request' => 'TaskUpdateRequest',
                 'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
+                'summary' => 'Add a checklist item to a task',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistAddRequest',
+                'responses' => [201 => self::jsonResponse('The task, with its checklist in `milestones`', 'TaskDetailResponse'), 422 => self::errorResponse('No text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Rename, tick or untick a checklist item',
+                'description' => '`index` is the item\'s position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item'), 422 => self::errorResponse('Nothing to change')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Delete a checklist item',
+                'description' => 'Items after it move up one position.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/tasks/{task}/comments', 'tasks:read', [
+                'summary' => 'List a task\'s comments and activity',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 404 => self::errorResponse('No such task')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/comments', 'tasks:write', [
+                'summary' => 'Add a comment to a task',
+                'description' => 'Comments cannot be edited or deleted afterwards. They are written under the signed-in person\'s name.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskCommentRequest',
+                'responses' => [201 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 422 => self::errorResponse('No comment text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/move', 'tasks:write', [
+                'summary' => 'Move a task to another board of the workspace, and a column on it',
+                'description' => 'The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskMoveRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
             self::permissionRoute('POST', '/api/tasks/{task}/review', 'tasks:write', [
                 'summary' => 'Review a task: accept it as done, or send it back',
                 'tags' => ['tasks'],
@@ -24287,6 +24381,39 @@ final class CoreApiSchemas
     private static function dataEnvelope(array $itemSchema): array
     {
         return self::object(['data' => $itemSchema], ['data']);
+    }
+
+    /**
+     * The counts every AI usage row carries (WHIT-1642).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function aiUsageCounts(): array
+    {
+        return [
+            'calls' => self::int(),
+            'input_tokens' => self::int(),
+            'output_tokens' => self::int(),
+            'cache_read_tokens' => self::int(),
+            'cache_write_tokens' => self::int(),
+        ];
+    }
+
+    /**
+     * A list of AI usage rows grouped by these string keys (`day` is a date).
+     *
+     * @param list<string> $keys
+     * @return array<string, mixed>
+     */
+    private static function aiUsageRows(array $keys): array
+    {
+        $properties = [];
+        foreach ($keys as $key) {
+            $properties[$key] = $key === 'day' ? self::date() : self::str();
+        }
+        $properties += self::aiUsageCounts();
+
+        return ['type' => 'array', 'items' => self::object($properties, array_keys($properties))];
     }
 
     /**

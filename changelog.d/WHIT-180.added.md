@@ -1,0 +1,1 @@
+- **Log level and JSON logs.** `LOG_LEVEL` drops log records below a level you choose, and `LOG_FORMAT=json` writes one JSON object per line for a log collector, with exceptions reduced to their class, message, file and line. The current line format stays the default (WHIT-180).
