@@ -43,6 +43,7 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Tenant\TenantContext;
 use Psr\Log\LoggerInterface;
 use Composer\Semver\Semver;
+use Whity\Core\Update\ZeroMajorCaret;
 use Whity\Sdk\Frontend\Blocks\BlockText;
 use Whity\Sdk\Frontend\Blocks\BlockValidator;
 use Whity\Sdk\I18n\LocalizedText;
@@ -4510,7 +4511,10 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     'reason' => "requires plugin SDK '{$constraint}', but the host provides " . Sdk::VERSION,
                 ];
                 unset($byName[$name]);
+                continue;
             }
+
+            $this->warnZeroMajorCaret($name, ZeroMajorCaret::warning($constraint, Sdk::VERSION, 'plugin SDK'));
         }
 
         // Core-version gate (WC-211). Mirrors the SDK gate above but evaluates
@@ -4540,7 +4544,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     'reason' => "requires core '{$constraint}', but the host provides " . CoreVersion::VERSION,
                 ];
                 unset($byName[$name]);
+                continue;
             }
+
+            // WHIT-587: loads today, refused by the next minor. Say so now,
+            // while the plugin still works, not after the release breaks it.
+            $this->warnZeroMajorCaret($name, ZeroMajorCaret::warning($constraint, CoreVersion::VERSION, 'core'));
         }
 
         // Dependency gate, iterated to a fixpoint so removal cascades.
@@ -4708,6 +4717,26 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $lifecycle->markLoaded();
         $lifecycle->quarantine($reason);
         $this->lifecycles[$candidate['fqcn']] = $lifecycle;
+    }
+
+    /**
+     * Log a {@see ZeroMajorCaret} warning for a plugin that passed its gate.
+     *
+     * A warning, not a quarantine: the plugin is compatible with this host and
+     * keeps loading. Only the NEXT minor release will refuse it.
+     */
+    private function warnZeroMajorCaret(string $pluginName, ?string $warning): void
+    {
+        if ($warning === null) {
+            return;
+        }
+
+        $message = "Plugin {$pluginName} {$warning}";
+        if ($this->logger !== null) {
+            $this->logger->warning($message);
+        } else {
+            \Whity\Core\Log\ScrubbedErrorLog::write($message);
+        }
     }
 
     /**
