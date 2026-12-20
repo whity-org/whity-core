@@ -74,6 +74,30 @@ export default defineWebExtension({
 | `search` | The address's query as `URLSearchParams`; change it with `navigate('?course=12')` |
 | `navigate(to)`, `href(to)` | Go to, or link to, a path relative to `basePath` (`'12'`, `''`), or an app address (`'/inbox'`) |
 
+## Ctrl+K actions
+
+An extension can add rows to Ctrl+K's Actions, such as "New exam". Like core's actions they only open a page; they create nothing by themselves.
+
+```tsx
+export default defineWebExtension({
+  plugin: 'Learnco',
+  screens: { 'learnco-exams': ExamsScreen },
+  actions: [
+    {
+      id: 'new-exam',
+      feature: 'learnco-exams',
+      label: { en: 'New exam', ar: 'امتحان جديد' },
+      keywords: ['create', 'test'],
+      to: 'new',                       // /admin/x/learnco-exams/new
+      permission: 'learnco_exams:write', // optional
+      icon: 'file-plus',
+    },
+  ],
+});
+```
+
+A row shows only for people who have its feature (the server's permission-filtered list) and, when it names one, its permission. Its label needs both English and Arabic, and it answers to the words of both.
+
 ## Addresses
 
 A screen owns every address under its feature: `/admin/x/learnco-exams`, `/admin/x/learnco-exams/12`, `/admin/x/learnco-exams/12/print`. Each one can be linked, bookmarked and reloaded. Drive the view from `host.path` rather than local state.
