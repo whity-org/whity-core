@@ -177,6 +177,7 @@ means "All"; an absent one means nothing chosen. Other query params are left alo
 action's `href` can therefore open another screen pre-filtered:
 `{ "label": "Courses", "href": "/admin/x/courses?faculty={id}" }`. Dashboard widgets and setup
 steps never touch the URL.
+
 ### Live data: `liveTopic`, `refreshSeconds` and how old the data is (SDK 1.223, #2862)
 
 A screen left open all day (an exam board during the exam period, an intake desk) should not
