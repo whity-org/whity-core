@@ -159,11 +159,11 @@ final class AddKpiPeriodCalendarsAndOuScope
         $pdo->exec('PRAGMA foreign_keys = OFF');
         $pdo->exec('PRAGMA legacy_alter_table = ON');
         try {
-            $pdo->exec('DROP TABLE IF EXISTS kpis_old_451');
-            $pdo->exec('ALTER TABLE kpis RENAME TO kpis_old_451');
+            $pdo->exec('DROP TABLE IF EXISTS kpis_old_448');
+            $pdo->exec('ALTER TABLE kpis RENAME TO kpis_old_448');
             $pdo->exec($ddl);
-            $pdo->exec('INSERT INTO kpis SELECT * FROM kpis_old_451');
-            $pdo->exec('DROP TABLE kpis_old_451');
+            $pdo->exec('INSERT INTO kpis SELECT * FROM kpis_old_448');
+            $pdo->exec('DROP TABLE kpis_old_448');
         } finally {
             $pdo->exec('PRAGMA legacy_alter_table = OFF');
             $pdo->exec('PRAGMA foreign_keys = ' . ($foreignKeys === 1 ? 'ON' : 'OFF'));
