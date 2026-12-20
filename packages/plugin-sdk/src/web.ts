@@ -87,12 +87,42 @@ export interface WebExtensionScreenProps {
 /** A plugin web screen. */
 export type WebExtensionScreen = ComponentType<WebExtensionScreenProps>;
 
+/**
+ * A row the plugin adds to Ctrl+K's Actions, such as "New exam". It only opens
+ * a page: like every palette action, it creates, sends or decides nothing on
+ * its own. It is listed only for people who have its feature (the server's
+ * permission-filtered list) and, when it names one, its permission.
+ */
+export interface WebExtensionAction {
+  /** Unique within the plugin, kebab-case: `new-exam`. */
+  id: string;
+  /** The feature it belongs to; the action is listed only when that feature is. */
+  feature: string;
+  /** What the row says, in English and Arabic. */
+  label: LocalizedText;
+  /** One line under it, optional. */
+  hint?: LocalizedText;
+  /** More words it answers to, any language. Both languages of `label` always count. */
+  keywords?: readonly string[];
+  /**
+   * Where it goes: relative to the feature (`new` opens
+   * `/admin/x/<feature>/new`) or an app address starting with `/`.
+   */
+  to: string;
+  /** A permission the person must also hold, such as `learnco_exams:write`. */
+  permission?: string;
+  /** A Tabler icon name, such as `file-plus`. */
+  icon?: string;
+}
+
 /** A plugin's web extension. */
 export interface WebExtension {
   /** The plugin's name, as its PHP `getName()` answers. */
   plugin: string;
   /** Screens by the feature id they render. */
   screens: Readonly<Record<string, WebExtensionScreen>>;
+  /** Rows for Ctrl+K's Actions (optional). */
+  actions?: readonly WebExtensionAction[];
 }
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
@@ -120,7 +150,31 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
   }
 
-  return Object.freeze({ plugin: extension.plugin, screens: Object.freeze({ ...extension.screens }) });
+  const actions = extension.actions ?? [];
+  const actionIds = new Set<string>();
+  for (const action of actions) {
+    const where = `defineWebExtension(${extension.plugin}) action '${String(action?.id)}'`;
+    if (typeof action?.id !== 'string' || !FEATURE_ID.test(action.id) || actionIds.has(action.id)) {
+      throw new Error(`${where}: id must be a unique kebab-case name.`);
+    }
+    actionIds.add(action.id);
+    if (typeof action.feature !== 'string' || !FEATURE_ID.test(action.feature)) {
+      throw new Error(`${where}: feature must be a feature id.`);
+    }
+    const label = action.label ?? {};
+    if (!(label.en ?? '').trim() || !(label.ar ?? '').trim()) {
+      throw new Error(`${where}: label needs both English and Arabic.`);
+    }
+    if (typeof action.to !== 'string') {
+      throw new Error(`${where}: to must be a path.`);
+    }
+  }
+
+  return Object.freeze({
+    plugin: extension.plugin,
+    screens: Object.freeze({ ...extension.screens }),
+    actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
+  });
 }
 
 const WhityHostContext = createContext<WhityHost | null>(null);
