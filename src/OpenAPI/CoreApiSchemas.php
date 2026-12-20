@@ -5454,6 +5454,18 @@ final class CoreApiSchemas
                 'labels' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'color' => self::str(true)], ['id', 'name'])],
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
             ], ['project', 'columns', 'tasks'])),
+            'TaskBoardCreateRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+                'prefix' => array_merge(self::str(), ['description' => 'The short id prefix of the board\'s tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out.']),
+            ], ['name']),
+            'TaskBoardUpdateRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+                'prefix' => array_merge(self::str(), ['description' => '2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids.']),
+            ], []),
+            'TaskBoardCreatedResponse' => self::dataEnvelope(self::object([
+                'created' => self::bool(),
+                'board' => array_merge(['$ref' => '#/components/schemas/TaskBoardSummary'], ['nullable' => true, 'description' => 'The new board, or null when the list did not show it yet.']),
+            ], ['created'])),
             'TaskListResponse' => self::dataEnvelope(self::object([
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
                 'next_cursor' => self::str(true),
@@ -22225,6 +22237,20 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'responses' => [200 => self::jsonResponse('The boards', 'TaskBoardsResponse')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/boards', 'tasks:write', [
+                'summary' => 'Create a board (a Taskaat project)',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskBoardCreateRequest',
+                'responses' => [201 => self::jsonResponse('Created', 'TaskBoardCreatedResponse'), 422 => self::errorResponse('A missing name, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/boards/{board}', 'tasks:write', [
+                'summary' => 'Rename a board, or change its prefix',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskBoardUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The board', 'TaskBoardResponse'), 404 => self::errorResponse('No such board'), 422 => self::errorResponse('Nothing to change, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/boards/{board}', 'tasks:read', [
                 'summary' => 'Read a board: its columns, sections, labels and tasks',

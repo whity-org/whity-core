@@ -20586,7 +20586,8 @@ export interface paths {
         /** List the boards (Taskaat projects) */
         get: operations["get_api_v1_tasks_boards"];
         put?: never;
-        post?: never;
+        /** Create a board (a Taskaat project) */
+        post: operations["post_api_v1_tasks_boards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20610,7 +20611,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename a board, or change its prefix */
+        patch: operations["patch_api_v1_tasks_boards_board"];
         trace?: never;
     };
     "/api/v1/tasks/{task}": {
@@ -41943,6 +41945,19 @@ export interface components {
             /** @description A person's profile id or an agent's id in this workspace. */
             id: number;
         } | null;
+        TaskBoardCreateRequest: {
+            /** @description Up to 200 characters. */
+            name: string;
+            /** @description The short id prefix of the board's tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out. */
+            prefix?: string;
+        };
+        TaskBoardCreatedResponse: {
+            data: {
+                created: boolean;
+                /** @description The new board, or null when the list did not show it yet. */
+                board?: components["schemas"]["TaskBoardSummary"];
+            };
+        };
         TaskBoardResponse: {
             data: {
                 project: {
@@ -41975,6 +41990,12 @@ export interface components {
             open_count?: number;
             done_count?: number;
             url: string;
+        };
+        TaskBoardUpdateRequest: {
+            /** @description Up to 200 characters. */
+            name?: string;
+            /** @description 2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids. */
+            prefix?: string;
         };
         TaskBoardsResponse: {
             data: {
@@ -153570,6 +153591,120 @@ export interface operations {
             };
         };
     };
+    post_api_v1_tasks_boards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskBoardCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardCreatedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A missing name, a malformed prefix, or Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_tasks_boards_board: {
         parameters: {
             query?: never;
@@ -153628,6 +153763,122 @@ export interface operations {
             };
             /** @description The workspace is not connected to Taskaat, or the connection lapsed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_tasks_boards_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskBoardUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such board */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing to change, a malformed prefix, or Taskaat's reason */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -16,7 +16,9 @@ use Whity\Core\Tenant\TenantContext;
  * no copy: every call goes to Taskaat's record tools, which answer in JSON.
  *
  * - GET   /api/tasks/boards              the boards (Taskaat projects)
+ * - POST  /api/tasks/boards              a new board (a Taskaat project): name, optional prefix
  * - GET   /api/tasks/boards/{board}      one board: columns, sections, labels, tasks
+ * - PATCH /api/tasks/boards/{board}      rename a board, or change its prefix
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
  * - POST  /api/tasks                     a new task, optionally with someone on it
@@ -40,6 +42,8 @@ final class TasksApiHandler
     private const ID = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/';
     private const COLUMNS = ['todo' => 'pending', 'doing' => 'in_progress'];
     private const PRIORITIES = ['rush', 'high', 'medium', 'low'];
+    private const PREFIX = '/^[A-Z0-9]{2,6}$/';
+    private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 
     public function __construct(
         private readonly TaskaatClient $client,
@@ -66,6 +70,70 @@ final class TasksApiHandler
         return $this->run($request, fn (int $tenantId): Response => Response::json([
             'data' => $this->client->callJson($tenantId, 'get_board', ['project_id' => $board]),
         ]));
+    }
+
+    /** @param array<string, string> $params */
+    public function createBoard(Request $request, array $params = []): Response
+    {
+        return $this->run($request, function (int $tenantId) use ($request): Response {
+            $body = self::body($request);
+            $name = self::text($body['name'] ?? null, 200);
+            if ($name === null) {
+                return Response::error('Give the board a name of up to 200 characters.', 422);
+            }
+            $arguments = ['name' => $name];
+            $prefix = $body['prefix'] ?? null;
+            if ($prefix !== null && $prefix !== '') {
+                if (!is_string($prefix) || preg_match(self::PREFIX, $prefix) !== 1) {
+                    return Response::error('prefix is 2 to 6 capital letters or digits, like OPS.', 422);
+                }
+                $arguments['prefix'] = $prefix;
+            }
+
+            $this->write($tenantId, 'create_project', $arguments);
+
+            return Response::json(['data' => [
+                'created' => true,
+                'board' => $this->findBoard($tenantId, $name, $arguments['prefix'] ?? null),
+            ]], 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function updateBoard(Request $request, array $params = []): Response
+    {
+        $board = (string) ($params['board'] ?? '');
+        if (preg_match(self::ID, $board) !== 1) {
+            return Response::error('No such board.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $board): Response {
+            $body = self::body($request);
+            $arguments = ['project_id' => $board];
+            if (array_key_exists('name', $body)) {
+                $name = self::text($body['name'], 200);
+                if ($name === null) {
+                    return Response::error('Give the board a name of up to 200 characters.', 422);
+                }
+                $arguments['name'] = $name;
+            }
+            if (array_key_exists('prefix', $body)) {
+                if (!is_string($body['prefix']) || preg_match(self::PREFIX, $body['prefix']) !== 1) {
+                    return Response::error('prefix is 2 to 6 capital letters or digits, like OPS.', 422);
+                }
+                $arguments['prefix'] = $body['prefix'];
+            }
+            if (count($arguments) === 1) {
+                return Response::error('Change the name or the prefix.', 422);
+            }
+
+            $this->write($tenantId, 'update_project', $arguments);
+
+            // A board asked for by its old prefix is found again under the new one.
+            $lookup = isset($arguments['prefix']) && preg_match(self::UUID, $board) !== 1 ? $arguments['prefix'] : $board;
+
+            return Response::json(['data' => $this->client->callJson($tenantId, 'get_board', ['project_id' => $lookup])]);
+        });
     }
 
     /** @param array<string, string> $params */
@@ -454,6 +522,32 @@ final class TasksApiHandler
     private function record(int $tenantId, string $task, int $status = 200): Response
     {
         return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])], $status);
+    }
+
+    /**
+     * The board just made, from the list: by its prefix when one was given, else the newest with
+     * that name. Null when the list does not show it (the client then reloads the list).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findBoard(int $tenantId, string $name, ?string $prefix): ?array
+    {
+        $list = $this->client->callJson($tenantId, 'list_boards', []);
+        $boards = $list['boards'] ?? $list['projects'] ?? [];
+        $found = null;
+        foreach (is_array($boards) ? $boards : [] as $board) {
+            if (!is_array($board)) {
+                continue;
+            }
+            $matches = $prefix !== null
+                ? strcasecmp((string) ($board['prefix'] ?? ''), $prefix) === 0
+                : ($board['name'] ?? null) === $name;
+            if ($matches) {
+                $found = $board;
+            }
+        }
+
+        return $found;
     }
 
     /** @return array<int, array{text: string, done: bool}> the checklist by position */
