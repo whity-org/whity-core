@@ -9599,7 +9599,14 @@ $mcpTransportHandler = new McpTransportHandler(
             'server/discover' => new DiscoverHandler(
                 'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
             ),
-            'tools/list' => $mcpDiscovery->guidedListHandler($mcpToolsListHandler),
+            // WHIT-1670: a plugin's `toolListLimit` caps its split's list.
+            'tools/list' => $mcpDiscovery->guidedListHandler(
+                $mcpToolsListHandler,
+                static function (string $split) use ($mcpSplits, $authoredMcpTools): ?int {
+                    $toolset = $mcpSplits->pluginToolsetOf($split);
+                    return $toolset === null ? null : ($authoredMcpTools->toolsets()[$toolset]['toolListLimit'] ?? null);
+                },
+            ),
             'tools/call' => $mcpDiscovery->guidedCallHandler(),
         ])),
         $tokenValidator,
