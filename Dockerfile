@@ -25,7 +25,7 @@
 #                     release workflow builds this stage and pushes it to GHCR;
 #                     container-based deployments run it as-is (see
 #                     docs/wiki/Core-Update.md).
-FROM dunglas/frankenphp:1-php8.4.28 AS base
+FROM dunglas/frankenphp:1-php8.4.29 AS base
 
 # Install required packages for the PostgreSQL and zip extensions. libzip-dev
 # backs ext-zip, which the staged plugin-upload installer (WC-220) needs to

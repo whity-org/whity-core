@@ -133,6 +133,66 @@ an empty collection / missing metric → **empty**.
 registered, then versions it. A plugin cannot bind a block to another plugin's or a core
 endpoint (fail-closed); the route's own RBAC + tenant isolation still apply at request time.
 
+### Live data: `liveTopic`, `refreshSeconds` and how old the data is (SDK 1.223, #2862)
+
+A screen left open all day (an exam board during the exam period, an intake desk) should not
+show numbers that went stale without saying so. Every data-bound **display** block (`dataTable`,
+`dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`) accepts two optional props
+(`BlockContract::LIVE_DATA_PROPS`, derived: any later leaf with a required `source` and no
+`name` gets them too):
+
+| prop | value | effect |
+|---|---|---|
+| `liveTopic` | one of **your own** topics, written bare: `results` | when that topic changes, the block fetches its own `source` again, a moment later (nudges arriving together are one fetch) |
+| `refreshSeconds` | 60 to 86400 | how often the block fetches again while the live-updates line is **not** open (no hub, a proxy that buffers, a network that dropped it) |
+
+Declare each topic with the permission a person needs to hear it, and say it changed after
+the change is saved:
+
+```php
+final class ExamBoard implements PluginInterface, Contribute\PluginLiveTopicsInterface
+{
+    public function getLiveTopics(): array
+    {
+        return ['results' => 'exam_board:read'];   // the permission of the route the blocks fetch
+    }
+}
+
+// in the route, job or listener that changed the results:
+\Whity\app(PluginContext::class)->for($this)->liveUpdates()->changed('results', $examId);
+```
+
+```php
+['type' => 'dataStat', 'source' => '/api/exam-board/summary', 'label' => 'Passed',
+ 'valueField' => 'passed', 'liveTopic' => 'results', 'refreshSeconds' => 300]
+```
+
+- **What travels.** The browser hears `{plugin, topic, scope?}` and nothing else. The block then
+  fetches its own owned route with the person's session, so the route's permission check and
+  workspace isolation decide what they see, exactly as on first load. A `scope` is an id
+  (letters, digits, `_ . : -`, up to 64), never words a person wrote.
+- **Who hears it.** The hub delivers a nudge only to listening tokens that name its topic. A
+  person's token (renewed every five minutes, `GET /api/chat/live`) names a plugin topic only
+  when they hold its permission **in the workspace their session is in**, and only where the
+  plugin is on. Topics carry the workspace, so a nudge in one workspace never reaches another.
+- **Bound to your plugin.** The host serves `liveTopic` qualified with your namespace
+  (`exam_board:results`); a block that writes a qualified name itself drops the screen, like a
+  foreign `source`. A topic with a bad name or a permission that is neither yours nor core's is
+  left out at load with a logged reason; `changed()` on a topic you did not declare throws.
+- **A courtesy, never a duty.** Where there is no hub (the queue worker, the command line, a web
+  server without Mercure) nothing is sent and blocks find the change on their next refresh.
+  While the line is open, a block that follows a topic polls only every ten minutes as a safety
+  net; one with `refreshSeconds` and no topic keeps polling at its own pace.
+- **Quiet refetch.** A nudge or a poll keeps the numbers on screen until the new ones arrive; if
+  that fetch fails the old numbers stay and keep their age. Only the person's own Refresh button
+  shows loading.
+- **How old it is.** Every data-bound display block shows "Updated 5 minutes ago" (Arabic: "آخر
+  تحديث قبل 5 دقائق", Western digits) next to Refresh once its data is older than three
+  minutes, whether or not it follows a topic.
+- **Not on inputs or editors.** `selector`, `referenceSelect`, `fieldArray` and the container
+  `dataRecord` carry neither prop: refetching them under a person's hands would move what they
+  are choosing or typing, or remount a form seeded from the record.
+
 ## Interactive blocks (SP3) — forms + mutations
 
 A `form` provides state keyed by each descendant input's `name`; a `submitButton` triggers

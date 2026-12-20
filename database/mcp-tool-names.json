@@ -413,6 +413,10 @@
   "get_api_agent_presets": {
     "ar": "عرض نماذج الوكلاء الجاهزة"
   },
+  "get_api_ai_usage": {
+    "en": "See the workspace's AI usage",
+    "ar": "عرض استخدام الذكاء الاصطناعي في مساحة العمل"
+  },
   "get_api_agents": {
     "ar": "عرض وكلاء مساحة العمل"
   },
@@ -3451,6 +3455,22 @@
   "post_api_kpis_id_count": {
     "en": "Count a KPI now",
     "ar": "حساب مؤشر أداء الآن"
+  },
+  "get_api_kpis_calendars": {
+    "en": "List period calendars",
+    "ar": "عرض تقاويم الفترات"
+  },
+  "post_api_kpis_calendars": {
+    "en": "Add a period calendar",
+    "ar": "إضافة تقويم فترات"
+  },
+  "put_api_kpis_calendars_id": {
+    "en": "Change a period calendar",
+    "ar": "تعديل تقويم فترات"
+  },
+  "delete_api_kpis_calendars_id": {
+    "en": "Remove a period calendar",
+    "ar": "حذف تقويم فترات"
   },
   "get_api_time_codes": {
     "en": "List time codes",

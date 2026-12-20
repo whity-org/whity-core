@@ -29,7 +29,7 @@ namespace Whity\Sdk\Calendar;
  * `2026-11-22T00:00:00+03:00`; the end is exclusive. For whole days, pass the
  * person's local midnight to the midnight after the last day. At most a year.
  *
- * YOUR REFERENCE. Pass your own `externalRef` (`keyhub.leave:123`, up to 255
+ * YOUR REFERENCE. Pass your own `externalRef` (`northwind.leave:123`, up to 255
  * characters) and `create()` is idempotent: while time off with that reference
  * exists in the workspace, creating it again returns the same id (moving it to
  * the new times and reason if they changed) and never adds a second. Find it

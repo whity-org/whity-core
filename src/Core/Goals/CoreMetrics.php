@@ -61,6 +61,7 @@ final class CoreMetrics
                 CorePermissions::INVOICES_READ,
                 static fn (MetricRequest $r): MetricValue => self::invoiced($db, $r),
                 byBranch: true,
+                byOu: true,
             ),
             new CoreMetric(
                 'money_received',
@@ -166,13 +167,20 @@ final class CoreMetrics
         ];
     }
 
-    /** Invoices are always in the books' currency. A branch's share is its own lines. */
+    /** Invoices are always in the books' currency. A branch's share is its own lines; a unit's, the lines of it and the units beneath it. */
     private static function invoiced(InventoryDb $db, MetricRequest $r): MetricValue
     {
         $params = [':tenant_id' => $r->workspaceId, ':from' => $r->from, ':to' => $r->to];
         $where = "i.kind IN ('sale', 'sale_credit') AND i.issued_at IS NOT NULL AND i.status <> 'cancelled'
                   AND i.issue_date >= :from AND i.issue_date <= :to";
-        if ($r->branchId === null) {
+        if ($r->ouIds !== []) {
+            $rows = $db->all(
+                "SELECT i.currency, SUM(CASE WHEN i.kind = 'sale' THEN l.total_minor ELSE -l.total_minor END) AS amount
+                   FROM acc_invoices i JOIN acc_invoice_lines l ON l.tenant_id = i.tenant_id AND l.invoice_id = i.id
+                  WHERE i.tenant_id = :tenant_id AND {$where} AND l.ou_id IN (" . implode(', ', array_map('intval', $r->ouIds)) . ') GROUP BY i.currency',
+                $params
+            );
+        } elseif ($r->branchId === null) {
             $rows = $db->all(
                 "SELECT i.currency, SUM(CASE WHEN i.kind = 'sale' THEN i.total_minor ELSE -i.total_minor END) AS amount
                    FROM acc_invoices i WHERE i.tenant_id = :tenant_id AND {$where} GROUP BY i.currency",

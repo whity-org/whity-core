@@ -8,6 +8,7 @@ use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Plugin\Tenant\ManifestImpact;
@@ -69,6 +70,8 @@ final class AgentProposalsApiHandler
         // READINESS TM-7: a proposal from a plain key runs under the key as it
         // is now, so a key revoked or narrowed since it asked can't run it.
         private readonly ?McpTokenService $mcpTokens = null,
+        // WHIT-1641: what each proposal acts on, in one line.
+        private readonly ?ProposalSubjects $subjects = null,
     ) {
     }
 
@@ -96,9 +99,10 @@ final class AgentProposalsApiHandler
         $paused     = $this->assignments?->pausedPrincipals($principals, $tenantId) ?? [];
 
         $catalogue = $this->toolInfo !== null ? ($this->toolInfo)() : [];
+        $subjects  = $this->subjects?->for($tenantId, $rows) ?? [];
 
         return Response::json(['data' => array_map(
-            static fn (array $row): array => self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true))
+            static fn (array $row): array => self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true), $subjects[(int) $row['id']] ?? null)
                 + ['toolInfo' => $catalogue[$row['tool']] ?? null],
             $rows,
         )], 200);
@@ -331,6 +335,7 @@ final class AgentProposalsApiHandler
             $fresh,
             $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
             $this->actions?->forProposals($tenantId, [$id])[$id] ?? null,
+            subject: $this->subjects?->one($tenantId, $fresh),
         );
     }
 
@@ -370,6 +375,7 @@ final class AgentProposalsApiHandler
             $fresh,
             $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
             $this->actions?->forProposals($tenantId, [$id])[$id] ?? null,
+            subject: $this->subjects?->one($tenantId, $fresh),
         ) : null], 200);
     }
 
@@ -420,9 +426,10 @@ final class AgentProposalsApiHandler
      * @param array<string, mixed>                                $proposal
      * @param array<string, array{name: string, nameAr: ?string}> $agentNames by principal id
      * @param array<string, mixed>|null                           $action     the action it ran, when it has run (WHIT-812)
+     * @param string|null                                         $subject    what it acts on, in one line (WHIT-1641)
      * @return array<string, mixed>
      */
-    public static function present(array $proposal, array $agentNames = [], ?array $action = null, bool $agentPaused = false): array
+    public static function present(array $proposal, array $agentNames = [], ?array $action = null, bool $agentPaused = false, ?string $subject = null): array
     {
         return [
             'id'                => $proposal['id'],
@@ -434,6 +441,10 @@ final class AgentProposalsApiHandler
             // AQ.1: 1 Ordinary, 2 Check first, 3 Needs verifying. Only 1 may be approved together.
             'tier'              => ProposalTier::of($proposal['permissions'], $proposal['undo_window_seconds']),
             'summary'           => $proposal['summary'],
+            // WHIT-1641: what it acts on, such as "INV-2026-0002 · $522.00 ·
+            // Example Bakery"; null when core can't say. No words, so the same
+            // in both languages.
+            'subject'           => $subject,
             'arguments'         => $proposal['arguments'] === [] ? new \stdClass() : $proposal['arguments'],
             'diff'              => $proposal['diff'],
             'permissions'       => $proposal['permissions'],

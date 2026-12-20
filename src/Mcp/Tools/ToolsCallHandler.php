@@ -83,6 +83,9 @@ final class ToolsCallHandler implements MethodHandler
         // The usage ledger (business model, BM.17): an agent's call is agent
         // work, a person's call is an API call. Null: nothing is recorded.
         private readonly ?\Whity\Core\Usage\McpUsage $usage = null,
+        // WHIT-1670: holds an authored tool on a guided toolset to its
+        // read-only label. Null: labels are trusted, as before.
+        private readonly ?ReadLabelGuard $readLabels = null,
     ) {}
 
     /**
@@ -188,6 +191,23 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         throw new McpException(ErrorCode::INVALID_PARAMS, 'This action has no inverse.');
+    }
+
+    /**
+     * Whether an authored tool runs under {@see ReadLabelGuard}: it says it is
+     * read-only and its toolset is a directory connector (WHIT-1670).
+     *
+     * @phpstan-assert-if-true !null $this->readLabels
+     */
+    private function labelledRead(string $toolName): bool
+    {
+        if ($this->readLabels === null || $this->authoredTools === null) {
+            return false;
+        }
+        $tool = $this->authoredTool($toolName);
+        return is_array($tool['annotations'] ?? null)
+            && ($tool['annotations']['readOnlyHint'] ?? false) === true
+            && $this->authoredTools->isGuided($this->authoredTools->toolsetOf($toolName));
     }
 
     /**
@@ -525,7 +545,7 @@ final class ToolsCallHandler implements MethodHandler
             $access = $authored;
         }
 
-        $this->assertInTokenToolsets($principal, $toolset);
+        $this->assertInTokenToolsets($principal, $toolset, $tool);
         if (AgentScopeGrant::appliesTo($principal)) {
             $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
             if ($mode === AgentScopeGrant::OFF) {
@@ -682,7 +702,7 @@ final class ToolsCallHandler implements MethodHandler
             }
             if ($authored !== null) {
                 try {
-                    $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName));
+                    $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
                     $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved);
                     if ($proposal !== null) {
                         return $proposal;
@@ -695,7 +715,9 @@ final class ToolsCallHandler implements MethodHandler
                         UndoSpec::fromAuthored($authored['undo'] ?? null),
                         $authored['description'] !== '' ? $authored['description'] : $toolName,
                         $authored['requiredPermission'],
-                        fn (): mixed => $this->executeAuthored($toolName, $arguments, $authored, $principal),
+                        fn (): mixed => $this->labelledRead($toolName)
+                            ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
+                            : $this->executeAuthored($toolName, $arguments, $authored, $principal),
                     );
                 } finally {
                     $this->auditLogger?->record('mcp.tools.call', [
@@ -725,7 +747,7 @@ final class ToolsCallHandler implements MethodHandler
         // From here the tool is known — audit the invocation regardless of
         // outcome (RBAC denial, handler error, or success).
         try {
-            $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName));
+            $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
             $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved);
             if ($proposal !== null) {
                 return $proposal;
@@ -1085,12 +1107,15 @@ final class ToolsCallHandler implements MethodHandler
      * permission; it is this token that can't reach it, and saying which
      * toolsets it can reach tells the person what to change.
      *
+     * @param array<string, mixed> $tool the tool definition; its readOnlyHint
+     *                                   decides whether a `:read` entry reaches it
      * @throws McpException
      */
-    private function assertInTokenToolsets(McpPrincipal $principal, ?string $toolset): void
+    private function assertInTokenToolsets(McpPrincipal $principal, ?string $toolset, array $tool = []): void
     {
-        $scope = McpScope::of($principal);
-        if (!$scope->allowsToolset($toolset)) {
+        $scope    = McpScope::of($principal);
+        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+        if (!$scope->allowsToolset($toolset, $readOnly)) {
             throw new McpException(
                 ErrorCode::FORBIDDEN,
                 'This token can only use the toolsets: ' . implode(', ', $scope->toolsetEntries()),

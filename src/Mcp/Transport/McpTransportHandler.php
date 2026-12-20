@@ -55,6 +55,9 @@ final class McpTransportHandler
         private readonly ?McpRequestHandlerInterface $defaultDispatcher = null,
         // WHIT-765: the splits served at /mcp/<split>. Null: none.
         private readonly ?McpSplits $splits = null,
+        // `?tools=guided`: init and search, then each operation as its own tool,
+        // no call_operation. Null: that mode falls back to the full list.
+        private readonly ?McpRequestHandlerInterface $guidedDispatcher = null,
     ) {}
 
     /**
@@ -88,7 +91,7 @@ final class McpTransportHandler
         $rawBody    = $request->getBody();
         $surface    = match (true) {
             $agent !== null                       => ToolSurfaceRequest::forSplit(self::query($request), OAuthAccessTokenVerifier::AGENT_RESOURCE_PREFIX . $agent, []),
-            $split !== null                       => ToolSurfaceRequest::forSplit(self::query($request), $split, $toolsets),
+            $split !== null                       => ToolSurfaceRequest::forSplit(self::query($request), $split, $toolsets, $this->splits->defaultModeOf($split)),
             default                               => ToolSurfaceRequest::fromQuery(self::query($request)),
         };
         $dispatcher = $this->dispatcherFor($surface);
@@ -145,7 +148,7 @@ final class McpTransportHandler
         if ($status === 401) {
             $resource = match (true) {
                 $agent !== null => $this->protectedResource?->forAgent($agent),
-                $split !== null => $this->protectedResource?->forSplit($split),
+                $split !== null => $this->protectedResource?->forSplit($split, $this->splits->titleOf($split)),
                 default         => $this->protectedResource,
             };
             $headers['WWW-Authenticate'] = $resource?->challenge() ?? 'Bearer';
@@ -235,6 +238,7 @@ final class McpTransportHandler
         return match ($surface->mode) {
             ToolSurfaceRequest::MODE_DISCOVER => $this->discoveryDispatcher ?? $this->dispatcher,
             ToolSurfaceRequest::MODE_DEFAULT  => $this->defaultDispatcher ?? $this->dispatcher,
+            ToolSurfaceRequest::MODE_GUIDED   => $this->guidedDispatcher ?? $this->dispatcher,
             default                           => $this->dispatcher,
         };
     }

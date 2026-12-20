@@ -116,6 +116,15 @@ export function PluginFeaturesProvider({
   );
 }
 
+/**
+ * The same list, or undefined outside the provider: for chrome such as the
+ * palette that should lose only its plugin rows, never the whole screen, when
+ * mounted somewhere without one.
+ */
+export function useOptionalPluginFeatures(): PluginFeaturesContextType | undefined {
+  return useContext(PluginFeaturesContext);
+}
+
 export function usePluginFeatures(): PluginFeaturesContextType {
   const context = useContext(PluginFeaturesContext);
   if (!context) {
