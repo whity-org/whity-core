@@ -23,7 +23,7 @@ import { systemStatePath } from './support/storage';
  *
  * NOTE: All display assertions read the EFFECTIVE site_name at runtime from
  * GET /api/v1/branding so they are environment-independent (they pass whether
- * the DB default is "Whity", "KeyHub", or anything else).
+ * the DB default is "Whity", "Northwind", or anything else).
  */
 
 // The admin Playwright project already has a persisted auth session; all

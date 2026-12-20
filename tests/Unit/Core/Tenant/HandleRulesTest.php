@@ -22,7 +22,7 @@ final class HandleRulesTest extends TestCase
     /** @return iterable<string, array{0: string, 1: ?string}> */
     public static function shapes(): iterable
     {
-        yield 'live almolakhas' => ['almolakhas', null];
+        yield 'live sunrise' => ['sunrise', null];
         yield 'live mcp-check' => ['mcp-check', null];
         yield 'live aau-irb' => ['aau-irb', null];
         yield 'digits inside' => ['bakery-24', null];

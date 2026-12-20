@@ -104,11 +104,11 @@ function readErrorMessage(body: unknown, fallback: string): string {
  * to it would have been a regression across three shipped issues, on the only
  * `screen: 'crud'` feature in the repo.
  *
- * The live reference for the override mechanism is `DemoCatalogScreen`
- * (`components/demo-catalog/demo-catalog-screen.tsx`), registered in
- * `lib/plugin-screens.tsx` for the DemoCatalog plugin's `screen: 'custom'`
- * feature — which has no host-derived screen to displace, and so demonstrates
- * the mechanism without trading anything away for it. This file stays as the
+ * The live reference for a plugin's own screen is the DemoCatalog plugin's
+ * web extension (`plugins/DemoCatalog/web/whity-web-extension.tsx`), compiled
+ * in by the build for its `screen: 'custom'` feature — which has no
+ * host-derived screen to displace, and so demonstrates the mechanism without
+ * trading anything away for it. This file stays as the
  * pattern's worked example (it has a Storybook gallery entry alongside it) and
  * as what a plugin would write when the block DSL genuinely cannot express its
  * screen.

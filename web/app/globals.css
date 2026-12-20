@@ -6,6 +6,9 @@
 @source "../../packages/ui/src";
 /* The shared feature screens (the document editor screen, its issuing bar, record pages) render here too. */
 @source "../../packages/features/src";
+/* Plugin web extensions (@whity/plugin-sdk/web) are compiled into this app, so
+   their class names must be scanned too, or a class only a plugin uses is never built. */
+@source "../../plugins/*/web";
 
 /*
  * WHIT-1379: `rtl:` and `ltr:` follow the NEAREST `dir`, not the outermost one.
@@ -595,3 +598,40 @@
   :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
 }
 /* === END AUTO-GENERATED TOKENS === */
+
+/* Focus mode and printing for the staff shell (plugin web extensions).
+   A screen that renders the SDK's <ScreenLayout focus /> drops the sidebar,
+   the top bar, the banners and the phone tab bar while it is on the page, and
+   takes the whole width; the shell comes back the moment it unmounts, because
+   this is only CSS. Printing any page hides the same chrome and lets the
+   content flow across pages, so window.print() prints just the screen. */
+body:has([data-whity-focus]) [data-shell-chrome],
+body:has([data-whity-focus]) [data-shell-root] > nav {
+  display: none !important;
+}
+body:has([data-whity-focus]) [data-shell-root] {
+  padding-bottom: env(safe-area-inset-bottom) !important;
+}
+body:has([data-whity-focus]) [data-shell-content] {
+  max-width: none;
+}
+@media print {
+  [data-shell-chrome],
+  [data-shell-root] > nav {
+    display: none !important;
+  }
+  [data-shell-root] {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: none !important;
+  }
+  [data-shell-root] main {
+    overflow: visible !important;
+  }
+  [data-shell-content] {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+}

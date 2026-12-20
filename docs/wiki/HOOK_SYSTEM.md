@@ -331,6 +331,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `mcp.connection.created` | `MCP_CONNECTION_CREATED` | observe | 1.79 | `tenant_id`, `connection_id`, `profile_id`, `kind` | An app or agent connected over MCP. Fired after the change, the return value ignored. Payload: `tenant_id`, `connection_id` (as {@see \Whity\Sdk\Mcp\McpConnections} lists it), `profile_id` (whose connection), `kind` (`user` or `ai-agent`), … |
 | `mcp.connection.grant_changed` | `MCP_CONNECTION_GRANT_CHANGED` | observe | 1.79 |  |  |
 | `mcp.connection.revoked` | `MCP_CONNECTION_REVOKED` | observe | 1.79 |  | Also `by`: `owner`, `admin`, or `agent_removed` (the person stopped using the agent). |
+| `mcp.app.connected` | `MCP_APP_CONNECTED` | observe | 1.228 | `tenant_id`, `app_id`, `profile_id`, `name`, `kind` | An AI app used a token in the workspace for the first time, or again after its access was removed. `app_id` is the row {@see \Whity\Sdk\Mcp\McpConnections::apps()} lists; `name` what the app calls itself. |
+| `mcp.app.revoked` | `MCP_APP_REVOKED` | observe | 1.228 | `tenant_id`, `app_id`, `profile_id`, `name`, `kind`, `actor_profile_id`, `by` | A person removed an AI app's access. `by`: `owner` or `admin`. |
 | `plugin.settings.changed` | `PLUGIN_SETTINGS_CHANGED` | observe | 1.88 | `tenant_id`, `plugin`, `key`, `actor_profile_id` | A plugin setting changed (SDK 1.88). Fired after the change, the return value ignored. Payload: `tenant_id` (null when the deployment's own value changed, which every workspace without its own follows), `plugin` (slug), `key` (bare), `actor_profile_id` (null … |
 
 ### Platform

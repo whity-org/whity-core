@@ -147,8 +147,9 @@ final class TaskaatClient
      */
     private function post(string $token, string $tool, array $arguments): ?array
     {
+        $started = hrtime(true);
         try {
-            return ($this->postJson)($this->connection->mcpEndpoint(), [
+            $response = ($this->postJson)($this->connection->mcpEndpoint(), [
                 'jsonrpc' => '2.0',
                 'id' => bin2hex(random_bytes(8)),
                 'method' => 'tools/call',
@@ -162,6 +163,13 @@ final class TaskaatClient
 
             return null;
         }
+        if ($response === null) {
+            // No exception, no JSON: a timeout, an error page, or an answer cut off at the size
+            // limit. Without this line the person sees "not answering" and the log only a 502.
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, (int) ((hrtime(true) - $started) / 1_000_000)));
+        }
+
+        return $response;
     }
 
     /** @param array<mixed>|null $response */

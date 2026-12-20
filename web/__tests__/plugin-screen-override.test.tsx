@@ -42,10 +42,12 @@ import type { PluginFeature } from '@/lib/plugin-features';
 // ---------------------------------------------------------------------------
 
 let params: Record<string, string> = {};
+const pathname = '/admin/x/demo-catalog';
 jest.mock('next/navigation', () => ({
   useParams: () => params,
+  usePathname: () => pathname,
   useSearchParams: () => new URLSearchParams(),
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 
 let features: PluginFeature[] = [];
@@ -74,6 +76,9 @@ jest.mock('@/lib/api/client', () => ({
 
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
+// The web extension host (lib/plugin-web-extensions.tsx) reads these.
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: null }) }));
+jest.mock('@/lib/capabilities-context', () => ({ useCapabilitiesContext: () => ({ has: () => true }) }));
 jest.mock('@/hooks/useCapabilities', () => ({
   useCapabilities: () => ({ hasPermission: () => true }),
 }));
@@ -82,6 +87,9 @@ import PluginFeaturePage from '@/app/(protected)/admin/x/[featureId]/page';
 // The very module the app shell renders — importing it here is what runs the
 // real registrations, exactly as loading the shell's client bundle does.
 import { PluginScreenRegistrations } from '@/lib/plugin-screens';
+// DemoCatalog's screen is the plugin's own web extension now: the generated
+// registrations the shell renders are what put it in the registry.
+import { PluginWebExtensionRegistrations } from '@/lib/generated/plugin-web-extensions';
 import {
   registerPluginScreen,
   unregisterPluginScreen,
@@ -139,6 +147,7 @@ function renderHost() {
   return render(
     <>
       <PluginScreenRegistrations />
+      <PluginWebExtensionRegistrations />
       <PluginFeaturePage />
     </>
   );
@@ -154,7 +163,7 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('a registered override renders instead of the host-derived screen', () => {
-  it('renders the app-registered screen for demo-catalog, not the placeholder', async () => {
+  it('renders the registered screen for demo-catalog (its web extension), not the placeholder', async () => {
     params = { featureId: 'demo-catalog' };
     features = [DEMO_CATALOG_FEATURE];
 

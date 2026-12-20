@@ -339,9 +339,8 @@ WC-7: implement reflection-based class loader with interface validation
 WC-6: fix PHPStan static analysis errors and class loading bug
 ```
 
-**Hard project rule:** **never** add `Co-authored-by` trailers or any AI / tool
-attribution (e.g. "Generated with ...") to commits or PR descriptions. Commits
-are authored solely by the human contributor.
+AI / tool attribution (a `Co-authored-by` trailer, a "Generated with ..." line)
+is fine in commits and PR descriptions; CI does not check for it.
 
 ### Keeping your branch current
 
@@ -428,20 +427,21 @@ merging. Rebase only to resolve conflicts.
 
 ### Clean code over backward-compatibility (no legacy)
 
-Whity Core has **no production deployments**, so there is no installed base to
-stay compatible with. Prefer making the codebase *correct and clean* over
-preserving old behavior:
+Prefer making the codebase *correct and clean* over preserving old behavior
+inside it. Live installs exist, though, so this is about code, not their data:
+a database that has already run a migration is only ever moved forward by later
+ones.
 
 - Delete dead code and finish half-built features instead of working around
   them.
 - Drop compatibility shims — no alias methods or dual-accept code paths; pick
   one canonical API and update every caller.
-- Migrations are a **clean, consolidated set** (each table created in its final
-  form). When the schema changes, prefer editing the relevant migration over
-  layering a patch-migration; there is no deployed database to upgrade
-  incrementally. Keep `up()` idempotent and `down()` correct, and prove
-  schema-equivalence if you rewrite history.
-- Don't add "existing deployments must…" caveats — they don't apply.
+- **Never edit a migration that has been applied anywhere.** Once it is merged
+  to `develop`, assume it has run on staging and on installs: they record it by
+  name and will not run it again, so an edit never reaches them. Change the
+  schema with a **new, forward, idempotent migration** instead, and never rename
+  or renumber one. Keep `up()` idempotent and `down()` correct. The full rules
+  are in [`docs/ops/migrations.md`](docs/ops/migrations.md).
 
 The quality bar still holds: clean means tested and verified (real-engine tests,
 green CI), not unverified.
@@ -599,7 +599,7 @@ seeded accounts and shared-database discipline.
 
 3. **PR body** should explain *what* changed and *why*, call out anything
    reviewers should focus on, note testing performed, and reference the tracking
-   issue (e.g. `Relates to #1` / `Closes #9`). Do **not** add AI/tool attribution.
+   issue (e.g. `Relates to #1` / `Closes #9`).
 
    **Changelog:** don't edit `CHANGELOG.md`. Add a fragment,
    `changelog.d/<id>.<section>.md` (for example `WHIT-789.added.md`), holding
@@ -671,7 +671,6 @@ seeded accounts and shared-database discipline.
    - [ ] Data-layer / migration / auth changes verified on real PostgreSQL; new
          tenant-owned tables added to `CrossTenantRejectionRealEngineTest`.
    - [ ] No hardcoded secrets/values; config via env vars.
-   - [ ] No `Co-authored-by` / AI attribution in commits or PR body.
 
 7. **Merge policy** — a task is only **Done** once its PR is **merged** to
    `main`. Opening the PR is not completion.

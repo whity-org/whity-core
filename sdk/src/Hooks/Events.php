@@ -437,6 +437,16 @@ final class Events
     /** Also `by`: `owner`, `admin`, or `agent_removed` (the person stopped using the agent). */
     public const MCP_CONNECTION_REVOKED = 'mcp.connection.revoked';
 
+    // An AI app used a token in a workspace for the first time, or again after
+    // its access was removed (SDK 1.228, WHIT-1670), and a person removed an
+    // app's access. Fired after the change, the return value ignored. Payload:
+    // `tenant_id`, `app_id` (the connected-app row), `profile_id` (whose app),
+    // `name` (what the app calls itself, such as "Claude"), `kind` (`oauth`,
+    // `user` or `ai-agent`). Revoked also has `actor_profile_id` and `by`
+    // (`owner` or `admin`). Never a token or its id.
+    public const MCP_APP_CONNECTED = 'mcp.app.connected';
+    public const MCP_APP_REVOKED = 'mcp.app.revoked';
+
     // A plugin setting changed (SDK 1.88). Fired after the change, the return
     // value ignored. Payload: `tenant_id` (null when the deployment's own value
     // changed, which every workspace without its own follows), `plugin` (slug),

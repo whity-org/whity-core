@@ -37,8 +37,8 @@ let saved: unknown[] = [];
 
 // #2209: a plugin chooses whether its kind starts on by email.
 const pluginTypes = [
-  { type: 'keyhub:task.assigned', label: { en: 'A task was given to you', ar: 'أُسندت إليك مهمة' }, plugin: 'keyhub', email_default: true },
-  { type: 'keyhub:stage.begun', label: { en: 'A stage you own has begun', ar: 'بدأت مرحلة تملكها' }, plugin: 'keyhub', email_default: false },
+  { type: 'northwind:task.assigned', label: { en: 'A task was given to you', ar: 'أُسندت إليك مهمة' }, plugin: 'northwind', email_default: true },
+  { type: 'northwind:stage.begun', label: { en: 'A stage you own has begun', ar: 'بدأت مرحلة تملكها' }, plugin: 'northwind', email_default: false },
 ];
 
 beforeEach(() => {
@@ -95,6 +95,6 @@ describe('Notification choices', () => {
 
     await userEvent.click(within(row('A stage you own has begun')).getAllByRole('switch')[1]);
 
-    await waitFor(() => expect(saved).toEqual([{ type: 'keyhub:stage.begun', channel: 'email', enabled: true }]));
+    await waitFor(() => expect(saved).toEqual([{ type: 'northwind:stage.begun', channel: 'email', enabled: true }]));
   });
 });
