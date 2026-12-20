@@ -196,6 +196,7 @@ final class CoreApiSchemas
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
+            RemoteApiSchemas::routes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -5741,7 +5742,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -5763,7 +5764,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
@@ -5778,7 +5779,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
@@ -5788,7 +5789,7 @@ final class CoreApiSchemas
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
@@ -14686,7 +14687,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**

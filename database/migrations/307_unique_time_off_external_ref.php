@@ -11,7 +11,7 @@ use Whity\Database\Database;
  * reference names at most one live time off per workspace.
  *
  * {@see \Whity\Sdk\Calendar\TimeOff::create()} is idempotent by the plugin's
- * `externalRef` (`keyhub.leave:123`). The host looks first, but two retries
+ * `externalRef` (`northwind.leave:123`). The host looks first, but two retries
  * at once could both miss, so the database keeps the promise: confirmed
  * `time_off` events with a reference are unique per workspace. Cancelled time
  * off frees its reference. Sync plugins' `external` events are not touched:

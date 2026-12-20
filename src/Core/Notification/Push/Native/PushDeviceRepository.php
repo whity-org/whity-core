@@ -96,6 +96,28 @@ final class PushDeviceRepository
         );
         $stmt->execute([':pid' => $profileId, ':now_live' => gmdate('Y-m-d H:i:s')]);
 
+        return self::rows($stmt);
+    }
+
+    /**
+     * The person's live devices registered from one session, newest first.
+     *
+     * @return list<array{id: int, provider: string, platform: string, app_id: string, token: string, device_name: string, app_version: string, failures: int, created_at: string, last_success_at: string|null}>
+     */
+    public function forSession(int $profileId, int $sessionId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT d.id, d.provider, d.platform, d.app_id, d.token, d.device_name, d.app_version, d.failures, d.created_at, d.last_success_at
+               FROM push_devices d WHERE d.profile_id = :pid AND d.session_id = :sid AND ' . self::LIVE . ' ORDER BY d.id DESC'
+        );
+        $stmt->execute([':pid' => $profileId, ':sid' => $sessionId, ':now_live' => gmdate('Y-m-d H:i:s')]);
+
+        return self::rows($stmt);
+    }
+
+    /** @return list<array{id: int, provider: string, platform: string, app_id: string, token: string, device_name: string, app_version: string, failures: int, created_at: string, last_success_at: string|null}> */
+    private static function rows(\PDOStatement $stmt): array
+    {
         return array_values(array_map(static fn (array $r): array => [
             'id' => (int) $r['id'],
             'provider' => (string) $r['provider'],

@@ -25,7 +25,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
  * (WC-b-device-tokens). The same handler/service/validator SQL runs on the
  * postgres-integration CI job.
  *
- * Proves the end-to-end contract KeyHub codes against:
+ * Proves the end-to-end contract Northwind codes against:
  *   - enroll a device (session-authenticated) → get a long-lived credential;
  *   - the credential is type='device'/aud='device', registered in `devices`;
  *   - exchange the credential → a fresh, epoch-current access session;
