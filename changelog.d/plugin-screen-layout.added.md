@@ -1,1 +1,1 @@
-Plugin web extensions can ask for the whole width or a focus mode without the menu (`ScreenLayout` from `@whity/plugin-sdk/web`), and printing any staff page now prints only the page, without the sidebar and top bar.
+- **Plugin screens can use the full width or a focus mode, and staff pages print cleanly.** Plugin web extensions ask for it with `ScreenLayout` from `@whity/plugin-sdk/web`; printing any staff page now prints only the page, without the sidebar and top bar.
