@@ -290,5 +290,6 @@ is the order they run in, and every install records each one by its file name.
 - **A number that will never be used** (reserved and then not needed) is
   listed in `$permanentlySkipped` in `tests/Database/MigrationSchemaTest.php`
   with its reason, once the maintainers confirm nothing holds it.
+  Only the orchestrator adds to that list; a skipped number is never reused.
 - **Never renumber or rename a merged migration.** Installs have recorded it
   by name; a new name runs it again.
