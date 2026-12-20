@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Sdk\Frontend\Blocks;
 
+use Whity\Sdk\Live\LiveTopic;
+
 /**
  * Validates a platform-neutral block tree against {@see BlockContract} (WC-225, WC-229, WC-233).
  *
@@ -331,6 +333,11 @@ final class BlockValidator
 
         self::validateProps($node, $type, $rule['props'], $path, $errors);
 
+        // SDK 1.223 (#2862): the live facet's shapes beyond string / int.
+        if (BlockContract::isLiveData($type)) {
+            self::validateLiveFacet($node, $type, $path, $errors);
+        }
+
         // #868: an `inbox` action's `scopedPermission` is a PER-RECORD predicate,
         // so the block must say which kind of record its items are. Without a
         // `resourceType` the host would have no resource to scope the question
@@ -485,6 +492,32 @@ final class BlockValidator
         return $slots === []
             ? 'no child lists'
             : "'" . implode("' and '", $slots) . "'";
+    }
+
+    /**
+     * `liveTopic` is a topic name, bare as a plugin writes it (`results`) or
+     * qualified as the host serves it (`exam_board:results`); the host loader
+     * refuses a qualified one from a plugin and qualifies the bare one itself.
+     * `refreshSeconds` polls no more than once a minute: a screen left open all
+     * day must not become load, and a minute is already fresher than a person
+     * rereads a number.
+     *
+     * @param array<mixed> $node
+     * @param list<string> $errors by reference
+     */
+    private static function validateLiveFacet(array $node, string $type, string $path, array &$errors): void
+    {
+        $topic = $node['liveTopic'] ?? null;
+        if (\is_string($topic) && !LiveTopic::isName($topic) && !LiveTopic::isQualified($topic)) {
+            $errors[] = "{$path}.liveTopic: '{$type}.liveTopic' must be one of the plugin's topics: lowercase "
+                . 'letters, digits and underscores, starting with a letter, got ' . self::describeScalar($topic);
+        }
+
+        $seconds = $node['refreshSeconds'] ?? null;
+        if (\is_int($seconds) && ($seconds < LiveTopic::MIN_REFRESH_SECONDS || $seconds > LiveTopic::MAX_REFRESH_SECONDS)) {
+            $errors[] = "{$path}.refreshSeconds: '{$type}.refreshSeconds' must be between "
+                . LiveTopic::MIN_REFRESH_SECONDS . ' and ' . LiveTopic::MAX_REFRESH_SECONDS . ", got {$seconds}";
+        }
     }
 
     /**

@@ -15,8 +15,20 @@ export interface LiveNudge {
   kind: 'message' | 'typing' | 'read';
 }
 
+/**
+ * A plugin said one of its topics changed (#2862, SDK 1.223). The line carries
+ * it only to people who hold the topic's permission in this workspace; it says
+ * nothing about what changed, so whoever follows it fetches its own route.
+ */
+export interface PluginNudge {
+  plugin: string;
+  topic: string;
+  scope?: string;
+}
+
 /** Null: the line just opened, so anything may have changed before it. */
 type Listener = (nudge: LiveNudge | null) => void;
+type PluginListener = (nudge: PluginNudge | null) => void;
 
 let connected = false;
 let active: ReadonlySet<number> = new Set();
@@ -24,6 +36,7 @@ let statuses: ReadonlyMap<number, ChatStatus> = new Map();
 let statusesRaw = '[]';
 const changed = new Set<() => void>();
 const listeners = new Set<Listener>();
+const pluginListeners = new Set<PluginListener>();
 
 const subscribe = (fn: () => void) => {
   changed.add(fn);
@@ -36,7 +49,10 @@ export function setLiveConnected(now: boolean): void {
     connected = now;
     changed.forEach((fn) => fn());
   }
-  if (opened) listeners.forEach((fn) => fn(null));
+  if (opened) {
+    listeners.forEach((fn) => fn(null));
+    pluginListeners.forEach((fn) => fn(null));
+  }
 }
 
 export function setActivePeople(ids: readonly number[]): void {
@@ -57,7 +73,16 @@ export function setStatuses(all: readonly ChatStatus[]): void {
 /** What arrived on the line. Anything that is not a nudge is ignored. */
 export function receiveNudge(raw: string): void {
   try {
-    const n = JSON.parse(raw) as Partial<LiveNudge>;
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== 'object' || parsed === null) return;
+    const p = parsed as Partial<PluginNudge>;
+    if (typeof p.plugin === 'string' && typeof p.topic === 'string') {
+      const nudge: PluginNudge = { plugin: p.plugin, topic: p.topic };
+      if (typeof p.scope === 'string') nudge.scope = p.scope;
+      pluginListeners.forEach((fn) => fn(nudge));
+      return;
+    }
+    const n = parsed as Partial<LiveNudge>;
     if (typeof n.chat !== 'number' || (n.kind !== 'message' && n.kind !== 'typing' && n.kind !== 'read')) return;
     const nudge: LiveNudge = { chat: n.chat, kind: n.kind };
     listeners.forEach((fn) => fn(nudge));
@@ -69,6 +94,17 @@ export function receiveNudge(raw: string): void {
 export function onNudge(fn: Listener): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
+}
+
+/** Plugin nudges, and null when the line (re)opens. */
+export function onPluginNudge(fn: PluginListener): () => void {
+  pluginListeners.add(fn);
+  return () => void pluginListeners.delete(fn);
+}
+
+/** The key a block's served `liveTopic` is: `plugin:topic`. */
+export function pluginTopicKey(nudge: PluginNudge): string {
+  return `${nudge.plugin}:${nudge.topic}`;
 }
 
 export function useLiveConnected(): boolean {
@@ -164,4 +200,58 @@ export function useLivePoll(
       group.cancel();
     };
   }, [gap, on]);
+}
+
+/** While the line is open, a block that follows a topic still looks this often, as a safety net. */
+export const PLUGIN_SAFETY_NET_MS = 10 * 60_000;
+/** Nudges for one topic arriving together cause one fetch, then at most one per this gap. */
+export const PLUGIN_NUDGE_GAP_MS = 3_000;
+/** The fewest seconds `refreshSeconds` may say (`LiveTopic::MIN_REFRESH_SECONDS`). */
+export const MIN_REFRESH_SECONDS = 60;
+
+/**
+ * Keeps a data-bound plugin block up to date (#2862): `fetch` runs when its
+ * `liveTopic` (served as `plugin:topic`) is nudged or the line reopens, grouped
+ * so a burst is one fetch; and every `refreshSeconds` while the tab is visible
+ * and the line is NOT open. While it is open, a block that follows a topic
+ * polls only as a safety net; one without a topic keeps its `refreshSeconds`,
+ * because the line will never tell it anything.
+ */
+export function useLivePluginData(
+  fetch: () => void,
+  { liveTopic, refreshSeconds, on = true }: { liveTopic?: string; refreshSeconds?: number; on?: boolean }
+): void {
+  const live = useLiveConnected();
+  const saved = useRef(fetch);
+  useEffect(() => {
+    saved.current = fetch;
+  });
+
+  const seconds =
+    typeof refreshSeconds === 'number' && Number.isFinite(refreshSeconds)
+      ? Math.max(MIN_REFRESH_SECONDS, refreshSeconds)
+      : null;
+  const follows = typeof liveTopic === 'string' && liveTopic !== '';
+  let ms: number | null = seconds === null ? null : seconds * 1000;
+  if (live && follows) ms = Math.max(ms ?? 0, PLUGIN_SAFETY_NET_MS);
+
+  useEffect(() => {
+    if (!on || ms === null) return undefined;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'visible') saved.current();
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [ms, on]);
+
+  useEffect(() => {
+    if (!on || !follows) return undefined;
+    const group = grouped(() => saved.current(), PLUGIN_NUDGE_GAP_MS);
+    const off = onPluginNudge((n) => {
+      if (n === null || pluginTopicKey(n) === liveTopic) group.run();
+    });
+    return () => {
+      off();
+      group.cancel();
+    };
+  }, [follows, liveTopic, on]);
 }

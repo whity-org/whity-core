@@ -14,6 +14,7 @@ use Whity\Sdk\Documents\PluginDocumentStore;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpClient;
 use Whity\Sdk\Jobs\JobQueue;
+use Whity\Sdk\Live\LiveUpdates;
 use Whity\Sdk\Log\ErrorReporter;
 use Whity\Sdk\Log\PluginLog;
 use Whity\Sdk\Notification\Notifier;
@@ -137,4 +138,12 @@ interface PluginScope
      * {@see \Whity\Sdk\Calendar\Bookings} without the workspace argument.
      */
     public function bookings(): WorkspaceBookings;
+
+    /**
+     * Tell open screens in this workspace that this plugin's data changed
+     * (SDK 1.223, #2862): the topics it declared with
+     * {@see \Whity\Sdk\Contribute\PluginLiveTopicsInterface}, heard only by
+     * people who hold each topic's permission.
+     */
+    public function liveUpdates(): LiveUpdates;
 }

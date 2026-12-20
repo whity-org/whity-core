@@ -209,6 +209,8 @@ export const BLOCK_CONTRACT = {
       "rowActions": { kind: "rowActionList", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "dataStat": {
@@ -223,6 +225,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "dataList": {
@@ -238,6 +242,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "chart": {
@@ -251,6 +257,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "selector": {
@@ -281,6 +289,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "inbox": {
@@ -299,6 +309,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "flow": {
@@ -317,6 +329,8 @@ export const BLOCK_CONTRACT = {
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },
+      "liveTopic": { kind: "string", required: false },
+      "refreshSeconds": { kind: "int", required: false },
     },
   },
   "dataRecord": {

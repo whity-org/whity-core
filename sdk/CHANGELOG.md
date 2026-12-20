@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 CONNECTED AI APPS (WHIT-1670): `Mcp\McpConnections::apps()` lists the AI apps people connected to the workspace over MCP, one row per person and app, recorded the first time the app used a token: what it calls itself ("Claude"), how it signs in, the MCP address it last used, when it was first and last seen, and whether a person removed its access. A plugin can show "Claude connected" on its own pages. New events `mcp.app.connected` and `mcp.app.revoked`. People see and remove apps through core's `/api/mcp/apps` routes; a removed app is refused until it signs in again (migration 460). Also documented, with no new types: the toolset declaration keys `guided`, `writesNeedApproval` and `toolListLimit` on `PluginMcpToolsetsInterface`.
 
 Purely additive: one new method on a host service plugins never implement, and two new event names.
+## 1.223
+
+LIVE UPDATES FOR PLUGIN DATA (#2862): a plugin declares the topics it says changed with `Contribute\PluginLiveTopicsInterface` (`getLiveTopics()`: topic => the permission needed to hear it, the plugin's own or a core one), and says one changed with `PluginScope::liveUpdates()->changed('results', $examId)` (`Live\LiveUpdates`; `Context\Service::LIVE_UPDATES` for plugins that declare their services). The browsers of people in the same workspace who hold the topic's permission, where the plugin is on, hear `{plugin, topic, scope}` on the live-updates line and nothing more. Every data-bound display block (`dataTable`, `dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`; not `dataRecord`, whose children may be a form) accepts `liveTopic` (one of the plugin's own topics, written bare; the host qualifies it with the plugin's namespace) and `refreshSeconds` (60 to 86400, how often it fetches again while the line is not open); the block fetches its own `source` again with the person's session, a moment after the nudge. `Live\LiveTopic` holds the shapes. Where there is no hub (the queue worker, the command line) nothing is sent.
+
+Purely additive: one new host service on `PluginScope`, one new contribution interface, two new optional block props and new classes.
 
 ## 1.222
 

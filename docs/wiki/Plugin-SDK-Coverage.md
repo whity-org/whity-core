@@ -1070,6 +1070,7 @@ Planned: 0.2.28.
 - referenceSelect multiple: several rows from an API-backed source, shown as chips (SDK 1.121)
 - Embedded screens call their own plugin's API through a message bridge (FrameBridge), with a five-minute token bound to the plugin's routes (SDK 1.150)
 - Screens for a workspace's customers in their customer area at /@handle (a tab, a Home card or a page), on routes declared customer, with CustomerCall and CustomerIsolationTestCase (Contribute PluginCustomerScreensInterface) (SDK 1.174)
+- Live updates for plugin data: a plugin declares topics with the permission needed to hear them (Contribute\PluginLiveTopicsInterface) and says one changed with PluginScope::liveUpdates() (Live\LiveUpdates); data-bound blocks follow a topic with liveTopic, poll with refreshSeconds when the line is not open, and say how old their data is (SDK 1.223)
 
 **Missing**
 
