@@ -11,6 +11,7 @@ let features: PluginFeature[] = [];
 jest.mock('next/navigation', () => ({
   useParams: () => ({ featureId: 'orders-board' }),
   useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 jest.mock('@/lib/plugin-features-context', () => ({
   usePluginFeatures: () => ({ features, isLoading: false }),
