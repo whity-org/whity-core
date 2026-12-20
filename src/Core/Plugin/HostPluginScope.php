@@ -33,6 +33,7 @@ use Whity\Sdk\Http\Outbound\HttpClient;
 use Whity\Sdk\Http\Outbound\StreamHttpClient;
 use Whity\Sdk\Jobs\JobQueue;
 use Whity\Sdk\Jobs\PluginJobQueue;
+use Whity\Sdk\Live\LiveUpdates;
 use Whity\Sdk\Notification\Notifier;
 use Whity\Sdk\Notification\PluginNotifier;
 use Whity\Sdk\PluginInterface;
@@ -231,6 +232,40 @@ final class HostPluginScope implements PluginScope
     {
         $this->allow(Service::BOOKINGS);
         return $this->pinned(WorkspaceBookings::class, fn (): WorkspaceBookings => new HostWorkspaceBookings($this->factory(Bookings::class), $this->workspaceId(...)));
+    }
+
+    /** Tell open screens this plugin's data changed (SDK 1.223, #2862). */
+    public function liveUpdates(): LiveUpdates
+    {
+        $this->allow(Service::LIVE_UPDATES);
+        return $this->pinned(LiveUpdates::class, function (): LiveUpdates {
+            $declared = $this->plugin instanceof \Whity\Sdk\Contribute\PluginLiveTopicsInterface
+                ? $this->plugin->getLiveTopics()
+                : [];
+
+            return new HostLiveUpdates(
+                \Whity\Sdk\PluginNamespace::slug($this->plugin->getName()),
+                $declared,
+                static fn (): ?\Whity\Core\Realtime\RealtimeHub => self::registered(\Whity\Core\Realtime\RealtimeHub::class),
+                static fn (): ?\Whity\Core\Realtime\PluginLiveTopics => self::registered(\Whity\Core\Realtime\PluginLiveTopics::class),
+                $this->workspaceId(...),
+            );
+        });
+    }
+
+    /**
+     * A service the host registered, or null where it didn't (the queue worker,
+     * the command line): a nudge is a courtesy, so its absence is not an error.
+     *
+     * @template S of object
+     * @param class-string<S> $type
+     * @return S|null
+     */
+    private static function registered(string $type): ?object
+    {
+        $service = $GLOBALS['whity_services'][$type] ?? null;
+
+        return $service instanceof $type ? $service : null;
     }
 
     /**

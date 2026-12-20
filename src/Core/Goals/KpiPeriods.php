@@ -17,6 +17,12 @@ final class KpiPeriods
     public const CADENCES = [Metric::WEEK, Metric::MONTH, Metric::QUARTER];
 
     /**
+     * With the periods of one of the workspace's own calendars (#2863), which
+     * {@see KpiPeriodCalendars} answers: they are rows, not arithmetic.
+     */
+    public const ALL = [...self::CADENCES, Metric::PERIOD];
+
+    /**
      * The period a day is in.
      *
      * @param int $weekStart 1 = Monday … 7 = Sunday

@@ -8,13 +8,21 @@
 import { Badge } from '@whity/ui/badge';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useLocalName } from '@/components/crm/deal-bits';
 import { kpiText, type Kpi, type KpiValue } from '@/lib/goals/api';
 
-/** "November 2026", "Q4 2026", or "7 Dec – 13 Dec" for a week. */
-export function usePeriodLabel(): (value: Pick<KpiValue, 'period_from' | 'period_to'>, cadence: Kpi['cadence'], short?: boolean) => string {
+type PeriodValue = Pick<KpiValue, 'period_from' | 'period_to'> & { period_names?: KpiValue['period_names'] };
+
+/** "November 2026", "Q4 2026", "7 Dec – 13 Dec" for a week, or a calendar period's own name ("2026/27 Term 1"). */
+export function usePeriodLabel(): (value: PeriodValue, cadence: Kpi['cadence'], short?: boolean) => string {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
+  const localName = useLocalName();
   return (value, cadence, short = false) => {
+    if (cadence === 'period' && value.period_names) {
+      const name = localName(value.period_names);
+      if (name !== '') return name;
+    }
     if (cadence === 'quarter') {
       return t('goals.quarter', 'Q{n} {year}', { n: Math.ceil(Number(value.period_from.slice(5, 7)) / 3), year: value.period_from.slice(0, 4) });
     }
@@ -26,10 +34,26 @@ export function usePeriodLabel(): (value: Pick<KpiValue, 'period_from' | 'period
   };
 }
 
-export function useCadenceLabel(): (cadence: Kpi['cadence']) => string {
+export function useCadenceLabel(): (cadence: Kpi['cadence'], calendar?: Kpi['period_calendar']) => string {
   const t = useTranslation('admin');
-  return (cadence) =>
-    cadence === 'week' ? t('goals.cadence.week', 'Every week') : cadence === 'quarter' ? t('goals.cadence.quarter', 'Every quarter') : t('goals.cadence.month', 'Every month');
+  const localName = useLocalName();
+  return (cadence, calendar) => {
+    if (cadence === 'period') {
+      const name = calendar ? localName(calendar.names, calendar.name ?? '') : '';
+      return name !== '' ? t('goals.cadence.periodOf', 'Each period of {calendar}', { calendar: name }) : t('goals.cadence.period', 'Each period');
+    }
+    return cadence === 'week' ? t('goals.cadence.week', 'Every week') : cadence === 'quarter' ? t('goals.cadence.quarter', 'Every quarter') : t('goals.cadence.month', 'Every month');
+  };
+}
+
+/** Who a KPI is about: a branch, a unit with the units beneath it, or the whole company; null for the whole company. */
+export function useScopeLabel(): (kpi: Pick<Kpi, 'branch' | 'ou'>) => string | null {
+  const t = useTranslation('admin');
+  return (kpi) => {
+    if (kpi.ou) return kpi.ou.name ? t('goals.ouAndBelow', '{unit} and the units in it', { unit: kpi.ou.name }) : t('goals.ouGone', 'a unit that was deleted');
+    if (kpi.branch) return kpi.branch.name ?? t('goals.branchGone', 'a branch that was deleted');
+    return null;
+  };
 }
 
 const VERDICT_TONE = { reached: 'success', missed: 'destructive', not_yet: 'info', not_counted: 'outline', no_target: 'outline' } as const;

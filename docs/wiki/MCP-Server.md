@@ -158,6 +158,7 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 | `/mcp` | the always-on tools, then `search_operations` and `call_operation` |
 | `/mcp?tools=full` | every operation the caller may call (the list before WHIT-750) |
 | `/mcp?tools=discover` | only `search_operations` and `call_operation` |
+| `/mcp?tools=guided` | `init_session`, `search_operations`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
 | `?toolsets=core.forms,acme.*` | limits the list and search to those toolsets, in any mode (calls are not limited; the token's own `toolset:` scope is what restricts) |
 
 The bare URL's mode is one constant, `ToolSurfaceRequest::BARE_MODE`. Calling an operation by its own name with `tools/call` works in every mode. The WHIT-707 tools `search_tools`, `describe_tool` and `call_tool` still answer, unlisted, for one minor release.
@@ -203,6 +204,12 @@ A split serves one slice of the server at its own URL, with the same auth, RBAC,
 | A plugin's toolset | `/mcp/<toolset id>`, or `/mcp/x-<id>` when the id collides with a reserved name |
 | Composite, named by the operator | `MCP_SPLITS=sales=core.forms,acme.*;ops=core.time` |
 | A workspace agent | `/mcp/agents/<slug>` |
+
+### Making a plugin a directory connector
+
+A plugin opts in by declaring its root toolset (`getMcpToolsets()`) with a `title`, a `titleAr`, a `description` and `guided: true` (the same as `listMode: 'guided'`). Core derives everything else: the connector's name from the title, one tool per operation with `readOnlyHint` and `destructiveHint` from each route's HTTP method, and the per-area read and edit levels below. Two optional keys: `writesNeedApproval: true` turns writes from AI apps in that toolset into proposals a person accepts, and `toolListLimit` (10 to 500) caps how many operations the split lists as tools, with the rest found through `search_operations`.
+
+A plugin toolset can declare `listMode: 'guided'` so its split serves guided mode when the URL names no mode. A split's Protected Resource Metadata also carries `scope_groups`: its areas (toolsets), each with the access `levels` it offers, `read` (`toolset:<id>:read`, only the area's read-only tools) and `edit` (`toolset:<id>`, all of them), and those scopes are added to `scopes_supported`. An authorization server's consent screen can offer No access / Read / Read and edit per area and put the chosen scopes in the token, which narrows the caller's RBAC (never widens it). Levels follow each tool's `readOnlyHint`, not its permission, because a write is often gated by a read permission. Sub-toolsets served as their own split (`split: true`) are left out.
 
 A split that serves one plugin toolset is named by that toolset's declared title (`PluginMcpToolsetsInterface`): `serverInfo.title` in `initialize` and `resource_name` in its Protected Resource Metadata, so an app shows the product's name ("Example Learning"). Core and operator splits keep "Whity · <split>".
 
