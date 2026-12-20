@@ -1391,5 +1391,15 @@ The owner asked for "a tenant wide calendar, OU wide calendar events, and more c
 | SH.13 | Making one | The quick panel adds Shared event for those who may post; the gear adds a Shared calendars page with categories and upcoming closures |
 | SH.14 | Public holidays | Data files in core per country, community-edited; switched on per workspace as closures; Hijri-based dates tentative (dashed) until an admin confirms them |
 
+## Product identity (decided 20 December 2026)
+
+An installation that runs Whity under another product's name (BM.6, BM.10) must not say "Whity" where it means the product.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| PI.1 | The product name in strings | Every string that means "the product you are using" says `{product}`: the installation's name (the instance's `site_name`), Whity when none is set. Both languages; the name is written as set, never translated. A workspace's own name still brands its own pages (SC, CA.2), but the product the strings talk about is the installation's |
+| PI.2 | What stays Whity | Strings about Whity itself keep the name: "Built on Whity" and its removal (BM.5), Whity ID, Whity Pay and the other Whity services, Whity's own review and signature of plugins, the Whity theme and Whity Blue, and the store and support pages. Server-written sentences (audit, emails, PDFs) follow in their own stage |
+| PI.3 | Setting it | Only the people who run the installation set the name, as the instance's `site_name`. Workspaces, plugins and themes never change it |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

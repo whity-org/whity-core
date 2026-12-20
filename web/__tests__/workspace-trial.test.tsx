@@ -44,8 +44,11 @@ jest.mock('@whity/features/datetime', () => ({
 }));
 
 jest.mock('@whity/features/i18n', () => ({
-  useTranslation: () => (_key: string, fallback: string, params?: Record<string, string | number>) =>
-    params ? fallback.replace(/\{(\w+)\}/g, (m, k: string) => (params[k] === undefined ? m : String(params[k]))) : fallback,
+  // `{product}` is a global placeholder (PI.1); with no installation name it reads Whity.
+  useTranslation: () => (_key: string, fallback: string, params?: Record<string, string | number>) => {
+    const vars: Record<string, string | number> = { product: 'Whity', ...params };
+    return fallback.replace(/\{(\w+)\}/g, (m, k: string) => (vars[k] === undefined ? m : String(vars[k])));
+  },
 }));
 
 import WorkspacePaymentStepPage from '@/app/(protected)/setup/pay/page';

@@ -94,14 +94,14 @@ export default function BringInFromPage() {
         title={t('import.from.title', 'Bring in from another tool')}
         description={t(
           'import.from.description',
-          'Use the export files these tools make. Whity already knows their columns, shows what will happen before anything changes, and never makes the same record twice when you bring a file in again.'
+          'Use the export files these tools make. {product} already knows their columns, shows what will happen before anything changes, and never makes the same record twice when you bring a file in again.'
         )}
       />
 
       {problem === 'failed' && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            {t('import.loadFailed', 'Whity couldn’t load what you can import.')}
+            {t('import.loadFailed', '{product} couldn’t load what you can import.')}
             <Button variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
               {t('import.tryAgain', 'Try again')}
             </Button>
@@ -139,7 +139,7 @@ export default function BringInFromPage() {
         <AlertDescription>
           {t(
             'import.from.order',
-            'Bring files in this order: companies and contacts first, then deals, products and accounts, then invoices. Invoices need their customers and suppliers in Whity, and come in as drafts for you to look at.'
+            'Bring files in this order: companies and contacts first, then deals, products and accounts, then invoices. Invoices need their customers and suppliers in {product}, and come in as drafts for you to look at.'
           )}
         </AlertDescription>
       </Alert>

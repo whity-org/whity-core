@@ -19,7 +19,7 @@ export default function NotificationSettingsPage() {
     <div className="space-y-6">
       <MySettingsHeader
         title={t('settings.notifications.title', 'Notifications')}
-        description={t('settings.notifications.pageDescription', 'What Whity tells you about, and on which devices.')}
+        description={t('settings.notifications.pageDescription', 'What {product} tells you about, and on which devices.')}
         scope="workspace"
       />
       <PushSettings />

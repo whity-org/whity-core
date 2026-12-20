@@ -123,7 +123,7 @@ export function DisplayPreferencesSettings() {
             ))}
           </RadioGroup>
           <span className="text-xs text-muted-foreground">
-            {t('settings.display.animations.reduced', 'If your device is set to reduce motion, Whity uses Off.')}
+            {t('settings.display.animations.reduced', 'If your device is set to reduce motion, {product} uses Off.')}
           </span>
         </div>
       </CardContent>

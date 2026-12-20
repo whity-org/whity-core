@@ -48,6 +48,7 @@
 
 export { LanguageProvider, type LanguageProviderProps } from './LanguageProvider'
 export { useTranslation, interpolate, type TranslateFn } from './useTranslation'
+export { DEFAULT_PRODUCT_NAME, globalVars } from './productName'
 export {
   useRichTranslation,
   renderRichText,

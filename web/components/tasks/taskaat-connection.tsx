@@ -76,7 +76,7 @@ export function TaskaatConnection() {
     <div className="mx-auto max-w-3xl space-y-6 pb-16">
       <AdminHeader
         title={t('title', 'Tasks')}
-        description={t('description', 'Tasks and boards live in Taskaat. Whity works with them through your workspace\'s Taskaat.')}
+        description={t('description', 'Tasks and boards live in Taskaat. {product} works with them through your workspace\'s Taskaat.')}
       />
 
       {error && (
@@ -98,7 +98,7 @@ export function TaskaatConnection() {
           description={
             lapsed
               ? t('lapsed.body', 'Taskaat no longer accepts this workspace\'s connection. Someone who manages tasks needs to connect it again.')
-              : t('connect.body', 'Sign in to Taskaat and allow Whity. Your agents can then read and update the workspace\'s tasks, checks, evidence and decisions, and their changes wait for a person to accept them.')
+              : t('connect.body', 'Sign in to Taskaat and allow {product}. Your agents can then read and update the workspace\'s tasks, checks, evidence and decisions, and their changes wait for a person to accept them.')
           }
           action={
             manage.allowed ? (
@@ -121,8 +121,8 @@ export function TaskaatConnection() {
           </h2>
           <p className="text-muted-foreground">
             {connectedOn
-              ? t('connected.since', 'Connected on {date}. Your agents reach the workspace\'s Taskaat through Whity, and their changes wait for a person to accept them.', { date: connectedOn })
-              : t('connected.body', 'Your agents reach the workspace\'s Taskaat through Whity, and their changes wait for a person to accept them.')}
+              ? t('connected.since', 'Connected on {date}. Your agents reach the workspace\'s Taskaat through {product}, and their changes wait for a person to accept them.', { date: connectedOn })
+              : t('connected.body', 'Your agents reach the workspace\'s Taskaat through {product}, and their changes wait for a person to accept them.')}
           </p>
           <p className="text-muted-foreground">
             {t('connected.where', 'Your tasks are in Tasks and Boards, and always in Taskaat too.')}
@@ -149,7 +149,7 @@ export function TaskaatConnection() {
         open={confirming}
         onOpenChange={setConfirming}
         title={t('disconnect.title', 'Disconnect Taskaat?')}
-        description={t('disconnect.body', 'Agents stop reaching the workspace\'s Taskaat. Your tasks stay in Taskaat. To revoke Whity there too, remove it from Taskaat\'s connected apps.')}
+        description={t('disconnect.body', 'Agents stop reaching the workspace\'s Taskaat. Your tasks stay in Taskaat. To revoke {product} there too, remove it from Taskaat\'s connected apps.')}
         confirmLabel={t('disconnect.confirm', 'Disconnect Taskaat')}
         cancelLabel={t('action.cancel', 'Cancel')}
         onConfirm={disconnect}

@@ -180,7 +180,7 @@ export default function NewWorkspacePage() {
       }
       if (response.status === 403) {
         invalidateWorkspaceCreateState();
-        setFormError(t('workspaceNew.error.notAllowed', 'Creating workspaces isn’t possible on this Whity right now.'));
+        setFormError(t('workspaceNew.error.notAllowed', 'Creating workspaces isn’t possible on this {product} right now.'));
         return;
       }
       setFormError(t('workspaceNew.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
@@ -211,7 +211,7 @@ export default function NewWorkspacePage() {
               ? t('workspaceNew.disabled', 'This Whity doesn’t let people make their own workspaces. Ask its administrator.')
               : t(
                   'workspaceNew.limit',
-                  'You already own {limit} workspaces, the most this Whity allows. Hand one over to someone else to make room.',
+                  'You already own {limit} workspaces, the most this {product} allows. Hand one over to someone else to make room.',
                   { limit: state?.limit ?? 0 }
                 )}
           </AlertDescription>

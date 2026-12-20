@@ -86,8 +86,8 @@ export function ConnectProductSheet({
           </SheetTitle>
           <SheetDescription>
             {oauth
-              ? t('products.connect.oauth', '{product} opens so you can sign in and give Whity access. Nothing is synced until you have seen the first sync and accepted it.', { product: name })
-              : t('products.connect.key', 'Type what {product} gives you for programs. Whity checks it with {product} and keeps it encrypted. Nothing is synced until you have seen the first sync and accepted it.', { product: name })}
+              ? t('products.connect.oauth', '{product} opens so you can sign in and give {product} access. Nothing is synced until you have seen the first sync and accepted it.', { product: name })
+              : t('products.connect.key', 'Type what {product} gives you for programs. {product} checks it with {product} and keeps it encrypted. Nothing is synced until you have seen the first sync and accepted it.', { product: name })}
           </SheetDescription>
         </SheetHeader>
         <form

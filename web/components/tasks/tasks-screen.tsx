@@ -105,7 +105,7 @@ export function TasksScreen() {
     <div className="mx-auto max-w-5xl space-y-6 pb-16">
       <AdminHeader
         title={t('title', 'Tasks')}
-        description={t('list.description', 'Tasks live in Taskaat. Whity shows them with your people, agents and approvals.')}
+        description={t('list.description', 'Tasks live in Taskaat. {product} shows them with your people, agents and approvals.')}
         action={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">

@@ -236,7 +236,7 @@ export default function AiPrincipalsPage() {
         description={
           view === 'mine'
             ? t('aiPrincipals.description.mine', 'The AI apps connected to your account. An app can never do more than you can, and you can disconnect it at any time.')
-            : t('aiPrincipals.description', 'Outside AI apps signed in to Whity, each for one person. An app can never do more than that person can.')
+            : t('aiPrincipals.description', 'Outside AI apps signed in to {product}, each for one person. An app can never do more than that person can.')
         }
         action={connect}
       />

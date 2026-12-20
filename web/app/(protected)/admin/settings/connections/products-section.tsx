@@ -38,7 +38,7 @@ export function ProductsSection() {
       <div className="min-w-0 max-w-2xl space-y-1">
         <h2 id="products-title" className="text-lg font-semibold">{t('products.title', 'Connected products')}</h2>
         <p className="text-sm text-muted-foreground">
-          {t('products.description', 'Keep Whity in step with another product you use, such as a CRM or an accounting package. Each one comes with its plugin.')}
+          {t('products.description', 'Keep {product} in step with another product you use, such as a CRM or an accounting package. Each one comes with its plugin.')}
         </p>
       </div>
 

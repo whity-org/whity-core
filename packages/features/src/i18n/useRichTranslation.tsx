@@ -59,6 +59,7 @@ import type { ReactElement, ReactNode } from 'react'
 
 import { LanguageContext } from './LanguageProvider'
 import { interpolate } from './useTranslation'
+import { globalVars } from './productName'
 
 /**
  * The tags of a numbered hole: `<0>` opening, `</0>` closing.
@@ -213,6 +214,7 @@ export function useRichTranslation(domain: string): RichTranslateFn {
   const context = useContext(LanguageContext)
   const ensureDomain = context?.ensureDomain
   const getTranslation = context?.getTranslation
+  const productName = context?.productName
 
   useEffect(() => {
     ensureDomain?.(domain)
@@ -228,8 +230,8 @@ export function useRichTranslation(domain: string): RichTranslateFn {
       const resolved = getTranslation
         ? getTranslation(domain, key, fallback ?? key)
         : fallback ?? key
-      return renderRichText(resolved, vars, components)
+      return renderRichText(resolved, { ...globalVars(productName), ...vars }, components)
     },
-    [getTranslation, domain]
+    [getTranslation, domain, productName]
   )
 }
