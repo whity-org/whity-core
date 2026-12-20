@@ -222,6 +222,15 @@ final class MigrationSchemaTest extends TestCase
             431 => 'reserved for WHIT-1585, unused',
             // Confirmed by the orchestrator (2026-12-14): no commit or branch has it.
             435 => 'reserved for WHIT-1593, which used only 434',
+            // Confirmed by the orchestrator (2026-12-20, WHIT-1674): each of these was a
+            // reservation made on 19-20 Dec 2026 that was never used. They are skipped for
+            // good. A new skip needs the orchestrator; do not add one on your own.
+            441 => 'reserved 19-20 Dec 2026 and never used',
+            449 => 'reserved 19-20 Dec 2026 and never used',
+            451 => 'reserved 19-20 Dec 2026 and never used',
+            452 => 'reserved 19-20 Dec 2026 and never used',
+            453 => 'reserved 19-20 Dec 2026 and never used',
+            462 => 'reserved 19-20 Dec 2026 and never used',
         ];
 
         $deleted = array_values(array_filter(

@@ -76,6 +76,11 @@ export interface WhityHost {
   navigate: (to: string, options?: { replace?: boolean }) => void;
   /** The address {@link navigate} would go to, for links. */
   href: (to: string) => string;
+  /**
+   * The address of a file from the plugin's `web/public/` folder, which the
+   * build serves at `/plugin-assets/<Plugin>/`: `host.asset('scan/zbar.wasm')`.
+   */
+  asset: (file: string) => string;
 }
 
 /** Props every plugin web screen receives. */
@@ -195,14 +200,18 @@ export function useWhityHost(): WhityHost {
 
 /**
  * The relative-path rule {@link WhityHost.navigate} follows, shared so the host
- * and tests agree: `/x` stays as it is, anything else hangs off `basePath`.
+ * and tests agree: `/x` stays as it is, `?a=1` changes only the query of the
+ * page the screen is on (`currentPath`, when given and under `basePath`),
+ * anything else hangs off `basePath`.
  */
-export function resolveExtensionHref(basePath: string, to: string): string {
+export function resolveExtensionHref(basePath: string, to: string, currentPath?: string | null): string {
   if (to.startsWith('/')) {
     return to;
   }
   if (to.startsWith('?')) {
-    return `${basePath}${to}`;
+    const here =
+      currentPath && (currentPath === basePath || currentPath.startsWith(`${basePath}/`)) ? currentPath : basePath;
+    return `${here}${to}`;
   }
   const trimmed = to.replace(/^\.\/?/, '').replace(/^\/+/, '');
   return trimmed === '' ? basePath : `${basePath}/${trimmed}`;
