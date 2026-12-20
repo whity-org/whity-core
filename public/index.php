@@ -9482,6 +9482,16 @@ $mcpSplits = new \Whity\Mcp\Tools\McpSplits(
         }
         return $titles;
     },
+    // A plugin split's default list when its URL names none (`listMode: guided`).
+    static function () use ($authoredMcpTools): array {
+        $modes = [];
+        foreach ($authoredMcpTools->toolsets() as $toolset) {
+            if (($toolset['listMode'] ?? null) !== null) {
+                $modes[$toolset['id']] = $toolset['listMode'];
+            }
+        }
+        return $modes;
+    },
 );
 $mcpSplitTitle = static fn (string $split): ?string => $mcpSplits->titleOf($split);
 $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
@@ -9553,17 +9563,44 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
     ),
+    // /mcp?tools=guided (or a plugin split that asks for it): init and search,
+    // then each operation the caller may call as its own tool, with its own
+    // annotations, and no call_operation. What connector directories require.
+    guidedDispatcher: new Dispatcher(
+        $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
+            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'server/discover' => new DiscoverHandler(
+                'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
+            ),
+            'tools/list' => $mcpDiscovery->guidedListHandler($mcpToolsListHandler),
+            'tools/call' => $mcpDiscovery->guidedCallHandler(),
+        ])),
+        $tokenValidator,
+        $mcpRateLimiter,
+        $tenantMcpEnabled,
+        recordTokenUse: $mcpRecordTokenUse,
+        recordSignIn: $mcpRecordSignIn,
+    ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp', [$mcpProtectedResource, 'metadata']);
 $router->registerUnversioned('POST', '/mcp', [$mcpTransportHandler, 'handlePost']);
 $router->registerUnversioned('GET',  '/mcp', [$mcpTransportHandler, 'handleGet']);
 // WHIT-765: a split is its own OAuth resource, so its own metadata too.
-$router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{split:[a-z0-9][a-z0-9_.-]*}', static function (\Whity\Core\Request $request, array $params = []) use ($mcpSplits, $mcpProtectedResource): \Whity\Core\Response {
+$router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{split:[a-z0-9][a-z0-9_.-]*}', static function (\Whity\Core\Request $request, array $params = []) use ($mcpSplits, $mcpProtectedResource, $toolDeriver, $authoredMcpTools): \Whity\Core\Response {
     $split = (string) ($params['split'] ?? '');
     return $mcpSplits->toolsetsOf($split) === null
         ? \Whity\Core\Response::error('Not found', 404)
-        : $mcpProtectedResource->forSplit($split, $mcpSplits->titleOf($split))->metadata($request, $params);
+        : $mcpProtectedResource->forSplit(
+            $split,
+            $mcpSplits->titleOf($split),
+            // The split's areas and their access levels, for a consent screen's per-area choices.
+            static fn (): array => \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build(
+                [...$toolDeriver->deriveTools(), ...$authoredMcpTools->toolObjects()],
+                $authoredMcpTools->toolsets(),
+                $mcpSplits->toolsetsOf($split) ?? [],
+            ),
+        )->metadata($request, $params);
 });
 // WHIT-819: a workspace agent as its own OAuth resource. Before the splits only
 // by reading order: `agents` is a reserved name, and a split has one segment.

@@ -39,6 +39,9 @@ final class ProtectedResource
         private readonly string|OAuthIssuer|null $issuer,
         private readonly ?string $resource,
         private readonly string $resourceName = 'Whity',
+        // The split's areas and access levels for consent screens ({@see ScopeCatalogue}), read when asked.
+        /** @var (\Closure(): list<array{id: string, title: string, titleAr: string, levels: array{read?: string, edit?: string}}>)|null */
+        private readonly ?\Closure $scopeGroups = null,
     ) {}
 
     /**
@@ -49,13 +52,14 @@ final class ProtectedResource
      * an app that shows `resource_name` names the product, not the platform.
      * Without one the name is the server's own plus the split ("Whity · forms").
      */
-    public function forSplit(string $split, ?string $title = null): self
+    public function forSplit(string $split, ?string $title = null, ?\Closure $scopeGroups = null): self
     {
         $title = $title === null ? '' : trim($title);
         return new self(
             $this->issuer,
             $this->resource === null ? null : $this->resource . '/' . $split,
             $title !== '' ? $title : $this->resourceName . ' · ' . $split,
+            $scopeGroups,
         );
     }
 
@@ -170,13 +174,27 @@ final class ProtectedResource
         if ($issuer === null) {
             return Response::error('Not found', 404);
         }
-        return new Response(200, (string) json_encode([
+        $document = [
             'resource'                 => $this->resource,
             'authorization_servers'    => [$issuer],
             'scopes_supported'         => McpScope::CAPABILITIES,
             'bearer_methods_supported' => ['header'],
             'resource_name'            => $this->resourceName,
-        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), [
+        ];
+        // A consent screen's per-area choices, and the scopes it may put in
+        // `scope` (each narrows the caller's RBAC, never widens it).
+        $groups = $this->scopeGroups !== null ? ($this->scopeGroups)() : [];
+        if ($groups !== []) {
+            $scopes = [];
+            foreach ($groups as $group) {
+                foreach ($group['levels'] as $scope) {
+                    $scopes[$scope] = true;
+                }
+            }
+            $document['scopes_supported'] = [...McpScope::CAPABILITIES, ...array_keys($scopes)];
+            $document['scope_groups']     = $groups;
+        }
+        return new Response(200, (string) json_encode($document, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), [
             'Content-Type'  => 'application/json',
             // Public, and the same for everyone: the whole point is that a
             // client with no credentials can read it.
