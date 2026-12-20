@@ -57,7 +57,7 @@ final class TimeLogApiHandlerRealEngineTest extends TestCase
         $constants = ['time:log' => 'TIME_LOG', 'settings:write' => 'SETTINGS_WRITE'];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $routes = TimeLogApiSchemas::routes();
-        self::assertCount(12, $routes);
+        self::assertCount(13, $routes);
         foreach ($routes as $route) {
             $key = $route['method'] . ' ' . $route['path'];
             // Section 44 §6: everyone logs their own time; changing codes is the workspace's setting.
@@ -100,6 +100,93 @@ final class TimeLogApiHandlerRealEngineTest extends TestCase
 
         self::assertSame(200, $this->call('deleteEntry', 'DELETE', '/api/time/entries/' . $entry['id'], null, ['id' => (string) $entry['id']])['status']);
         self::assertSame(404, $this->call('entry', 'GET', '/api/time/entries/' . $entry['id'], null, ['id' => (string) $entry['id']])['status']);
+    }
+
+    public function testTimeTiedToATaskThroughItsCode(): void
+    {
+        // WHIT-1677: the first ask adds the task's code, the next finds it.
+        $made = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => 'ABC-12', 'name' => 'Menu screens']);
+        self::assertSame(201, $made['status']);
+        $code = $made['body']['data'];
+        self::assertSame('ABC-12', $code['taskaat_task_ref']);
+        self::assertSame('task-abc-12', $code['code']);
+        self::assertSame('Menu screens', $code['name']);
+        self::assertFalse($code['billable']);
+
+        $found = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => 'ABC-12']);
+        self::assertSame(200, $found['status']);
+        self::assertSame($code['id'], $found['body']['data']['id']);
+
+        $_GET = ['taskaat_task_ref' => 'ABC-12'];
+        $codes = $this->call('codes', 'GET', '/api/time/codes');
+        self::assertSame([$code['id']], array_column($codes['body']['data'], 'id'));
+        $_GET = [];
+
+        // Time against the task's code, and other time that must not count.
+        $client = $this->call('codes', 'GET', '/api/time/codes')['body']['data'][0]['id'];
+        self::assertSame(201, $this->call('createEntry', 'POST', '/api/time/entries', ['work_date' => '2026-08-01', 'minutes' => 45, 'time_code_id' => $code['id']])['status']);
+        self::assertSame(201, $this->call('createEntry', 'POST', '/api/time/entries', ['work_date' => '2026-12-02', 'minutes' => 30, 'time_code_id' => $code['id']])['status']);
+        self::assertSame(201, $this->call('createEntry', 'POST', '/api/time/entries', ['work_date' => '2026-12-02', 'minutes' => 60, 'time_code_id' => $client])['status']);
+        $started = $this->call('startTimer', 'POST', '/api/time/timer/start', ['time_code_id' => $code['id']]);
+        self::assertSame(201, $started['status']);
+        self::assertSame('ABC-12', $this->call('codes', 'GET', '/api/time/codes')['body']['data'][4]['taskaat_task_ref']);
+        $this->call('stopTimer', 'POST', '/api/time/timer/stop');
+
+        // No days: all of the task's time, months apart.
+        $_GET = ['taskaat_task_ref' => 'ABC-12'];
+        $all = $this->call('entries', 'GET', '/api/time/entries');
+        self::assertSame(200, $all['status']);
+        self::assertCount(3, $all['body']['data']);
+        self::assertSame(76, $all['body']['total_minutes'], '45 + 30 + the timer\'s one minute');
+
+        // With days, only those days.
+        $_GET = ['taskaat_task_ref' => 'ABC-12', 'from' => '2026-12-01', 'to' => '2026-12-07'];
+        self::assertSame(31, $this->call('entries', 'GET', '/api/time/entries')['body']['total_minutes']);
+
+        // Another task has none of it.
+        $_GET = ['taskaat_task_ref' => 'ABC-13'];
+        self::assertSame(0, $this->call('entries', 'GET', '/api/time/entries')['body']['total_minutes']);
+        $_GET = [];
+    }
+
+    public function testATasksCodeIsFoundAfterClosingAndRefusesABadRef(): void
+    {
+        $code = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => 'ABC-14', 'billable' => true])['body']['data'];
+        self::assertSame('ABC-14', $code['name'], 'the ref names it when no name is given');
+        self::assertTrue($code['billable']);
+        $this->call('updateCode', 'PATCH', '/api/time/codes/' . $code['id'], ['closed' => true], ['id' => (string) $code['id']]);
+        $again = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => 'ABC-14']);
+        self::assertSame(200, $again['status']);
+        self::assertSame($code['id'], $again['body']['data']['id']);
+        self::assertNotNull($again['body']['data']['closed_at']);
+
+        // A code someone made by hand with the key a task would take: the task gets its own.
+        $this->call('createCode', 'POST', '/api/time/codes', ['code' => 'task-abc-15', 'name' => 'By hand']);
+        $own = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => 'ABC-15']);
+        self::assertSame(201, $own['status']);
+        self::assertStringStartsWith('task-abc-15-', $own['body']['data']['code']);
+
+        // A long ref still makes a key of at most 40.
+        $long = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => str_repeat('A', 60) . '-1']);
+        self::assertSame(201, $long['status']);
+        self::assertLessThanOrEqual(40, strlen($long['body']['data']['code']));
+
+        foreach ([null, '', 'has space', '-lead', str_repeat('a', 129)] as $bad) {
+            $refused = $this->call('taskCode', 'POST', '/api/time/task-code', ['taskaat_task_ref' => $bad]);
+            self::assertSame(422, $refused['status'], var_export($bad, true));
+            self::assertSame('taskaat_task_ref', $refused['body']['details']['field'] ?? null);
+        }
+        $_GET = ['taskaat_task_ref' => 'has space'];
+        self::assertSame(422, $this->call('entries', 'GET', '/api/time/entries')['status']);
+        self::assertSame(422, $this->call('codes', 'GET', '/api/time/codes')['status']);
+        $_GET = [];
+
+        // Another workspace's task code isn't found here.
+        TenantContext::reset();
+        TenantContext::setTenantId(2);
+        $_GET = ['taskaat_task_ref' => 'ABC-14', 'closed' => 'true'];
+        self::assertSame([], $this->call('codes', 'GET', '/api/time/codes')['body']['data']);
+        $_GET = [];
     }
 
     public function testTheTimerThroughTheRoutes(): void

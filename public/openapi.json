@@ -151725,6 +151725,15 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "taskaat_task_ref",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only the codes tied to this Taskaat task, such as `ABC-12`.",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
@@ -152072,7 +152081,7 @@
                 "tags": [
                     "time-log"
                 ],
-                "description": "Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all.",
+                "description": "Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all. With `taskaat_task_ref` the days are optional: left out, all of the task's time.",
                 "parameters": [
                     {
                         "name": "from",
@@ -152108,6 +152117,15 @@
                         "description": "Only time against this code.",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "taskaat_task_ref",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only time against the codes tied to this Taskaat task, such as `ABC-12`.",
+                        "schema": {
+                            "type": "string"
                         }
                     },
                     {
@@ -152775,6 +152793,139 @@
                     },
                     "403": {
                         "description": "Someone else's time needs time:read:all",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/time/task-code": {
+            "post": {
+                "operationId": "post_api_v1_time_task_code",
+                "summary": "Find or add the time code for a task",
+                "tags": [
+                    "time-log"
+                ],
+                "description": "The code already tied to `taskaat_task_ref` (200), or a new code for it (201), so time can be logged and timed against a Taskaat task. An open code is preferred over a closed one. Anyone who logs time may ask; renaming or closing it stays with the workspace's settings.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TimeTaskCodeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The task's code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TimeCode"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The new code for the task",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/TimeCode"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -227865,7 +228016,8 @@
                     },
                     "taskaat_task_ref": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "The Taskaat task the code is for, if any."
                     },
                     "contact_id": {
                         "type": "integer",
@@ -228217,6 +228369,42 @@
                     "billable_minutes",
                     "by_person",
                     "by_code"
+                ]
+            },
+            "TimeTaskCodeRequest": {
+                "type": "object",
+                "properties": {
+                    "taskaat_task_ref": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "The Taskaat task, such as `ABC-12`."
+                    },
+                    "name": {
+                        "description": "Text, or {\"en\": \u2026, \"ar\": \u2026}. Text alone is English.",
+                        "oneOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "billable": {
+                        "type": "boolean",
+                        "description": "Whether a new code's time is billable by default. False when left out."
+                    }
+                },
+                "required": [
+                    "taskaat_task_ref"
                 ]
             },
             "TimeTimerRequest": {
