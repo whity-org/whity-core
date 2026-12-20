@@ -119,9 +119,40 @@ pages, so a print view only has to call `window.print()`. Hide the screen's
 own buttons with Tailwind's `print:hidden`, and use `print:` classes for
 anything that should look different on paper.
 
+## Libraries, static files and workers
+
+A screen may import React, Next's client hooks and `@whity/*`, which are the
+host's. For anything else (an editor, a PDF reader, a Word writer) give the
+plugin's `web/` folder its own `package.json` and `package-lock.json`:
+
+```json
+{
+  "private": true,
+  "dependencies": { "pdfjs-dist": "^5.0.0", "docx": "^9.0.0" },
+  "peerDependencies": { "react": "*", "react-dom": "*" }
+}
+```
+
+The web image build runs `npm ci` there (`plugin-web-extensions.mjs
+--install`) without installing peers, so the compiler finds the libraries
+beside the plugin's code and they share the host's one React. React,
+React DOM, Next and `@whity/*` may appear only under `peerDependencies`;
+the build stops if a plugin lists them anywhere else, or has no lockfile.
+Locally, run `node web/scripts/plugin-web-extensions.mjs --install` once
+after adding a plugin with a package.json.
+
+Static files (WASM, fonts, images, a prebuilt worker) go in `web/public/`.
+The build copies them to `/plugin-assets/<Plugin>/`, and a screen links them
+with `host.asset('scan/zbar.wasm')`. A worker written as code needs no copy:
+`new Worker(new URL('./scan.worker.ts', import.meta.url))` is bundled, and so
+is a library's worker, such as
+`new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url)`.
+
 ## Addresses
 
 A screen owns every address under its feature: `/admin/x/learnco-exams`, `/admin/x/learnco-exams/12`, `/admin/x/learnco-exams/12/print`. Each one can be linked, bookmarked and reloaded. Drive the view from `host.path` rather than local state.
+
+`host.navigate()` and `host.href()` take `'12'` or `'./12/print'` (under the feature), `'/admin/x/other'` (as written), or `'?tab=marks'`, which changes only the query of the page the screen is on.
 
 ## Rules
 
