@@ -38,8 +38,10 @@ use Whity\Http\Validation\FieldValidator;
  * FROM A FORM (`form`, its public slug) anybody whose address the workspace's
  * sign-up accepts gets a code; the right code joins them as a customer, under
  * the same rules as its join page, and signs them in to that workspace. There
- * is no account to create first. From the sign-in page only a person who
- * already has an account gets one.
+ * is no account to create first. FROM THE SIGN-IN PAGE a person who already has
+ * an account gets one; so does a newcomer when the site stands for one
+ * workspace (its host's, or the only one taking sign-ups) whose sign-up
+ * accepts the address, and the code joins them there (WHIT-1687).
  *
  * NO ENUMERATION. Asking answers the same 202 whether or not a code was sent.
  * The one refusal names the form's accepted domains rule, which its page
@@ -118,10 +120,20 @@ final class EmailCodeSignInHandler
         // alone, never on whether the address has an account, and a person
         // who has one still gets a code.
         $outsideDomains = false;
+        // WHIT-1687: on a site that stands for one workspace, a newcomer whose
+        // address its sign-up accepts joins it with the code, as from a form.
+        $joinTenantId = null;
         if ($form === null && ($tenantId = $this->signInWorkspace($request)) !== null) {
             $signup = $this->signupSettings->get($tenantId);
-            $outsideDomains = $signup['mode'] !== WorkspaceSignupSettings::MODE_OFF && $signup['role_id'] !== null
-                && !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($signup));
+            $open = $signup['mode'] !== WorkspaceSignupSettings::MODE_OFF && $signup['role_id'] !== null;
+            $outsideDomains = $open && !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($signup));
+            if ($open && !$outsideDomains) {
+                $joins = true;
+                $joinTenantId = $tenantId;
+                if (($limited = RateLimits::emailCodePerWorkspace()->take($this->store, 'emailcode:tenant:' . $tenantId)) !== null) {
+                    return $limited;
+                }
+            }
         }
         if ($form !== null) {
             $signup = $this->signupSettings->get($form['tenant_id']);
@@ -142,12 +154,17 @@ final class EmailCodeSignInHandler
         try {
             $profileId = (new ProfileProvisioner($this->db))->verifiedOwner($email);
             $send = $profileId === null ? $joins : !(new AuthMethod($this->db))->refusesLocalPassword($profileId);
-            $issued = $this->codes->issue($email, $form['id'] ?? null, $send);
+            // Only a newcomer's code from the sign-in page joins its workspace:
+            // somebody with an account signs in as before, with no membership
+            // added behind their back.
+            $joinsHere = $profileId === null ? $joinTenantId : null;
+            $issued = $this->codes->issue($email, $form['id'] ?? null, $send, $joinsHere);
+            $workspace = $form['tenant_id'] ?? $joinsHere;
             if ($send) {
                 $this->mailer->send(
                     $email,
                     $issued['code'],
-                    $form === null ? null : $this->tenants->findNameById($form['tenant_id']),
+                    $workspace === null ? null : $this->tenants->findNameById($workspace),
                     ($body['language'] ?? null) === 'ar' ? 'ar' : 'en',
                 );
             }
@@ -209,7 +226,7 @@ final class EmailCodeSignInHandler
             $joined = $this->signups->joinByEmail($tenantId, $email, $name);
             $profileId = $joined['profile_id'];
             if ($profileId === null) {
-                return Response::error('This form is not taking new people right now', 409, ['reason' => $joined['result']]);
+                return Response::error('This workspace is not taking new people right now', 409, ['reason' => $joined['result']]);
             }
             if (in_array($joined['result'], [CustomerSignupService::CONFIRM_JOINED, CustomerSignupService::CONFIRM_PENDING], true)) {
                 $this->audit->record('tenant.signup.confirmed', [

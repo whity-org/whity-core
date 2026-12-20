@@ -1228,7 +1228,7 @@ final class SsoAuthHandler
         // open, or the one workspace's join link.
         $signUp = $this->signUpHint?->forSignInPage(
             $this->hostResolver->resolveTenantIdByHost(\Whity\Core\Http\RequestHost::fromRequest($request))
-        ) ?? ['workspace' => true, 'join_slug' => null, 'domains' => []];
+        ) ?? ['workspace' => true, 'join_slug' => null, 'domains' => [], 'email_code' => false];
         $rest = [
             'password_sign_in' => $passwordSignIn,
             'sign_up' => $signUp,

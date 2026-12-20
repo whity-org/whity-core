@@ -224992,6 +224992,10 @@
                                     "type": "string"
                                 },
                                 "description": "The public list of email domains the sign-in page's workspace takes sign-ups from; empty when any address, or none, is taken."
+                            },
+                            "email_code": {
+                                "type": "boolean",
+                                "description": "A newcomer's emailed code from the sign-in page creates their account in that workspace."
                             }
                         },
                         "required": [

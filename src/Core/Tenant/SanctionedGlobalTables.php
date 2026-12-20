@@ -95,7 +95,7 @@ final class SanctionedGlobalTables
 
         // WHIT-1617 (migration 444) — codes emailed to sign in with. Like
         // password_resets, about a person, who may have no account yet.
-        'email_sign_in_codes' => 'One-time emailed sign-in codes (WHIT-1617); keyed by address, a form only names where the person came from — no tenant_id column.',
+        'email_sign_in_codes' => 'One-time emailed sign-in codes (WHIT-1617); keyed by address, a form or join_tenant_id (WHIT-1687) only names the workspace a newcomer joins — no tenant_id column.',
 
         // WC-password-reset-2fa-recovery (migration 077) — "lost my 2FA device"
         // recovery requests for a global profile. Same rationale as

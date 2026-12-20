@@ -76,18 +76,21 @@ export interface SignUpHint {
   joinSlug: string | null;
   /** WHIT-1686: the public domains the sign-in page's workspace takes sign-ups from; empty for any or none. */
   domains?: string[];
+  /** WHIT-1687: a newcomer's emailed code from the sign-in page creates their account. */
+  emailCode?: boolean;
 }
 
 function readSignUpHint(body: unknown): SignUpHint {
   const raw = body && typeof body === 'object' ? (body as { sign_up?: unknown }).sign_up : undefined;
-  if (!raw || typeof raw !== 'object') return { workspace: true, joinSlug: null, domains: [] };
-  const hint = raw as { workspace?: unknown; join_slug?: unknown; domains?: unknown };
+  if (!raw || typeof raw !== 'object') return { workspace: true, joinSlug: null, domains: [], emailCode: false };
+  const hint = raw as { workspace?: unknown; join_slug?: unknown; domains?: unknown; email_code?: unknown };
   return {
     workspace: hint.workspace !== false,
     joinSlug: typeof hint.join_slug === 'string' && hint.join_slug !== '' ? hint.join_slug : null,
     domains: Array.isArray(hint.domains)
       ? hint.domains.filter((domain): domain is string => typeof domain === 'string' && domain !== '')
       : [],
+    emailCode: hint.email_code === true,
   };
 }
 
