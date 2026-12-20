@@ -34,6 +34,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Signup\CustomerSignupService;
 use Whity\Core\Signup\EmailSignInCodeMailer;
+use Whity\Core\Signup\SignInSignUpHint;
 use Whity\Core\Signup\WorkspaceSignupSettings;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
@@ -126,6 +127,7 @@ final class EmailCodeSignInRealEngineTest extends TestCase
             new DatabaseSharedStore($this->pdo),
             $audit,
             $this->settings,
+            new SignInSignUpHint($this->pdo, $this->settings),
         );
         $this->signUp('open', ['uni.example']);
     }
@@ -191,6 +193,21 @@ final class EmailCodeSignInRealEngineTest extends TestCase
 
         $guess = $this->verify($this->decode($unknown)['data']['challenge'], '123456');
         self::assertSame(401, $guess->getStatusCode());
+    }
+
+    public function testTheSignInPageSaysWhenAnAddressIsOutsideTheDomainsButStillSendsToAnAccount(): void
+    {
+        $this->joinAs('known@uni.example');
+        (new WorkspaceSignupSettings($this->pdo))->save(1, 'open', $this->customerRole, ['learnco.example.edu'], null);
+        $this->sent = [];
+
+        $known = $this->request('known@uni.example');
+        $unknown = $this->request('typo@uni.example');
+        $inside = $this->request('new@learnco.example.edu');
+        self::assertTrue($this->decode($known)['data']['outside_domains']);
+        self::assertTrue($this->decode($unknown)['data']['outside_domains'], 'the same answer whether or not it has an account');
+        self::assertFalse($this->decode($inside)['data']['outside_domains']);
+        self::assertSame(['known@uni.example'], array_column($this->sent, 'to'), 'somebody with an account still gets a code');
     }
 
     public function testFiveWrongTriesSpendTheCode(): void

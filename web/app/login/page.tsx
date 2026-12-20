@@ -151,6 +151,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [loginError, setLoginError] = useState<string | null>(null);
+  // The last refusal was a 401: offer "New here? Create your account" in it.
+  const [noMatch, setNoMatch] = useState(false);
   // WHIT-1168: false when this server signs people in only through its
   // identity provider; then the page shows the provider and nothing else.
   const [passwordSignIn, setPasswordSignIn] = useState(true);
@@ -166,19 +168,22 @@ export default function LoginPage() {
     botCheck: null,
   });
   const [usingCode, setUsingCode] = useState(false);
-  // Somebody already typing keeps the form they started in.
-  const startedTyping = useRef(false);
+  // WHIT-1686: nothing to type into until the server says how people sign in
+  // here, so the password form never flashes before the code form replaces it.
+  const [infoLoaded, setInfoLoaded] = useState(false);
   const onSsoLoaded = useCallback((info: SsoSignInInfo) => {
     setCodeSignIn({ emailCode: info.emailCode, botCheck: info.botCheck });
-    // WHIT-1620: the code comes first, because somebody who joined without
-    // choosing a password has none to type. Not from a form: its own page
-    // offered the code, and "Sign in another way" led here.
-    const fromForm = readReturnTo(window.location.search).form !== null;
-    if (info.emailCode && (!info.passwordSignIn || (!fromForm && !startedTyping.current))) setUsingCode(true);
+    // WHIT-1620, WHIT-1686: the code comes first, also from a form's "Sign in
+    // another way", because somebody who joined without choosing a password
+    // has none to type.
+    if (info.emailCode) setUsingCode(true);
     setHasProviders(info.providers.length > 0);
     setPasswordSignIn(info.passwordSignIn);
     setSignUp(info.signUp);
+    setInfoLoaded(true);
   }, []);
+  // The list could not be read: the password form, as before.
+  const onSsoFailed = useCallback(() => setInfoLoaded(true), []);
   const [isMounted, setIsMounted] = useState(false);
   const [requires2fa, setRequires2fa] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState('');
@@ -225,7 +230,6 @@ export default function LoginPage() {
   const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
   const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
   useEffect(() => {
-    emailInputRef.current?.focus();
     const flip = Promise.resolve().then(() => {
       setReturnTo(readReturnTo(window.location.search));
       // WHIT-1617: the code was entered on a form's page; the two-step code is next.
@@ -234,6 +238,11 @@ export default function LoginPage() {
     });
     void flip;
   }, []);
+
+  // Typing starts in the password form's email box once it is drawn.
+  useEffect(() => {
+    if (infoLoaded && !usingCode) emailInputRef.current?.focus();
+  }, [infoLoaded, usingCode]);
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -346,26 +355,21 @@ export default function LoginPage() {
         }
       } else {
         const errorData = ((loginError_ ?? {}) as unknown) as { message?: string };
-        const message =
+        // WHIT-1686: the same words for a wrong password and an address with
+        // no account, as the server's 401 is the same for both, so nothing is
+        // given away. The inline box (WC-98) says it in plain words and offers
+        // the way in for somebody new; no technical toast.
+        setNoMatch(response.status === 401);
+        setLoginError(
           response.status === 401
-            ? t('login.error.invalidCredentials', 'Invalid credentials')
-            : errorData.message || t('login.error.generic', 'Login failed');
-        // Keep the inline Alert (WC-98) and also surface the failure as a
-        // toast, including the HTTP status code for context.
-        setLoginError(message);
-        addToast(
-          t('login.error.withStatus', 'Login failed ({status}): {message}', {
-            status: response.status,
-            message,
-          }),
-          'error'
+            ? t('login.error.noMatch', 'That email and password don’t match an account here.')
+            : errorData.message || t('login.error.retry', 'We couldn’t sign you in. Try again.')
         );
       }
-    } catch (err) {
+    } catch {
       // Network/transport error — no HTTP status is available.
-      const message = err instanceof Error ? err.message : t('login.error.generic', 'Login failed');
-      setLoginError(message);
-      addToast(t('login.error.transport', 'Login failed: {message}', { message }), 'error');
+      setNoMatch(false);
+      setLoginError(t('login.error.offline', 'We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -550,6 +554,18 @@ export default function LoginPage() {
         ? t('login.subtitle.workspace', 'Choose a workspace to continue')
         : t('login.subtitle', 'Sign in to your account to continue');
 
+  // WHIT-1686: what "New here?" in a refused sign-in offers.
+  const newHereAction =
+    joinSlug !== null ? (
+      <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-link hover:underline" data-testid="login-no-match-sign-up">
+        {t('login.join.link', 'Create your account')}
+      </Link>
+    ) : returnTo.form === null && signUp?.workspace ? (
+      <Link href="/register" className="font-medium text-link hover:underline" data-testid="login-no-match-sign-up">
+        {t('login.register.link', 'Create a workspace')}
+      </Link>
+    ) : null;
+
   const signUpLinks = (
     <>
       {/* WC-235: self-service registration entry point. The prompt and
@@ -604,7 +620,13 @@ export default function LoginPage() {
               <AlertDescription>{loginError}</AlertDescription>
             </Alert>
           )}
-          <SsoLoginButtons form={returnTo.form ?? undefined} choose={returnTo.choose} onLoaded={onSsoLoaded} />
+          <SsoLoginButtons
+            form={returnTo.form ?? undefined}
+            choose={returnTo.choose}
+            onLoaded={onSsoLoaded}
+            onFailed={onSsoFailed}
+          />
+          {!infoLoaded && <div className="h-40" aria-busy="true" data-testid="login-loading" />}
           {/* WHIT-1546 / WHIT-1327: from a form, a newcomer makes an account to
               fill it in, never a workspace of their own. */}
           {returnTo.form !== null && hasProviders && (
@@ -633,6 +655,7 @@ export default function LoginPage() {
               <EmailCodeSignIn
                 form={returnTo.form ?? undefined}
                 botCheck={codeSignIn.botCheck}
+                domains={returnTo.form === null ? signUp?.domains ?? [] : []}
                 initialEmail={email}
                 onEmailChange={setEmail}
                 wide
@@ -646,11 +669,19 @@ export default function LoginPage() {
               {passwordSignIn && signUpLinks}
             </>
           )}
-          {passwordSignIn && !usingCode && (
+          {passwordSignIn && !usingCode && infoLoaded && (
           <form onSubmit={handleSubmit} className="space-y-4">
             {loginError && (
-              <Alert variant="destructive">
-                <AlertDescription>{loginError}</AlertDescription>
+              <Alert variant="destructive" data-testid="login-error">
+                <AlertDescription>
+                  <span>{loginError}</span>
+                  {noMatch && newHereAction !== null && (
+                    <>
+                      {' '}
+                      <span>{t('login.register.prompt', 'New here?')}</span> {newHereAction}
+                    </>
+                  )}
+                </AlertDescription>
               </Alert>
             )}
 
@@ -665,7 +696,6 @@ export default function LoginPage() {
                 placeholder={t('login.email.placeholder', 'Enter your email')}
                 value={email}
                 onChange={(e) => {
-                  startedTyping.current = true;
                   setEmail(e.target.value);
                   if (fieldErrors.email) {
                     setFieldErrors({ ...fieldErrors, email: undefined });
@@ -690,7 +720,6 @@ export default function LoginPage() {
                 placeholder={t('login.password.placeholder', 'Enter your password')}
                 value={password}
                 onChange={(e) => {
-                  startedTyping.current = true;
                   setPassword(e.target.value);
                   if (fieldErrors.password) {
                     setFieldErrors({ ...fieldErrors, password: undefined });

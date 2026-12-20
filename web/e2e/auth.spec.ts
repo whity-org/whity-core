@@ -21,23 +21,18 @@ test.describe('Authentication flow', () => {
     await login.goto();
     await login.submit({ email: ADMIN.email, password: 'definitely-wrong-password' });
 
-    // WC-75: a failure also fires a transient error toast that includes the
-    // HTTP status code. Assert it first — it auto-dismisses after ~3s. Match
-    // the full toast text exactly so it never collides with the inline Alert.
-    await expect(
-      page.getByText('Login failed (401): Invalid credentials', { exact: true })
-    ).toBeVisible();
+    // WHIT-1686: no technical toast with the HTTP status any more.
+    await expect(page.getByText(/Login failed/)).toHaveCount(0);
 
     // The app must NOT navigate away from /login on bad credentials.
     await expect(page).toHaveURL(/\/login$/);
     // The dashboard heading must never appear.
     await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })).toHaveCount(0);
 
-    // WC-98: the login page also surfaces a persistent destructive "Invalid
-    // credentials" inline alert on bad credentials, kept alongside the toast.
-    // Exact match targets the Alert's text node, not the longer toast text.
+    // WC-98: the login page surfaces a persistent destructive inline alert on
+    // bad credentials, in the same words for every address (WHIT-1686).
     await expect(
-      page.getByText('Invalid credentials', { exact: true })
+      page.getByText('That email and password don’t match an account here.', { exact: true })
     ).toBeVisible();
     await expect(login.emailInput).toBeVisible();
   });

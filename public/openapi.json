@@ -16546,6 +16546,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "Another request renewed this session first; retry once with the cookie now held (body has retry: true)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "429": {
                         "description": "Too many attempts",
                         "content": {
@@ -190808,6 +190818,10 @@
                             },
                             "message": {
                                 "type": "string"
+                            },
+                            "outside_domains": {
+                                "type": "boolean",
+                                "description": "From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account."
                             }
                         },
                         "required": [
@@ -224975,6 +224989,13 @@
                             "join_slug": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "domains": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "The public list of email domains the sign-in page's workspace takes sign-ups from; empty when any address, or none, is taken."
                             }
                         },
                         "required": [

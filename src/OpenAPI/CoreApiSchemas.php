@@ -551,6 +551,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('New access-token cookie set; body carries status:success', 'RefreshResponse'),
                     401 => self::errorResponse('Missing, invalid, expired, or revoked refresh token'),
+                    409 => self::errorResponse('Another request renewed this session first; retry once with the cookie now held (body has retry: true)'),
                     429 => self::errorResponse('Too many attempts'),
                 ],
             ],
@@ -5854,6 +5855,7 @@ final class CoreApiSchemas
                 'sign_up' => self::object([
                     'workspace' => self::bool(),
                     'join_slug' => self::str(true),
+                    'domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'The public list of email domains the sign-in page\'s workspace takes sign-ups from; empty when any address, or none, is taken.'],
                 ], ['workspace', 'join_slug']),
                 'email_code' => self::bool() + ['description' => 'Whether people may sign in with an emailed code (WHIT-1617).'],
                 'bot_check' => ['type' => 'object', 'nullable' => true, 'description' => 'The check to show before asking for a code; null when there is none.', 'properties' => [
@@ -5870,6 +5872,7 @@ final class CoreApiSchemas
                 'challenge' => self::str() + ['description' => 'Send it back with the code.'],
                 'expires_in' => self::int(),
                 'message' => self::str(),
+                'outside_domains' => self::bool() + ['description' => 'From the sign-in page: the address\'s domain is not one the site\'s workspace takes sign-ups from. Says nothing about whether it has an account.'],
             ], ['challenge', 'expires_in', 'message'])),
             'EmailCodeVerifyRequest' => self::object([
                 'challenge' => self::str(),

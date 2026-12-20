@@ -26,15 +26,15 @@ final class SignInSignUpHintRealEngineTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make();
-        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (4, 'AAU IRB', 'aau-irb'), (5, 'Example Bakery', 'example-bakery')");
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (4, 'Learnco', 'learnco'), (5, 'Example Bakery', 'example-bakery')");
         $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (40, 'researcher', '', 4, datetime('now')), (50, 'shopper', '', 5, datetime('now'))");
         $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
     }
 
-    /** @return array{workspace: bool, join_slug: string|null} */
-    private function hint(): array
+    /** @return array{workspace: bool, join_slug: string|null, domains: list<string>} */
+    private function hint(?int $hostTenantId = null): array
     {
-        return (new SignInSignUpHint($this->pdo, $this->settings))->forSignInPage();
+        return (new SignInSignUpHint($this->pdo, $this->settings))->forSignInPage($hostTenantId);
     }
 
     private function openSignUp(int $tenantId, int $roleId, string $mode = 'open'): void
@@ -45,19 +45,19 @@ final class SignInSignUpHintRealEngineTest extends TestCase
 
     public function testOffersWorkspaceSignUpOnlyWhenItIsOpen(): void
     {
-        self::assertSame(['workspace' => false, 'join_slug' => null], $this->hint());
+        self::assertSame(['workspace' => false, 'join_slug' => null, 'domains' => []], $this->hint());
 
         $this->settings->setGlobal(SettingsRegistry::SELF_REGISTRATION_ENABLED, 'true');
         $this->openSignUp(4, 40);
 
-        self::assertSame(['workspace' => true, 'join_slug' => null], $this->hint());
+        self::assertSame(['workspace' => true, 'join_slug' => null, 'domains' => []], $this->hint());
     }
 
     public function testPointsToTheOneWorkspaceTakingSignUps(): void
     {
         $this->openSignUp(4, 40, 'approval');
 
-        self::assertSame(['workspace' => false, 'join_slug' => 'aau-irb'], $this->hint());
+        self::assertSame(['workspace' => false, 'join_slug' => 'learnco', 'domains' => []], $this->hint());
     }
 
     public function testOffersNoJoinLinkWhenTwoWorkspacesTakeSignUps(): void
@@ -65,7 +65,7 @@ final class SignInSignUpHintRealEngineTest extends TestCase
         $this->openSignUp(4, 40);
         $this->openSignUp(5, 50);
 
-        self::assertSame(['workspace' => false, 'join_slug' => null], $this->hint());
+        self::assertSame(['workspace' => false, 'join_slug' => null, 'domains' => []], $this->hint());
     }
 
     public function testOffersNoJoinLinkWhileNoRoleIsChosenOrSignUpIsOff(): void
@@ -73,6 +73,33 @@ final class SignInSignUpHintRealEngineTest extends TestCase
         $this->settings->setTenant(4, SettingsRegistry::SIGNUP_MODE, 'open');
         $this->openSignUp(5, 50, 'off');
 
-        self::assertSame(['workspace' => false, 'join_slug' => null], $this->hint());
+        self::assertSame(['workspace' => false, 'join_slug' => null, 'domains' => []], $this->hint());
+    }
+
+    public function testNamesOnlyThePublicDomainsOfTheSignInPagesWorkspace(): void
+    {
+        $this->openSignUp(5, 50);
+        $this->settings->setTenant(5, SettingsRegistry::SIGNUP_ALLOWED_DOMAINS, '["learnco.example.edu"]');
+        $this->settings->setTenant(5, SettingsRegistry::SIGNUP_UNLISTED_DOMAINS, '["staff.example.edu"]');
+
+        self::assertSame(['learnco.example.edu'], $this->hint()['domains'], 'the only workspace taking sign-ups');
+        self::assertSame(['learnco.example.edu'], $this->hint(5)['domains'], 'the host\'s workspace');
+        self::assertSame(
+            ['workspace' => false, 'join_slug' => null, 'domains' => []],
+            $this->hint(4),
+            'another host\'s workspace, which takes no sign-ups, names nothing',
+        );
+    }
+
+    public function testTheHostsWorkspaceWinsOverTheOnlyOpenOne(): void
+    {
+        $this->openSignUp(4, 40);
+        $this->settings->setTenant(4, SettingsRegistry::SIGNUP_ALLOWED_DOMAINS, '["orbit.example.edu"]');
+        $this->openSignUp(5, 50);
+        $this->settings->setTenant(5, SettingsRegistry::SIGNUP_ALLOWED_DOMAINS, '["northwind.example.edu"]');
+
+        self::assertSame([], $this->hint()['domains'], 'two take sign-ups: naming one would be a guess');
+        self::assertSame(['northwind.example.edu'], $this->hint(5)['domains']);
+        self::assertSame('example-bakery', $this->hint(5)['join_slug']);
     }
 }

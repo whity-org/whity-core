@@ -22,6 +22,7 @@ use Whity\Core\Response;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Signup\CustomerSignupService;
 use Whity\Core\Signup\EmailSignInCodeMailer;
+use Whity\Core\Signup\SignInSignUpHint;
 use Whity\Core\Signup\WorkspaceSignupSettings;
 use Whity\Core\Store\SharedStoreInterface;
 use Whity\Http\JsonBody;
@@ -67,6 +68,7 @@ final class EmailCodeSignInHandler
         private readonly SharedStoreInterface $store,
         private readonly AuditLogger $audit,
         private readonly SettingsService $settings,
+        private readonly ?SignInSignUpHint $signInPage = null,
     ) {
     }
 
@@ -111,6 +113,16 @@ final class EmailCodeSignInHandler
         }
 
         $joins = false;
+        // WHIT-1686: from the sign-in page, whether the address is outside the
+        // domains its workspace takes sign-ups from. It depends on the domain
+        // alone, never on whether the address has an account, and a person
+        // who has one still gets a code.
+        $outsideDomains = false;
+        if ($form === null && ($tenantId = $this->signInWorkspace($request)) !== null) {
+            $signup = $this->signupSettings->get($tenantId);
+            $outsideDomains = $signup['mode'] !== WorkspaceSignupSettings::MODE_OFF && $signup['role_id'] !== null
+                && !WorkspaceSignupSettings::emailAllowed($email, WorkspaceSignupSettings::acceptedDomains($signup));
+        }
         if ($form !== null) {
             $signup = $this->signupSettings->get($form['tenant_id']);
             $joins = $signup['mode'] !== WorkspaceSignupSettings::MODE_OFF && $signup['role_id'] !== null;
@@ -149,6 +161,7 @@ final class EmailCodeSignInHandler
             'challenge' => $issued['id'],
             'expires_in' => EmailSignInCodes::TTL_SECONDS,
             'message' => 'If this address can be used here, we have sent it a code.',
+            'outside_domains' => $outsideDomains,
         ]], 202);
     }
 
@@ -213,6 +226,12 @@ final class EmailCodeSignInHandler
         }
 
         return $this->auth->completeEmailCodeLogin((int) $profileId, $email, $request, $tenantId);
+    }
+
+    /** The workspace the sign-in page stands for, or null ({@see SignInSignUpHint::signInWorkspace()}). */
+    private function signInWorkspace(Request $request): ?int
+    {
+        return $this->signInPage?->signInWorkspace($this->hosts->resolveTenantIdByHost(RequestHost::fromRequest($request)));
     }
 
     /** @return array{id: int, tenant_id: int}|null A form that asks for sign-in, on this host. */

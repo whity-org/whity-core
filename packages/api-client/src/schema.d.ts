@@ -31617,6 +31617,8 @@ export interface components {
                 challenge: string;
                 expires_in: number;
                 message: string;
+                /** @description From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account. */
+                outside_domains?: boolean;
             };
         };
         EmailCodeVerifyRequest: {
@@ -41643,6 +41645,8 @@ export interface components {
             sign_up?: {
                 workspace: boolean;
                 join_slug: string | null;
+                /** @description The public list of email domains the sign-in page's workspace takes sign-ups from; empty when any address, or none, is taken. */
+                domains?: string[];
             };
             /** @description Whether people may sign in with an emailed code (WHIT-1617). */
             email_code?: boolean;
@@ -56200,6 +56204,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another request renewed this session first; retry once with the cookie now held (body has retry: true) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
