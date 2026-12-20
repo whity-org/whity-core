@@ -1,1 +1,0 @@
-- **Release — prepare works for a hotfix with no npm changesets.** It skipped nothing before and failed on `changeset version`, which exits 1 when no changeset is pending; it now keeps the npm package versions and goes on.

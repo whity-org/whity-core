@@ -1,1 +1,0 @@
-- **Latest release on the system dashboard.** Operators now see a Latest release card on Admin, System statistics with the running version, the newest published version, whether an update is available and a link to the release notes. If the check cannot reach the release server, the card says so in one line and the rest of the page works as before (WHIT-587).
