@@ -45,7 +45,7 @@ final class AgentPresetValidatorTest extends TestCase
             'version'  => 2,
             'tone'     => 'formal',
             'language' => 'ar',
-            'toolsets' => ['core.documents', 'elmak.*'],
+            'toolsets' => ['core.documents', 'learnco.*'],
             'grant'    => ['documents:read' => 'allow', 'billing:view' => 'allow', 'documents:issue' => 'ask', 'users:write' => 'off'],
         ])));
     }
@@ -54,7 +54,7 @@ final class AgentPresetValidatorTest extends TestCase
     public static function writesStartingAllowed(): iterable
     {
         yield 'a core write' => [['documents:issue' => 'allow'], "documents:issue: can't start Allowed"];
-        yield 'a plugin write' => [['elmak_invoices:send' => 'allow'], "elmak_invoices:send: can't start Allowed"];
+        yield 'a plugin write' => [['learnco_invoices:send' => 'allow'], "learnco_invoices:send: can't start Allowed"];
         yield 'read in the resource only' => [['readers:manage' => 'allow'], "readers:manage: can't start Allowed"];
     }
 
@@ -107,7 +107,7 @@ final class AgentPresetValidatorTest extends TestCase
     {
         $manifest = [
             'manifest' => ManifestValidator::FORMAT,
-            'plugin'   => ['name' => 'Elmak', 'version' => '1.0.0', 'label' => self::LABEL],
+            'plugin'   => ['name' => 'Learnco', 'version' => '1.0.0', 'label' => self::LABEL],
             'requires' => ['sdk' => '^1.61'],
         ];
 

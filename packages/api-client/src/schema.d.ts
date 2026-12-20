@@ -32467,7 +32467,7 @@ export interface components {
             scopes: string;
             domain?: string | null;
             enabled: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -32489,7 +32489,7 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -32515,7 +32515,7 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -41520,7 +41520,7 @@ export interface components {
         SsoProvider: {
             provider_key: string;
             display_name: string;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names: {
                 [key: string]: string;
             };

@@ -17,7 +17,7 @@ export interface SsoProvider {
   provider_key: string;
   /** The name older clients read; `display_names` wins when it has the reader's language. */
   display_name: string;
-  /** WHIT-1595: the provider's name per language, `{ en: 'Nuqta', ar: 'نقطة' }`. */
+  /** WHIT-1595: the provider's name per language, `{ en: 'Orbit', ar: 'مدار' }`. */
   display_names?: Record<string, string> | null;
   /** WHIT-1595: the provider's own icon, an https address or a path on this site. */
   icon_url?: string | null;

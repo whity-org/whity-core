@@ -18,7 +18,7 @@ namespace Whity\Sdk\Contribute;
  *
  * public function getTables(): array
  * {
- *     return ['keyhub_orders', 'keyhub_order_lines'];
+ *     return ['northwind_orders', 'northwind_order_lines'];
  * }
  * ```
  *
