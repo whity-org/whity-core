@@ -74,15 +74,20 @@ export interface SsoSignInInfo {
 export interface SignUpHint {
   workspace: boolean;
   joinSlug: string | null;
+  /** WHIT-1686: the public domains the sign-in page's workspace takes sign-ups from; empty for any or none. */
+  domains?: string[];
 }
 
 function readSignUpHint(body: unknown): SignUpHint {
   const raw = body && typeof body === 'object' ? (body as { sign_up?: unknown }).sign_up : undefined;
-  if (!raw || typeof raw !== 'object') return { workspace: true, joinSlug: null };
-  const hint = raw as { workspace?: unknown; join_slug?: unknown };
+  if (!raw || typeof raw !== 'object') return { workspace: true, joinSlug: null, domains: [] };
+  const hint = raw as { workspace?: unknown; join_slug?: unknown; domains?: unknown };
   return {
     workspace: hint.workspace !== false,
     joinSlug: typeof hint.join_slug === 'string' && hint.join_slug !== '' ? hint.join_slug : null,
+    domains: Array.isArray(hint.domains)
+      ? hint.domains.filter((domain): domain is string => typeof domain === 'string' && domain !== '')
+      : [],
   };
 }
 
@@ -119,12 +124,15 @@ export function ProviderIcon({ providerKey, iconUrl }: { providerKey: string; ic
  */
 export function SsoLoginButtons({
   onLoaded,
+  onFailed,
   invite,
   form,
   choose,
 }: {
   /** Told once the list is in, so the page can drop the password form when it is off. */
   onLoaded?: (info: SsoSignInInfo) => void;
+  /** Told when the list could not be read, so a page waiting for it can go on. */
+  onFailed?: () => void;
   /** An invitation token to accept by signing in. */
   invite?: string;
   /** A form's public slug: signing in joins its workspace and returns to it (#2355). */
@@ -142,7 +150,10 @@ export function SsoLoginButtons({
     void (async () => {
       try {
         const { data: listing, response: res } = await api.GET('/api/v1/auth/sso/providers');
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!cancelled) onFailed?.();
+          return;
+        }
         const body: unknown = listing;
         const data =
           body && typeof body === 'object' && Array.isArray((body as { data?: unknown }).data)
@@ -163,6 +174,7 @@ export function SsoLoginButtons({
         }
       } catch {
         // Fail closed: no buttons rendered if the listing is unavailable.
+        if (!cancelled) onFailed?.();
       }
     })();
     return () => {

@@ -19,7 +19,7 @@ use Whity\Core\Request;
  * #2264 / #2191 (owner 2026-11-19: 30-second grace): a refresh token that was
  * already rotated away and comes back ends the whole session, unless it is the
  * token the last rotation replaced and that rotation was under 30 seconds ago
- * (two tabs racing), which only gets a plain 401.
+ * (two tabs racing), which gets a 409 asking the browser to retry.
  *
  * Before this, reuse was audited and nothing else: whoever held the newest
  * token of a stolen family kept the session for as long as they kept refreshing.
@@ -80,13 +80,13 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame($family, $this->claims($second['refresh_token'])['fam'] ?? null);
     }
 
-    public function testAReuseWithinThirtySecondsOfItsRotationIsAPlain401(): void
+    public function testAReuseWithinThirtySecondsOfItsRotationAsksTheBrowserToRetry(): void
     {
         $t1 = $this->signIn();
         $t2 = $this->refresh($t1);
         self::assertSame(200, $t2['status']);
 
-        self::assertSame(401, $this->refresh($t1)['status'], 'the replaced token never works again');
+        self::assertSame(409, $this->refresh($t1)['status'], 'the replaced token never works again, and the browser retries with the new one');
         self::assertSame('grace', $this->lastReuseOutcome());
         self::assertNull($this->sessionRow()['revoked_at'], 'the session carries on');
 
@@ -118,7 +118,7 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
 
         // T1 is not the token the last rotation replaced, so the grace does
         // not cover it, however recent that rotation was.
-        self::assertSame(401, $this->refresh($t2['refresh_token'])['status']);
+        self::assertSame(409, $this->refresh($t2['refresh_token'])['status']);
         self::assertSame('grace', $this->lastReuseOutcome());
         self::assertSame(401, $this->refresh($t1)['status']);
         self::assertSame('revoked', $this->lastReuseOutcome());

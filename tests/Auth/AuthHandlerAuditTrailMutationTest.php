@@ -367,7 +367,7 @@ final class AuthHandlerAuditTrailMutationTest extends TestCase
         // Second use of the SAME (now-revoked) token: a reuse attempt.
         $_COOKIE['refresh_token'] = $refreshToken;
         $second = $this->authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
-        $this->assertSame(401, $second->getStatusCode());
+        $this->assertSame(409, $second->getStatusCode(), 'straight after its rotation: refused, with a retry');
 
         $row = $this->fetchLastAuditRow('auth.refresh_token_reuse_detected');
         $this->assertNotNull($row, 'Reusing a consumed refresh token must be audited as a security event.');

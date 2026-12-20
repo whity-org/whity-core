@@ -451,7 +451,13 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
                       />
                     </p>
                   )}
-                  <EmailCodeSignIn form={slug} botCheck={form.bot_check} describedBy={domainsNote} onDone={afterCode} />
+                  <EmailCodeSignIn
+                    form={slug}
+                    botCheck={form.bot_check}
+                    describedBy={domainsNote}
+                    domains={form.allowed_domains ?? []}
+                    onDone={afterCode}
+                  />
                   <p className="text-sm text-muted-foreground">
                     <a href={signInHref(slug, form.form_id, joinSlug)} className="font-medium text-link hover:underline">
                       {t('fill.signInOther', 'Sign in another way')}

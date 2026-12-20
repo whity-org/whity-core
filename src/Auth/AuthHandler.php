@@ -2404,6 +2404,16 @@ class AuthHandler
     }
 
     /**
+     * A refresh that lost a race the session survives (#2264): the grace case
+     * and a rotation another request won. 409, not 401, so the browser tries
+     * once more with the cookie it now holds instead of signing out.
+     */
+    private static function refreshRetry(): Response
+    {
+        return Response::json(['error' => 'Another request renewed this session first. Try again.', 'retry' => true], 409);
+    }
+
+    /**
      * Handle POST /api/auth/refresh - Refresh access token
      *
      * Issues a new access token when the refresh token is valid and not revoked.
@@ -2477,6 +2487,12 @@ class AuthHandler
                             $this->audit('auth.refresh_token_reuse_detected', $request, $activeTenantId, $profileId, [
                                 'outcome' => $outcome,
                             ]);
+                            if ($outcome === 'grace') {
+                                // Two tabs raced and the session carries on:
+                                // the browser should try again with the cookie
+                                // the other request was given, not sign out.
+                                return self::refreshRetry();
+                            }
                         } elseif (($parsedToken['type'] ?? null) === 'refresh'
                             && $this->sessionRefusalReason($profileId) === 'profile_inactive'
                         ) {
@@ -2602,7 +2618,7 @@ class AuthHandler
                 'reason' => 'refresh_raced',
             ]);
 
-            return Response::error('Unauthorized', 401);
+            return self::refreshRetry();
         }
 
         // WC-refresh-reuse: revoke the old refresh token to prevent reuse.

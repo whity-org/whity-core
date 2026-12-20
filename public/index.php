@@ -8156,6 +8156,7 @@ $emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     $settingsService,
+    new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService),
 );
 $router->register('POST', '/api/auth/email-code', [$emailCodeHandler, 'request'], null);
 $router->register('POST', '/api/auth/email-code/verify', [$emailCodeHandler, 'verify'], null);
