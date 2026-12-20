@@ -189,6 +189,41 @@ final class McpSplitsTest extends TestCase
         self::assertNull($splits->toolsetsOf('Not Valid'));
     }
 
+    public function testAPluginSplitIsNamedByItsToolsetTitle(): void
+    {
+        $splits = new McpSplits(
+            static fn (): array => ['acme.connector', 'documents', 'untitled'],
+            'sales=core.forms,acme.*',
+            static fn (): array => ['acme.connector' => ' Acme ', 'documents' => 'Docs plugin', 'untitled' => ''],
+        );
+
+        self::assertSame('Acme', $splits->titleOf('acme.connector'));
+        self::assertSame('Docs plugin', $splits->titleOf('x-documents'), 'the renamed split keeps its plugin title');
+        self::assertNull($splits->titleOf('documents'), 'a core split has no plugin title');
+        self::assertNull($splits->titleOf('sales'), 'an operator split has no plugin title');
+        self::assertNull($splits->titleOf('untitled'));
+        self::assertNull($splits->titleOf('nope'));
+    }
+
+    public function testATitledSplitNamesItselfInMetadataAndServerInfo(): void
+    {
+        $resource = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('acme.connector', 'Acme');
+        $metadata = json_decode($resource->metadata(new Request('GET', '/', [], ''))->getBody(), true);
+        self::assertSame('Acme', $metadata['resource_name']);
+        self::assertSame('https://app.whity.test/mcp/acme.connector', $metadata['resource']);
+
+        $untitled = (new ProtectedResource('https://id.whity.test', 'https://app.whity.test/mcp'))->forSplit('forms', '  ');
+        self::assertSame('Whity · forms', json_decode($untitled->metadata(new Request('GET', '/', [], ''))->getBody(), true)['resource_name']);
+
+        $handler = new \Whity\Mcp\Lifecycle\InitializeHandler(splitTitle: static fn (string $split): ?string => $split === 'acme.connector' ? 'Acme' : null);
+        $info    = $handler(['protocolVersion' => '2025-06-18', '_meta' => []], null)['serverInfo'];
+        self::assertSame('whity-core', $info['name']);
+        self::assertArrayNotHasKey('title', $info, 'the whole server keeps its own name');
+
+        self::assertSame(['name' => 'whity-core/acme.connector', 'version' => \Whity\Core\CoreVersion::VERSION, 'title' => 'Acme'], \Whity\Mcp\Protocol\McpProtocol::serverInfo('acme.connector', 'Acme'));
+        self::assertArrayNotHasKey('title', \Whity\Mcp\Protocol\McpProtocol::serverInfo('forms'));
+    }
+
     public function testSplitsBypassTenantResolutionOneSegmentDeep(): void
     {
         self::assertTrue(EnforceTenantIsolation::pathBypassesTenantResolution('/mcp/forms'));

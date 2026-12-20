@@ -9066,6 +9066,12 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
+$router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'deleteCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('GET',    '/api/tasks/{task}/comments',          [$tasksHandler, 'comments'],        null, null, CorePermissions::TASKS_READ);
+$router->register('POST',   '/api/tasks/{task}/comments',          [$tasksHandler, 'addComment'],      null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/move',              [$tasksHandler, 'move'],            null, null, CorePermissions::TASKS_WRITE);
 // WHIT-754: the plugin MCP tools a workspace turned on as always-on.
 $mcpEnabledPluginAlwaysOn = static function (int $tenantId) use ($settingsService): array {
     $raw = (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::MCP_ALWAYS_ON_PLUGIN_TOOLS] ?? '');
@@ -9317,7 +9323,11 @@ $router->register('GET',  '/api/me/briefing',        [$assistantHandler, 'briefi
 $router->register('GET',  '/api/me/assistant/tasks', [$assistantHandler, 'tasks'],    null);
 $router->register('POST', '/api/me/assistant/tasks', [$assistantHandler, 'start'],    null);
 $mcpHandlers = [
-    'initialize'              => new InitializeHandler(listChanged: true),
+    // The splits are built further down; by reference so a split's display
+    // name is still found when initialize runs.
+    'initialize'              => new InitializeHandler(listChanged: true, splitTitle: static function (string $split) use (&$mcpSplits): ?string {
+        return $mcpSplits instanceof \Whity\Mcp\Tools\McpSplits ? $mcpSplits->titleOf($split) : null;
+    }),
     // WHIT-708: required of every 2026-07-28 server.
     'server/discover'         => new DiscoverHandler(),
     'ping'                    => new PingHandler(),
@@ -9452,7 +9462,16 @@ $mcpSplits = new \Whity\Mcp\Tools\McpSplits(
         return array_values(array_unique($ids));
     },
     is_string($_ENV['MCP_SPLITS'] ?? getenv('MCP_SPLITS')) ? (string) ($_ENV['MCP_SPLITS'] ?? getenv('MCP_SPLITS')) : null,
+    // A plugin split's display name: its toolset's declared title ("Example Learning").
+    static function () use ($authoredMcpTools): array {
+        $titles = [];
+        foreach ($authoredMcpTools->toolsets() as $toolset) {
+            $titles[$toolset['id']] = $toolset['title'];
+        }
+        return $titles;
+    },
 );
+$mcpSplitTitle = static fn (string $split): ?string => $mcpSplits->titleOf($split);
 $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
     $mcpSplits,
     $roleChecker,
@@ -9489,7 +9508,7 @@ $mcpTransportHandler = new McpTransportHandler(
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false),
+            'initialize' => new InitializeHandler(listChanged: false, splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 'This server offers its operations through search_operations: search for what you need, search again with its operationId to see its arguments, then call_operation.',
             ),
@@ -9509,7 +9528,7 @@ $mcpTransportHandler = new McpTransportHandler(
     // the always-on set does, so it announces no list_changed either.
     defaultDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions()),
+            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
             ),
@@ -9532,7 +9551,7 @@ $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{
     $split = (string) ($params['split'] ?? '');
     return $mcpSplits->toolsetsOf($split) === null
         ? \Whity\Core\Response::error('Not found', 404)
-        : $mcpProtectedResource->forSplit($split)->metadata($request, $params);
+        : $mcpProtectedResource->forSplit($split, $mcpSplits->titleOf($split))->metadata($request, $params);
 });
 // WHIT-819: a workspace agent as its own OAuth resource. Before the splits only
 // by reading order: `agents` is a reserved name, and a split has one segment.
