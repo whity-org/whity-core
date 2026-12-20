@@ -69,9 +69,9 @@ describe('the sidebar', () => {
       { id: 'dashboard', label: 'Dashboard', href: '/dashboard', group: 'overview' },
       { id: 'tasks', label: 'Tasks', href: '/tasks', group: 'work', order: 1 },
       {
-        id: 'plugin-elmak-questions',
+        id: 'plugin-learnco-questions',
         label: 'الأسئلة',
-        href: '/admin/x/elmak-questions',
+        href: '/admin/x/learnco-questions',
         group: 'assessment',
         order: 10,
         groupLabel: 'التقييم',
