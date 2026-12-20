@@ -184,10 +184,26 @@ final class RateLimits
         return RateLimitRule::keyed('public_platform.page', 240, self::HOUR);
     }
 
-    /** Signed-in form uploads, per person (per workspace for a service principal). */
+    /**
+     * Signed-in form uploads, per person. Sized so a long checklist (20 questions,
+     * several files each) fits in one sitting; {@see formUploadsPerPersonDaily()}
+     * bounds the storage one person can fill in a day.
+     */
     public static function formUploadsPerPerson(): RateLimitRule
     {
-        return RateLimitRule::keyed('form_uploads.person', 20, self::HOUR);
+        return RateLimitRule::keyed('form_uploads.person', 120, self::HOUR);
+    }
+
+    /** Signed-in form uploads, per person, over a day. */
+    public static function formUploadsPerPersonDaily(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_uploads.person_daily', 400, self::DAY);
+    }
+
+    /** Form uploads by a service principal, per workspace: scripted callers keep the old limit. */
+    public static function formUploadsPerPrincipal(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_uploads.principal', 20, self::HOUR);
     }
 
     /** Provider webhooks delivering inbound messages, per address. */

@@ -16,7 +16,7 @@
  * answers end up in the same table, would be a difference nobody could see.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Input } from '@whity/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -62,6 +62,87 @@ function ChoiceSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+/** A single choice with this many options or fewer is drawn as buttons, not a dropdown. */
+export const CHOICE_BUTTONS_MAX = 3;
+/** Past this many characters an option label would crowd the row, so it stays a dropdown. */
+const CHOICE_BUTTON_LABEL_MAX = 24;
+
+/**
+ * A short single choice (Yes · No · N/A) as one row of buttons: one tap to answer,
+ * nothing covering the page. A radio group for assistive technology, and arrow keys
+ * move and choose as they do in one. Long checklists are mostly these questions.
+ */
+function ChoiceButtons({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (next: string) => void;
+}) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const chosen = options.findIndex((option) => option.value === value);
+  // The chosen button, or the first, is the one Tab reaches.
+  const tabStop = chosen >= 0 ? chosen : 0;
+
+  function move(from: number, step: number) {
+    const to = (from + step + options.length) % options.length;
+    buttons.current[to]?.focus();
+    onChange(options[to].value);
+  }
+
+  return (
+    // The id is on the group, not a button: a label pointing at a button would choose
+    // that option whenever somebody clicked the question's text.
+    <div id={id} role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option, index) => {
+        const on = index === chosen;
+
+        return (
+          <button
+            key={option.value}
+            ref={(element) => {
+              buttons.current[index] = element;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={index === tabStop ? 0 : -1}
+            data-state={on ? 'on' : 'off'}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+              const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+              if (!forward && !back) return;
+              event.preventDefault();
+              const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+              const horizontal = event.key === 'ArrowRight' || event.key === 'ArrowLeft';
+              move(index, (forward ? 1 : -1) * (rtl && horizontal ? -1 : 1));
+            }}
+            className="inline-flex h-10 min-w-20 items-center justify-center rounded-control border border-input bg-card px-4 text-sm font-medium text-foreground outline-none select-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=on]:border-primary data-[state=on]:bg-primary-tint data-[state=on]:text-primary-tint-foreground"
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Whether a single choice is short enough to draw as {@link ChoiceButtons}. */
+export function drawsAsButtons(options: Array<{ label: string }>): boolean {
+  return (
+    options.length > 0 &&
+    options.length <= CHOICE_BUTTONS_MAX &&
+    options.every((option) => option.label.length <= CHOICE_BUTTON_LABEL_MAX)
   );
 }
 
@@ -462,15 +543,18 @@ export function FormField({
             .map((option) => ({ value: option.value, label: option.label }))}
         />
       ) : field.field_type === 'select' ? (
-        <ChoiceSelect
-          id={id}
-          value={typeof value === 'string' ? value : ''}
-          onChange={onChange}
-          options={field.options.map((option) => ({
+        (() => {
+          const choices = field.options.map((option) => ({
             value: optionValue(option),
             label: optionLabel(option, preferArabic),
-          }))}
-        />
+          }));
+
+          return drawsAsButtons(choices) ? (
+            <ChoiceButtons id={id} label={label} value={typeof value === 'string' ? value : ''} onChange={onChange} options={choices} />
+          ) : (
+            <ChoiceSelect id={id} value={typeof value === 'string' ? value : ''} onChange={onChange} options={choices} />
+          );
+        })()
       ) : field.field_type === 'date' ? (
         // A PLAIN native date input, not the shared one.
         //

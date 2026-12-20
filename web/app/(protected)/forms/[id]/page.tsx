@@ -432,6 +432,11 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const submitLabel = localizedText(rendered.form.submit_label, preferArabic ? 'ar' : 'en') || t('fill.send', 'Send');
   // WHIT-1379: the form reads in its own language's direction; the page around it keeps the interface's.
   const content = formContentLanguage(rendered.form, rendered.fields, rendered.sections ?? [], preferArabic);
+  // A draft keeps typed answers only, so a form that asks for files says so (WHIT-1683).
+  const fileLabels = rendered.fields
+    .filter((field) => field.field_type === 'file')
+    .sort((a, b) => a.position - b.position)
+    .map((field) => labelOf(field.field_key));
 
   if (submitted) {
     return (
@@ -482,8 +487,17 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
               )}
               {restored && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
-                  <span className="text-muted-foreground">
-                    {t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
+                  <span className="space-y-1 text-muted-foreground">
+                    <span className="block">
+                      {t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
+                    </span>
+                    {fileLabels.length > 0 && (
+                      <span className="block text-foreground" data-testid="draft-files-note">
+                        {t('fill.draftRestoredFiles', 'Files aren’t kept in a draft. Attach them again before you send: {fields}.', {
+                          fields: fileLabels.join(', '),
+                        })}
+                      </span>
+                    )}
                   </span>
                   <Button
                     type="button"
@@ -526,7 +540,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                     ) : draft.savedAt !== null ? (
                       <span className="inline-flex items-center gap-1.5">
                         <Icon name="check" size={16} />
-                        {t('fill.draftSaved', 'Draft saved at {time}', { time: time(draft.savedAt) ?? '' })}
+                        {fileLabels.length > 0
+                          ? t('fill.draftSavedNoFiles', 'Draft saved at {time} (files not included)', { time: time(draft.savedAt) ?? '' })
+                          : t('fill.draftSaved', 'Draft saved at {time}', { time: time(draft.savedAt) ?? '' })}
                       </span>
                     ) : undefined
                   }

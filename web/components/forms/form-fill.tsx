@@ -69,6 +69,49 @@ export function formContentLanguage(
 /** The Stepper is for 3 to 6 steps (register, 2.6); a longer form gets the compact indicator. */
 const STEPPER_STEPS_MAX = 6;
 
+/** A step with at least this many questions says how many are answered. */
+export const ANSWERED_COUNT_MIN = 6;
+
+/** Option values that mean "not applicable", for Mark the rest as Not applicable. */
+const NOT_APPLICABLE_VALUES = new Set(['n_a', 'not_applicable']);
+
+/** The value of a single choice's "not applicable" option, or null when it has none. */
+export function notApplicableValue(field: FillableField): string | null {
+  if (field.field_type !== 'select' || field.multi_valued) return null;
+  for (const option of field.options) {
+    const value = typeof option === 'string' ? option : String(option.value ?? '');
+    if (NOT_APPLICABLE_VALUES.has(value.toLowerCase())) return value;
+  }
+
+  return null;
+}
+
+/** The id a table cell's control carries, as form-fields names it. */
+function cellId(fieldKey: string, rowIndex: number, columnKey: string): string {
+  return `field-${fieldKey}-${rowIndex}-${columnKey}`;
+}
+
+/**
+ * Moves to a question: scrolls it into view and focuses its first control, or
+ * `controlId` inside it (an empty cell of a table row).
+ */
+function focusQuestion(fieldKey: string, controlId?: string) {
+  const question = document.getElementById(`question-${fieldKey}`);
+  if (question === null) return;
+  const target = controlId !== undefined ? document.getElementById(controlId) : null;
+  if (target !== null && question.contains(target)) {
+    target.scrollIntoView?.({ block: 'center' });
+    target.focus({ preventScroll: true });
+
+    return;
+  }
+  question.scrollIntoView?.({ block: 'center' });
+  const control = question.querySelector<HTMLElement>(
+    'input:not([type="hidden"]):not([disabled]), textarea, select, button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  );
+  (control ?? question).focus({ preventScroll: true });
+}
+
 function hasText(value: unknown): boolean {
   if (typeof value === 'string') return value.trim() !== '';
 
@@ -129,8 +172,14 @@ export function FormFill({
   // The furthest step reached, so the sections menu can go back to any of them.
   const [reached, setReached] = useState(initialStep);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Where in a question to land: the empty cell of a table row, by question.
+  const errorTargets = useRef<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Set when Continue or Send was blocked, so the summary lists what is missing.
+  const [blocked, setBlocked] = useState(false);
+  // The questions the last Mark the rest as Not applicable filled, for Undo.
+  const [markedNotApplicable, setMarkedNotApplicable] = useState<string[]>([]);
 
   const ordered = useMemo(() => fields.slice().sort((a, b) => a.position - b.position), [fields]);
   const asked = useMemo(() => {
@@ -174,44 +223,102 @@ export function FormFill({
     return localizedText(section.title, preferArabic ? 'ar' : 'en') || t('step.untitled', 'Part {number}', { number: index + 1 });
   }
 
-  function goTo(index: number) {
+  /** Opens a step. With `focusKey`, that question takes focus instead of the heading. */
+  function goTo(index: number, focusKey?: string) {
     setStepIndex(index);
     setReached((was) => Math.max(was, index));
     onStepChange?.(index);
     setFormError(null);
+    setMarkedNotApplicable([]);
+    if (focusKey !== undefined) {
+      requestAnimationFrame(() => focusQuestion(focusKey, errorTargets.current[focusKey]));
+
+      return;
+    }
+    setBlocked(false);
     top.current?.scrollIntoView?.({ block: 'start' });
     // The new step's heading takes focus, so a screen reader starts at its title.
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
 
+  /** Blocked on this step: the summary appears and the first missing question takes focus. */
+  function showBlocked(toCheck: FillableField[], errors: Record<string, string>) {
+    setBlocked(true);
+    const first = toCheck.find((field) => errors[field.field_key] !== undefined);
+    if (first !== undefined) requestAnimationFrame(() => focusQuestion(first.field_key, errorTargets.current[first.field_key]));
+  }
+
   /** From the sections menu: back freely, forward only past a complete step. */
   function jumpTo(index: number) {
     if (index > current) {
-      const errors = requiredErrors(steps[current]?.fields ?? []);
+      const toCheck = steps[current]?.fields ?? [];
+      const errors = requiredErrors(toCheck);
       setFieldErrors(errors);
-      if (Object.keys(errors).length > 0) return;
+      if (Object.keys(errors).length > 0) {
+        showBlocked(toCheck, errors);
+
+        return;
+      }
     }
     goTo(index);
   }
 
   function requiredErrors(toCheck: FillableField[]): Record<string, string> {
     const errors: Record<string, string> = {};
+    errorTargets.current = {};
     for (const field of toCheck) {
       if (field.is_required && isUnanswered(field, answers[field.field_key])) {
         errors[field.field_key] =
           field.field_type === 'checkbox'
             ? t('refusal.mustBeTicked', '{label} must be ticked.', { label: labelOf(field.field_key) })
             : t('refusal.required', '{label} is required.', { label: labelOf(field.field_key) });
+        continue;
+      }
+      // A row somebody started must have its required cells, as the server checks.
+      const cell = field.field_type === 'repeating' ? emptyRequiredCell(field, answers[field.field_key]) : null;
+      if (cell !== null) {
+        errors[field.field_key] = t('fill.rowCellRequired', '{label}, row {row}: {column} is required.', {
+          label: labelOf(field.field_key),
+          row: cell.row + 1,
+          column: cell.label,
+        });
+        errorTargets.current[field.field_key] = cellId(field.field_key, cell.row, cell.column);
       }
     }
 
     return errors;
   }
 
+  /** The first required cell left empty in a row that has something in it. */
+  function emptyRequiredCell(field: FillableField, value: Answer | undefined): { row: number; column: string; label: string } | null {
+    if (!Array.isArray(value)) return null;
+    const columns = field.validation?.columns ?? [];
+    const rows = value as TableRow[];
+    for (let row = 0; row < rows.length; row++) {
+      if (!Object.values(rows[row] ?? {}).some(hasText)) continue;
+      for (const column of columns) {
+        if (column.required === true && !hasText(rows[row][column.key])) {
+          return {
+            row,
+            column: column.key,
+            label: localizedText(column.label, preferArabic ? 'ar' : 'en') || column.key,
+          };
+        }
+      }
+    }
+
+    return null;
+  }
+
   function handleContinue() {
-    const errors = requiredErrors(steps[current]?.fields ?? []);
+    const toCheck = steps[current]?.fields ?? [];
+    const errors = requiredErrors(toCheck);
     setFieldErrors(errors);
-    if (Object.keys(errors).length === 0) goTo(current + 1);
+    if (Object.keys(errors).length === 0) {
+      goTo(current + 1);
+    } else {
+      showBlocked(toCheck, errors);
+    }
   }
 
   async function handleSubmit() {
@@ -219,14 +326,25 @@ export function FormFill({
 
     const errors = requiredErrors(asked);
     setFieldErrors(errors);
-    const firstMissing = steps.findIndex((step) => step.fields.some((field) => errors[field.field_key] !== undefined));
-    if (firstMissing >= 0) {
-      goTo(firstMissing);
+    if (!stepped) {
+      if (Object.keys(errors).length > 0) {
+        showBlocked(asked, errors);
 
-      return;
+        return;
+      }
+    } else {
+      const firstMissing = steps.findIndex((step) => step.fields.some((field) => errors[field.field_key] !== undefined));
+      if (firstMissing >= 0) {
+        const firstKey = steps[firstMissing].fields.find((field) => errors[field.field_key] !== undefined)?.field_key;
+        setBlocked(true);
+        goTo(firstMissing, firstKey);
+
+        return;
+      }
     }
 
     setSubmitting(true);
+    setBlocked(false);
     setFormError(null);
     try {
       // Only what was asked: the server would drop the rest, but an answer somebody
@@ -248,8 +366,28 @@ export function FormFill({
       const refusedKey = refusal.details?.field_key;
       const refusedStep = refusedKey === undefined ? -1 : steps.findIndex((step) => step.fields.some((field) => field.field_key === refusedKey));
       if (refusedKey !== undefined && refusedStep >= 0) {
-        setFieldErrors({ [refusedKey]: message });
-        goTo(refusedStep);
+        // A refusal about one cell of a table row lands on that cell.
+        const params = refusal.details?.params;
+        const inRow = typeof params?.row === 'number' && typeof params.column === 'string';
+        errorTargets.current = inRow ? { [refusedKey]: cellId(refusedKey, Number(params.row) - 1, String(params.column)) } : {};
+        const column = inRow
+          ? (byKey.get(refusedKey)?.validation?.columns ?? []).find((candidate) => candidate.key === params.column)
+          : undefined;
+        setFieldErrors({
+          [refusedKey]:
+            inRow && refusal.details?.reason === 'required'
+              ? t('fill.rowCellRequired', '{label}, row {row}: {column} is required.', {
+                  label: labelOf(refusedKey),
+                  row: Number(params.row),
+                  column: (column !== undefined ? localizedText(column.label, preferArabic ? 'ar' : 'en') : '') || String(params.column),
+                })
+              : message,
+        });
+        if (stepped) {
+          goTo(refusedStep, refusedKey);
+        } else {
+          requestAnimationFrame(() => focusQuestion(refusedKey, errorTargets.current[refusedKey]));
+        }
       } else {
         setFormError(message);
       }
@@ -263,6 +401,44 @@ export function FormFill({
   const visibleFields = stepped ? (steps[current]?.fields ?? []) : asked;
   const section = stepped ? steps[current]?.section : undefined;
   const sectionDescription = localizedText(section?.description, preferArabic ? 'ar' : 'en');
+
+  // What is missing on this step, in the order it is asked.
+  const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
+  const showSummary = blocked && missingHere.length > 0;
+  const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
+  // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
+  const notApplicableHere = onReview
+    ? []
+    : visibleFields.flatMap((field) => {
+        const value = notApplicableValue(field);
+
+        return value !== null && isUnanswered(field, answers[field.field_key]) ? [{ key: field.field_key, value }] : [];
+      });
+
+  function markRestNotApplicable() {
+    if (notApplicableHere.length === 0) return;
+    const next = { ...answers };
+    for (const entry of notApplicableHere) next[entry.key] = entry.value;
+    onAnswersChange(next);
+    setMarkedNotApplicable(notApplicableHere.map((entry) => entry.key));
+    setFieldErrors((errors) => {
+      const rest = { ...errors };
+      for (const entry of notApplicableHere) delete rest[entry.key];
+
+      return rest;
+    });
+  }
+
+  /** Takes back only what the action filled and nobody has changed since. */
+  function undoNotApplicable() {
+    const next = { ...answers };
+    for (const key of markedNotApplicable) {
+      const field = byKey.get(key);
+      if (field !== undefined && answers[key] === notApplicableValue(field)) delete next[key];
+    }
+    onAnswersChange(next);
+    setMarkedNotApplicable([]);
+  }
 
   return (
     <form
@@ -337,8 +513,33 @@ export function FormFill({
       ) : (
         <>
           {stepped && sectionDescription !== '' && <p className="text-sm text-muted-foreground">{sectionDescription}</p>}
+          {(visibleFields.length >= ANSWERED_COUNT_MIN || notApplicableHere.length > 0 || markedNotApplicable.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              {visibleFields.length >= ANSWERED_COUNT_MIN ? (
+                <p className="text-sm text-muted-foreground" aria-live="polite" data-testid="answered-count">
+                  {t('fill.answeredCount', '{answered} of {total} answered', { answered: answeredHere, total: visibleFields.length })}
+                </p>
+              ) : (
+                <span />
+              )}
+              {markedNotApplicable.length > 0 ? (
+                <p className="flex flex-wrap items-center gap-2 text-sm" role="status">
+                  <span className="text-muted-foreground">
+                    {t('fill.markedNotApplicable', '{count} marked Not applicable.', { count: markedNotApplicable.length })}
+                  </span>
+                  <Button type="button" variant="ghost" size="sm" onClick={undoNotApplicable}>
+                    {t('fill.undo', 'Undo')}
+                  </Button>
+                </p>
+              ) : notApplicableHere.length > 0 ? (
+                <Button type="button" variant="outline" size="sm" onClick={markRestNotApplicable}>
+                  {t('fill.markRestNotApplicable', 'Mark the rest as Not applicable ({count})', { count: notApplicableHere.length })}
+                </Button>
+              ) : null}
+            </div>
+          )}
           {visibleFields.map((field) => (
-            <div key={field.field_key} className="space-y-1.5">
+            <div key={field.field_key} id={`question-${field.field_key}`} tabIndex={-1} className="space-y-1.5 outline-none">
               <FormField
                 field={field}
                 value={answers[field.field_key]}
@@ -365,6 +566,34 @@ export function FormFill({
             </div>
           ))}
         </>
+      )}
+
+      {showSummary && (
+        // Not an alert itself: focus moves to the first missing question, whose own
+        // message is the alert, so a screen reader hears it once.
+        <div
+          className="space-y-2 rounded-xl border border-destructive/40 bg-card p-3 text-sm shadow-2xs"
+          data-testid="missing-summary"
+        >
+          <p className="font-medium text-destructive">
+            {missingHere.length === 1
+              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
+              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+          </p>
+          <ul className="space-y-1">
+            {missingHere.map((field) => (
+              <li key={field.field_key}>
+                <button
+                  type="button"
+                  className="text-start text-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  onClick={() => focusQuestion(field.field_key, errorTargets.current[field.field_key])}
+                >
+                  {labelOf(field.field_key)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {formError !== null && (
