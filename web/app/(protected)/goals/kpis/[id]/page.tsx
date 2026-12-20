@@ -102,7 +102,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
   const running = kpi.latest?.running ? kpi.latest : null;
   const trend = kpi.trend.map((v) => ({ label: period(v, kpi.cadence, true), [v.running ? 'running' : 'full']: Number(v.value) }) as Record<string, string | number>);
   const lastFull = kpi.trend.filter((v) => !v.running).length - 1;
-  const where = { counted: t('goals.from.counted', 'Whity counts it every night'), typed: t('goals.from.typed', 'Its owner types it'), sent: t('goals.from.sent', 'Another system sends it') }[kpi.source];
+  const where = { counted: t('goals.from.counted', '{product} counts it every night'), typed: t('goals.from.typed', 'Its owner types it'), sent: t('goals.from.sent', 'Another system sends it') }[kpi.source];
 
   return (
     <div className="space-y-6">
@@ -166,7 +166,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
           <AlertDescription>
             {kpi.metric && !kpi.metric.available
               ? t('goals.staleApp', 'The app behind this number is off, so it isn’t counted. The numbers below are from before.')
-              : t('goals.staleNotice', 'The last count didn’t work, so the numbers below are from before. Whity tries again tonight.')}
+              : t('goals.staleNotice', 'The last count didn’t work, so the numbers below are from before. {product} tries again tonight.')}
           </AlertDescription>
         </Alert>
       )}
@@ -351,5 +351,5 @@ function HowItCame({ value }: { value: KpiHistoryValue }) {
   if (value.source === 'typed') {
     return value.by ? t('goals.how.typedBy', 'Typed by {name}, {at}', { name: value.by.name, at }) : t('goals.how.typed', 'Typed, {at}', { at });
   }
-  return value.source === 'sent' ? t('goals.how.sent', 'Sent by another system, {at}', { at }) : t('goals.how.counted', 'Counted by Whity, {at}', { at });
+  return value.source === 'sent' ? t('goals.how.sent', 'Sent by another system, {at}', { at }) : t('goals.how.counted', 'Counted by {product}, {at}', { at });
 }

@@ -131,7 +131,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
         open={askingOutside}
         onOpenChange={setAskingOutside}
         title={t('deposit.outsideTitle', 'Refund it in your payment provider')}
-        description={t('deposit.outsideBody', 'Your payment provider can’t refund from Whity. Refund {amount} in its own dashboard, then mark it refunded here.', { amount })}
+        description={t('deposit.outsideBody', 'Your payment provider can’t refund from {product}. Refund {amount} in its own dashboard, then mark it refunded here.', { amount })}
         confirmLabel={t('deposit.markRefunded', 'Mark as refunded')}
         cancelLabel={t('action.cancel', 'Cancel')}
         onConfirm={() => refund(true)}

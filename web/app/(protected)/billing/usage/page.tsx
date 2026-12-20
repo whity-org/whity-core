@@ -86,9 +86,9 @@ export default function UsagePage() {
       case 'messages.outbound':
         return t('billing.usage.help.messages', 'Messages to customers on every channel. Team chat doesn’t count.');
       case 'agents':
-        return t('billing.usage.help.agents', 'A run is what one agent does in the 30 minutes from its first step. AI tokens count only when Whity supplies the AI model, which it doesn’t yet.');
+        return t('billing.usage.help.agents', 'A run is what one agent does in the 30 minutes from its first step. AI tokens count only when {product} supplies the AI model, which it doesn’t yet.');
       case 'api.calls':
-        return t('billing.usage.help.api', 'MCP calls from your own AI, and calls from any tool that isn’t one of Whity’s apps. Using Whity’s apps doesn’t count.');
+        return t('billing.usage.help.api', 'MCP calls from your own AI, and calls from any tool that isn’t one of {product}’s apps. Using {product}’s apps doesn’t count.');
       default:
         return null;
     }

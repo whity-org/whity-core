@@ -26,7 +26,8 @@ import type { GovernedRow } from '@/app/(protected)/admin/document-templates/typ
  */
 const t = ((_key: string, fallback?: string, vars?: Record<string, string | number>): string => {
   let out = fallback ?? _key;
-  for (const [name, value] of Object.entries(vars ?? {})) {
+  // `{product}` is a global placeholder (PI.1); with no installation name it reads Whity.
+  for (const [name, value] of Object.entries({ product: 'Whity', ...vars })) {
     out = out.split(`{${name}}`).join(String(value));
   }
   return out;

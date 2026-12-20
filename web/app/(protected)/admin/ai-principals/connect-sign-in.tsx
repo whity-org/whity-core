@@ -38,7 +38,7 @@ export function ConnectSignIn({ client, url }: { client: McpClientSpec; url: str
         <ul className="list-disc space-y-1 ps-5 text-muted-foreground">
           <li>{t('aiPrincipals.connect.gemini.needsAccount', 'A personal Google account, 18 or over, in the United States. Work and school accounts can’t do this yet.')}</li>
           <li>{t('aiPrincipals.connect.gemini.needsSettings', 'Gemini in English, with its History setting on.')}</li>
-          <li>{t('aiPrincipals.connect.gemini.needsComputer', 'A computer. Google lets you add custom apps only on gemini.google.com in a browser, not in the Gemini app. Once added, Whity works in the Gemini app on your phone too.')}</li>
+          <li>{t('aiPrincipals.connect.gemini.needsComputer', 'A computer. Google lets you add custom apps only on gemini.google.com in a browser, not in the Gemini app. Once added, {product} works in the Gemini app on your phone too.')}</li>
         </ul>
       </div>
 
@@ -59,7 +59,7 @@ export function ConnectSignIn({ client, url }: { client: McpClientSpec; url: str
             {t('aiPrincipals.connect.gemini.computer', 'Do this on a computer. On a phone the link opens the Gemini app, which has no place to add custom apps.')}
           </p>
         </Step>
-        <Step n={2} title={t('aiPrincipals.connect.gemini.add', 'Add Whity there')}>
+        <Step n={2} title={t('aiPrincipals.connect.gemini.add', 'Add {product} there')}>
           <p className="text-sm text-muted-foreground">
             {t('aiPrincipals.connect.gemini.addPath', 'If the page doesn’t open on its own: at the bottom, open “{settings}”, then “{connected}”. If you don’t see it, open “{intelligence}” first.', {
               settings: 'Settings',
@@ -178,7 +178,7 @@ export function SignInConnected({ app, workspace }: { app: string; workspace: st
           : t('aiPrincipals.connect.signIn.connected', '{app} is connected to {workspace}', { app, workspace })}
       </AlertTitle>
       <AlertDescription>
-        {t('aiPrincipals.connect.gemini.use', 'It now works in the Gemini app on your phone too. Type @ in a message and pick Whity.')}
+        {t('aiPrincipals.connect.gemini.use', 'It now works in the Gemini app on your phone too. Type @ in a message and pick {product}.')}
         {workspace === null && (
           <>
             {' '}

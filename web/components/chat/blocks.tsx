@@ -272,7 +272,7 @@ export function RecordDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[32rem]" closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
-          <DialogTitle>{t('record.pick', 'Share a Whity record')}</DialogTitle>
+          <DialogTitle>{t('record.pick', 'Share a {product} record')}</DialogTitle>
           <DialogDescription>{t('record.pickHint', 'It shows its status as it changes. Opening it follows what each person may see.')}</DialogDescription>
         </DialogHeader>
         <div role="tablist" className="flex gap-1.5">

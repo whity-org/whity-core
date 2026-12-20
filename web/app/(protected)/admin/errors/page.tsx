@@ -213,7 +213,7 @@ export default function ErrorsPage() {
           title={t('errors.denied.title', 'You don’t have access to the error inbox')}
           description={t(
             'errors.denied.description',
-            'Errors are shown to the people who run this Whity installation.'
+            'Errors are shown to the people who run this {product} installation.'
           )}
         />
       ) : problem === 'failed' ? (

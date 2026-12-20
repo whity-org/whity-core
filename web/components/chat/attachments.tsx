@@ -307,7 +307,7 @@ export function VoiceRecorder({
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch {
-        onError(t('voice.noMic', 'Whity can’t use your microphone. Allow it in your browser and try again.'));
+        onError(t('voice.noMic', '{product} can’t use your microphone. Allow it in your browser and try again.'));
         return;
       }
       if (!live) {

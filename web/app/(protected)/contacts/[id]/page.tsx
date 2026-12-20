@@ -312,7 +312,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           {contact.profile && (
             <p className="flex items-center gap-2 pt-2 text-sm">
               <Avatar name={contact.profile.display_name ?? ''} pattern={String(contact.profile.id ?? '')} size={24} />
-              {t('contacts.linked', 'Linked to {name} in Whity', { name: contact.profile.display_name ?? '' })}
+              {t('contacts.linked', 'Linked to {name} in {product}', { name: contact.profile.display_name ?? '' })}
             </p>
           )}
           {contact.notes !== '' && <p className="whitespace-pre-wrap pt-2 text-sm">{contact.notes}</p>}

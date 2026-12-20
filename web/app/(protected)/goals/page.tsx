@@ -78,7 +78,7 @@ export default function GoalsPage() {
             title={t('goals.empty.title', 'No KPIs yet')}
             description={
               canCreate
-                ? t('goals.empty.manager', 'Start with one number that matters, such as what you invoiced each month. Whity can count it from your own records.')
+                ? t('goals.empty.manager', 'Start with one number that matters, such as what you invoiced each month. {product} can count it from your own records.')
                 : t('goals.empty.reader', 'The people who run this workspace add the numbers to watch. They appear here.')
             }
             action={canCreate ? add : undefined}

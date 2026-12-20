@@ -373,7 +373,7 @@ function RouteFlowBody({
     (step: RouteFlowStep): string => {
       // WHIT-921: nobody is reached; the card says what happens instead.
       if (step.kind === 'finalise') {
-        return t('routeTemplates.final.rule', 'Whity makes the final PDF');
+        return t('routeTemplates.final.rule', '{product} makes the final PDF');
       }
       const rule = rules.find((r) => r.kind === step.ruleKind);
       const base = rule?.label ?? step.ruleKind;
@@ -808,7 +808,7 @@ function FinalStageInspector({
       <p className="text-xs text-muted-foreground">
         {t(
           'routeTemplates.final.explained',
-          'Nobody acts here. When everything before it is done and approved, Whity makes the final PDF from the approved version with this template, gives it its number and verification code, and keeps it on the document. If the PDF can\'t be made right away, the route still finishes and Whity tries again.'
+          'Nobody acts here. When everything before it is done and approved, {product} makes the final PDF from the approved version with this template, gives it its number and verification code, and keeps it on the document. If the PDF can\'t be made right away, the route still finishes and {product} tries again.'
         )}
       </p>
     </div>

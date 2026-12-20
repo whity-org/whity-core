@@ -75,7 +75,7 @@ export function useSwitchRefusalMessage(): (err: unknown) => string {
         case 'too_many':
           return t('workspaceSwitch.refused.tooMany', 'Too many tries in a row. Wait a minute, then try again.');
         case 'unreachable':
-          return t('workspaceSwitch.refused.unreachable', 'Whity couldn’t be reached. Check your connection, then try again.');
+          return t('workspaceSwitch.refused.unreachable', '{product} couldn’t be reached. Check your connection, then try again.');
         default:
           return t('workspaceSwitch.refused.other', 'That workspace couldn’t be opened. Try again.');
       }

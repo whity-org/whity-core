@@ -156,7 +156,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       } catch (e) {
         if (run === checkRun.current) {
           setChecked(null);
-          setCheckProblem(importProblem(e) ?? t('import.checkFailed', 'Whity couldn’t work the import out. Try again.'));
+          setCheckProblem(importProblem(e) ?? t('import.checkFailed', '{product} couldn’t work the import out. Try again.'));
         }
       } finally {
         if (run === checkRun.current) setChecking(false);
@@ -196,7 +196,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       setMapping(initial);
       setStep('match');
     } catch (e) {
-      setProblem(importProblem(e) ?? t('import.readFailed', 'Whity couldn’t read the file. Check it is Excel or CSV and try again.'));
+      setProblem(importProblem(e) ?? t('import.readFailed', '{product} couldn’t read the file. Check it is Excel or CSV and try again.'));
     } finally {
       setBusy(false);
     }
@@ -374,7 +374,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       {loadProblem === 'failed' && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            {t('import.loadFailed', 'Whity couldn’t load what you can import.')}
+            {t('import.loadFailed', '{product} couldn’t load what you can import.')}
             <Button variant="outline" size="sm" onClick={() => setReload((n) => n + 1)}>
               {t('import.tryAgain', 'Try again')}
             </Button>
@@ -450,7 +450,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
             type="file"
             accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             label={t('import.file', 'Spreadsheet')}
-            helperText={t('import.fileHint', 'Excel (.xlsx) or CSV, up to 5 MB and 5,000 rows. Whity finds the header row.')}
+            helperText={t('import.fileHint', 'Excel (.xlsx) or CSV, up to 5 MB and 5,000 rows. {product} finds the header row.')}
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           />
           <div className="flex justify-end">
@@ -474,7 +474,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
               rows={rows}
               labels={{
                 file: t('import.inFile', 'In your file'),
-                whity: t('import.inWhity', 'In Whity'),
+                whity: t('import.inWhity', 'In {product}'),
                 status: t('import.status', 'Status'),
                 goesTo: t('import.goesToShort', 'goes to'),
               }}

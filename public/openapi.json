@@ -169636,6 +169636,10 @@
                         ],
                         "description": "How tall the wide logo shows on sign-in (branding_logo_wide_size)."
                     },
+                    "productName": {
+                        "type": "string",
+                        "description": "The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name."
+                    },
                     "names": {
                         "type": "object",
                         "additionalProperties": {

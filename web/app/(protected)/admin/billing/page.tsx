@@ -158,7 +158,7 @@ export default function BillingPage() {
           title={t('billing.denied.title', 'You don’t have access to plans and pricing')}
           description={t(
             'billing.denied.description',
-            'Plans are managed by the people who run this Whity installation.'
+            'Plans are managed by the people who run this {product} installation.'
           )}
         />
       )}

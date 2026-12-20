@@ -95,9 +95,9 @@ export function stateText(connection: ProductConnection, t: TranslateFn, dates: 
     case 'needs_sign_in':
       return t('products.state.signIn', 'Stopped. Sign in again so it can go on syncing.');
     case 'failing':
-      return t('products.state.failing', 'Having trouble. Whity keeps trying; the log says why.');
+      return t('products.state.failing', 'Having trouble. {product} keeps trying; the log says why.');
     case 'disconnected':
-      return t('products.state.disconnected', 'Disconnected. What was synced stays in Whity.');
+      return t('products.state.disconnected', 'Disconnected. What was synced stays in {product}.');
     default:
       return connection.last_sync_at === null
         ? t('products.state.working', 'Working. The first sync is on its way.')

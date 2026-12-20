@@ -115,7 +115,7 @@ function handleProblem(code: string, t: (key: string, fallback: string) => strin
     case 'handle_double_dash':
       return t('tenants.record.handle.doubleDash', 'Use one dash at a time.');
     case 'handle_generated':
-      return t('tenants.record.handle.generated', 'Handles that start with "ws-" are made by Whity. Try another.');
+      return t('tenants.record.handle.generated', 'Handles that start with "ws-" are made by {product}. Try another.');
     case 'handle_reserved':
       return t('tenants.record.handle.reserved', "That handle is kept for Whity's own pages. Try another.");
     case 'handle_taken':

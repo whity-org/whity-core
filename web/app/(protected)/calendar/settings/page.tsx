@@ -265,7 +265,7 @@ export default function CalendarSettingsPage() {
                 <span className="block">
                   {t(
                     'settings.noBotCheck.description',
-                    'This Whity needs a bot check first, so robots can’t fill your calendar with fake bookings. Until then, customers see that you aren’t taking bookings online yet. The person who runs this Whity sets it up in Settings, Public forms.'
+                    'This {product} needs a bot check first, so robots can’t fill your calendar with fake bookings. Until then, customers see that you aren’t taking bookings online yet. The person who runs this {product} sets it up in Settings, Public forms.'
                   )}
                 </span>
                 <Link href="/admin/settings/public-forms" className="block font-medium underline" data-testid="calendar-settings-bot-check-link">
@@ -493,7 +493,7 @@ export default function CalendarSettingsPage() {
                   <span className="space-y-0.5">
                     <span className="block text-sm font-medium text-foreground">{t('settings.autoNoShow', 'Mark at the end of the day')}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {t('settings.autoNoShowHint', 'On: at the end of each day, bookings nobody marked become Didn’t come, marked by Whity. Anyone can change a mark afterwards. Off by default.')}
+                      {t('settings.autoNoShowHint', 'On: at the end of each day, bookings nobody marked become Didn’t come, marked by {product}. Anyone can change a mark afterwards. Off by default.')}
                     </span>
                   </span>
                   <Switch
