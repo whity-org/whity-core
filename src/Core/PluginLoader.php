@@ -4735,7 +4735,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($this->logger !== null) {
             $this->logger->warning($message);
         } else {
-            error_log($message);
+            \Whity\Core\Log\ScrubbedErrorLog::write($message);
         }
     }
 
