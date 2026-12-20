@@ -117,6 +117,22 @@ final class AdditionalWorkspacePlanRealEngineTest extends TestCase
         self::assertSame($pid, (int) $row['assigned_by']);
     }
 
+    public function testFirstTrialPutsTheFirstOwnedWorkspaceOnTheAdditionalPlanToo(): void
+    {
+        $this->appWhityDevSettings();
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_FIRST_TRIAL, 'true');
+        $pid = $this->profile('Ahmad Khalil', 'ahmad@example.test');
+
+        self::assertSame('team', $this->creator->stateFor($pid)['next_plan']['plan_key'] ?? null);
+        $first = $this->creator->createFor($pid, 'Example Bakery');
+        self::assertSame('team', $first['paid_plan'] ?? null);
+        $row = $this->planRow((int) $first['tenant_id']);
+        self::assertIsArray($row);
+        self::assertSame($this->teamId, (int) $row['plan_id']);
+        self::assertSame('trialing', $row['status']);
+        self::assertSame('block_writes', $row['enforcement_mode']);
+    }
+
     public function testTheTrialOpensTheWorkspaceAndItsEndMakesItReadOnly(): void
     {
         $this->appWhityDevSettings();
