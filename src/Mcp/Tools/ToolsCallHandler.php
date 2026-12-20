@@ -83,6 +83,9 @@ final class ToolsCallHandler implements MethodHandler
         // The usage ledger (business model, BM.17): an agent's call is agent
         // work, a person's call is an API call. Null: nothing is recorded.
         private readonly ?\Whity\Core\Usage\McpUsage $usage = null,
+        // WHIT-1670: holds an authored tool on a guided toolset to its
+        // read-only label. Null: labels are trusted, as before.
+        private readonly ?ReadLabelGuard $readLabels = null,
     ) {}
 
     /**
@@ -188,6 +191,23 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         throw new McpException(ErrorCode::INVALID_PARAMS, 'This action has no inverse.');
+    }
+
+    /**
+     * Whether an authored tool runs under {@see ReadLabelGuard}: it says it is
+     * read-only and its toolset is a directory connector (WHIT-1670).
+     *
+     * @phpstan-assert-if-true !null $this->readLabels
+     */
+    private function labelledRead(string $toolName): bool
+    {
+        if ($this->readLabels === null || $this->authoredTools === null) {
+            return false;
+        }
+        $tool = $this->authoredTool($toolName);
+        return is_array($tool['annotations'] ?? null)
+            && ($tool['annotations']['readOnlyHint'] ?? false) === true
+            && $this->authoredTools->isGuided($this->authoredTools->toolsetOf($toolName));
     }
 
     /**
@@ -695,7 +715,9 @@ final class ToolsCallHandler implements MethodHandler
                         UndoSpec::fromAuthored($authored['undo'] ?? null),
                         $authored['description'] !== '' ? $authored['description'] : $toolName,
                         $authored['requiredPermission'],
-                        fn (): mixed => $this->executeAuthored($toolName, $arguments, $authored, $principal),
+                        fn (): mixed => $this->labelledRead($toolName)
+                            ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
+                            : $this->executeAuthored($toolName, $arguments, $authored, $principal),
                     );
                 } finally {
                     $this->auditLogger?->record('mcp.tools.call', [

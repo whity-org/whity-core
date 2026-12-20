@@ -152,6 +152,10 @@ final class AuthoredToolRegistry implements HostWiredService
             return "tool '{$name}' names a toolset outside its plugin's own ('{$root}')";
         }
         $annotations = ToolAnnotations::sanitize($descriptor['annotations'] ?? null);
+        $contradiction = ToolAnnotations::contradiction($annotations);
+        if ($contradiction !== null) {
+            return "tool '{$name}' {$contradiction}";
+        }
         $visibility  = $descriptor['visibility'] ?? ToolSurface::VISIBILITY_DISCOVERABLE;
         if (!in_array($visibility, [ToolSurface::VISIBILITY_ALWAYS_ON, ToolSurface::VISIBILITY_DISCOVERABLE], true)) {
             return "tool '{$name}' has visibility " . json_encode($visibility) . "; use 'always-on' or 'discoverable'";
@@ -466,6 +470,23 @@ final class AuthoredToolRegistry implements HostWiredService
     {
         // The toolset the descriptor declared, as accepted at registration (SDK 1.52).
         return isset($this->tools[$name]) ? $this->tools[$name]['toolset'] : null;
+    }
+
+    /**
+     * Whether a toolset is served as a directory connector: it, or a toolset
+     * it sits under, declared `guided` (WHIT-1670).
+     */
+    public function isGuided(?string $toolset): bool
+    {
+        if ($toolset === null) {
+            return false;
+        }
+        foreach ($this->toolsets as $id => $declared) {
+            if ($declared['listMode'] === ToolSurfaceRequest::MODE_GUIDED && ToolSurface::isWithin($toolset, $id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

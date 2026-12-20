@@ -70,6 +70,62 @@ final class ToolAnnotations
     }
 
     /**
+     * Declared hints that contradict the route's HTTP method, by hint, with
+     * why (WHIT-1670). A plugin's route can't keep them
+     * ({@see ToolDeriver}); core may, since a core POST can be a real read
+     * (a check or a preview). Only the unsafe direction counts: a write claiming to
+     * be read-only, or a DELETE claiming to be harmless. A GET labelled as a
+     * write is only overcautious, so it is kept.
+     *
+     * @param array<string, mixed> $declared
+     * @return array<string, string>
+     */
+    public static function mislabels(string $method, array $declared): array
+    {
+        $method = strtoupper($method);
+        $wrong  = [];
+        if (!in_array($method, ['GET', 'HEAD'], true) && ($declared['readOnlyHint'] ?? null) === true) {
+            $wrong['readOnlyHint'] = "a {$method} changes data, so it can't be labelled read-only";
+        }
+        if ($method === 'DELETE' && ($declared['destructiveHint'] ?? null) === false) {
+            $wrong['destructiveHint'] = 'a DELETE removes data, so it can\'t be labelled not destructive';
+        }
+        return $wrong;
+    }
+
+    /**
+     * Why an authored tool's declared hints contradict each other, or null when
+     * they don't (WHIT-1670): a tool can't be read-only and destructive at once.
+     *
+     * @param array<string, bool|string>|null $declared sanitized annotations
+     */
+    public static function contradiction(?array $declared): ?string
+    {
+        if (($declared['readOnlyHint'] ?? null) === true && ($declared['destructiveHint'] ?? null) === true) {
+            return 'is labelled both read-only and destructive';
+        }
+        return null;
+    }
+
+    /**
+     * The hints a directory-facing list must carry on every tool (WHIT-1670):
+     * a tool that declared no `readOnlyHint` is listed as a write, never
+     * guessed to be a read.
+     *
+     * @param array<string, mixed> $tool
+     * @return array<string, mixed>
+     */
+    public static function withExplicitReadHint(array $tool): array
+    {
+        $annotations = is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [];
+        if (!is_bool($annotations['readOnlyHint'] ?? null)) {
+            $annotations['readOnlyHint'] = false;
+            $tool['annotations'] = $annotations;
+        }
+        return $tool;
+    }
+
+    /**
      * The well-formed part of declared annotations, or null when there is none.
      *
      * Unknown keys and wrongly typed values are dropped rather than passed on:
