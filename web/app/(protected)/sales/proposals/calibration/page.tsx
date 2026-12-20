@@ -200,7 +200,7 @@ function CalibratedOption({ option, canDecide, onDecided }: { option: ProposalCa
             {option.items.map((item) => (
               <li key={item.item_id} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
                 <span className="min-w-0">
-                  <Link href={`/sales/proposals/${item.proposal_id}`} className="font-medium text-primary hover:underline">
+                  <Link href={`/sales/proposals/${item.proposal_id}`} className="font-medium text-link hover:underline">
                     <UserText>{item.title}</UserText>
                   </Link>
                   <span className="block text-muted-foreground">

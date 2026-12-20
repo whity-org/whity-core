@@ -92,7 +92,7 @@ export default function PriceBookPage() {
       header: t('proposals.price.sourceShort', 'Read on'),
       cell: (row) =>
         row.source_url ? (
-          <a href={row.source_url} target="_blank" rel="noreferrer noopener" className="text-primary underline" dir="ltr" onClick={(e) => e.stopPropagation()}>
+          <a href={row.source_url} target="_blank" rel="noreferrer noopener" className="text-link underline" dir="ltr" onClick={(e) => e.stopPropagation()}>
             {hostOf(row.source_url)}
           </a>
         ) : (

@@ -89,7 +89,7 @@ export function WebhooksSection({ main }: { main: boolean }) {
                   <tr key={webhook.id} className="h-12">
                     <td className="px-4 py-2">
                       <span className="inline-flex flex-wrap items-center gap-2">
-                        <Link href={`/admin/settings/connections/webhooks/${webhook.id}`} className="font-medium text-primary hover:underline">
+                        <Link href={`/admin/settings/connections/webhooks/${webhook.id}`} className="font-medium text-link hover:underline">
                           {webhook.name}
                         </Link>
                         <WebhookStatus status={webhook.status} t={t} />

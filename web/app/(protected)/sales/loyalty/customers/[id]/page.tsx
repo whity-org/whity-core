@@ -515,7 +515,7 @@ function History({
       {first.error && (
         <p className="text-sm text-muted-foreground">
           {t('loyalty.historyFailed', 'What happened could not be loaded.')}{' '}
-          <button type="button" className="text-primary underline underline-offset-4" onClick={() => void first.refetch()}>
+          <button type="button" className="text-link underline underline-offset-4" onClick={() => void first.refetch()}>
             {t('loyalty.tryAgain', 'Try again')}
           </button>
         </p>

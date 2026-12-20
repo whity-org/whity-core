@@ -97,7 +97,7 @@ export function AgentsToday({ refreshKey }: { refreshKey: number }) {
           </li>
         ))}
       </ul>
-      <Link href="/admin/approvals" className="text-sm font-medium text-primary underline-offset-2 hover:underline">
+      <Link href="/admin/approvals" className="text-sm font-medium text-link underline-offset-2 hover:underline">
         {t('dashboard.agents.open', 'Open Approvals')}
       </Link>
     </Card>

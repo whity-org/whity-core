@@ -357,7 +357,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     href={`/api/v1/routes/${route.id}/final-document`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-primary underline-offset-4 hover:underline"
+                    className="text-link underline-offset-4 hover:underline"
                   >
                     {t('subject.final.open', 'Open the final document')}
                   </a>

@@ -358,7 +358,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
                 setViewDate(now)
                 handleSelectDay(now)
               }}
-              className="text-xs font-semibold text-primary hover:underline"
+              className="text-xs font-semibold text-link hover:underline"
             >
               {todayLabel}
             </button>

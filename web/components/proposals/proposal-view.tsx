@@ -110,7 +110,7 @@ export function ProposalView(props: Answering) {
                     <UserText className="font-medium">{text(cost.items)}</UserText>
                     {' · '}
                     {cost.source_url ? (
-                      <a href={cost.source_url} target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
+                      <a href={cost.source_url} target="_blank" rel="noreferrer" className="text-link underline-offset-4 hover:underline">
                         <bdi>{cost.provider}</bdi>
                       </a>
                     ) : (

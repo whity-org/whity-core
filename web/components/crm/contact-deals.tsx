@@ -34,7 +34,7 @@ export function CompanyPeople({ contact }: { contact: Contact }) {
         <ul className="divide-y divide-border">
           {people.map((p) => (
             <li key={p.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-2">
-              <Link href={`/contacts/${p.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/contacts/${p.id}`} className="text-link underline-offset-4 hover:underline">
                 <UserText>{p.name}</UserText>
               </Link>
               {p.job_title && <UserText className="text-sm text-muted-foreground">{p.job_title}</UserText>}
@@ -64,7 +64,7 @@ export function ContactDeals({ contactId }: { contactId: number }) {
         <ul className="divide-y divide-border">
           {rows.map((d) => (
             <li key={d.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-2">
-              <Link href={`/sales/deals/${d.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/sales/deals/${d.id}`} className="text-link underline-offset-4 hover:underline">
                 <UserText>{d.title}</UserText>
               </Link>
               <span className="flex flex-wrap items-center gap-3 text-sm">

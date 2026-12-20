@@ -174,7 +174,7 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
                 <tr key={l.line_id} className="h-12">
                   <td className="px-4">{dates.date(l.date) ?? ''}</td>
                   <td className="px-4">
-                    <Link href={`/money/journal/${l.entry_id}`} className="text-primary hover:underline">
+                    <Link href={`/money/journal/${l.entry_id}`} className="text-link hover:underline">
                       <Code>{l.number}</Code>
                     </Link>
                   </td>

@@ -348,7 +348,7 @@ export default function RegisterPage() {
                 </Link>
               </Button>
               <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-primary hover:underline">
+                <Link href="/login" className="font-medium text-link hover:underline">
                   {t('register.backToSignIn', 'Back to sign in')}
                 </Link>
               </p>
@@ -366,7 +366,7 @@ export default function RegisterPage() {
               </p>
               <p className="text-center text-sm text-muted-foreground">
                 {t('register.signIn.prompt', 'Already have an account?')}{' '}
-                <Link href="/login" className="font-medium text-primary hover:underline">
+                <Link href="/login" className="font-medium text-link hover:underline">
                   {t('register.signIn.link', 'Sign in')}
                 </Link>
               </p>
@@ -523,7 +523,7 @@ export default function RegisterPage() {
                 its `login.register.prompt` / `login.register.link` footer. */}
             <p className="text-sm text-center text-muted-foreground">
               {t('register.signIn.prompt', 'Already have an account?')}{' '}
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link href="/login" className="font-medium text-link hover:underline">
                 {t('register.signIn.link', 'Sign in')}
               </Link>
             </p>

@@ -303,10 +303,10 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         </div>
       )}
       <div className="flex flex-wrap gap-4 text-sm font-medium">
-        <Link href="/admin/inbox" className="text-primary underline-offset-2 hover:underline">
+        <Link href="/admin/inbox" className="text-link underline-offset-2 hover:underline">
           {t('dashboard.waiting.openInbox', 'Open Inbox ({count})').replace('{count}', String(inboxCount))}
         </Link>
-        <Link href="/admin/approvals" className="text-primary underline-offset-2 hover:underline">
+        <Link href="/admin/approvals" className="text-link underline-offset-2 hover:underline">
           {t('dashboard.waiting.openApprovals', 'Open Approvals ({count})').replace('{count}', String(proposalCount))}
         </Link>
       </div>

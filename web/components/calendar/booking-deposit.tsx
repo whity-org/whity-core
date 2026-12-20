@@ -109,7 +109,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
         </p>
       )}
       {deposit.payment_id != null && has(PAYMENTS_READ) && (
-        <Link href={`/money/takings/${deposit.payment_id}`} className="inline-flex min-h-10 items-center text-sm text-primary hover:underline" data-testid="deposit-payment">
+        <Link href={`/money/takings/${deposit.payment_id}`} className="inline-flex min-h-10 items-center text-sm text-link hover:underline" data-testid="deposit-payment">
           {t('deposit.openPayment', 'Open the payment')}
         </Link>
       )}

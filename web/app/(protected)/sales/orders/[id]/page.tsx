@@ -157,7 +157,7 @@ export default function SalesOrderPage({ params }: { params: Promise<{ id: strin
         <Alert data-testid="order-invoice-made">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{t('sales.order.invoiceMade', 'A draft invoice is ready to check and issue.')}</span>
-            <Link href={`/money/invoices/${madeInvoice.id}`} className="text-primary underline-offset-4 hover:underline">
+            <Link href={`/money/invoices/${madeInvoice.id}`} className="text-link underline-offset-4 hover:underline">
               {t('sales.order.openInvoice', 'Open the invoice')}
             </Link>
           </AlertDescription>
@@ -360,7 +360,7 @@ function OrderDeliveries({ order }: { order: SalesOrder }) {
         <ul className="divide-y divide-border rounded-lg border border-border">
           {order.deliveries.map((d) => (
             <li key={d.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
-              <Link href={`/sales/orders/${order.id}/deliveries/${d.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/sales/orders/${order.id}/deliveries/${d.id}`} className="text-link underline-offset-4 hover:underline">
                 <bdi dir="ltr" className="font-mono">
                   {d.number}
                 </bdi>
@@ -399,7 +399,7 @@ function OrderInvoices({ order }: { order: SalesOrder }) {
         <ul className="divide-y divide-border rounded-lg border border-border">
           {order.invoices.map((i) => (
             <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
-              <Link href={`/money/invoices/${i.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/money/invoices/${i.id}`} className="text-link underline-offset-4 hover:underline">
                 {i.number ? (
                   <bdi dir="ltr" className="font-mono">
                     {i.number}
@@ -428,7 +428,7 @@ function OrderDetails({ order }: { order: SalesOrder }) {
     rows.push({
       label: t('sales.order.deal', 'Deal'),
       value: (
-        <Link href={`/sales/deals/${order.deal_id}`} className="text-primary underline-offset-4 hover:underline">
+        <Link href={`/sales/deals/${order.deal_id}`} className="text-link underline-offset-4 hover:underline">
           <UserText>{order.deal_title ?? t('sales.order.openDeal', 'Open the deal')}</UserText>
         </Link>
       ),
@@ -438,7 +438,7 @@ function OrderDetails({ order }: { order: SalesOrder }) {
     rows.push({
       label: t('sales.order.quote', 'From quote'),
       value: (
-        <Link href={`/sales/quotes/${order.quote_id}`} className="text-primary underline-offset-4 hover:underline">
+        <Link href={`/sales/quotes/${order.quote_id}`} className="text-link underline-offset-4 hover:underline">
           {order.quote_number ? (
             <bdi dir="ltr" className="font-mono">
               {order.quote_number}

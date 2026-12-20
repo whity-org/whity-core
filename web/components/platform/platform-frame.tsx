@@ -89,7 +89,7 @@ export function PlatformPage({ tab, description, action, children }: { tab: Plat
             {platform.status === 'draft'
               ? t('marketplace.notOpen.draft', 'Your platform isn’t open yet, so nobody can join it.')
               : t('marketplace.notOpen.paused', 'Your platform is paused, so nobody new can join it.')}{' '}
-            <Link href="/platform/settings" className="text-primary underline-offset-4 hover:underline">
+            <Link href="/platform/settings" className="text-link underline-offset-4 hover:underline">
               {t('marketplace.notOpen.link', 'Open it in Settings')}
             </Link>
           </AlertDescription>

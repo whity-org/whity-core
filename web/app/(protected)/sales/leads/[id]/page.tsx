@@ -150,14 +150,14 @@ function LeadRecord({ lead, onChanged }: { lead: CrmLead; onChanged: () => void 
           <AlertDescription>
             <span>{t('leads.convertedOn', 'Converted on {date}.', { date: dates.date(lead.converted_at ?? lead.updated_at) ?? '' })}</span>{' '}
             {lead.contact_id !== null && (
-              <Link href={`/contacts/${lead.contact_id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/contacts/${lead.contact_id}`} className="text-link underline-offset-4 hover:underline">
                 {t('leads.openContact', 'Open the contact')}
               </Link>
             )}
             {lead.deal_id !== null && (
               <>
                 {' · '}
-                <Link href={`/sales/deals/${lead.deal_id}`} className="text-primary underline-offset-4 hover:underline">
+                <Link href={`/sales/deals/${lead.deal_id}`} className="text-link underline-offset-4 hover:underline">
                   {t('leads.openDeal', 'Open the deal')}
                 </Link>
               </>
@@ -173,7 +173,7 @@ function LeadRecord({ lead, onChanged }: { lead: CrmLead; onChanged: () => void 
             <ul className="mt-1 space-y-1">
               {duplicates.map((d) => (
                 <li key={`${d.type}-${d.id}`}>
-                  <Link href={d.type === 'contact' ? `/contacts/${d.id}` : `/sales/leads/${d.id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link href={d.type === 'contact' ? `/contacts/${d.id}` : `/sales/leads/${d.id}`} className="text-link underline-offset-4 hover:underline">
                     <UserText>{d.name}</UserText>
                   </Link>{' '}
                   <span className="text-sm text-muted-foreground">
@@ -192,7 +192,7 @@ function LeadRecord({ lead, onChanged }: { lead: CrmLead; onChanged: () => void 
       <dl className="grid grid-cols-1 gap-4 rounded-lg border border-border p-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="lead-facts">
         <Fact label={t('leads.form.email', 'Email')}>
           {lead.email !== '' ? (
-            <a href={`mailto:${lead.email}`} dir="ltr" className="text-primary underline-offset-4 hover:underline">
+            <a href={`mailto:${lead.email}`} dir="ltr" className="text-link underline-offset-4 hover:underline">
               {lead.email}
             </a>
           ) : (
@@ -201,7 +201,7 @@ function LeadRecord({ lead, onChanged }: { lead: CrmLead; onChanged: () => void 
         </Fact>
         <Fact label={t('leads.form.mobile', 'Mobile')}>
           {lead.mobile !== '' ? (
-            <a href={`tel:${lead.mobile}`} dir="ltr" className="font-mono text-primary underline-offset-4 hover:underline">
+            <a href={`tel:${lead.mobile}`} dir="ltr" className="font-mono text-link underline-offset-4 hover:underline">
               {lead.mobile}
             </a>
           ) : (

@@ -120,7 +120,7 @@ function Inline({ nodes, words, links }: { nodes: ChatInline[]; words: string[];
         );
       case 'link':
         return (
-          <a key={i} dir="ltr" href={n.href} target="_blank" rel="noopener noreferrer" className="[overflow-wrap:anywhere] text-primary underline underline-offset-2">
+          <a key={i} dir="ltr" href={n.href} target="_blank" rel="noopener noreferrer" className="[overflow-wrap:anywhere] text-link underline underline-offset-2">
             <Marked text={n.href} words={words} />
           </a>
         );
@@ -128,7 +128,7 @@ function Inline({ nodes, words, links }: { nodes: ChatInline[]; words: string[];
         const href = links.get(n.text.toLowerCase());
         if (href !== undefined) {
           return (
-            <Link key={i} href={href} className="font-medium text-primary underline-offset-2 hover:underline">
+            <Link key={i} href={href} className="font-medium text-link underline-offset-2 hover:underline">
               {n.text}
             </Link>
           );
@@ -557,7 +557,7 @@ export function MessageItem({
       <button
         type="button"
         onClick={() => actions.onThread(message)}
-        className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+        className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-link hover:underline"
       >
         <Icon name="comment" size={14} />
         {message.thread.count === 1 ? t('msg.oneReply', '1 reply') : t('msg.replies', '{count} replies', { count: String(message.thread.count) })}

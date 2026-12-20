@@ -26,14 +26,14 @@ const buttonVariants = cva(
         default:
           // Shape morph (TH.18): pressed, the main button squares off when the
           // theme morphs. The small and large sizes keep their own corner.
-          "mb-(--plane-offset) ml-(--plane-offset) bg-primary text-primary-foreground shadow-plane-primary [transition:box-shadow_var(--dur-fast)_var(--ease-out-whity),translate_var(--dur-fast)_var(--ease-out-whity),border-radius_var(--dur-morph)_var(--ease-out-whity)] hover:translate-x-px hover:-translate-y-px hover:shadow-plane-primary-hover active:-translate-x-[3px] active:translate-y-[3px] active:rounded-control-pressed active:shadow-none",
+          "mb-(--plane-offset) ml-(--plane-offset) bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed shadow-plane-primary [transition:box-shadow_var(--dur-fast)_var(--ease-out-whity),translate_var(--dur-fast)_var(--ease-out-whity),border-radius_var(--dur-morph)_var(--ease-out-whity)] hover:translate-x-px hover:-translate-y-px hover:shadow-plane-primary-hover active:-translate-x-[3px] active:translate-y-[3px] active:rounded-control-pressed active:shadow-none",
         outline:
           "border-input bg-card text-foreground hover:bg-muted aria-expanded:bg-muted",
         secondary:
           "border-input bg-card text-foreground hover:bg-muted aria-expanded:bg-muted",
         ghost: "bg-transparent text-foreground hover:bg-muted aria-expanded:bg-muted",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        link: "bg-transparent text-primary underline underline-offset-4",
+        link: "bg-transparent text-link underline underline-offset-4",
       },
       size: {
         default: "h-10 px-3.5 [&_svg:not([class*='size-'])]:size-4",

@@ -46,6 +46,14 @@ final class ThemeCompiler
         // WHIT-1553: headings, only once a theme sets their colour.
         ['background', 'heading'],
         ['card', 'heading'],
+        // Brand roles: text links, the main button's hover and press under
+        // its label, and the highlighter under its text. Each only once a
+        // theme sets it; the hover and press move, the label stays.
+        ['background', 'link'],
+        ['card', 'link'],
+        ['primary-foreground', 'primary-hover'],
+        ['primary-foreground', 'primary-pressed'],
+        ['highlighter', 'on-highlighter'],
     ];
 
     /** Non-text pairs: 3:1, or 4.5:1 with higher contrast (2.6, 4.6b). */
@@ -161,6 +169,10 @@ final class ThemeCompiler
             // WHIT-1553: active indicators and headings. Unset, they follow
             // the primary and the foreground (web/app/globals.css).
             'highlight', 'heading',
+            // Brand roles. Unset, links and the button's hover and press
+            // follow the primary, the highlighter the primary tint, and
+            // floating layers' outline the border (web/app/globals.css).
+            'link', 'primary-hover', 'primary-pressed', 'highlighter', 'on-highlighter', 'float-border',
         ];
     }
 
@@ -300,6 +312,28 @@ final class ThemeCompiler
                 if ($dark && $highlight === null && isset($merged['light']['highlight']) && !isset($merged['dark']['highlight'])) {
                     $tokens['highlight'] = $tokens['primary'];
                 }
+                // The same for the brand roles: a light-only link, hover or
+                // press falls back to dark's primary, a light-only float
+                // border to dark's border. The highlighter pair carries over
+                // as a pair, so it still reads.
+                foreach (['link', 'primary-hover', 'primary-pressed'] as $role) {
+                    if ($dark && isset($merged['light'][$role]) && !isset($merged['dark'][$role])) {
+                        $tokens[$role] = $tokens['primary'];
+                    }
+                }
+                if ($dark && isset($merged['light']['float-border']) && !isset($merged['dark']['float-border'])) {
+                    $darkBorder = $tokens['border'] ?? self::base('dark')['border'] ?? null;
+                    if ($darkBorder !== null) {
+                        $tokens['float-border'] = $darkBorder;
+                    } else {
+                        unset($tokens['float-border']);
+                    }
+                }
+                foreach (['highlighter', 'on-highlighter'] as $role) {
+                    if ($dark && isset($merged['light'][$role]) && !isset($merged['dark'][$role])) {
+                        $tokens[$role] = $merged['light'][$role];
+                    }
+                }
                 if ($high) {
                     $tokens['muted-foreground'] = TenantTheme::oklchHex($dark ? 0.82 : 0.40, $neutral[1] * 0.6, $neutral[0]);
                     $tokens['input'] = TenantTheme::oklchHex($dark ? 0.70 : 0.45, $neutral[1] * 0.6, $neutral[0]);
@@ -311,7 +345,7 @@ final class ThemeCompiler
                 $tokens = self::guard($tokens, $generated, array_keys($merged[$mode]), $mode, $high, $adjustments, $high ? [] : $protected);
 
                 // The plane follows the final primary (4.3, TH.9).
-                $tokens = array_merge($tokens, self::elevation($theme, $tokens['primary'], $tokens['plane-deep'], $mode));
+                $tokens = array_merge($tokens, self::elevation($theme, $tokens['primary'], $tokens['plane-deep'], $mode, $tokens['float-border'] ?? null));
                 // A workspace with a main colour keeps every token 2.8 derives,
                 // even one equal to Whity's, as Branding has always sent them.
                 $out[$mode] = self::onlyChanged($tokens, $mode, $hasSeed ? array_keys($derived[$mode]) : []);
@@ -511,7 +545,7 @@ final class ThemeCompiler
      * @param array<string, mixed> $theme
      * @return array<string, string>
      */
-    private static function elevation(array $theme, ?string $primary, ?string $plane, string $mode): array
+    private static function elevation(array $theme, ?string $primary, ?string $plane, string $mode, ?string $floatBorder = null): array
     {
         $style = $theme['elevation']['style'] ?? 'plane';
         $out = [];
@@ -540,10 +574,10 @@ final class ThemeCompiler
             };
         } elseif ($style === 'soft' || $style === 'flat' || $style === 'outline') {
             $base = self::base($mode);
-            return self::elevation($theme, $base['primary'], $base['plane-deep'], $mode);
+            return self::elevation($theme, $base['primary'], $base['plane-deep'], $mode, $floatBorder);
         }
         if ($style === 'outline') {
-            $out['shadow-float'] = '0 0 0 1px ' . (self::base($mode)['border'] ?? ($mode === 'dark' ? '#333333' : '#e5e5e5'));
+            $out['shadow-float'] = '0 0 0 1px ' . ($floatBorder ?? self::base($mode)['border'] ?? ($mode === 'dark' ? '#333333' : '#e5e5e5'));
 
             return $out;
         }

@@ -124,7 +124,7 @@ export function TakePaymentDialog({
           <p className="text-sm text-muted-foreground" data-testid="taking-no-gateway">
             {t('takings.noGateway', 'No way of paying is turned on for {currency}.', { currency })}{' '}
             {canSet ? (
-              <Link href="/money/settings" className="text-primary hover:underline">
+              <Link href="/money/settings" className="text-link hover:underline">
                 {t('takings.openSettings', 'Open Money settings')}
               </Link>
             ) : (

@@ -164,7 +164,7 @@ export function VisitRecordSection({ booking, timeZone }: { booking: CalendarBoo
           {record.forms.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center gap-2 text-sm">
               <span className="min-w-0 flex-1 text-foreground">{words.label(f.names ?? { en: f.name })}</span>
-              <a className="font-medium text-primary hover:underline" href={f.printout_path} target="_blank" rel="noopener">
+              <a className="font-medium text-link hover:underline" href={f.printout_path} target="_blank" rel="noopener">
                 {t('visit.printout', 'Printout')}
               </a>
             </li>
@@ -176,7 +176,7 @@ export function VisitRecordSection({ booking, timeZone }: { booking: CalendarBoo
         <ul className="m-0 grid gap-1 p-0" data-testid="visit-files">
           {record.files.map((f) => (
             <li key={f.id} className="text-sm">
-              <a className="font-medium text-primary hover:underline" href={calendarApi.visitFileUrl(f.id)}>
+              <a className="font-medium text-link hover:underline" href={calendarApi.visitFileUrl(f.id)}>
                 {f.filename}
               </a>
               <span className="text-muted-foreground"> · {f.added_by?.name ?? ''}</span>

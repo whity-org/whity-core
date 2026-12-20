@@ -818,7 +818,7 @@ function StepGuide({ content }: { content: StepGuideContent }) {
             href={content.link.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+            className="inline-flex items-center gap-1.5 font-medium text-link hover:underline"
           >
             {t(content.link.label.key, content.link.label.text)}
             <IconExternalLink className="h-3.5 w-3.5" aria-hidden />

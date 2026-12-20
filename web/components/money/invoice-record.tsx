@@ -371,7 +371,7 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
     <div className="space-y-6">
       <section className="grid gap-4 rounded-lg border border-border p-5 sm:grid-cols-2 lg:grid-cols-4" data-testid="invoice-facts">
         <Fact label={isClaim ? t('money.bill.claimedBy', 'Claimed by') : buying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}>
-          <Link href={`/contacts/${invoice.contact_id}`} className="text-primary hover:underline">
+          <Link href={`/contacts/${invoice.contact_id}`} className="text-link hover:underline">
             <UserText>{invoice.contact_name ?? ''}</UserText>
           </Link>
         </Fact>
@@ -391,7 +391,7 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
         )}
         {isCredit && invoice.credits_invoice_id && (
           <Fact label={t('money.invoice.credits', 'Credits')}>
-            <Link href={`${recordBase}/${invoice.credits_invoice_id}`} className="text-primary hover:underline">
+            <Link href={`${recordBase}/${invoice.credits_invoice_id}`} className="text-link hover:underline">
               {buying ? t('money.bill.openOriginal', 'Open the bill') : t('money.invoice.openOriginal', 'Open the invoice')}
             </Link>
           </Fact>
@@ -482,11 +482,11 @@ function InvoiceBody({ invoice, side }: { invoice: Invoice; side: Side }) {
               <li key={a.id} className="flex min-h-12 items-center justify-between gap-3">
                 <span>
                   {a.payment_id ? (
-                    <Link href={`/money/payments/${a.payment_id}`} className="text-primary hover:underline">
+                    <Link href={`/money/payments/${a.payment_id}`} className="text-link hover:underline">
                       {t('money.invoice.payment', 'Payment')}
                     </Link>
                   ) : a.credit_invoice_id ? (
-                    <Link href={`${recordBase}/${a.credit_invoice_id}`} className="text-primary hover:underline">
+                    <Link href={`${recordBase}/${a.credit_invoice_id}`} className="text-link hover:underline">
                       {buying
                         ? t('money.bill.creditNumber', 'Supplier credit {number}', { number: a.credit_number ?? '' })
                         : t('money.invoice.creditNumber', 'Credit note {number}', { number: a.credit_number ?? '' })}
