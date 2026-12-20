@@ -71,6 +71,7 @@ export default defineWebExtension({
 | `toast(message, tone)` | A toast: `success`, `error`, `warning` or `info` |
 | `text(value)` | A `{ en, ar }` value in the reading language |
 | `basePath`, `path` | `/admin/x/<feature id>` and the decoded segments after it |
+| `pathname` | The app address showing now. On a screen it starts with `basePath`; an overlay sees every page's |
 | `search` | The address's query as `URLSearchParams`; change it with `navigate('?course=12')` |
 | `navigate(to)`, `href(to)` | Go to, or link to, a path relative to `basePath` (`'12'`, `''`), or an app address (`'/inbox'`) |
 
@@ -97,6 +98,31 @@ export default defineWebExtension({
 ```
 
 A row shows only for people who have its feature (the server's permission-filtered list) and, when it names one, its permission. Its label needs both English and Arabic, and it answers to the words of both.
+
+## Overlays (tours)
+
+An overlay is shown over every page of the app, core pages included, such as a guided tour's step card. It is mounted once in the shell, beside the page: it can point at what a page shows, but it never changes or replaces a core component.
+
+```tsx
+export default defineWebExtension({
+  plugin: 'Learnco',
+  screens: { 'learnco-guide': GuideScreen },
+  overlays: [
+    {
+      id: 'tours',
+      feature: 'learnco-guide',          // mounts only for people who have it
+      component: TourCard,              // reads host.pathname to pick its step
+      permission: 'learnco_guide:view', // optional
+    },
+  ],
+});
+```
+
+- It gets the same `useWhityHost()` a screen gets, with its feature's `basePath`, and `pathname` for whichever page is showing.
+- It renders nothing until it has something to show, and never blocks the page: a step card sits beside what it points at, with a way to close it.
+- Point at elements by what the page already marks (`data-testid`, headings, labels). Those can change between core releases, so a step that can't find its element should skip itself, not fail.
+- It hides for printing and on a screen in focus mode, with the rest of the shell.
+- If it throws, the host drops it and the page carries on.
 
 ## Layout, focus and printing
 
