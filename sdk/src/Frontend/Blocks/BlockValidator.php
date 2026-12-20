@@ -120,6 +120,12 @@ final class BlockValidator
      */
     public const ACCESS_CHECK_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
+    /** #2858: the most target lines one chart may draw. */
+    public const CHART_MAX_REFERENCE_LINES = 3;
+
+    /** #2858: the most bands (thresholds) a bullet row may carry. */
+    public const CHART_MAX_BANDS = 3;
+
     /**
      * The props whose value is a FACT the page states about a record, and which
      * therefore may not name a caller decision.
@@ -357,6 +363,13 @@ final class BlockValidator
             self::validateFlow($node, $path, $errors);
         }
 
+        // #2858: which chart types the bullet, target-line and stacking props
+        // belong to. A prop the chosen type cannot draw is refused rather than
+        // silently dropped: the author meant a target or a stack to show.
+        if ($type === 'chart') {
+            self::validateChartTypeProps($node, $path, $errors);
+        }
+
         // SDK 1.113: the values the new inputs carry must be ones they can
         // show — a swatch that is not `#RRGGBB`, or a default time the picker
         // does not offer, would render blank and submit nothing.
@@ -491,7 +504,7 @@ final class BlockValidator
      * Validate every declared prop of a node against the type's prop rules.
      *
      * @param array<mixed>  $node
-     * @param array<string, array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList', required: bool, values?: list<string|int>}> $propRules
+     * @param array<string, array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'chartReferenceLineList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList', required: bool, values?: list<string|int>}> $propRules
      * @param list<string>  $errors by reference
      */
     private static function validateProps(
@@ -520,7 +533,7 @@ final class BlockValidator
      * Validate a single present prop value against its rule.
      *
      * @param mixed $value
-     * @param array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList', values?: list<string|int>, required: bool} $rule
+     * @param array{type: 'string'|'int'|'bool'|'enum'|'intEnum'|'kvList'|'stringList'|'columnList'|'dataColumnList'|'rowList'|'chartSeriesList'|'chartReferenceLineList'|'relPath'|'apiPath'|'inputName'|'selectOptions'|'submitSpec'|'visibilityRule'|'rowActionList'|'sourceParamList'|'blockId'|'contextPath'|'itemActionList'|'ouScopeList'|'ouTypeKey'|'recordPath'|'recordFactList'|'accessCheck'|'preloadSpec'|'hoursList', values?: list<string|int>, required: bool} $rule
      * @param list<string> $errors by reference
      */
     private static function validatePropValue(
@@ -602,6 +615,12 @@ final class BlockValidator
 
             case 'chartSeriesList':
                 self::validateChartSeriesList($value, $type, $prop, $path, $errors);
+
+                break;
+
+            case 'chartReferenceLineList':
+                // #2858: `chart.referenceLines`, target lines.
+                self::validateChartReferenceLineList($value, $type, $prop, $path, $errors);
 
                 break;
 
@@ -1186,6 +1205,93 @@ final class BlockValidator
                 $errors[] = "{$path}[{$i}]: each '{$type}.{$prop}' entry must be a "
                     . "{key: non-empty string, label: string, color: one of 1..5} object";
             }
+        }
+    }
+
+    /**
+     * `chart.referenceLines` (#2858): a list of up to three
+     * `{value: number, label: string}` or `{valueField: string, label: string}`
+     * objects — exactly one of `value` (a fixed target) and `valueField` (read
+     * from the first row, so the API can send the target with the data).
+     *
+     * @param list<string> $errors by reference
+     */
+    private static function validateChartReferenceLineList(
+        mixed $value,
+        string $type,
+        string $prop,
+        string $path,
+        array &$errors,
+    ): void {
+        if (!\is_array($value) || !array_is_list($value) || $value === []) {
+            $errors[] = "{$path}: '{$type}.{$prop}' must be a non-empty list of {value | valueField, label} objects";
+
+            return;
+        }
+        if (\count($value) > self::CHART_MAX_REFERENCE_LINES) {
+            $errors[] = "{$path}: '{$type}.{$prop}' may hold at most " . self::CHART_MAX_REFERENCE_LINES . ' lines';
+        }
+
+        foreach ($value as $i => $item) {
+            $ok = \is_array($item)
+                && array_diff(array_keys($item), ['value', 'valueField', 'label']) === []
+                && \is_string($item['label'] ?? null)
+                && (\array_key_exists('value', $item) !== \array_key_exists('valueField', $item))
+                && (!\array_key_exists('value', $item) || ((\is_int($item['value']) || \is_float($item['value'])) && is_finite((float) $item['value'])))
+                && (!\array_key_exists('valueField', $item) || (\is_string($item['valueField']) && $item['valueField'] !== ''));
+            if (!$ok) {
+                $errors[] = "{$path}[{$i}]: each '{$type}.{$prop}' entry must be a "
+                    . '{value: number, label: string} or {valueField: non-empty string, label: string} object';
+            }
+        }
+    }
+
+    /**
+     * #2858: the chart props that belong to one chart type only.
+     *
+     * - `bullet` needs `xField` (each row's label), `valueField` and
+     *   `targetField`, and exactly one series (the value's colour and name);
+     *   `bandFields` holds one to three field names, lowest threshold first.
+     * - `valueField`, `targetField` and `bandFields` are bullet-only.
+     * - `referenceLines` is for bar, line and area.
+     * - `stacked` is for bar and area.
+     *
+     * @param array<mixed> $node
+     * @param list<string> $errors by reference
+     */
+    private static function validateChartTypeProps(array $node, string $path, array &$errors): void
+    {
+        $chartType = $node['chartType'] ?? null;
+        if (!\is_string($chartType)) {
+            return;
+        }
+
+        if ($chartType === 'bullet') {
+            foreach (['xField', 'valueField', 'targetField'] as $field) {
+                if (!\is_string($node[$field] ?? null) || $node[$field] === '') {
+                    $errors[] = "{$path}: a bullet 'chart' needs '{$field}'";
+                }
+            }
+            if (\is_array($node['series'] ?? null) && \count($node['series']) !== 1) {
+                $errors[] = "{$path}.series: a bullet 'chart' takes exactly one series, the value's colour and name";
+            }
+            $bands = $node['bandFields'] ?? null;
+            if (\is_array($bands) && ($bands === [] || \count($bands) > self::CHART_MAX_BANDS)) {
+                $errors[] = "{$path}.bandFields: 'chart.bandFields' holds one to " . self::CHART_MAX_BANDS . ' fields';
+            }
+        } else {
+            foreach (['valueField', 'targetField', 'bandFields'] as $prop) {
+                if (\array_key_exists($prop, $node)) {
+                    $errors[] = "{$path}.{$prop}: 'chart.{$prop}' is for a bullet chart, not {$chartType}";
+                }
+            }
+        }
+
+        if (\array_key_exists('referenceLines', $node) && !\in_array($chartType, ['bar', 'line', 'area'], true)) {
+            $errors[] = "{$path}.referenceLines: 'chart.referenceLines' is for bar, line and area charts, not {$chartType}";
+        }
+        if (\array_key_exists('stacked', $node) && !\in_array($chartType, ['bar', 'area'], true)) {
+            $errors[] = "{$path}.stacked: 'chart.stacked' is for bar and area charts, not {$chartType}";
         }
     }
 

@@ -8,6 +8,7 @@ import type { Icon } from '@tabler/icons-react';
 import {
   IconArrowDownRight,
   IconArrowUpRight,
+  IconChartBar,
   IconChevronDown,
   IconChevronUp,
   IconMinus,
@@ -16,6 +17,7 @@ import {
   IconPointFilled,
   IconRefresh,
   IconSearch,
+  IconTable,
   IconX,
 } from '@tabler/icons-react';
 import type {
@@ -2152,6 +2154,8 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
 function ChartRenderer({ block }: { block: ChartBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
+  // "Show as table" on every chart (2.1): the same rows, as a table.
+  const [asTable, setAsTable] = React.useState(false);
   const source = useEffectiveSource(block.source, block.params);
   const state = usePluginData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
@@ -2207,22 +2211,62 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
   }
 
   // ready
+  const bullet = block.chartType === 'bullet';
+  // #2858: a bullet's value is `valueField`, drawn in series 1's colour and
+  // named by its label; its target and bands are numbers from the same row.
+  const series = bullet && block.valueField !== undefined && block.series[0] !== undefined
+    ? [{ ...block.series[0], key: block.valueField }]
+    : block.series;
+  const bandFields = bullet ? (block.bandFields ?? []) : [];
+  const numericKeys = [
+    ...series.map((s) => s.key),
+    ...(bullet && block.targetField !== undefined ? [block.targetField] : []),
+    ...bandFields,
+  ];
   const data = state.data.map((row) => {
     const mapped: Record<string, string | number> = {};
     if (block.xField !== undefined) {
       mapped[block.xField] = String(row[block.xField] ?? '');
     }
-    for (const s of block.series) {
-      const raw = row[s.key];
-      const num = typeof raw === 'number' ? raw : Number(raw);
-      mapped[s.key] = Number.isFinite(num) ? num : 0;
+    for (const key of numericKeys) {
+      const num = toChartNumber(row[key]);
+      // A bullet leaves a missing target or band out rather than drawing it at 0.
+      if (num !== null) mapped[key] = num;
+      else if (!bullet) mapped[key] = 0;
     }
     return mapped;
   });
+  // A `valueField` target line reads the first row, so the route can send the
+  // target with the data; one that is not a number is left out.
+  const referenceLines = bullet || block.chartType === 'pie'
+    ? undefined
+    : (block.referenceLines ?? []).flatMap((line) => {
+        const value = line.valueField !== undefined ? toChartNumber(state.data[0]?.[line.valueField]) : line.value;
+        return typeof value === 'number' && Number.isFinite(value) ? [{ value, label: line.label }] : [];
+      });
+  const stacked = (block.chartType === 'bar' || block.chartType === 'area') && block.stacked === true;
+  const targetLabel = t('blocks.chart.target', 'Target');
+  const formatNumber = (value: number) => value.toLocaleString('en');
+  const tableColumns = [
+    ...series.map((s) => ({ key: s.key, label: s.label })),
+    ...(bullet && block.targetField !== undefined ? [{ key: block.targetField, label: targetLabel }] : []),
+    ...bandFields.map((key, i) => ({ key, label: t('blocks.chart.band', 'Threshold {n}', { n: i + 1 }) })),
+  ];
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={asTable}
+          onClick={() => setAsTable((v) => !v)}
+          data-slot="chart-table-toggle"
+        >
+          {asTable ? <IconChartBar className="size-3.5" aria-hidden /> : <IconTable className="size-3.5" aria-hidden />}
+          {asTable ? t('blocks.chart.showChart', 'Show as chart') : t('blocks.chart.showTable', 'Show as table')}
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -2233,9 +2277,64 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
           <IconRefresh className="size-3.5" aria-hidden />
         </Button>
       </div>
-      <Chart type={block.chartType} data={data} series={block.series} xKey={block.xField} />
+      {asTable ? (
+        // The table follows the page direction; numbers stay left to right (2.1b).
+        <div className="overflow-x-auto rounded-lg ring-1 ring-foreground/10" data-slot="chart-table">
+          <table className="w-full border-collapse text-xs/relaxed">
+            <thead>
+              <tr className="border-b border-border bg-muted/40">
+                {block.xField !== undefined && (
+                  <th scope="col" className="px-3 py-2 text-start font-medium text-muted-foreground">
+                    {t('blocks.chart.category', 'Item')}
+                  </th>
+                )}
+                {tableColumns.map((column) => (
+                  <th key={column.key} scope="col" className="px-3 py-2 text-end font-medium text-muted-foreground">
+                    {column.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((row, index) => (
+                <tr key={index} className="border-b border-border last:border-0">
+                  {block.xField !== undefined && (
+                    <td className="px-3 py-2 text-foreground"><bdi>{row[block.xField]}</bdi></td>
+                  )}
+                  {tableColumns.map((column) => (
+                    <td key={column.key} className="px-3 py-2 text-end text-foreground tabular-nums" dir="ltr">
+                      {typeof row[column.key] === 'number' ? formatNumber(row[column.key] as number) : '–'}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Chart
+          type={block.chartType}
+          data={data}
+          series={series}
+          xKey={block.xField}
+          stacked={stacked}
+          referenceLines={referenceLines}
+          targetKey={bullet ? block.targetField : undefined}
+          bandKeys={bullet ? bandFields : undefined}
+          targetLabel={targetLabel}
+          formatTooltip={formatNumber}
+          formatValue={formatNumber}
+        />
+      )}
     </div>
   );
+}
+
+/** A chart value as a number, or null when it is missing or not one (#2858). */
+function toChartNumber(raw: unknown): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(num) ? num : null;
 }
 
 // ---- workflow renderers (#868) ----
@@ -4784,8 +4883,11 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
       );
     case 'chart':
       return isNonEmptyString(block.source) &&
-        isOneOf(block.chartType, ['bar', 'line', 'area', 'pie']) &&
-        isChartSeriesList(block.series) ? (
+        isOneOf(block.chartType, ['bar', 'line', 'area', 'pie', 'bullet']) &&
+        isChartSeriesList(block.series) &&
+        // #2858: a bullet needs its label, value and target fields.
+        (block.chartType !== 'bullet' ||
+          (isNonEmptyString(block.xField) && isNonEmptyString(block.valueField) && isNonEmptyString(block.targetField))) ? (
         <ChartRenderer block={block} />
       ) : (
         <UnsupportedBlock type="chart" />
