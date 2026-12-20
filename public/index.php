@@ -9073,6 +9073,12 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
+$router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'deleteCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('GET',    '/api/tasks/{task}/comments',          [$tasksHandler, 'comments'],        null, null, CorePermissions::TASKS_READ);
+$router->register('POST',   '/api/tasks/{task}/comments',          [$tasksHandler, 'addComment'],      null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/move',              [$tasksHandler, 'move'],            null, null, CorePermissions::TASKS_WRITE);
 // WHIT-754: the plugin MCP tools a workspace turned on as always-on.
 $mcpEnabledPluginAlwaysOn = static function (int $tenantId) use ($settingsService): array {
     $raw = (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::MCP_ALWAYS_ON_PLUGIN_TOOLS] ?? '');
@@ -9142,7 +9148,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 ))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
-$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())));
+$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
@@ -9567,7 +9573,14 @@ $mcpTransportHandler = new McpTransportHandler(
             'server/discover' => new DiscoverHandler(
                 'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
             ),
-            'tools/list' => $mcpDiscovery->guidedListHandler($mcpToolsListHandler),
+            // WHIT-1670: a plugin's `toolListLimit` caps its split's list.
+            'tools/list' => $mcpDiscovery->guidedListHandler(
+                $mcpToolsListHandler,
+                static function (string $split) use ($mcpSplits, $authoredMcpTools): ?int {
+                    $toolset = $mcpSplits->pluginToolsetOf($split);
+                    return $toolset === null ? null : ($authoredMcpTools->toolsets()[$toolset]['toolListLimit'] ?? null);
+                },
+            ),
             'tools/call' => $mcpDiscovery->guidedCallHandler(),
         ])),
         $tokenValidator,

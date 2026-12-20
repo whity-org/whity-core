@@ -112,4 +112,45 @@ final class ToolAnnotationsTest extends TestCase
         self::assertSame(['readOnlyHint' => true], $tools['declared']['annotations']);
         self::assertArrayNotHasKey('annotations', $tools['silent'], 'nothing to derive from, so nothing is guessed');
     }
+
+    public function testMislabelsAreTheUnsafeDirectionOnly(): void
+    {
+        self::assertSame(['readOnlyHint'], array_keys(ToolAnnotations::mislabels('patch', ['readOnlyHint' => true])));
+        self::assertSame(['destructiveHint'], array_keys(ToolAnnotations::mislabels('DELETE', ['destructiveHint' => false])));
+        self::assertSame([], ToolAnnotations::mislabels('GET', ['readOnlyHint' => false, 'destructiveHint' => true]), 'overcautious is allowed');
+    }
+
+    public function testAPluginRouteKeepsTheMethodsLabelsAndIsReported(): void
+    {
+        $router = new Router('');
+        // A plugin's routes, under its namespace, as the loader registers them.
+        $router->registerUnversioned('POST', '/api/widgets', fn () => null, null, 'widgets', 'widgets:manage', ['summary' => 'Make a widget', 'request' => ['type' => 'object'], 'mcp_annotations' => ['readOnlyHint' => true]]);
+        $router->registerUnversioned('DELETE', '/api/widgets/{id}', fn () => null, null, 'widgets', 'widgets:manage', ['summary' => 'Remove a widget', 'mcp_annotations' => ['destructiveHint' => false]]);
+        // Core may declare a POST read-only: a check or a preview.
+        $router->registerUnversioned('POST', '/api/checks', fn () => null, null, null, 'checks:read', ['summary' => 'Run a check', 'request' => ['type' => 'object'], 'mcp_annotations' => ['readOnlyHint' => true]]);
+        $warnings = [];
+        $tools    = [];
+        foreach ((new ToolDeriver([], [], $router, static function (string $w) use (&$warnings): void { $warnings[] = $w; }))->deriveTools() as $tool) {
+            $tools[$tool['name']] = $tool;
+        }
+
+        self::assertFalse($tools['post_api_widgets']['annotations']['readOnlyHint']);
+        self::assertTrue($tools['delete_api_widgets_id']['annotations']['destructiveHint']);
+        self::assertTrue($tools['post_api_checks']['annotations']['readOnlyHint']);
+        self::assertCount(2, array_filter($warnings, static fn (string $w): bool => str_contains($w, 'mislabelled')));
+    }
+
+    public function testAnAuthoredToolCannotBeReadOnlyAndDestructive(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        $base     = ['description' => 'd', 'inputSchema' => ['type' => 'object'], 'handler' => fn () => null, 'open' => true];
+        self::assertNotNull($registry->register(['name' => 'both', 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => true]] + $base, 'p'));
+        self::assertNull($registry->register(['name' => 'write', 'annotations' => ['readOnlyHint' => false, 'destructiveHint' => true]] + $base, 'p'));
+    }
+
+    public function testADirectoryListLabelsEveryToolAndNeverGuessesARead(): void
+    {
+        self::assertFalse(ToolAnnotations::withExplicitReadHint(['name' => 'x'])['annotations']['readOnlyHint']);
+        self::assertTrue(ToolAnnotations::withExplicitReadHint(['name' => 'x', 'annotations' => ['readOnlyHint' => true]])['annotations']['readOnlyHint']);
+    }
 }
