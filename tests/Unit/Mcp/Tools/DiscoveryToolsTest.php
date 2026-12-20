@@ -291,6 +291,30 @@ final class DiscoveryToolsTest extends TestCase
         );
     }
 
+    public function testGuidedListsInitSearchAndEveryOperationButNoCallOperation(): void
+    {
+        $this->grantAll();
+        $full   = array_column(($this->toolsList)(null, self::BEARER)['tools'], 'name');
+        $guided = array_column(($this->discovery()->guidedListHandler($this->toolsList))(null, self::BEARER)['tools'], 'name');
+
+        self::assertSame(['init_session', 'search_operations', ...$full], $guided);
+        self::assertNotContains('call_operation', $guided);
+        self::assertStringNotContainsString('call_operation', DiscoveryTools::guidedSearchDefinition()['description']);
+        self::assertTrue(DiscoveryTools::guidedSearchDefinition()['annotations']['readOnlyHint']);
+    }
+
+    public function testGuidedRefusesCallOperation(): void
+    {
+        foreach (['call_operation', 'call_tool'] as $name) {
+            try {
+                ($this->discovery()->guidedCallHandler())(['name' => $name, 'arguments' => ['operationId' => 'x']], self::BEARER);
+                self::fail("{$name} should be refused");
+            } catch (McpException $e) {
+                self::assertSame(ErrorCode::INVALID_PARAMS, $e->getCode());
+            }
+        }
+    }
+
     private function discovery(): DiscoveryTools
     {
         return new DiscoveryTools($this->toolsList, $this->toolsCall, $this->tokenValidator);
