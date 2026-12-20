@@ -495,7 +495,7 @@ Purely additive.
 
 ## 1.119
 
-CONTACTS: the host service `Contacts\Contacts` lists, reads, finds by a custom field, creates and updates core's customers and suppliers without HTTP, writes acting as a person who holds `contacts:write`, and `PluginContactFieldsInterface` declares a plugin's own fields on contacts (`keyhub.supplier_code`), checked by `Manifest\ContactFieldValidator`, made in each workspace where the plugin is on and archived with their values kept where it is off (WHIT-1209, #2131).
+CONTACTS: the host service `Contacts\Contacts` lists, reads, finds by a custom field, creates and updates core's customers and suppliers without HTTP, writes acting as a person who holds `contacts:write`, and `PluginContactFieldsInterface` declares a plugin's own fields on contacts (`northwind.supplier_code`), checked by `Manifest\ContactFieldValidator`, made in each workspace where the plugin is on and archived with their values kept where it is off (WHIT-1209, #2131).
 
 Purely additive.
 

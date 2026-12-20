@@ -10,7 +10,7 @@ use Whity\Core\Settings\SettingsService;
 
 /**
  * Lifecycle for per-device credentials issued to non-browser clients (native /
- * desktop apps such as the KeyHub KiCad companion) — WC-b-device-tokens.
+ * desktop apps such as the Northwind KiCad companion) — WC-b-device-tokens.
  *
  * A device credential is a long-lived (90-day) HS256 JWT with type='device' and
  * aud='device'. Its jti is recorded in `devices`; the client later EXCHANGES the

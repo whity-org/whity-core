@@ -63,7 +63,7 @@ final class PaymentWall
      *    handler re-checks the active membership in the target itself. Walled,
      *    the owner of an expired workspace could never open it to reach
      *    Billing, and someone sitting in one could never leave (2026-11-22,
-     *    Almolakhas Org. on app.whity.dev).
+     *    Sunrise Org. on app.whity.dev).
      *
      * NARROW ON PURPOSE. These are matched as PREFIXES, so `/api/v1/me` would
      * unwall notifications, emails, inbox and preferences in one stroke.

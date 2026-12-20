@@ -175,7 +175,7 @@ final class ChatDiscussRealEngineTest extends TestCase
 
     public function testAPluginRecordGetsAChatButNobodyJoinsItThroughDiscuss(): void
     {
-        $link = ['type' => 'record', 'id' => 'keyhub.project:4', 'label' => 'Oven controller'];
+        $link = ['type' => 'record', 'id' => 'northwind.project:4', 'label' => 'Oven controller'];
         $found = $this->chat->discuss(self::A, ChatViewer::person(self::AMRO), $link);
         self::assertTrue($found['created']);
         self::assertSame($found['id'], $this->chat->discuss(self::A, ChatViewer::person(self::AMRO), $link)['id'], 'its members open it');
