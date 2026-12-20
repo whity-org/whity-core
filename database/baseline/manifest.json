@@ -1,7 +1,7 @@
 {
     "through": 308,
     "last": "308_create_mcp_call_keys",
-    "fingerprint": "c0ea3f2c2843e20761b095cd925d16f9802b2457f51359cbe428b38267de3a4f",
+    "fingerprint": "dbd2070615dfa7131612771bf7b1b9530c8672e1a60ba41e36dc2d43e9e7bb4c",
     "files": {
         "pgsql": "baseline.pgsql.sql",
         "sqlite": "baseline.sqlite.sql"
