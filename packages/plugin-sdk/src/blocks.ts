@@ -823,6 +823,39 @@ export interface ChartBlock {
 }
 
 /**
+ * Leaf (#2859): a MATRIX — rows × columns with a toned cell per value (a
+ * heatmap). Data-bound like `chart`: ONE ownership-checked `source` returning
+ * a collection in long form, one row per cell. `rowField` and `columnField`
+ * place the cell; `valueField` is its number; `labelField` (optional) is the
+ * text drawn in it instead of the number.
+ *
+ * `scale` is semantic: `sequential` (default) draws lightness steps of the
+ * main colour over the value range (`min`/`max` pin it); `status` reads
+ * `statusField` = `good | warning | bad | none` per cell and draws the status
+ * tints, always written in words too. `cellHref` is an internal drill-down
+ * path templated with `{row}`, `{column}` and any `{field}` of the cell's row.
+ */
+export interface MatrixBlock {
+  type: 'matrix';
+  source: string;
+  rowField: string;
+  columnField: string;
+  valueField: string;
+  labelField?: string;
+  /** Heading for the row axis (the corner cell and the table view). */
+  rowLabel?: string;
+  /** Heading for the column axis (the table view). */
+  columnLabel?: string;
+  scale?: 'sequential' | 'status';
+  statusField?: string;
+  min?: number;
+  max?: number;
+  cellHref?: string;
+  emptyText?: string;
+  params?: SourceParam[];
+}
+
+/**
  * WC-532 A7: the master control. A dropdown populated from an owned collection
  * `source`; its chosen `valueField` value is published under `name` into the
  * shared master-detail context and consumed by sibling data-bound blocks'
@@ -1035,6 +1068,7 @@ export type Block = BlockFacets &
   | SubmitButtonBlock
   | ActionButtonBlock
   | ChartBlock
+  | MatrixBlock
   | SelectorBlock
   | TimelineBlock
   | InboxBlock

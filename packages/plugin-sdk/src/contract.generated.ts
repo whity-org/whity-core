@@ -2,7 +2,7 @@
 // tests/Sdk/PluginSdkPackageTest.php fails when this file is not what the script writes.
 
 /** The PHP SDK version this package matches (Whity\Sdk\Sdk::VERSION). */
-export const SDK_VERSION = "1.222.0";
+export const SDK_VERSION = "1.223.0";
 
 /** The deepest a block tree may nest (BlockContract::MAX_DEPTH). */
 export const MAX_DEPTH = 32;
@@ -248,6 +248,27 @@ export const BLOCK_CONTRACT = {
       "chartType": { kind: "enum", required: true, values: ["bar","line","area","pie"] },
       "series": { kind: "chartSeriesList", required: true },
       "xField": { kind: "string", required: false },
+      "emptyText": { kind: "string", required: false },
+      "params": { kind: "sourceParamList", required: false },
+      "visibleWhen": { kind: "visibilityRule", required: false },
+    },
+  },
+  "matrix": {
+    container: false,
+    slots: [],
+    props: {
+      "source": { kind: "apiPath", required: true },
+      "rowField": { kind: "string", required: true },
+      "columnField": { kind: "string", required: true },
+      "valueField": { kind: "string", required: true },
+      "labelField": { kind: "string", required: false },
+      "rowLabel": { kind: "string", required: false },
+      "columnLabel": { kind: "string", required: false },
+      "scale": { kind: "enum", required: false, values: ["sequential","status"] },
+      "statusField": { kind: "string", required: false },
+      "min": { kind: "int", required: false },
+      "max": { kind: "int", required: false },
+      "cellHref": { kind: "relPath", required: false },
       "emptyText": { kind: "string", required: false },
       "params": { kind: "sourceParamList", required: false },
       "visibleWhen": { kind: "visibilityRule", required: false },

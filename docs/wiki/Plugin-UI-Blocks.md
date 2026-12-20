@@ -133,6 +133,52 @@ an empty collection / missing metric → **empty**.
 registered, then versions it. A plugin cannot bind a block to another plugin's or a core
 endpoint (fail-closed); the route's own RBAC + tenant isolation still apply at request time.
 
+### `matrix` — rows × columns with a toned cell per value (#2859, SDK 1.223)
+
+A heatmap for decision dashboards: learning outcomes × courses with coverage, teams ×
+weeks with load. Data-bound like `chart` (one owned `source`, `params`, the same
+loading / error / empty states), with the payload in **long form — one row per cell**.
+
+| prop | | meaning |
+|---|---|---|
+| `source` | required | owned `GET` route returning `{ data: Row[] }` |
+| `rowField`, `columnField` | required | the fields that place a row on each axis (must differ) |
+| `valueField` | required | the cell's number (a number or a numeric string) |
+| `labelField` | optional | text drawn in the cell instead of the number |
+| `rowLabel`, `columnLabel` | optional | headings for the two axes (corner cell, table view) |
+| `scale` | optional | `sequential` (default) or `status` |
+| `statusField` | with `status` only | `good` \| `warning` \| `bad` \| `none` per row |
+| `min`, `max` | optional, `sequential` only | integers that pin the range (`min < max`); otherwise the data's own range |
+| `cellHref` | optional | internal drill-down path; `{row}`, `{column}` and any `{field}` of the cell's row are substituted, URL-encoded |
+| `emptyText`, `params` | optional | as on every data-bound block |
+
+```php
+['type' => 'matrix',
+ 'source' => '/api/my-plugin/coverage',
+ 'rowField' => 'outcome', 'columnField' => 'course', 'valueField' => 'coverage',
+ 'rowLabel' => 'Outcome', 'columnLabel' => 'Course',
+ 'min' => 0, 'max' => 100,
+ 'cellHref' => '/admin/my-plugin/coverage?outcome={row}&course={column}']
+```
+
+Rendering rules (every renderer):
+
+- Rows and columns appear in the order they **first occur** in the payload. A pair the
+  payload does not carry is an empty cell ("No value"); a pair it carries twice is drawn
+  from its **first** row. Rows missing either axis value are skipped; if none is left,
+  the block shows its empty state.
+- **Sequential:** the range is split into four equal steps, light to dark, drawn as
+  lightness steps of the main colour (register 2.7); the number is always written in the
+  cell too, and a legend gives each step's range.
+- **Status:** each cell uses the status tint for its status **and** an icon, and its word
+  ("Good", "Needs attention", "Off track", "No status") for screen readers — never colour
+  alone. An unknown status reads as `none`.
+- Row and column headers stay put while the matrix scrolls; **Show as table** lists the
+  same cells as plain rows (row, column, value, status). Numbers stay Western digits and
+  left to right in both languages; layout uses logical properties, so it mirrors in Arabic.
+- Read-only: no endpoint, no verb. `cellHref` only navigates inside the app (a relative
+  path; absolute and protocol-relative URLs are refused by the validator).
+
 ## Interactive blocks (SP3) — forms + mutations
 
 A `form` provides state keyed by each descendant input's `name`; a `submitButton` triggers

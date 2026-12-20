@@ -21413,6 +21413,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uikit/demo/matrix-cells": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Demo cells for the matrix block example */
+        get: operations["get_api_v1_uikit_demo_matrix_cells"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uikit/demo/metric": {
         parameters: {
             query?: never;
@@ -42556,6 +42573,16 @@ export interface components {
         };
         UiKitDemoFlowStepsResponse: {
             data: components["schemas"]["UiKitDemoFlowStep"][];
+        };
+        UiKitDemoMatrixCell: {
+            team: string;
+            week: string;
+            hours: number;
+            /** @enum {string} */
+            load: "good" | "warning" | "bad" | "none";
+        };
+        UiKitDemoMatrixCellsResponse: {
+            data: components["schemas"]["UiKitDemoMatrixCell"][];
         };
         UiKitDemoMetricResponse: {
             data: {
@@ -157965,6 +157992,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiKitDemoFlowStepsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing uikit:view permission */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_uikit_demo_matrix_cells: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UiKitDemoMatrixCellsResponse */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiKitDemoMatrixCellsResponse"];
                 };
             };
             /** @description Unauthorized */

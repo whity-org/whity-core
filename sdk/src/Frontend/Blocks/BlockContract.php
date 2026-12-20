@@ -397,6 +397,55 @@ final class BlockContract
                 'emptyText' => ['type' => 'string',          'required' => false],
                 'params'    => ['type' => 'sourceParamList', 'required' => false],
             ]],
+            // ---- matrix (heatmap) block (#2859) ----
+            // ROWS × COLUMNS WITH A TONED CELL PER VALUE: learning outcomes ×
+            // courses with coverage, departments × weeks with load. `dataTable`
+            // stringifies every cell and has no per-cell tone, and `chart` has
+            // no heatmap, so this shape had to be drawn outside the block
+            // system — losing the ownership-checked source, the empty and error
+            // states and RTL with it.
+            //
+            // ONE FETCH, ONE ROW PER CELL. Data-bound exactly like `chart`: one
+            // ownership-checked `source` returning a collection in LONG form,
+            // each row one cell — `rowField` and `columnField` place it,
+            // `valueField` is its number, `labelField` (optional) the text drawn
+            // in it instead of the number. Rows and columns appear in the order
+            // they first occur in the payload, so the plugin decides the order;
+            // a pair the payload does not carry is an empty cell, and a pair it
+            // carries twice is drawn from its FIRST row.
+            //
+            // `scale` decides the tone, and both are SEMANTIC:
+            //   - `sequential` (default): lightness steps of the main colour,
+            //     light to dark over the value range (register 2.7). `min` and
+            //     `max` pin the range when the data does not span it (a
+            //     percentage whose cells all sit between 60 and 90).
+            //   - `status`: each row carries `statusField` = good | warning |
+            //     bad | none, drawn with the status tints AND written in words
+            //     — a tone is never the only thing that says what a cell means.
+            //     `statusField` is required with `status` and refused without it.
+            //
+            // `cellHref` is an optional drill-down: an internal path templated
+            // with `{row}` and `{column}` (the cell's row and column values) and
+            // any other `{field}` of the cell's row, URL-encoded, exactly as a
+            // `dataTable` row action's `href` is. Read-only otherwise: no
+            // endpoint, no verb.
+            'matrix' => ['container' => false, 'props' => [
+                'source'      => ['type' => 'apiPath',         'required' => true],
+                'rowField'    => ['type' => 'string',          'required' => true],
+                'columnField' => ['type' => 'string',          'required' => true],
+                'valueField'  => ['type' => 'string',          'required' => true],
+                'labelField'  => ['type' => 'string',          'required' => false],
+                'rowLabel'    => ['type' => 'string',          'required' => false],
+                'columnLabel' => ['type' => 'string',          'required' => false],
+                'scale'       => ['type' => 'enum',            'required' => false,
+                    'values' => ['sequential', 'status']],
+                'statusField' => ['type' => 'string',          'required' => false],
+                'min'         => ['type' => 'int',             'required' => false],
+                'max'         => ['type' => 'int',             'required' => false],
+                'cellHref'    => ['type' => 'relPath',         'required' => false],
+                'emptyText'   => ['type' => 'string',          'required' => false],
+                'params'      => ['type' => 'sourceParamList', 'required' => false],
+            ]],
             // WC-532 A7: the MASTER control. Populates a dropdown from an
             // owned collection `source` (ownership-checked like dataTable) and
             // publishes the chosen `valueField` under `name` into a shared
