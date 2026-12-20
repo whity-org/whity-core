@@ -8185,6 +8185,11 @@ $chatRecordAccess = new \Whity\Core\Chat\ChatRecordAccess(
 // WC.1 (WHIT-1495): tells open browsers a chat changed, through the hub in the
 // web server. Where there is none, they poll.
 $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
+// #2862 (SDK 1.223): plugins' live topics, filled as plugins load below; the
+// hub and the topics are what PluginScope::liveUpdates() publishes through.
+$pluginLiveTopics = new \Whity\Core\Realtime\PluginLiveTopics();
+\Whity\register_service(\Whity\Core\Realtime\RealtimeHub::class, $realtimeHub);
+\Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, $pluginLiveTopics);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
 });
@@ -8244,6 +8249,8 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     new \Whity\Core\Chat\ChatLater($db->getPdo(), $chatService, $notificationDispatcher, $logger),
     // Commands that plugins add (WHIT-1503).
     new \Whity\Core\Chat\ChatCommands($pluginLoader, $roleChecker),
+    // The plugin topics a person's live-updates token opens (#2862).
+    $pluginLiveTopics,
 );
 // Whity's own events in the channels that asked for them (WHIT-1504), from the outbox.
 $chatEventPosts = new \Whity\Core\Chat\ChatEventPosts($db->getPdo(), $chatService, $chatRecordAccess, $chatStore, $auditLogger);
@@ -9648,6 +9655,8 @@ $pluginLoader->setWalletIssuers($walletIssuers);
 $pluginLoader->setFeedDatasets($feedDatasets);
 // WHIT-1511: plugins' metrics for KPIs (SDK 1.221).
 $pluginLoader->setMetrics($metricRegistry);
+// #2862: plugins' live-updates topics (SDK 1.223).
+$pluginLoader->setLiveTopics($pluginLiveTopics);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on
