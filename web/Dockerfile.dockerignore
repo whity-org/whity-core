@@ -60,3 +60,9 @@ templates/*
 !src
 !src/Core
 !src/Core/CoreVersion.php
+
+# Plugin web extensions: only each plugin's web/ folder reaches the web image
+# (see the COPY plugins step in web/Dockerfile). Its PHP never does.
+!plugins/*/web
+!plugins/*/web/**
+plugins/*/web/node_modules

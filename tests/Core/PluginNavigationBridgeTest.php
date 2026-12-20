@@ -132,4 +132,50 @@ final class PluginNavigationBridgeTest extends TestCase
         $second = $hooks->dispatch('navigation.register', ['items' => []]);
         $this->assertSame([], $second['items']);
     }
+
+    public function testAScreenKeptOutOfTheNavGetsNoItem(): void
+    {
+        $detail = self::feature();
+        $detail['id'] = 'hello-greeting-detail';
+        $detail['nav'] = false;
+        $loader = $this->createMock(PluginLoader::class);
+        $loader->method('getFrontendFeatures')->willReturn([self::feature(), $detail]);
+
+        $hooks = new HookManager();
+        PluginNavigationBridge::subscribe($hooks, $loader);
+
+        $ids = array_column($hooks->dispatch('navigation.register', ['items' => []])['items'], 'id');
+        $this->assertSame(['plugin-hello-greetings'], $ids);
+    }
+
+    public function testEveryItemOfADeclaredGroupCarriesItsHeadingAndPlace(): void
+    {
+        $first = self::feature();
+        $first['group'] = 'assessment';
+        $first['navGroup'] = ['label' => ['en' => 'Assessment', 'ar' => 'التقييم'], 'after' => 'overview'];
+        $second = self::feature();
+        $second['id'] = 'hello-banks';
+        $second['group'] = 'assessment';
+        // A later declaration of the same group does not rename it.
+        $second['navGroup'] = ['label' => 'Something else', 'after' => null];
+        $loader = $this->createMock(PluginLoader::class);
+        $loader->method('getFrontendFeatures')->willReturn([$first, $second]);
+
+        $hooks = new HookManager();
+        PluginNavigationBridge::subscribe($hooks, $loader, static fn (): string => 'ar');
+
+        foreach ($hooks->dispatch('navigation.register', ['items' => []])['items'] as $item) {
+            $this->assertSame('التقييم', $item['groupLabel']);
+            $this->assertSame('overview', $item['groupAfter']);
+        }
+    }
+
+    public function testAPluginCannotRenameACoreGroup(): void
+    {
+        $feature = self::feature();
+        $feature['group'] = 'people';
+        $feature['navGroup'] = ['label' => 'My people', 'after' => 'overview'];
+
+        $this->assertSame([], PluginNavigationBridge::declaredGroups([$feature]));
+    }
 }

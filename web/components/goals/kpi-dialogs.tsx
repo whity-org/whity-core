@@ -28,6 +28,7 @@ import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 
 const NONE = 'none';
+const OU = 'ou:';
 
 function useProblem() {
   const t = useTranslation('admin');
@@ -167,6 +168,7 @@ function NewKpiForm({ choices, onOpenChange, onSaved }: { choices: KpiChoices; o
   const [direction, setDirection] = useState<Kpi['direction']>('up');
   const [cadence, setCadence] = useState<Kpi['cadence']>('month');
   const [branch, setBranch] = useState(NONE);
+  const [calendar, setCalendar] = useState<string | undefined>(choices.calendars[0] ? String(choices.calendars[0].id) : undefined);
   const [owner, setOwner] = useState<string | undefined>(undefined);
   const [target, setTarget] = useState('');
   const [by, setBy] = useState<string | null>(null);
@@ -174,11 +176,17 @@ function NewKpiForm({ choices, onOpenChange, onSaved }: { choices: KpiChoices; o
 
   const metric = source === 'counted' ? choices.metrics.find((m) => m.key === metricKey) : undefined;
   const actualUnit = metric?.unit ?? unit;
-  const cadences = metric?.cadences ?? (['week', 'month', 'quarter'] as const);
-  const cadenceLabel = { week: t('goals.form.week', 'Week'), month: t('goals.form.month', 'Month'), quarter: t('goals.form.quarter', 'Quarter') };
+  // The workspace's own periods only once it has a calendar to count them by (#2863).
+  const cadences = (metric?.cadences ?? (['week', 'month', 'quarter', 'period'] as const)).filter((c) => c !== 'period' || choices.calendars.length > 0);
+  const cadenceLabel = { week: t('goals.form.week', 'Week'), month: t('goals.form.month', 'Month'), quarter: t('goals.form.quarter', 'Quarter'), period: t('goals.form.period', 'Period of a calendar') };
+  const byBranch = source !== 'counted' || Boolean(metric?.by_branch);
+  const byOu = source !== 'counted' || Boolean(metric?.by_ou);
+  // A branch is its id; a unit with the units in it is `ou:` and its id.
+  const scope = branch === NONE || (branch.startsWith(OU) ? !byOu : !byBranch) ? null : branch;
 
   const save = () => {
     if (source === 'counted' && !metric) return setProblem(t('goals.form.needMetric', 'Choose what Whity should count.'));
+    if (cadence === 'period' && !calendar) return setProblem(t('goals.form.needCalendar', 'Choose the calendar whose periods it is counted for.'));
     if (Object.keys(names(name)).length === 0) return setProblem(t('goals.form.needName', 'Give it a name.'));
     const amount = plainNumber(target);
     if ((amount === '') !== (by === null)) return setProblem(t('goals.form.needBoth', 'A target needs a number and a date.'));
@@ -189,7 +197,9 @@ function NewKpiForm({ choices, onOpenChange, onSaved }: { choices: KpiChoices; o
           source,
           ...(source === 'counted' ? { metric: metricKey, shown_to_all: shown } : { unit, direction }),
           cadence,
-          branch_id: branch === NONE || (source === 'counted' && !metric?.by_branch) ? null : Number(branch),
+          ...(cadence === 'period' ? { period_calendar_id: calendar ? Number(calendar) : null } : {}),
+          branch_id: scope === null || scope.startsWith(OU) ? null : Number(scope),
+          ...(scope !== null && scope.startsWith(OU) ? { ou_id: Number(scope.slice(OU.length)) } : {}),
           ...(owner ? { owner_profile_id: Number(owner) } : {}),
           targets: amount !== '' && by !== null ? [{ by_date: by, value: amount }] : [],
         })
@@ -288,13 +298,27 @@ function NewKpiForm({ choices, onOpenChange, onSaved }: { choices: KpiChoices; o
       <div className="grid gap-4 sm:grid-cols-2">
         <Choice id="kpi-cadence" label={t('goals.form.cadence', 'Counted for each')} value={cadence} onChange={(v) => setCadence(v as Kpi['cadence'])} options={cadences.map((c) => ({ value: c, label: cadenceLabel[c] }))} />
         <Choice id="kpi-owner" label={t('goals.form.owner', 'Owner')} placeholder={t('goals.form.ownerYou', 'You')} value={owner} onChange={setOwner} options={choices.people.map((p) => ({ value: String(p.profile_id), label: p.name }))} />
-        {choices.branches.length > 1 && (source !== 'counted' || metric?.by_branch) && (
+        {cadence === 'period' && (
+          <Choice
+            id="kpi-calendar"
+            label={t('goals.form.calendar', 'Calendar')}
+            placeholder={t('goals.form.choose', 'Choose')}
+            value={calendar}
+            onChange={setCalendar}
+            options={choices.calendars.map((c) => ({ value: String(c.id), label: localName(c.names, c.name) }))}
+          />
+        )}
+        {choices.branches.length > 1 && (byBranch || byOu) && (
           <Choice
             id="kpi-branch"
             label={t('goals.form.branch', 'About')}
-            value={branch}
+            value={scope ?? NONE}
             onChange={setBranch}
-            options={[{ value: NONE, label: t('goals.form.company', 'The whole company') }, ...choices.branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+            options={[
+              { value: NONE, label: t('goals.form.company', 'The whole company') },
+              ...(byBranch ? choices.branches.map((b) => ({ value: String(b.id), label: b.name })) : []),
+              ...(byOu ? choices.branches.map((b) => ({ value: `${OU}${b.id}`, label: t('goals.ouAndBelow', '{unit} and the units in it', { unit: b.name }) })) : []),
+            ]}
           />
         )}
       </div>
@@ -414,6 +438,7 @@ export function EnterValueDialog({ kpi, onOpenChange, onSaved }: { kpi: KpiRecor
     week: t('goals.enter.week', 'Any day of the week it is for.'),
     month: t('goals.enter.month', 'Any day of the month it is for.'),
     quarter: t('goals.enter.quarter', 'Any day of the quarter it is for.'),
+    period: t('goals.enter.period', 'Any day of the period it is for. A day between two periods belongs to none.'),
   }[kpi.cadence];
 
   const save = () => {

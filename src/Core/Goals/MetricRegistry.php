@@ -108,8 +108,8 @@ final class MetricRegistry implements HostWiredService
             return $key . ' says neither up nor down';
         }
         $cadences = $metric->cadences();
-        if ($cadences === [] || array_diff($cadences, KpiPeriods::CADENCES) !== []) {
-            return $key . ' is counted by week, month or quarter, and says something else';
+        if ($cadences === [] || array_diff($cadences, KpiPeriods::ALL) !== []) {
+            return $key . ' is counted by week, month, quarter or period, and says something else';
         }
         $permission = $metric->permission();
         if (!in_array($permission, $permissions, true) && !$isCorePermission($permission)) {
