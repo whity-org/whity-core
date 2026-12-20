@@ -1,1 +1,0 @@
-- **Work done after an event is credited to whoever raised it.** When a person or an agent acting for them triggers something that finishes in the background, the audit trail and any document record written along the way now name that person or agent instead of the system (WHIT-745).

@@ -1,5 +1,11 @@
 # @whity/api-client
 
+## 0.10.0
+
+### Minor Changes
+
+- The typed client follows core's API as of 0.2.38.
+
 ## 0.9.0
 
 ### Minor Changes

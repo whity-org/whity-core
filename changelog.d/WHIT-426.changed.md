@@ -1,1 +1,0 @@
-- **Server statistics are cached for a minute.** Each server worker now reuses the figures on the system statistics page for 60 seconds, kept separately for each tenant, so its counting queries run at most once a minute (WHIT-426).
