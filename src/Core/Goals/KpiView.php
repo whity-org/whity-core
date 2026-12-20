@@ -37,13 +37,13 @@ final class KpiView
 
     /**
      * Whether the KPI exists for this person: the whole company's does, a
-     * branch's for those who reach it, and a deleted branch's for managers.
+     * branch's or a unit's for those who reach it, and a deleted one's for managers.
      *
      * @param array<string, mixed> $row
      */
     public static function exists(array $row, KpiViewer $viewer): bool
     {
-        if (!DbBool::of($row['for_branch'])) {
+        if (!DbBool::of($row['for_branch']) && !DbBool::of($row['for_ou'] ?? false)) {
             return true;
         }
         $ou = InventoryDb::int($row['ou_id']);
@@ -88,9 +88,10 @@ final class KpiView
      * @param list<array<string, mixed>> $targets by date
      * @param Metric|null $metric null when it isn't counted, or its plugin is off here
      * @param string $today the workspace's day
+     * @param array<string, array<string, string>> $periodNames for the `period` cadence: a period's names by its first day
      * @return array<string, mixed>
      */
-    public static function of(array $row, array $values, array $targets, ?Metric $metric, KpiViewer $viewer, string $today): array
+    public static function of(array $row, array $values, array $targets, ?Metric $metric, KpiViewer $viewer, string $today, array $periodNames = []): array
     {
         $sees = self::sees($row, $viewer);
         $latest = $values[0] ?? null;
@@ -116,17 +117,23 @@ final class KpiView
             'currency' => self::nullable($row['currency']),
             'direction' => (string) $row['direction'],
             'cadence' => (string) $row['cadence'],
+            'period_calendar' => $row['cadence'] === Metric::PERIOD ? [
+                'id' => InventoryDb::int($row['period_calendar_id'] ?? null),
+                'name' => self::nullable($row['calendar_name'] ?? null),
+                'names' => LocalizedText::decode($row['calendar_names'] ?? null),
+            ] : null,
             'branch' => DbBool::of($row['for_branch']) ? ['id' => InventoryDb::int($row['ou_id']), 'name' => self::nullable($row['ou_name'])] : null,
+            'ou' => DbBool::of($row['for_ou'] ?? false) ? ['id' => InventoryDb::int($row['ou_id']), 'name' => self::nullable($row['ou_name'])] : null,
             'owner' => $row['owner_profile_id'] === null ? null : ['profile_id' => (int) $row['owner_profile_id'], 'name' => (string) $row['owner_name']],
             'shown_to_all' => DbBool::of($row['shown_to_all']),
             'archived' => $archived,
             'number_visible' => $sees,
             'count_failed' => DbBool::of($row['count_failed']),
-            'latest' => $latest === null ? null : self::value($latest, $row, $today, $sees),
-            'last_complete' => $complete === null ? null : self::value($complete, $row, $today, $sees),
+            'latest' => $latest === null ? null : self::value($latest, $row, $today, $sees, $periodNames),
+            'last_complete' => $complete === null ? null : self::value($complete, $row, $today, $sees, $periodNames),
             'target' => $target === null ? null : self::target($target, $row, $sees),
             'verdict' => self::verdict($complete, $target, (string) $row['direction']),
-            'trend' => $sees ? array_map(static fn (array $v): array => self::value($v, $row, $today, true), array_reverse(array_slice($values, 0, self::TREND))) : [],
+            'trend' => $sees ? array_map(static fn (array $v): array => self::value($v, $row, $today, true, $periodNames), array_reverse(array_slice($values, 0, self::TREND))) : [],
             'can' => [
                 'edit' => $viewer->manages(),
                 'edit_targets' => $viewer->manages() && $sees,
@@ -140,15 +147,18 @@ final class KpiView
     /**
      * @param array<string, mixed> $v
      * @param array<string, mixed> $row
+     * @param array<string, array<string, string>> $periodNames a calendar period's names by its first day
      * @return array<string, mixed>
      */
-    public static function value(array $v, array $row, string $today, bool $sees): array
+    public static function value(array $v, array $row, string $today, bool $sees, array $periodNames = []): array
     {
         $others = (string) $v['other_currencies'];
+        $from = self::day($v['period_from']);
 
         return [
-            'period_from' => self::day($v['period_from']),
+            'period_from' => $from,
             'period_to' => self::day($v['period_to']),
+            'period_names' => $periodNames[$from] ?? null,
             'running' => !self::isOver($v, $today),
             'value' => $sees ? KpiAmount::text((int) $v['amount'], (string) $row['unit'], self::nullable($row['currency'])) : null,
             'source' => (string) $v['source'],

@@ -33,16 +33,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { fetchAllPages, isPaginationEnvelope } from '@/lib/api/fetch-all-pages';
 
+/**
+ * `fetchedAt` (#2862) is when the data on screen was fetched, in ms since the
+ * epoch, so a block can say how old it is. `reload` fetches again QUIETLY: the
+ * data on screen stays until the new answer arrives, and if that fails the old
+ * data stays too, with its old `fetchedAt` — a live nudge or a poll must never
+ * blank a screen somebody is reading, and an answer that did not come is shown
+ * honestly as data that is getting old. `refresh` is the person's own button,
+ * which shows loading as it always did.
+ */
 export type PluginDataState<T> =
   | { status: 'loading' }
   | { status: 'error'; retry: () => void }
-  | { status: 'empty'; refresh: () => void }
-  | { status: 'ready'; data: T; refresh: () => void };
+  | { status: 'empty'; refresh: () => void; reload: () => void; fetchedAt: number }
+  | { status: 'ready'; data: T; refresh: () => void; reload: () => void; fetchedAt: number };
 
 type ResolvedResult<T> =
   | { key: number; source: string; status: 'error' }
-  | { key: number; source: string; status: 'empty' }
-  | { key: number; source: string; status: 'ready'; data: T };
+  | { key: number; source: string; status: 'empty'; at: number }
+  | { key: number; source: string; status: 'ready'; data: T; at: number };
 
 /** How long any single request may take before the hang guard aborts it. */
 const HANG_GUARD_MS = 15_000;
@@ -83,8 +92,11 @@ export function usePluginData<T>(
   source: string,
   parse: (body: unknown) => T | null
 ): PluginDataState<T> {
-  // A counter bump triggers a re-fetch; used for both refresh and retry.
-  const [fetchKey, setFetchKey] = useState(0);
+  // A counter bump triggers a re-fetch; used for refresh, retry and (#2862)
+  // the quiet reload, which says so in `quiet`.
+  const [request, setRequest] = useState<{ key: number; quiet: boolean }>({ key: 0, quiet: false });
+  const fetchKey = request.key;
+  const quiet = request.quiet;
 
   // Stores the result of the last completed fetch, tagged with the fetchKey it
   // settled for. When fetchKey > resolved.key the hook is still loading.
@@ -92,7 +104,13 @@ export function usePluginData<T>(
 
   // Stable bump callback — its identity never changes so it does not add a
   // dependency that would re-trigger the effect on every render.
-  const bump = useCallback(() => setFetchKey((k) => k + 1), []);
+  const bump = useCallback(() => setRequest((r) => ({ key: r.key + 1, quiet: false })), []);
+
+  // #2862: while a quiet fetch is in flight the last good answer for the same
+  // source stays on screen.
+  const reload = useCallback(() => setRequest((r) => ({ key: r.key + 1, quiet: true })), []);
+  // The last good answer, which a failed quiet fetch keeps on screen.
+  const lastGood = useRef<ResolvedResult<T> | null>(null);
 
   // Track mounted state to guard against setState-after-unmount.
   const mountedRef = useRef(true);
@@ -134,6 +152,17 @@ export function usePluginData<T>(
       hangGuard = setTimeout(() => controller.abort(), HANG_GUARD_MS);
     };
 
+    // A quiet fetch that fails keeps the last good answer for this source,
+    // with the time it was fetched, rather than replacing it with an error.
+    const fail = (): void => {
+      const good = lastGood.current;
+      if (quiet && good !== null && good.source === source && good.status !== 'error') {
+        setResolved({ ...good, key });
+        return;
+      }
+      setResolved({ key, source, status: 'error' });
+    };
+
     const run = async (): Promise<void> => {
       try {
         const response = await apiFetch(source, { signal: controller.signal });
@@ -141,7 +170,7 @@ export function usePluginData<T>(
         if (!mountedRef.current) return;
 
         if (!response.ok) {
-          setResolved({ key, source, status: 'error' });
+          fail();
           return;
         }
 
@@ -150,7 +179,7 @@ export function usePluginData<T>(
           body = await response.json();
         } catch {
           if (!mountedRef.current) return;
-          setResolved({ key, source, status: 'error' });
+          fail();
           return;
         }
 
@@ -162,7 +191,7 @@ export function usePluginData<T>(
           body === null ||
           !('data' in body)
         ) {
-          setResolved({ key, source, status: 'error' });
+          fail();
           return;
         }
 
@@ -188,7 +217,7 @@ export function usePluginData<T>(
             // list must never be presented as a complete one — so this
             // surfaces as `error`, with the retry every consumer already
             // renders, instead of quietly rendering what did arrive.
-            setResolved({ key, source, status: 'error' });
+            fail();
             return;
           }
 
@@ -199,15 +228,15 @@ export function usePluginData<T>(
 
         if (!mountedRef.current) return;
 
-        if (parsed === null) {
-          setResolved({ key, source, status: 'empty' });
-        } else {
-          setResolved({ key, source, status: 'ready', data: parsed });
-        }
+        const at = Date.now();
+        const settled: ResolvedResult<T> =
+          parsed === null ? { key, source, status: 'empty', at } : { key, source, status: 'ready', data: parsed, at };
+        lastGood.current = settled;
+        setResolved(settled);
       } catch {
         // AbortError from unmount/re-fetch or network error — map to error.
         if (!mountedRef.current) return;
-        setResolved({ key, source, status: 'error' });
+        fail();
       }
     };
 
@@ -222,6 +251,16 @@ export function usePluginData<T>(
     // and `fetchKey` drive re-fetches; `bump` is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, fetchKey, bump]);
+
+  // A quiet fetch for the source on screen shows what is there until it settles.
+  const shown =
+    resolved !== null &&
+    resolved.key !== fetchKey &&
+    resolved.source === source &&
+    resolved.status !== 'error' &&
+    quiet
+      ? { ...resolved, key: fetchKey }
+      : resolved;
 
   // If we have not yet received a result for the current fetchKey → loading.
   //
@@ -238,17 +277,17 @@ export function usePluginData<T>(
   // endpoint, and the save is a replacement. Stale-as-ready is the kind of wrong
   // answer that looks exactly like a right one, so the honest state while a new
   // source is being fetched is `loading`, which is what it always was.
-  if (resolved === null || resolved.key !== fetchKey || resolved.source !== source) {
+  if (shown === null || shown.key !== fetchKey || shown.source !== source) {
     return { status: 'loading' };
   }
 
-  if (resolved.status === 'error') {
+  if (shown.status === 'error') {
     return { status: 'error', retry: bump };
   }
 
-  if (resolved.status === 'empty') {
-    return { status: 'empty', refresh: bump };
+  if (shown.status === 'empty') {
+    return { status: 'empty', refresh: bump, reload, fetchedAt: shown.at };
   }
 
-  return { status: 'ready', data: resolved.data, refresh: bump };
+  return { status: 'ready', data: shown.data, refresh: bump, reload, fetchedAt: shown.at };
 }

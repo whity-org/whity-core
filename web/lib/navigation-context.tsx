@@ -12,6 +12,10 @@ export interface NavigationItem {
   icon: string;
   group?: string;
   order: number;
+  /** The heading a plugin declared for its group, in the reader's language (#2887). */
+  groupLabel?: string;
+  /** The group a plugin's group follows, such as `overview` (#2887). */
+  groupAfter?: string;
 }
 
 interface NavigationContextType {
