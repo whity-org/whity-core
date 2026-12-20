@@ -7,6 +7,7 @@ import { brandThemeCss } from '@/lib/brand-theme-css';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct } from '@/lib/home-path';
 import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize, type LogoWideSize } from '@/lib/logo-size';
+import { parseProductName } from '@/lib/product-name';
 
 export type Branding = {
   siteName: string;
@@ -31,6 +32,8 @@ export type Branding = {
   logoSquareDarkUrl?: string | null;
   /** WHIT-1553: how tall the wide logo shows on sign-in. */
   logoWideSize?: LogoWideSize;
+  /** PI.1: the installation's product name, what `{product}` reads. Absent means Whity. */
+  productName?: string;
 };
 
 
@@ -121,6 +124,7 @@ export const getBranding = cache(async (): Promise<Branding> => {
     logoWideDarkUrl: typeof d.logoWideDarkUrl === 'string' ? d.logoWideDarkUrl : null,
     logoSquareDarkUrl: typeof d.logoSquareDarkUrl === 'string' ? d.logoSquareDarkUrl : null,
     logoWideSize: parseLogoWideSize(d.logoWideSize),
+    productName: parseProductName(d.productName),
   };
 });
 

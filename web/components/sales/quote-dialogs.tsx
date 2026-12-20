@@ -105,7 +105,7 @@ export function QuoteLinkDialog({ link, emailed, onOpenChange }: { link: string;
             {emailed === true ? t('sales.link.emailedTitle', 'Sent by email') : t('sales.link.title', 'The customer’s link')}
           </DialogTitle>
           <DialogDescription>
-            {t('sales.link.hint', 'Copy it now: Whity keeps only a fingerprint of it, so it is shown only this once. Make a new link later and this one stops working.')}
+            {t('sales.link.hint', 'Copy it now: {product} keeps only a fingerprint of it, so it is shown only this once. Make a new link later and this one stops working.')}
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">

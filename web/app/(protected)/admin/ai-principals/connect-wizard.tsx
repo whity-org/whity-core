@@ -561,7 +561,7 @@ function Preflight({ info, infoError }: { info: McpConnectInfo | null; infoError
           <span className="block">
             {t(
               'aiPrincipals.connect.preflight.serverOff',
-              'Only the person who runs this Whity server can turn AI apps on. Changing a setting in Whity will not do it. Until they do, no app can connect, so ask them.'
+              'Only the person who runs this {product} server can turn AI apps on. Changing a setting in {product} will not do it. Until they do, no app can connect, so ask them.'
             )}
           </span>
           <TechnicalDetails>

@@ -332,7 +332,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                             : t('subject.final.waiting', 'Final document waiting')}
                       </span>
                     }
-                    meta={`${t('subject.final.by', 'Whity')} · ${
+                    meta={`${t('subject.final.by', '{product}')} · ${
                       dateTime(route.finalisation.finalised_at ?? route.finalisation.reached_at) ?? ''
                     }`}
                     detail={
@@ -587,9 +587,9 @@ function TryFinalAgain({ routeId, onQueued }: { routeId: number; onQueued: () =>
 function finalReason(t: (key: string, fallback?: string) => string, reason: string): string {
   switch (reason) {
     case 'render_unavailable':
-      return t('subject.final.reason.renderUnavailable', "PDFs can't be made right now. Whity will try again.");
+      return t('subject.final.reason.renderUnavailable', "PDFs can't be made right now. {product} will try again.");
     case 'error':
-      return t('subject.final.reason.error', 'Something went wrong. Whity will try again.');
+      return t('subject.final.reason.error', 'Something went wrong. {product} will try again.');
     case 'pdfs_off':
       return t('subject.final.reason.pdfsOff', 'PDFs are turned off for this workspace.');
     case 'limit':
@@ -599,11 +599,11 @@ function finalReason(t: (key: string, fallback?: string) => string, reason: stri
     case 'template_unpublished':
       return t('subject.final.reason.templateUnpublished', 'The template for the final document has not been published.');
     case 'render_refused':
-      return t('subject.final.reason.renderRefused', 'Whity could not lay out the PDF. Try again; if it happens again, tell your workspace administrator.');
+      return t('subject.final.reason.renderRefused', '{product} could not lay out the PDF. Try again; if it happens again, tell your workspace administrator.');
     case 'refused_by_plugin':
       return t('subject.final.reason.refusedByPlugin', 'An add-on stopped the final document from being made.');
     case 'gave_up':
-      return t('subject.final.reason.gaveUp', 'Whity tried many times and stopped.');
+      return t('subject.final.reason.gaveUp', '{product} tried many times and stopped.');
     case 'withdrawn':
       return t('subject.final.reason.withdrawn', 'It was withdrawn.');
     default:

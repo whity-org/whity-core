@@ -4,6 +4,7 @@ import { AuthGate } from '@/components/auth-gate';
 import { Sidebar } from '@/components/sidebar';
 import { TopBar } from '@/components/shell/top-bar';
 import { AppCommandPalette } from '@/components/shell/app-command-palette';
+import { WebExtensionOverlays } from '@/lib/plugin-web-extensions';
 import { MaintenanceNotice } from '@/components/shell/maintenance-notice';
 import { PlanLimitBanner } from '@/components/billing/plan-limit-banner';
 import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banner';
@@ -98,6 +99,8 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       </main>
       </WorkspacePauseProvider>
       <AppCommandPalette />
+      {/* Plugin overlays over every page, such as a tour's step card (beside the page, never in place of it). */}
+      <WebExtensionOverlays />
       <PhoneNav />
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
       <AppSwitchSheet />

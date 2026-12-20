@@ -185,7 +185,7 @@ function NewKpiForm({ choices, onOpenChange, onSaved }: { choices: KpiChoices; o
   const scope = branch === NONE || (branch.startsWith(OU) ? !byOu : !byBranch) ? null : branch;
 
   const save = () => {
-    if (source === 'counted' && !metric) return setProblem(t('goals.form.needMetric', 'Choose what Whity should count.'));
+    if (source === 'counted' && !metric) return setProblem(t('goals.form.needMetric', 'Choose what {product} should count.'));
     if (cadence === 'period' && !calendar) return setProblem(t('goals.form.needCalendar', 'Choose the calendar whose periods it is counted for.'));
     if (Object.keys(names(name)).length === 0) return setProblem(t('goals.form.needName', 'Give it a name.'));
     const amount = plainNumber(target);
@@ -208,7 +208,7 @@ function NewKpiForm({ choices, onOpenChange, onSaved }: { choices: KpiChoices; o
   };
 
   const sources: Array<{ value: KpiRequest['source']; label: string; hint: string }> = [
-    ...(choices.metrics.length > 0 ? [{ value: 'counted' as const, label: t('goals.source.counted', 'Whity counts it'), hint: t('goals.source.countedHint', 'Every night, from your own records') }] : []),
+    ...(choices.metrics.length > 0 ? [{ value: 'counted' as const, label: t('goals.source.counted', '{product} counts it'), hint: t('goals.source.countedHint', 'Every night, from your own records') }] : []),
     { value: 'typed', label: t('goals.source.typed', 'A person types it'), hint: t('goals.source.typedHint', 'Its owner adds the number for each period') },
     { value: 'sent', label: t('goals.source.sent', 'Another system sends it'), hint: t('goals.source.sentHint', 'With an API key from Settings › Connections') },
   ];

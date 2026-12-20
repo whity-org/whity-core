@@ -63,7 +63,7 @@ export function ChannelNewsDialog({ chat, api, onClose }: { chat: { id: number; 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-[36rem]" closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
-          <DialogTitle>{t('news.title', 'What Whity posts here')}</DialogTitle>
+          <DialogTitle>{t('news.title', 'What {product} posts here')}</DialogTitle>
           <DialogDescription dir="auto" className="text-start">
             {channelLabel(chat.title)}
           </DialogDescription>

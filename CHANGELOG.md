@@ -6,6 +6,13 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.39] - 2026-12-20
+
+### Added
+
+- **Screens say the installation's own product name.** Where a sentence means the product you are using, it now reads the installation's name (its site name) in English and Arabic, so a product built on Whity no longer says "Whity" to its people. Installations that keep the default still read Whity, and "Built on Whity", Whity ID and the other Whity services keep their names.
+- **Plugins can show tours over any page.** A plugin web extension can add an overlay, such as a guided tour's step card, that shows over every page of the app, core pages included, for people who have its feature. It sits beside the page and never replaces a core component. It hides for printing and in focus mode, and if it fails, the page carries on without it.
+
 ## [0.2.38] - 2026-12-20
 
 ### Added

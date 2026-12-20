@@ -257,7 +257,7 @@ export default function MessagesSettingsPage() {
               <CardDescription>
                 {t(
                   'settings.messages.incoming.description',
-                  'Forward email from your provider to this address. Whity checks the secret on every message.'
+                  'Forward email from your provider to this address. {product} checks the secret on every message.'
                 )}
               </CardDescription>
             </CardHeader>

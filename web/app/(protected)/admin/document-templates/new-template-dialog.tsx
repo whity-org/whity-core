@@ -100,7 +100,7 @@ export function NewTemplateDialog({
           {starters.length > 0 && (
             <section className="space-y-2" aria-labelledby="new-template-starters">
               <h3 id="new-template-starters" className="text-sm font-semibold text-heading">
-                {t('documentTemplates.new.starters', 'From a Whity starter')}
+                {t('documentTemplates.new.starters', 'From a {product} starter')}
               </h3>
               {/*
                 grid-cols-1, not an implicit column: an implicit `auto` column

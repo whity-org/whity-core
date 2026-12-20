@@ -64,6 +64,11 @@ export interface WhityHost {
   text: (value: LocalizedText | string | null | undefined) => string;
   /** `/admin/x/<feature id>`: the address the screen lives at. */
   basePath: string;
+  /**
+   * The app address showing now, such as `/admin/settings`. On a screen it
+   * starts with {@link basePath}; an overlay sees every page's.
+   */
+  pathname: string;
   /** The path segments after {@link basePath}, decoded. Empty on the screen's first page. */
   path: readonly string[];
   /** The address's query (`?course=12`). Change it with {@link navigate}: `navigate('?course=12')`. */
@@ -120,6 +125,35 @@ export interface WebExtensionAction {
   icon?: string;
 }
 
+/** Props every overlay receives. */
+export interface WebExtensionOverlayProps {
+  /** The feature the overlay belongs to, as the server sent it. */
+  feature: PluginFeature;
+}
+
+/**
+ * Something the plugin shows over every page of the app, core pages included,
+ * such as a guided tour's step card. It is mounted once in the shell, beside
+ * the page, never in place of it: it can point at what a page shows, but it
+ * never changes or hides a core component (branding rule, 19 Nov 2026). It is
+ * mounted only for people who have its feature and, when it names one, its
+ * permission, and it hides for printing and on a screen in focus mode.
+ *
+ * It renders nothing until it has something to show, and it must not block
+ * the page: a step card sits beside what it points at, with a way to close it.
+ * If it throws, the host drops it and the page carries on.
+ */
+export interface WebExtensionOverlay {
+  /** Unique within the plugin, kebab-case: `tours`. */
+  id: string;
+  /** The feature it belongs to; it mounts only when that feature is in the person's list. */
+  feature: string;
+  /** The component. It reads the page through {@link WhityHost.pathname}. */
+  component: ComponentType<WebExtensionOverlayProps>;
+  /** A permission the person must also hold. */
+  permission?: string;
+}
+
 /** A plugin's web extension. */
 export interface WebExtension {
   /** The plugin's name, as its PHP `getName()` answers. */
@@ -128,6 +162,8 @@ export interface WebExtension {
   screens: Readonly<Record<string, WebExtensionScreen>>;
   /** Rows for Ctrl+K's Actions (optional). */
   actions?: readonly WebExtensionAction[];
+  /** Things shown over every page, such as tours (optional). */
+  overlays?: readonly WebExtensionOverlay[];
 }
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
@@ -175,10 +211,27 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
   }
 
+  const overlays = extension.overlays ?? [];
+  const overlayIds = new Set<string>();
+  for (const overlay of overlays) {
+    const where = `defineWebExtension(${extension.plugin}) overlay '${String(overlay?.id)}'`;
+    if (typeof overlay?.id !== 'string' || !FEATURE_ID.test(overlay.id) || overlayIds.has(overlay.id)) {
+      throw new Error(`${where}: id must be a unique kebab-case name.`);
+    }
+    overlayIds.add(overlay.id);
+    if (typeof overlay.feature !== 'string' || !FEATURE_ID.test(overlay.feature)) {
+      throw new Error(`${where}: feature must be a feature id.`);
+    }
+    if (typeof overlay.component !== 'function' && typeof overlay.component !== 'object') {
+      throw new Error(`${where}: component is not a component.`);
+    }
+  }
+
   return Object.freeze({
     plugin: extension.plugin,
     screens: Object.freeze({ ...extension.screens }),
     actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
+    overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
   });
 }
 

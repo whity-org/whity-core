@@ -98,7 +98,7 @@ export default function WebhookPage({ params }: { params: Promise<{ id: string }
       (await act(
         `again-${delivery.id}`,
         `${path}/deliveries/${delivery.id}/send`,
-        t('webhooks.again.failed', 'It could not be sent again. Reload the page and see whether Whity is already trying, or its owner can no longer see the record.')
+        t('webhooks.again.failed', 'It could not be sent again. Reload the page and see whether {product} is already trying, or its owner can no longer see the record.')
       )) as WebhookDelivery | null
     );
 
@@ -183,7 +183,7 @@ export default function WebhookPage({ params }: { params: Promise<{ id: string }
             <Alert data-testid="webhook-state">
               <AlertDescription>
                 {data.status === 'failing'
-                  ? t('webhooks.state.failing', 'The last one didn’t get through. Whity keeps trying for 3 days, further and further apart.')
+                  ? t('webhooks.state.failing', 'The last one didn’t get through. {product} keeps trying for 3 days, further and further apart.')
                   : data.pause_reason === 'failing'
                     ? t('webhooks.state.pausedFailing', 'Paused: {host} took nothing for 3 days. Check the program, send a test, then resume. What happened meanwhile is not sent by itself.', { host: data.host })
                     : data.pause_reason === 'gone'
@@ -240,7 +240,7 @@ export default function WebhookPage({ params }: { params: Promise<{ id: string }
                     })
                   : data.old_secret_until !== null
                     ? t('webhooks.secret.bothNoDate', 'The old secret also works for a few days. Put the new one in the program before then.')
-                    : t('webhooks.secret.about', 'Whity signs everything it sends with the secret, so the program can check that it comes from Whity.')}
+                    : t('webhooks.secret.about', '{product} signs everything it sends with the secret, so the program can check that it comes from {product}.')}
               </p>
               <Button variant="outline" onClick={() => setAsking('secret')} data-testid="webhook-replace-secret">
                 {t('webhooks.replace', 'Replace secret')}
@@ -317,7 +317,7 @@ export default function WebhookPage({ params }: { params: Promise<{ id: string }
         open={asking === 'delete'}
         onOpenChange={() => setAsking(null)}
         title={t('webhooks.delete.title', 'Delete this webhook?')}
-        description={t('webhooks.delete.description', 'The program hears nothing more from Whity, and the list of what was sent goes too. This cannot be undone.')}
+        description={t('webhooks.delete.description', 'The program hears nothing more from {product}, and the list of what was sent goes too. This cannot be undone.')}
         confirmLabel={t('webhooks.delete', 'Delete webhook')}
         cancelLabel={t('connections.cancel', 'Cancel')}
         onConfirm={remove}

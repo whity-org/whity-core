@@ -832,7 +832,7 @@ function BookingForm({
               </p>
               {prefilled && (
                 <p className="text-sm text-muted-foreground" data-testid="book-prefilled">
-                  {t('field.prefilled', 'Filled in from your Whity account. You can change it.')}
+                  {t('field.prefilled', 'Filled in from your {product} account. You can change it.')}
                 </p>
               )}
               <div className="grid gap-4 sm:grid-cols-2">

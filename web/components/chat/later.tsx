@@ -424,7 +424,7 @@ export function SendLaterDialog({ onPick, onClose }: { onPick: (at: string) => P
   return (
     <WhenDialog
       title={t('later.sendTitle', 'Send later')}
-      description={t('later.sendAbout', 'It goes out then in your name, even when Whity is closed. Until then it waits in Later.')}
+      description={t('later.sendAbout', 'It goes out then in your name, even when {product} is closed. Until then it waits in Later.')}
       action={t('later.sendSet', 'Send it then')}
       onPick={onPick}
       onClose={onClose}

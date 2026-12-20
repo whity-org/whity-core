@@ -53,7 +53,7 @@
  *   roles.areaGrid.phone.copied = Link copied
  *   roles.areaGrid.phone.copy = Copy link
  *   roles.areaGrid.phone.email = Email me the link
- *   roles.areaGrid.phone.emailSubject = A Whity role to change on a computer
+ *   roles.areaGrid.phone.emailSubject = A {product} role to change on a computer
  *   roles.areaGrid.phone.notAllowed = Not allowed
  *   roles.areaGrid.phone.notNow = Not now
  *   roles.areaGrid.phone.note = You can read permissions here. To change them, open this role on a computer.
@@ -407,7 +407,7 @@ export function PermissionAreaGrid({
             email: t('roles.areaGrid.phone.email', 'Email me the link'),
             notNow: t('roles.areaGrid.phone.notNow', 'Not now'),
             close: t('roles.areaGrid.phone.close', 'Close'),
-            emailSubject: t('roles.areaGrid.phone.emailSubject', 'A Whity role to change on a computer'),
+            emailSubject: t('roles.areaGrid.phone.emailSubject', 'A {product} role to change on a computer'),
           }}
         />
       )}
