@@ -238,7 +238,9 @@ final class ToolsListHandler implements MethodHandler
         $meta = is_array($tool['_meta'] ?? null) ? $tool['_meta'] : [];
         $toolset = $meta[ToolSurface::META_TOOLSET] ?? null;
 
-        return McpScope::of($principal)->allowsToolset(is_string($toolset) ? $toolset : null);
+        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+
+        return McpScope::of($principal)->allowsToolset(is_string($toolset) ? $toolset : null, $readOnly);
     }
 
     /** @param array<string, mixed> $access */

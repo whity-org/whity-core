@@ -111,6 +111,26 @@ final class AuthoredToolSurfaceKeysTest extends TestCase
         self::assertSame([], $registry->toolsets());
     }
 
+    public function testConnectorKeysOnAToolsetDeclaration(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        self::assertSame([], $registry->registerToolsets([
+            ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close periods.', 'guided' => true, 'writesNeedApproval' => true, 'toolListLimit' => 2000],
+            ['id' => 'locks', 'title' => 'Locks', 'description' => 'Lock periods.', 'split' => true, 'listMode' => 'guided', 'toolListLimit' => 3],
+            ['id' => 'notes', 'title' => 'Notes', 'description' => 'Period notes.', 'split' => true, 'guided' => 'yes', 'toolListLimit' => '50'],
+        ], self::PLUGIN));
+
+        $toolsets = $registry->toolsets();
+        self::assertSame('guided', $toolsets['period-close']['listMode'], 'guided: true is listMode guided');
+        self::assertTrue($toolsets['period-close']['writesNeedApproval']);
+        self::assertSame(AuthoredToolRegistry::MAX_TOOL_LIST_LIMIT, $toolsets['period-close']['toolListLimit']);
+        self::assertSame('guided', $toolsets['period-close.locks']['listMode']);
+        self::assertFalse($toolsets['period-close.locks']['writesNeedApproval']);
+        self::assertSame(AuthoredToolRegistry::MIN_TOOL_LIST_LIMIT, $toolsets['period-close.locks']['toolListLimit']);
+        self::assertNull($toolsets['period-close.notes']['listMode'], 'only a real true turns guided on');
+        self::assertNull($toolsets['period-close.notes']['toolListLimit']);
+    }
+
     /**
      * @param array<string, mixed> $extra
      * @return array<string, mixed>

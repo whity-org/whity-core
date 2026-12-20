@@ -159,7 +159,7 @@ final class PluginEntitlements
      * A plugin's keys must be `<namespace>.<something>`, lowercase, dotted.
      *
      * The namespace is compared case-insensitively against the plugin's own
-     * name so `Elmak` declares `elmak.students.max`. Anything else is refused
+     * name so `Learnco` declares `learnco.students.max`. Anything else is refused
      * with the reason, because a silently-ignored declaration is a feature that
      * appears in no tier editor and gates nothing.
      */

@@ -10,10 +10,10 @@ namespace Whity\Sdk\Contacts;
  * A host service, resolved from the container:
  *
  *     $contacts = \Whity\app(\Whity\Sdk\Contacts\Contacts::class);
- *     $supplier = $contacts?->findByField($tenantId, 'keyhub.supplier_code', 'DK-0042');
+ *     $supplier = $contacts?->findByField($tenantId, 'northwind.supplier_code', 'DK-0042');
  *
  * It lets a plugin keep its own records linked to a core contact instead of
- * keeping a second address book. KeyHub, for example, keeps its component
+ * keeping a second address book. Northwind, for example, keeps its component
  * suppliers as contacts with `is_supplier` and its own fields
  * ({@see \Whity\Sdk\PluginContactFieldsInterface}).
  *

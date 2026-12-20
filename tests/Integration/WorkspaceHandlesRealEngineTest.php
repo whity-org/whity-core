@@ -139,7 +139,7 @@ final class WorkspaceHandlesRealEngineTest extends TestCase
 
         $plan = \Database\Migrations\CreateTenantHandleHistory::plan([
             ['id' => 0, 'slug' => null],
-            ['id' => 1, 'slug' => 'almolakhas'],
+            ['id' => 1, 'slug' => 'sunrise'],
             ['id' => 2, 'slug' => 'aau-irb'],
             ['id' => 3, 'slug' => 'Curapass'],
             ['id' => 4, 'slug' => $made],

@@ -4502,6 +4502,11 @@ $router->register('PUT',    '/api/kpis/{id:\d+}/targets', [$kpisHandler, 'setTar
 $router->register('GET',    '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'history'],    null, null, CorePermissions::GOALS_READ);
 $router->register('POST',   '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'enter'],      null, null, CorePermissions::KPIS_ENTER);
 $router->register('POST',   '/api/kpis/{id:\d+}/count',   [$kpisHandler, 'count'],      null, null, CorePermissions::GOALS_READ);
+// #2863: the workspace's own period calendars (terms, fiscal years).
+$router->register('GET',    '/api/kpis/calendars',          [$kpisHandler, 'calendars'],      null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/kpis/calendars',          [$kpisHandler, 'createCalendar'], null, null, CorePermissions::GOALS_MANAGE);
+$router->register('PUT',    '/api/kpis/calendars/{id:\d+}', [$kpisHandler, 'updateCalendar'], null, null, CorePermissions::GOALS_MANAGE);
+$router->register('DELETE', '/api/kpis/calendars/{id:\d+}', [$kpisHandler, 'deleteCalendar'], null, null, CorePermissions::GOALS_MANAGE);
 $feedKeys = new \Whity\Core\Report\Feed\Keys\FeedKeys($db->getPdo());
 $feedPermissionsFor = static fn (int $profileId, int $tenantId): callable
     => \Whity\Core\RBAC\ScopedPermissionSet::forProfile($roleChecker, $profileId, $tenantId);
@@ -8185,9 +8190,41 @@ $chatRecordAccess = new \Whity\Core\Chat\ChatRecordAccess(
 // WC.1 (WHIT-1495): tells open browsers a chat changed, through the hub in the
 // web server. Where there is none, they poll.
 $realtimeHub = new \Whity\Core\Realtime\RealtimeHub((string) $jwtSecret);
+// #2862 (SDK 1.223): plugins' live topics, filled as plugins load below; the
+// hub and the topics are what PluginScope::liveUpdates() publishes through.
+$pluginLiveTopics = new \Whity\Core\Realtime\PluginLiveTopics();
+\Whity\register_service(\Whity\Core\Realtime\RealtimeHub::class, $realtimeHub);
+\Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, $pluginLiveTopics);
 $messagingService->useChangeNotice(static function (int $tenantId, int $conversationId) use ($realtimeHub): void {
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
 });
+
+// Phones reach the Whity desktop app through this core (whity-desktop ADR 0006,
+// WHIT-1672): pairing by a one-time code, end-to-end encrypted frames relayed
+// for five minutes, and a content-free wake-up push. Self-scoped like the
+// push-device routes: the handler tells a desktop (device token) from a phone
+// (a person's sign-in session) and binds every row to them.
+$remoteHandler = new \Whity\Api\RemoteApiHandler(
+    $tokenValidator,
+    new \Whity\Core\Remote\RemoteRelay($db->getPdo()),
+    $db->getPdo(),
+    \Whity\Core\Notification\Push\Native\NativePush::fromEnv($db->getPdo(), $_ENV, $logger),
+    $realtimeHub,
+    rtrim((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/') . '/.well-known/mercure',
+    null,
+    $logger,
+);
+$router->register('POST',   '/api/remote/desktop/codes',                 [$remoteHandler, 'storeCode'],       null);
+$router->register('GET',    '/api/remote/desktop/pairings',              [$remoteHandler, 'desktopPairings'], null);
+$router->register('POST',   '/api/remote/desktop/pairings/{id}/confirm', [$remoteHandler, 'confirm'],         null);
+$router->register('DELETE', '/api/remote/desktop/pairings/{id}',         [$remoteHandler, 'desktopRemove'],   null);
+$router->register('POST',   '/api/remote/desktop/push',                  [$remoteHandler, 'wake'],            null);
+$router->register('POST',   '/api/remote/phone/pairings',                [$remoteHandler, 'pair'],            null);
+$router->register('GET',    '/api/remote/phone/pairings',                [$remoteHandler, 'phonePairings'],   null);
+$router->register('DELETE', '/api/remote/phone/pairings/{id}',           [$remoteHandler, 'phoneRemove'],     null);
+$router->register('POST',   '/api/remote/frames',                        [$remoteHandler, 'postFrame'],       null);
+$router->register('GET',    '/api/remote/frames',                        [$remoteHandler, 'frames'],          null);
+$router->register('GET',    '/api/remote/subscribe',                     [$remoteHandler, 'subscribe'],       null);
 // Each person's status and keywords (WHIT-1499).
 $chatPersonal = new \Whity\Core\Chat\ChatPersonal($db->getPdo(), new \Whity\Core\Delegation\AwayService($db->getPdo()));
 $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core\Chat\ChatPushNotifier(
@@ -8244,6 +8281,8 @@ $chatHandler = new \Whity\Api\ChatApiHandler(
     new \Whity\Core\Chat\ChatLater($db->getPdo(), $chatService, $notificationDispatcher, $logger),
     // Commands that plugins add (WHIT-1503).
     new \Whity\Core\Chat\ChatCommands($pluginLoader, $roleChecker),
+    // The plugin topics a person's live-updates token opens (#2862).
+    $pluginLiveTopics,
 );
 // Whity's own events in the channels that asked for them (WHIT-1504), from the outbox.
 $chatEventPosts = new \Whity\Core\Chat\ChatEventPosts($db->getPdo(), $chatService, $chatRecordAccess, $chatStore, $auditLogger);
@@ -9066,6 +9105,12 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
+$router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'deleteCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('GET',    '/api/tasks/{task}/comments',          [$tasksHandler, 'comments'],        null, null, CorePermissions::TASKS_READ);
+$router->register('POST',   '/api/tasks/{task}/comments',          [$tasksHandler, 'addComment'],      null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/move',              [$tasksHandler, 'move'],            null, null, CorePermissions::TASKS_WRITE);
 // WHIT-754: the plugin MCP tools a workspace turned on as always-on.
 $mcpEnabledPluginAlwaysOn = static function (int $tenantId) use ($settingsService): array {
     $raw = (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::MCP_ALWAYS_ON_PLUGIN_TOOLS] ?? '');
@@ -9135,7 +9180,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 ))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
-$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())));
+$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
@@ -9464,6 +9509,16 @@ $mcpSplits = new \Whity\Mcp\Tools\McpSplits(
         }
         return $titles;
     },
+    // A plugin split's default list when its URL names none (`listMode: guided`).
+    static function () use ($authoredMcpTools): array {
+        $modes = [];
+        foreach ($authoredMcpTools->toolsets() as $toolset) {
+            if (($toolset['listMode'] ?? null) !== null) {
+                $modes[$toolset['id']] = $toolset['listMode'];
+            }
+        }
+        return $modes;
+    },
 );
 $mcpSplitTitle = static fn (string $split): ?string => $mcpSplits->titleOf($split);
 $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
@@ -9535,17 +9590,44 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
     ),
+    // /mcp?tools=guided (or a plugin split that asks for it): init and search,
+    // then each operation the caller may call as its own tool, with its own
+    // annotations, and no call_operation. What connector directories require.
+    guidedDispatcher: new Dispatcher(
+        $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
+            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'server/discover' => new DiscoverHandler(
+                'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
+            ),
+            'tools/list' => $mcpDiscovery->guidedListHandler($mcpToolsListHandler),
+            'tools/call' => $mcpDiscovery->guidedCallHandler(),
+        ])),
+        $tokenValidator,
+        $mcpRateLimiter,
+        $tenantMcpEnabled,
+        recordTokenUse: $mcpRecordTokenUse,
+        recordSignIn: $mcpRecordSignIn,
+    ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp', [$mcpProtectedResource, 'metadata']);
 $router->registerUnversioned('POST', '/mcp', [$mcpTransportHandler, 'handlePost']);
 $router->registerUnversioned('GET',  '/mcp', [$mcpTransportHandler, 'handleGet']);
 // WHIT-765: a split is its own OAuth resource, so its own metadata too.
-$router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{split:[a-z0-9][a-z0-9_.-]*}', static function (\Whity\Core\Request $request, array $params = []) use ($mcpSplits, $mcpProtectedResource): \Whity\Core\Response {
+$router->registerUnversioned('GET', '/.well-known/oauth-protected-resource/mcp/{split:[a-z0-9][a-z0-9_.-]*}', static function (\Whity\Core\Request $request, array $params = []) use ($mcpSplits, $mcpProtectedResource, $toolDeriver, $authoredMcpTools): \Whity\Core\Response {
     $split = (string) ($params['split'] ?? '');
     return $mcpSplits->toolsetsOf($split) === null
         ? \Whity\Core\Response::error('Not found', 404)
-        : $mcpProtectedResource->forSplit($split, $mcpSplits->titleOf($split))->metadata($request, $params);
+        : $mcpProtectedResource->forSplit(
+            $split,
+            $mcpSplits->titleOf($split),
+            // The split's areas and their access levels, for a consent screen's per-area choices.
+            static fn (): array => \Whity\Mcp\Auth\OAuth\ScopeCatalogue::build(
+                [...$toolDeriver->deriveTools(), ...$authoredMcpTools->toolObjects()],
+                $authoredMcpTools->toolsets(),
+                $mcpSplits->toolsetsOf($split) ?? [],
+            ),
+        )->metadata($request, $params);
 });
 // WHIT-819: a workspace agent as its own OAuth resource. Before the splits only
 // by reading order: `agents` is a reserved name, and a split has one segment.
@@ -9605,6 +9687,8 @@ $pluginLoader->setWalletIssuers($walletIssuers);
 $pluginLoader->setFeedDatasets($feedDatasets);
 // WHIT-1511: plugins' metrics for KPIs (SDK 1.221).
 $pluginLoader->setMetrics($metricRegistry);
+// #2862: plugins' live-updates topics (SDK 1.223).
+$pluginLoader->setLiveTopics($pluginLiveTopics);
 $walletIssuers->setWorkspaceGate($pluginLoader);
 // WHIT-1011: plugin SERVICE routes accept a client-credentials token from the
 // trusted issuer (SERVICE_TOKEN_ISSUER, else MCP_OAUTH_ISSUER) for a client on

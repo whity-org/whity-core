@@ -196,6 +196,7 @@ final class CoreApiSchemas
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
+            RemoteApiSchemas::routes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -5486,11 +5487,24 @@ final class CoreApiSchemas
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
+                'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
                 'due_date' => self::str(),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
+            'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
+            'TaskChecklistUpdateRequest' => self::object([
+                'text' => self::str(),
+                'done' => self::bool(),
+            ], []),
+            'TaskCommentRequest' => self::object(['body' => self::str()], ['body']),
+            'TaskMoveRequest' => self::object([
+                'board' => array_merge(self::str(), ['description' => 'The destination board of this workspace: a Taskaat project prefix, slug or id.']),
+                'section' => array_merge(self::str(), ['description' => 'A section id on the destination board. Without it the task lands with no section.']),
+                'column' => ['type' => 'string', 'enum' => ['todo', 'doing']],
+            ], ['board']),
+            'TaskActivityResponse' => self::dataEnvelope(['type' => 'object', 'additionalProperties' => true, 'description' => 'The task\'s activity thread as Taskaat returns it, newest first.']),
             'TaskReviewRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['accept', 'send_back']],
                 'note' => array_merge(self::str(), ['description' => 'Required to send back: what to change.']),
@@ -5728,7 +5742,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -5750,7 +5764,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
@@ -5765,7 +5779,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
@@ -5775,7 +5789,7 @@ final class CoreApiSchemas
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
@@ -14673,7 +14687,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -22162,6 +22176,50 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
+                'summary' => 'Add a checklist item to a task',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistAddRequest',
+                'responses' => [201 => self::jsonResponse('The task, with its checklist in `milestones`', 'TaskDetailResponse'), 422 => self::errorResponse('No text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Rename, tick or untick a checklist item',
+                'description' => '`index` is the item\'s position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item'), 422 => self::errorResponse('Nothing to change')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Delete a checklist item',
+                'description' => 'Items after it move up one position.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/tasks/{task}/comments', 'tasks:read', [
+                'summary' => 'List a task\'s comments and activity',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 404 => self::errorResponse('No such task')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/comments', 'tasks:write', [
+                'summary' => 'Add a comment to a task',
+                'description' => 'Comments cannot be edited or deleted afterwards. They are written under the signed-in person\'s name.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskCommentRequest',
+                'responses' => [201 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 422 => self::errorResponse('No comment text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/move', 'tasks:write', [
+                'summary' => 'Move a task to another board of the workspace, and a column on it',
+                'description' => 'The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskMoveRequest',
                 'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/{task}/review', 'tasks:write', [

@@ -189,6 +189,17 @@ final class SettingsRegistry
     // Default '30' (owner 2026-11-17). '0' means no trial: the workspace is
     // read-only until it is paid. Read only when `workspaces.additional_plan` is set.
     public const WORKSPACES_ADDITIONAL_TRIAL_DAYS = 'workspaces.additional_trial_days';
+
+    // Whether a person's FIRST owned workspace also starts on
+    // `workspaces.additional_plan` in its trial. Global/operator-level.
+    // For a deployment that sells one product with no free tier: a new
+    // customer tries it first and is asked to pay when the trial ends,
+    // instead of paying before they have seen it. Covers both ways a
+    // workspace is made (creating one while signed in, and the "no
+    // workspace yet" step after a federated sign-in). Default 'false':
+    // the first workspace starts on `billing.default_plan`, as before.
+    // Read only when `workspaces.additional_plan` is set.
+    public const WORKSPACES_FIRST_TRIAL = 'workspaces.first_trial';
     // Password sign-in on this server (WHIT-1168). Global/operator-level. When
     // 'false', people sign in and sign up only through the operator's identity
     // provider (app.whity.dev: Whity ID): password sign-in, reset, registration
@@ -1256,6 +1267,7 @@ final class SettingsRegistry
         self::HANDLES_RESERVED,
         self::WORKSPACES_ADDITIONAL_PLAN,
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS,
+        self::WORKSPACES_FIRST_TRIAL,
         self::PASSWORD_SIGN_IN,
         self::EMAIL_CODE_SIGN_IN,
         self::STORAGE_DRIVER,
@@ -1545,6 +1557,7 @@ final class SettingsRegistry
         self::HANDLES_RESERVED => '',
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',
+        self::WORKSPACES_FIRST_TRIAL => 'false',
         self::PASSWORD_SIGN_IN => 'true',
         self::EMAIL_CODE_SIGN_IN => 'false',
         // 72 hours (3 days). A native client offline longer than this must
@@ -2180,6 +2193,7 @@ final class SettingsRegistry
             self::HANDLES_RESERVED => self::validateReservedHandles($value),
             self::WORKSPACES_ADDITIONAL_PLAN => self::validatePlanKey($value),
             self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_ADDITIONAL_TRIAL_DAYS, 0, 90),
+            self::WORKSPACES_FIRST_TRIAL => self::validateBoolean($value, self::WORKSPACES_FIRST_TRIAL),
             self::PASSWORD_SIGN_IN => self::validateBoolean($value, self::PASSWORD_SIGN_IN),
             self::EMAIL_CODE_SIGN_IN => self::validateBoolean($value, self::EMAIL_CODE_SIGN_IN),
             self::AUTH_DESKTOP_LOGIN_MAX_HOURS => self::validateDesktopLoginMaxHours($value),

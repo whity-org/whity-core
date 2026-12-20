@@ -14,7 +14,7 @@ use Whity\Database\Database;
  * reader's language.
  *
  * - `display_names`: a JSON object of language code to name, such as
- *   `{"en": "Nuqta", "ar": "نقطة"}`; null when the provider has only its
+ *   `{"en": "Orbit", "ar": "مدار"}`; null when the provider has only its
  *   `display_name`, which stays the name for older clients.
  * - `icon_url`: an https address or a path on this site; null for the
  *   built-in icon.

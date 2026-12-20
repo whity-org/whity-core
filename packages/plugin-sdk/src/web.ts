@@ -1,0 +1,251 @@
+/**
+ * Plugin web extensions: a plugin's own React screens, compiled into the host
+ * web app and rendered inside its shell.
+ *
+ * WHY BUILD TIME. A plugin that runs PHP on the server is already an
+ * operator's install-wide decision (VERIFIED-PLUGINS-SECURITY.md, decision 2).
+ * Its web half takes the same road: the plugin ships a `web/` folder, the web
+ * build (`web/scripts/plugin-web-extensions.mjs`) finds it under `plugins/`
+ * and compiles it into the same Next.js app. Nothing is fetched or evaluated at
+ * run time, so decision 1 (no publishers' same-origin JavaScript loaded at run
+ * time) holds. What it buys is a screen that IS the host app: the same React
+ * tree, `@whity/ui`, the sidebar, Ctrl+K, the phone layout, Arabic and Larger
+ * text. A core release reaches the plugin's screens by rebuilding the web app
+ * on the new tag.
+ *
+ * THE CONTRACT. A plugin's `web/whity-web-extension.tsx` default-exports
+ * {@link defineWebExtension}'s result. Each screen is keyed by a feature id the
+ * plugin's PHP `getFrontendFeatures()` declares (normally `screen: 'custom'`).
+ * The server still decides who sees the feature: a screen whose feature isn't
+ * in the caller's permission-filtered list never renders. A screen owns every
+ * address under `/admin/x/<feature id>/…` and reads the rest of the path from
+ * {@link WhityHost.path}.
+ *
+ * A screen talks to the host only through {@link useWhityHost}. It never
+ * imports the web app's own modules (`@/…`), so the host can change its
+ * internals without breaking a plugin. `react` and `@whity/ui` come from the
+ * host's install.
+ */
+import { createContext, createElement, useContext, type ComponentType, type ReactNode } from 'react';
+import type { PluginFeature } from './blocks';
+import type { LocalizedText } from './localized';
+
+/** The person using the screen, as the host knows them. */
+export interface WhityHostUser {
+  id: number;
+  email: string;
+  /** Null until the host has read the person's profile. */
+  displayName: string | null;
+  /** The workspace the person is working in. */
+  workspaceId: number;
+}
+
+/** How a toast reads. */
+export type WhityToastTone = 'success' | 'error' | 'warning' | 'info';
+
+/** What the host gives a plugin screen. */
+export interface WhityHost {
+  /** The signed-in person, or null while the host is still finding out. */
+  user: WhityHostUser | null;
+  /** The reading language's code, such as `en` or `ar`. */
+  language: string;
+  /** The page's direction. Use logical CSS properties rather than branching on it where you can. */
+  direction: 'ltr' | 'rtl';
+  /** True when the person holds the permission. The server still checks every request. */
+  can: (permission: string) => boolean;
+  /**
+   * A request with the person's session, on the host's own origin (`/api/v1/…`).
+   * Never throws on a status: read `response.ok`.
+   */
+  request: (path: string, init?: RequestInit) => Promise<Response>;
+  /** Show a toast. */
+  toast: (message: string, tone?: WhityToastTone) => void;
+  /** The text of a bilingual value in the reading language, falling back to the other one. */
+  text: (value: LocalizedText | string | null | undefined) => string;
+  /** `/admin/x/<feature id>`: the address the screen lives at. */
+  basePath: string;
+  /** The path segments after {@link basePath}, decoded. Empty on the screen's first page. */
+  path: readonly string[];
+  /** The address's query (`?course=12`). Change it with {@link navigate}: `navigate('?course=12')`. */
+  search: URLSearchParams;
+  /**
+   * Go to another page. A path that starts with `/` is an address in the app;
+   * any other is relative to {@link basePath}, so `navigate('12')` opens
+   * `/admin/x/<feature id>/12` and `navigate('')` the screen's first page.
+   */
+  navigate: (to: string, options?: { replace?: boolean }) => void;
+  /** The address {@link navigate} would go to, for links. */
+  href: (to: string) => string;
+  /**
+   * The address of a file from the plugin's `web/public/` folder, which the
+   * build serves at `/plugin-assets/<Plugin>/`: `host.asset('scan/zbar.wasm')`.
+   */
+  asset: (file: string) => string;
+}
+
+/** Props every plugin web screen receives. */
+export interface WebExtensionScreenProps {
+  /** The feature this screen renders, as the server described it to this person. */
+  feature: PluginFeature;
+}
+
+/** A plugin web screen. */
+export type WebExtensionScreen = ComponentType<WebExtensionScreenProps>;
+
+/**
+ * A row the plugin adds to Ctrl+K's Actions, such as "New exam". It only opens
+ * a page: like every palette action, it creates, sends or decides nothing on
+ * its own. It is listed only for people who have its feature (the server's
+ * permission-filtered list) and, when it names one, its permission.
+ */
+export interface WebExtensionAction {
+  /** Unique within the plugin, kebab-case: `new-exam`. */
+  id: string;
+  /** The feature it belongs to; the action is listed only when that feature is. */
+  feature: string;
+  /** What the row says, in English and Arabic. */
+  label: LocalizedText;
+  /** One line under it, optional. */
+  hint?: LocalizedText;
+  /** More words it answers to, any language. Both languages of `label` always count. */
+  keywords?: readonly string[];
+  /**
+   * Where it goes: relative to the feature (`new` opens
+   * `/admin/x/<feature>/new`) or an app address starting with `/`.
+   */
+  to: string;
+  /** A permission the person must also hold, such as `learnco_exams:write`. */
+  permission?: string;
+  /** A Tabler icon name, such as `file-plus`. */
+  icon?: string;
+}
+
+/** A plugin's web extension. */
+export interface WebExtension {
+  /** The plugin's name, as its PHP `getName()` answers. */
+  plugin: string;
+  /** Screens by the feature id they render. */
+  screens: Readonly<Record<string, WebExtensionScreen>>;
+  /** Rows for Ctrl+K's Actions (optional). */
+  actions?: readonly WebExtensionAction[];
+}
+
+const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
+
+/**
+ * Declare a plugin's web extension. Checks the shape at once, so a mistake
+ * fails the build that compiles it rather than a screen at run time.
+ */
+export function defineWebExtension(extension: WebExtension): WebExtension {
+  if (typeof extension.plugin !== 'string' || extension.plugin.trim() === '') {
+    throw new Error('defineWebExtension: `plugin` must name the plugin.');
+  }
+  const ids = Object.keys(extension.screens ?? {});
+  if (ids.length === 0) {
+    throw new Error(`defineWebExtension(${extension.plugin}): declare at least one screen.`);
+  }
+  for (const id of ids) {
+    if (!FEATURE_ID.test(id)) {
+      throw new Error(
+        `defineWebExtension(${extension.plugin}): '${id}' is not a feature id (lowercase letters, digits and hyphens).`
+      );
+    }
+    if (typeof extension.screens[id] !== 'function' && typeof extension.screens[id] !== 'object') {
+      throw new Error(`defineWebExtension(${extension.plugin}): screen '${id}' is not a component.`);
+    }
+  }
+
+  const actions = extension.actions ?? [];
+  const actionIds = new Set<string>();
+  for (const action of actions) {
+    const where = `defineWebExtension(${extension.plugin}) action '${String(action?.id)}'`;
+    if (typeof action?.id !== 'string' || !FEATURE_ID.test(action.id) || actionIds.has(action.id)) {
+      throw new Error(`${where}: id must be a unique kebab-case name.`);
+    }
+    actionIds.add(action.id);
+    if (typeof action.feature !== 'string' || !FEATURE_ID.test(action.feature)) {
+      throw new Error(`${where}: feature must be a feature id.`);
+    }
+    const label = action.label ?? {};
+    if (!(label.en ?? '').trim() || !(label.ar ?? '').trim()) {
+      throw new Error(`${where}: label needs both English and Arabic.`);
+    }
+    if (typeof action.to !== 'string') {
+      throw new Error(`${where}: to must be a path.`);
+    }
+  }
+
+  return Object.freeze({
+    plugin: extension.plugin,
+    screens: Object.freeze({ ...extension.screens }),
+    actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
+  });
+}
+
+const WhityHostContext = createContext<WhityHost | null>(null);
+
+/** Provided by the host around every plugin web screen. Plugins don't render it. */
+export function WhityHostProvider({ host, children }: { host: WhityHost; children?: ReactNode }) {
+  return createElement(WhityHostContext.Provider, { value: host }, children);
+}
+
+/** The host, inside a plugin web screen. */
+export function useWhityHost(): WhityHost {
+  const host = useContext(WhityHostContext);
+  if (host === null) {
+    throw new Error('useWhityHost() is only available inside a plugin web screen the host renders.');
+  }
+  return host;
+}
+
+/**
+ * The relative-path rule {@link WhityHost.navigate} follows, shared so the host
+ * and tests agree: `/x` stays as it is, `?a=1` changes only the query of the
+ * page the screen is on (`currentPath`, when given and under `basePath`),
+ * anything else hangs off `basePath`.
+ */
+export function resolveExtensionHref(basePath: string, to: string, currentPath?: string | null): string {
+  if (to.startsWith('/')) {
+    return to;
+  }
+  if (to.startsWith('?')) {
+    const here =
+      currentPath && (currentPath === basePath || currentPath.startsWith(`${basePath}/`)) ? currentPath : basePath;
+    return `${here}${to}`;
+  }
+  const trimmed = to.replace(/^\.\/?/, '').replace(/^\/+/, '');
+  return trimmed === '' ? basePath : `${basePath}/${trimmed}`;
+}
+
+/** How a plugin screen sits in the staff shell. */
+export interface ScreenLayoutProps {
+  /**
+   * `'full'` takes the whole width of the content area instead of the
+   * reading width (as the calendar does). Use it for wide tables, boards and
+   * side-by-side editors.
+   */
+  width?: 'full';
+  /**
+   * Hide the sidebar, top bar, banners and phone tab bar while this screen is
+   * showing, for work that needs the whole window: composing a paper,
+   * scanning, a letter editor. Implies full width. The screen must give the
+   * person its own way back (a Back or Done button), because the menu is gone.
+   */
+  focus?: boolean;
+}
+
+/**
+ * Render anywhere in a plugin screen to change how the shell lays it out. It
+ * is a hidden marker the shell's CSS reads, so the layout follows the screen:
+ * it applies while the marker is mounted and goes away with it, including on
+ * a sub-address of the same screen. Printing (window.print()) always hides
+ * the shell; hide the screen's own controls with Tailwind's `print:hidden`.
+ */
+export function ScreenLayout({ width, focus }: ScreenLayoutProps) {
+  return createElement('span', {
+    hidden: true,
+    'data-whity-screen-layout': '',
+    'data-full-width': width === 'full' || focus ? '' : undefined,
+    'data-whity-focus': focus ? '' : undefined,
+  });
+}
