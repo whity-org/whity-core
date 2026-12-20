@@ -98,6 +98,27 @@ export default defineWebExtension({
 
 A row shows only for people who have its feature (the server's permission-filtered list) and, when it names one, its permission. Its label needs both English and Arabic, and it answers to the words of both.
 
+## Layout, focus and printing
+
+A screen sits in the content area at the reading width, under the top bar and
+beside the sidebar. Render `ScreenLayout` anywhere in it to change that:
+
+```tsx
+import { ScreenLayout } from '@whity/plugin-sdk/web';
+
+<ScreenLayout width="full" />   // the whole width, like the calendar
+<ScreenLayout focus />          // no sidebar, top bar, banners or phone tab bar
+```
+
+It is a hidden marker the shell's CSS reads, so it follows what is on the
+page: put it in the compose sub-page only and the list keeps the menu. A
+focus screen must give the person its own way back (a Back or Done button).
+
+Printing any page hides the shell's chrome and lets the content run across
+pages, so a print view only has to call `window.print()`. Hide the screen's
+own buttons with Tailwind's `print:hidden`, and use `print:` classes for
+anything that should look different on paper.
+
 ## Addresses
 
 A screen owns every address under its feature: `/admin/x/learnco-exams`, `/admin/x/learnco-exams/12`, `/admin/x/learnco-exams/12/print`. Each one can be linked, bookmarked and reloaded. Drive the view from `host.path` rather than local state.
