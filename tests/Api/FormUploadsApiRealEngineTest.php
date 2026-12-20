@@ -799,6 +799,21 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertTrue($this->storage->exists($reference));
     }
 
+    /**
+     * A long checklist (20 questions, several files each) fits in one sitting:
+     * the old limit of 20 an hour refused the 21st file halfway through a step.
+     */
+    public function testAPersonCanAttachMoreThanTwentyFilesInAnHour(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+
+        for ($i = 0; $i < 25; $i++) {
+            $this->upload($formId, self::PAPER . $i);
+        }
+
+        self::assertSame(25, $this->countRows('form_uploads', self::TENANT));
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     /**

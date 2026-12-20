@@ -187,6 +187,33 @@ describe('unsent answers', () => {
     expect(screen.getByText(/You started this earlier/)).toBeTruthy();
   });
 
+  it('says files are not kept in a draft, and which to attach again', async () => {
+    const paper = {
+      field_key: 'paper',
+      field_type: 'file',
+      label: { en: 'Signed paper' },
+      help_text: null,
+      is_required: false,
+      options: [],
+      multi_valued: false,
+      position: 2,
+    };
+    rendered.fields.push(paper);
+    rendered.sections[0].field_keys.push('paper');
+    try {
+      serve(200, { data: { supplier: 'Example Mill' }, step: 0, updated_at: '2026-11-05 08:00:00' });
+
+      await open();
+
+      expect(screen.getByTestId('draft-files-note').textContent).toBe(
+        'Files aren’t kept in a draft. Attach them again before you send: Signed paper.'
+      );
+    } finally {
+      rendered.fields.pop();
+      rendered.sections[0].field_keys.pop();
+    }
+  });
+
   it('saves nothing just for opening the form', async () => {
     serve(200);
 
