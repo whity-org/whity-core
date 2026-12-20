@@ -1261,6 +1261,10 @@
     "en": "Check whether a newer Whity release is available",
     "ar": "مقارنة الإصدار الحالي بأحدث إصدار"
   },
+  "get_api_platform_version_preflight": {
+    "en": "See what updating Whity to a version would do",
+    "ar": "عرض ما سيحدث عند تحديث Whity إلى إصدار"
+  },
   "get_api_plugins": {
     "en": "List all plugins",
     "ar": "عرض الإضافات"
