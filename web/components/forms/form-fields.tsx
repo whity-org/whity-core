@@ -342,10 +342,10 @@ function FileField({
 
       {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
 
-      {!busy && value !== undefined && (() => {
+      {!busy && (attached !== null || value !== undefined) && (() => {
         // This visit's upload, or one a draft brought back (WHIT-1684). A file that
         // is attached always says so, even when its name isn't known here.
-        const file = attached ?? (known?.[value] !== undefined ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 } : null);
+        const file = attached ?? (value !== undefined && known?.[value] !== undefined ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 } : null);
 
         return (
           <p className="text-xs text-muted-foreground" data-testid={`${id}-attached`}>

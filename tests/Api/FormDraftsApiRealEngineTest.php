@@ -182,7 +182,8 @@ final class FormDraftsApiRealEngineTest extends TestCase
 
         self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
         $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
-        self::assertSame(['supplier' => 'Example Mill', 'paper' => $key], $read['data']);
+        // Order-free: PostgreSQL's JSONB keeps its own key order.
+        self::assertEquals(['supplier' => 'Example Mill', 'paper' => $key], $read['data']);
         self::assertSame([$key => ['filename' => 'signed.pdf', 'byte_size' => 2048]], $read['files']);
     }
 
@@ -224,7 +225,7 @@ final class FormDraftsApiRealEngineTest extends TestCase
         $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Example Mill', 'paper' => $key]]);
 
         // Sent with another submission, so the draft can no longer hold it.
-        $this->pdo->exec("UPDATE form_uploads SET claimed_at = NOW(), submission_id = 1");
+        $this->pdo->exec("UPDATE form_uploads SET claimed_at = NOW()");
 
         $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
         self::assertSame(['supplier' => 'Example Mill'], $read['data']);
