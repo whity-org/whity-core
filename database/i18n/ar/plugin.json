@@ -126,6 +126,7 @@
         "blocks.secretField.saved": "تم الحفظ. لن تُعرض مرة أخرى.",
         "blocks.secretField.saving": "جارٍ الحفظ…",
         "blocks.select.placeholder": "اختر {label}",
+        "blocks.selector.all": "الكل",
         "blocks.timeline.empty": "لم تُسجَّل أي أحداث.",
         "blocks.unsupported": "كتلة غير مدعومة: {type}",
         "crud.capability.forbidden.create": "لا تملك صلاحية إنشاء سجلات هنا.",

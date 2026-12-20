@@ -188,6 +188,34 @@ final class PluginLoaderDataBoundBlocksTest extends TestCase
                     ],
                 ]],
             ],
+            // #2861: cascading selectors. The child selector's `params` narrow
+            // its own owned `source` from the parent's value; both sources go
+            // through the same ownership + versioning walk, and the cascade
+            // props (`params`, `defaultField`, `syncToUrl`, `allowAll`) are
+            // served to the renderer untouched.
+            [
+                'id' => 'x-cascade',
+                'label' => 'X Cascade',
+                'screen' => 'blocks',
+                'requiredPermission' => 'x:view',
+                'blocks' => [
+                    [
+                        'type' => 'selector', 'name' => 'term', 'label' => 'Term',
+                        'source' => '/api/x/rows?kind=term', 'valueField' => 'id', 'labelField' => 'name',
+                        'defaultField' => 'is_current', 'syncToUrl' => true,
+                    ],
+                    [
+                        'type' => 'selector', 'name' => 'faculty', 'label' => 'Faculty',
+                        'source' => '/api/x/rows?kind=faculty', 'valueField' => 'id', 'labelField' => 'name',
+                        'params' => [['param' => 'term', 'from' => 'term']], 'allowAll' => true,
+                    ],
+                    [
+                        'type' => 'dataTable', 'source' => '/api/x/rows',
+                        'columns' => [['key' => 'id', 'label' => 'ID']],
+                        'params' => [['param' => 'faculty', 'from' => 'faculty']],
+                    ],
+                ],
+            ],
             // Sibling static feature: must be unaffected by data-bound logic.
             [
                 'id' => 'x-static',
@@ -298,6 +326,27 @@ PHP);
                     ],
                 ]],
             ],
+            // #2861: a cascading selector is still a data-bound block. Its
+            // parent is owned, its own `params` are fine, and its `source` is
+            // a route this plugin never registered — `params` must not be a
+            // way round the ownership gate.
+            [
+                'id' => 'y-foreign-cascade',
+                'label' => 'Y Foreign Cascade',
+                'screen' => 'blocks',
+                'requiredPermission' => 'y:view',
+                'blocks' => [
+                    [
+                        'type' => 'selector', 'name' => 'term', 'label' => 'Term',
+                        'source' => '/api/y/own', 'valueField' => 'id', 'labelField' => 'name',
+                    ],
+                    [
+                        'type' => 'selector', 'name' => 'faculty', 'label' => 'Faculty',
+                        'source' => '/api/other/thing', 'valueField' => 'id', 'labelField' => 'name',
+                        'params' => [['param' => 'term', 'from' => 'term']],
+                    ],
+                ],
+            ],
             // VALID sibling: must survive even though the above is dropped.
             [
                 'id' => 'y-static',
@@ -370,6 +419,41 @@ PHP);
 
         $this->assertArrayHasKey('x-filtered', $byId, 'A filtered source on an owned route must be served');
         $this->assertSame('/api/v1/x/rows?status=pending', $byId['x-filtered']['blocks'][0]['source']);
+    }
+
+    /**
+     * #2861: cascading selectors on owned routes are served, each selector's
+     * `source` versioned like any data-bound block's, and the cascade props
+     * reach the renderer as written.
+     */
+    public function testCascadingSelectorsOnOwnedRoutesAreServedAndVersioned(): void
+    {
+        [$loader] = $this->loadDir(self::$ownedSourceDir, new Router('/v1'));
+
+        $byId = array_column($loader->getFrontendFeatures(), null, 'id');
+
+        $this->assertArrayHasKey('x-cascade', $byId, 'Cascading selectors over owned routes must be served');
+        [$term, $faculty, $table] = $byId['x-cascade']['blocks'];
+        $this->assertSame('/api/v1/x/rows?kind=term', $term['source']);
+        $this->assertSame('is_current', $term['defaultField']);
+        $this->assertTrue($term['syncToUrl']);
+        $this->assertSame('/api/v1/x/rows?kind=faculty', $faculty['source']);
+        $this->assertSame([['param' => 'term', 'from' => 'term']], $faculty['params']);
+        $this->assertTrue($faculty['allowAll']);
+        $this->assertSame('/api/v1/x/rows', $table['source']);
+    }
+
+    /**
+     * #2861: `params` on a selector narrow an owned source; they never make a
+     * foreign one acceptable. The feature is dropped fail-closed.
+     */
+    public function testCascadingSelectorWithAForeignSourceDropsTheFeature(): void
+    {
+        [$loader] = $this->loadDir(self::$foreignSourceDir, new Router('/v1'));
+
+        $ids = array_column($loader->getFrontendFeatures(), 'id');
+        $this->assertNotContains('y-foreign-cascade', $ids);
+        $this->assertContains('y-static', $ids, 'A sibling feature must survive the drop');
     }
 
     /**

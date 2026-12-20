@@ -39,7 +39,7 @@
  */
 
 import { useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
 import { resolvePluginScreen, type PluginScreenComponent } from '@/lib/plugin-ui-registry';
 import { isWebExtensionScreen } from '@/lib/plugin-web-extensions';
@@ -74,6 +74,8 @@ export default function PluginRecordPage() {
   // key may be a slug, a uuid, or anything else its resource uses) and every
   // consumer wants the value, not its transport form.
   const recordId = decodeURIComponent(rawRecordId ?? '');
+  // #2861: the record screen's selectors keep their values in the URL too.
+  const urlQuery = useSearchParams()?.toString() ?? '';
 
   const router = useRouter();
   // The `plugin` domain, not `admin`: this is the host every plugin feature
@@ -204,7 +206,7 @@ export default function PluginRecordPage() {
             the SDK's reserved `{record}` name, so a `dataRecord` declaring
             `source: '/api/x/things/{record}'` resolves it — and every sibling
             block reading that record's fields follows, with no new vocabulary. */}
-        <BlockRenderer blocks={feature.blocks ?? []} record={recordId} />
+        <BlockRenderer blocks={feature.blocks ?? []} record={recordId} urlQuery={urlQuery} />
       </div>
     );
   }

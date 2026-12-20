@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.231
+
+CASCADING SELECTORS, A DEFAULT AND THE URL (#2861): a `selector` now takes the same optional `params` as the data-bound blocks, so one selector can narrow its own owned `source` from another's value (term, then faculty, then programme). Picking a different parent clears every selection that depends on it. `defaultField` names a row field whose truthy value marks the option chosen before any click (the current term), and `default` is a fixed value instead; a selector takes one or the other. `syncToUrl` (on by default on feature screens) keeps the selection in a query param named after the selector and reads it on load, so `/admin/x/{screen}?term=2026-1&faculty=12` opens the screen already filtered and a row action's `href` can link to it. `allowAll` adds an "All" option, in the reader's language, that clears the filter. The validator refuses `default` with `defaultField`, an empty one of either, and a selector whose `params` read its own selection. `source` is ownership-checked exactly as before; only the whitelisted query params interpolate.
+
+Purely additive: five new optional props on `selector`; a selector without them behaves as before.
+
 ## 1.228
 
 CONNECTED AI APPS (WHIT-1670): `Mcp\McpConnections::apps()` lists the AI apps people connected to the workspace over MCP, one row per person and app, recorded the first time the app used a token: what it calls itself ("Claude"), how it signs in, the MCP address it last used, when it was first and last seen, and whether a person removed its access. A plugin can show "Claude connected" on its own pages. New events `mcp.app.connected` and `mcp.app.revoked`. People see and remove apps through core's `/api/mcp/apps` routes; a removed app is refused until it signs in again (migration 460). Also documented, with no new types: the toolset declaration keys `guided`, `writesNeedApproval` and `toolListLimit` on `PluginMcpToolsetsInterface`.
