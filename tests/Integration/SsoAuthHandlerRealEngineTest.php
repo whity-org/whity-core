@@ -314,15 +314,15 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         // WHIT-1595: a white-labelled Whity ID says its own name in each
         // language, with its own icon; display_name stays for older clients.
         (new IdentityProviderRepository($this->pdo))->update($this->providerId, 0, [
-            'display_name' => 'Nuqta',
-            'display_names' => '{"ar":"نقطة","en":"Nuqta"}',
-            'icon_url' => '/brand/nuqta.svg',
+            'display_name' => 'Orbit',
+            'display_names' => '{"ar":"مدار","en":"Orbit"}',
+            'icon_url' => '/brand/orbit.svg',
         ]);
         $res = $this->handler->providers(new Request('GET', '/api/v1/auth/sso/providers', [], ''));
         $body = json_decode($res->getBody(), true);
-        self::assertSame('Nuqta', $body['data'][0]['display_name']);
-        self::assertSame(['ar' => 'نقطة', 'en' => 'Nuqta'], $body['data'][0]['display_names']);
-        self::assertSame('/brand/nuqta.svg', $body['data'][0]['icon_url']);
+        self::assertSame('Orbit', $body['data'][0]['display_name']);
+        self::assertSame(['ar' => 'مدار', 'en' => 'Orbit'], $body['data'][0]['display_names']);
+        self::assertSame('/brand/orbit.svg', $body['data'][0]['icon_url']);
     }
 
     public function testAProviderWithoutABrandStillListsTheFieldsEmpty(): void

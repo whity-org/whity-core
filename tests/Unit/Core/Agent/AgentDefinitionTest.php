@@ -16,13 +16,13 @@ final class AgentDefinitionTest extends TestCase
             'name'     => '  Finance clerk ',
             'name_ar'  => 'موظف المالية',
             'tone'     => 'formal',
-            'toolsets' => ['core.billing', 'core.documents.*', 'core.billing', 'elmak.collections'],
+            'toolsets' => ['core.billing', 'core.documents.*', 'core.billing', 'learnco.collections'],
             'grant'    => ['documents:issue' => 'ask', 'billing:view' => 'allow'],
         ]);
 
         self::assertSame([], $errors);
         self::assertSame('Finance clerk', $fields['name']);
-        self::assertSame(['core.billing', 'core.documents.*', 'elmak.collections'], $fields['toolsets']);
+        self::assertSame(['core.billing', 'core.documents.*', 'learnco.collections'], $fields['toolsets']);
         self::assertSame(['billing:view' => 'allow', 'documents:issue' => 'ask'], $fields['grant']);
     }
 
@@ -48,7 +48,7 @@ final class AgentDefinitionTest extends TestCase
         yield 'grant key' => [['name' => 'x', 'grant' => ['issue documents' => 'ask']]];
         yield 'grant as list' => [['name' => 'x', 'grant' => ['ask']]];
         yield 'a write starting Allowed' => [['name' => 'x', 'grant' => ['documents:issue' => 'allow']]];
-        yield 'a plugin write starting Allowed' => [['name' => 'x', 'grant' => ['elmak_invoices:send' => 'allow']]];
+        yield 'a plugin write starting Allowed' => [['name' => 'x', 'grant' => ['learnco_invoices:send' => 'allow']]];
     }
 
     /**

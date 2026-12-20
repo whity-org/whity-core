@@ -36,7 +36,7 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
         $this->pdo = new PDO('sqlite::memory:');
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->exec(
-            'CREATE TABLE keyhub_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL,
+            'CREATE TABLE northwind_orders (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL,
                 ref TEXT, status TEXT, total INTEGER, paid BOOLEAN)'
         );
         $this->savedServices = $GLOBALS['whity_services'] ?? [];
@@ -159,12 +159,12 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
     {
         $pdo = $this->pdo;
 
-        return new HostWorkspaceTables('KeyHub', ['keyhub_orders'], static fn (): PDO => $pdo, static fn (): ?int => $workspace);
+        return new HostWorkspaceTables('Northwind', ['northwind_orders'], static fn (): PDO => $pdo, static fn (): ?int => $workspace);
     }
 
     public function testADeclaringPluginGetsOnlyWhatItDeclared(): void
     {
-        $scope = new HostPluginScope(self::plugin('KeyHub', [Service::HTTP, Service::DATABASE], ['keyhub_orders']));
+        $scope = new HostPluginScope(self::plugin('Northwind', [Service::HTTP, Service::DATABASE], ['northwind_orders']));
 
         $scope->http();
         self::assertInstanceOf(HostWorkspaceTables::class, $scope->database());
@@ -186,7 +186,7 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
     #[DataProvider('undeclared')]
     public function testEveryUndeclaredServiceIsRefused(string $service): void
     {
-        $scope = new HostPluginScope(self::plugin('KeyHub', [Service::HTTP]));
+        $scope = new HostPluginScope(self::plugin('Northwind', [Service::HTTP]));
 
         $this->expectException(ServiceNotDeclared::class);
         $scope->{$service}();
@@ -203,21 +203,21 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
 
     public function testTablesThatAreNotThePluginsAreDropped(): void
     {
-        $first = self::plugin('KeyHub', [Service::DATABASE], ['keyhub_orders', 'users', 'Bad-Name', 'tenants']);
-        $second = self::plugin('Copycat', [Service::DATABASE, 'root'], ['keyhub_orders', 'copycat_rows']);
+        $first = self::plugin('Northwind', [Service::DATABASE], ['northwind_orders', 'users', 'Bad-Name', 'tenants']);
+        $second = self::plugin('Copycat', [Service::DATABASE, 'root'], ['northwind_orders', 'copycat_rows']);
 
         $dropped = PluginCapabilities::register($first);
         self::assertCount(3, $dropped);
-        self::assertSame(['services' => [Service::DATABASE], 'tables' => ['keyhub_orders']], PluginCapabilities::of('KeyHub'));
+        self::assertSame(['services' => [Service::DATABASE], 'tables' => ['northwind_orders']], PluginCapabilities::of('Northwind'));
 
         $dropped = PluginCapabilities::register($second);
-        self::assertContains("table 'keyhub_orders' was declared first by KeyHub", $dropped);
+        self::assertContains("table 'northwind_orders' was declared first by Northwind", $dropped);
         self::assertContains("unknown service 'root'", $dropped);
         self::assertSame(['services' => [Service::DATABASE], 'tables' => ['copycat_rows']], PluginCapabilities::of('Copycat'));
 
-        PluginCapabilities::forget('KeyHub');
+        PluginCapabilities::forget('Northwind');
         PluginCapabilities::register($second);
-        self::assertSame(['services' => [Service::DATABASE], 'tables' => ['keyhub_orders', 'copycat_rows']], PluginCapabilities::of('Copycat'));
+        self::assertSame(['services' => [Service::DATABASE], 'tables' => ['northwind_orders', 'copycat_rows']], PluginCapabilities::of('Copycat'));
     }
 
     public function testEveryCallStaysInTheWorkspace(): void
@@ -225,37 +225,37 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
         $one = $this->tables(1);
         $two = $this->tables(2);
 
-        $id = $one->insert('keyhub_orders', ['ref' => 'A-1', 'status' => 'open', 'total' => 100, 'paid' => false]);
+        $id = $one->insert('northwind_orders', ['ref' => 'A-1', 'status' => 'open', 'total' => 100, 'paid' => false]);
         self::assertNotNull($id);
-        $two->insert('keyhub_orders', ['ref' => 'B-1', 'status' => 'open', 'total' => 5, 'paid' => true]);
+        $two->insert('northwind_orders', ['ref' => 'B-1', 'status' => 'open', 'total' => 5, 'paid' => true]);
 
-        self::assertSame(1, $one->count('keyhub_orders'));
-        self::assertSame('A-1', $one->first('keyhub_orders', ['status' => 'open'])['ref'] ?? null);
-        self::assertNull($one->first('keyhub_orders', ['ref' => 'B-1']));
+        self::assertSame(1, $one->count('northwind_orders'));
+        self::assertSame('A-1', $one->first('northwind_orders', ['status' => 'open'])['ref'] ?? null);
+        self::assertNull($one->first('northwind_orders', ['ref' => 'B-1']));
 
         // Workspace 1 cannot touch workspace 2's row, even by its id.
-        $twoId = (int) $this->scalar("SELECT id FROM keyhub_orders WHERE ref = 'B-1'");
-        self::assertSame(0, $one->update('keyhub_orders', ['status' => 'void'], ['id' => $twoId]));
-        self::assertSame(0, $one->delete('keyhub_orders', ['id' => $twoId]));
-        self::assertSame('open', $two->first('keyhub_orders', ['id' => $twoId])['status'] ?? null);
+        $twoId = (int) $this->scalar("SELECT id FROM northwind_orders WHERE ref = 'B-1'");
+        self::assertSame(0, $one->update('northwind_orders', ['status' => 'void'], ['id' => $twoId]));
+        self::assertSame(0, $one->delete('northwind_orders', ['id' => $twoId]));
+        self::assertSame('open', $two->first('northwind_orders', ['id' => $twoId])['status'] ?? null);
 
-        self::assertSame(1, $one->update('keyhub_orders', ['status' => 'paid', 'paid' => true], ['ref' => 'A-1']));
-        self::assertSame(['A-1'], array_column($one->select('keyhub_orders', ['status' => ['paid', 'void']]), 'ref'));
-        self::assertSame([], $one->select('keyhub_orders', ['status' => []]));
-        self::assertSame(1, $one->delete('keyhub_orders', ['ref' => 'A-1']));
-        self::assertSame(1, $two->count('keyhub_orders'));
+        self::assertSame(1, $one->update('northwind_orders', ['status' => 'paid', 'paid' => true], ['ref' => 'A-1']));
+        self::assertSame(['A-1'], array_column($one->select('northwind_orders', ['status' => ['paid', 'void']]), 'ref'));
+        self::assertSame([], $one->select('northwind_orders', ['status' => []]));
+        self::assertSame(1, $one->delete('northwind_orders', ['ref' => 'A-1']));
+        self::assertSame(1, $two->count('northwind_orders'));
     }
 
     public function testOrderLimitOffsetAndNulls(): void
     {
         $t = $this->tables();
         foreach ([3, 1, 2] as $n) {
-            $t->insert('keyhub_orders', ['ref' => "R{$n}", 'total' => $n, 'status' => $n === 2 ? null : 'x']);
+            $t->insert('northwind_orders', ['ref' => "R{$n}", 'total' => $n, 'status' => $n === 2 ? null : 'x']);
         }
 
-        self::assertSame(['R3', 'R2'], array_column($t->select('keyhub_orders', [], ['total' => 'desc'], 2), 'ref'));
-        self::assertSame(['R2', 'R3'], array_column($t->select('keyhub_orders', [], ['total' => 'asc'], null, 1), 'ref'));
-        self::assertSame(['R2'], array_column($t->select('keyhub_orders', ['status' => null]), 'ref'));
+        self::assertSame(['R3', 'R2'], array_column($t->select('northwind_orders', [], ['total' => 'desc'], 2), 'ref'));
+        self::assertSame(['R2', 'R3'], array_column($t->select('northwind_orders', [], ['total' => 'asc'], null, 1), 'ref'));
+        self::assertSame(['R2'], array_column($t->select('northwind_orders', ['status' => null]), 'ref'));
     }
 
     /** @return array<string, array{\Closure(HostWorkspaceTables): mixed, string}> */
@@ -263,14 +263,14 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
     {
         return [
             'undeclared table' => [static fn (HostWorkspaceTables $t) => $t->select('users'), TableRefused::UNDECLARED_TABLE],
-            'tenant_id in a condition' => [static fn (HostWorkspaceTables $t) => $t->select('keyhub_orders', ['tenant_id' => 2]), TableRefused::TENANT_COLUMN],
-            'tenant_id in a row' => [static fn (HostWorkspaceTables $t) => $t->insert('keyhub_orders', ['ref' => 'x', 'tenant_id' => 2]), TableRefused::TENANT_COLUMN],
-            'tenant_id set' => [static fn (HostWorkspaceTables $t) => $t->update('keyhub_orders', ['tenant_id' => 2], ['ref' => 'x']), TableRefused::TENANT_COLUMN],
-            'injection in a column' => [static fn (HostWorkspaceTables $t) => $t->select('keyhub_orders', ['ref" OR 1=1 --' => 'x']), TableRefused::BAD_NAME],
-            'injection in an order' => [static fn (HostWorkspaceTables $t) => $t->select('keyhub_orders', [], ['total; DROP TABLE x' => 'asc']), TableRefused::BAD_NAME],
-            'update with no condition' => [static fn (HostWorkspaceTables $t) => $t->update('keyhub_orders', ['status' => 'x'], []), TableRefused::EMPTY_WRITE],
-            'delete with no condition' => [static fn (HostWorkspaceTables $t) => $t->delete('keyhub_orders', []), TableRefused::EMPTY_WRITE],
-            'empty insert' => [static fn (HostWorkspaceTables $t) => $t->insert('keyhub_orders', []), TableRefused::EMPTY_WRITE],
+            'tenant_id in a condition' => [static fn (HostWorkspaceTables $t) => $t->select('northwind_orders', ['tenant_id' => 2]), TableRefused::TENANT_COLUMN],
+            'tenant_id in a row' => [static fn (HostWorkspaceTables $t) => $t->insert('northwind_orders', ['ref' => 'x', 'tenant_id' => 2]), TableRefused::TENANT_COLUMN],
+            'tenant_id set' => [static fn (HostWorkspaceTables $t) => $t->update('northwind_orders', ['tenant_id' => 2], ['ref' => 'x']), TableRefused::TENANT_COLUMN],
+            'injection in a column' => [static fn (HostWorkspaceTables $t) => $t->select('northwind_orders', ['ref" OR 1=1 --' => 'x']), TableRefused::BAD_NAME],
+            'injection in an order' => [static fn (HostWorkspaceTables $t) => $t->select('northwind_orders', [], ['total; DROP TABLE x' => 'asc']), TableRefused::BAD_NAME],
+            'update with no condition' => [static fn (HostWorkspaceTables $t) => $t->update('northwind_orders', ['status' => 'x'], []), TableRefused::EMPTY_WRITE],
+            'delete with no condition' => [static fn (HostWorkspaceTables $t) => $t->delete('northwind_orders', []), TableRefused::EMPTY_WRITE],
+            'empty insert' => [static fn (HostWorkspaceTables $t) => $t->insert('northwind_orders', []), TableRefused::EMPTY_WRITE],
         ];
     }
 
@@ -289,7 +289,7 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
     public function testNoWorkspaceNoCall(): void
     {
         try {
-            $this->tables(null)->count('keyhub_orders');
+            $this->tables(null)->count('northwind_orders');
             self::fail('expected a refusal');
         } catch (TableRefused $e) {
             self::assertSame(TableRefused::NO_WORKSPACE, $e->reason);
@@ -301,27 +301,27 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
         $t = $this->tables();
         try {
             $t->transaction(static function (\Whity\Sdk\Database\WorkspaceTables $tx): void {
-                $tx->insert('keyhub_orders', ['ref' => 'T-1']);
+                $tx->insert('northwind_orders', ['ref' => 'T-1']);
                 throw new \RuntimeException('stop');
             });
         } catch (\RuntimeException) {
         }
-        self::assertSame(0, $t->count('keyhub_orders'));
+        self::assertSame(0, $t->count('northwind_orders'));
 
         self::assertSame('ok', $t->transaction(static function (\Whity\Sdk\Database\WorkspaceTables $tx): string {
-            $tx->insert('keyhub_orders', ['ref' => 'T-2']);
+            $tx->insert('northwind_orders', ['ref' => 'T-2']);
 
             return 'ok';
         }));
-        self::assertSame(1, $t->count('keyhub_orders'));
+        self::assertSame(1, $t->count('northwind_orders'));
     }
 
     public function testTheScopesDatabaseUsesTheRequestsWorkspace(): void
     {
         TenantContext::setTenantId(7);
-        $scope = new HostPluginScope(self::plugin('KeyHub', [Service::DATABASE], ['keyhub_orders']));
-        $scope->database()->insert('keyhub_orders', ['ref' => 'W7']);
+        $scope = new HostPluginScope(self::plugin('Northwind', [Service::DATABASE], ['northwind_orders']));
+        $scope->database()->insert('northwind_orders', ['ref' => 'W7']);
 
-        self::assertSame('7', (string) $this->scalar("SELECT tenant_id FROM keyhub_orders WHERE ref = 'W7'"));
+        self::assertSame('7', (string) $this->scalar("SELECT tenant_id FROM northwind_orders WHERE ref = 'W7'"));
     }
 }

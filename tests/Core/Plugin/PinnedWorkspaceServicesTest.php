@@ -48,14 +48,14 @@ final class PinnedWorkspaceServicesTest extends TestCase
 
         self::inWorkspace(7);
         $scope->contacts()->get(3);
-        $scope->contacts()->findByField('keyhub.code', 'DK-1');
+        $scope->contacts()->findByField('northwind.code', 'DK-1');
         $scope->contacts()->list(['is_supplier' => true]);
         $scope->timeOff()->forPerson(4, '2026-11-24T00:00:00Z', '2026-11-25T00:00:00Z');
-        $scope->timeOff()->byExternalRef('keyhub.leave:1');
+        $scope->timeOff()->byExternalRef('northwind.leave:1');
         $scope->away()->at(4, '2026-11-24T09:00:00Z');
         $scope->bookings()->release(9, 'not paid');
         self::inWorkspace(8);
-        $scope->timeOff()->create(4, '2026-11-24T00:00:00Z', '2026-11-25T00:00:00Z', 'Leave', 5, 'keyhub.leave:2');
+        $scope->timeOff()->create(4, '2026-11-24T00:00:00Z', '2026-11-25T00:00:00Z', 'Leave', 5, 'northwind.leave:2');
         $scope->timeOff()->cancel(11, 5);
         $scope->bookings()->confirmPaid(9, 'pay_1');
 
@@ -99,7 +99,7 @@ final class PinnedWorkspaceServicesTest extends TestCase
         return (new HostPluginContext())->for(new class () implements PluginInterface {
             public function getName(): string
             {
-                return 'KeyHub';
+                return 'Northwind';
             }
 
             public function getVersion(): string

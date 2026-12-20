@@ -12,7 +12,7 @@ use Whity\Database\Database;
  *   owner_plugin  the name of the plugin that declared the field
  *                 (PluginContactFieldsInterface), or NULL for a field the
  *                 workspace made itself. A plugin's field has a key under the
- *                 plugin's name (`keyhub.supplier_code`); it is archived when
+ *                 plugin's name (`northwind.supplier_code`); it is archived when
  *                 the plugin is turned off and restored when it is turned on,
  *                 with its values kept. People can't archive or restore it.
  *

@@ -32,7 +32,7 @@ use Whity\Sdk\Rbac\PermissionResolver;
  *                    in Taskaat, so Whity cannot check the board itself.
  *
  * A record id of a kind core does not know (a plugin's, such as
- * "keyhub.project:4") answers null: core cannot tell. The SDK interface for
+ * "northwind.project:4") answers null: core cannot tell. The SDK interface for
  * plugins to answer for their own kinds is a later task.
  */
 final class ChatRecordAccess
