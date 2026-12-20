@@ -65,6 +65,14 @@ export function webContentId(repoRoot: string): string | null {
   for (const input of WEB_CONTENT_INPUTS) {
     if (existsSync(path.join(repoRoot, input))) collect(repoRoot, input, files);
   }
+  // Plugin web extensions are compiled in too (web/Dockerfile copies each
+  // plugin's web/ folder), so a changed extension is a changed web.
+  const plugins = path.join(repoRoot, 'plugins');
+  if (existsSync(plugins)) {
+    for (const plugin of readdirSync(plugins).sort()) {
+      if (existsSync(path.join(plugins, plugin, 'web'))) collect(repoRoot, `plugins/${plugin}/web`, files);
+    }
+  }
   if (files.length === 0) return null;
 
   files.sort();

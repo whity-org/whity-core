@@ -10,6 +10,11 @@
  *   2. The generic schema-driven CRUD renderer (crud features with a resource).
  *   3. A neutral placeholder asking the app to register a component.
  *
+ * Two things register here: a plugin's own web extension
+ * (`lib/plugin-web-extensions.tsx`, compiled in from the plugin's `web/`
+ * folder; the way a plugin ships a `screen: "custom"` feature), and an app
+ * overriding a plugin screen it does not own (below).
+ *
  * How an app registers an override — one import + one call in a single
  * app-level file (e.g. `web/lib/plugin-screens.tsx`, created by the app):
  *
@@ -18,9 +23,9 @@
  * 'use client';
  *
  * import { registerPluginScreen } from '@/lib/plugin-ui-registry';
- * import { DemoCatalogScreen } from '@/components/demo-catalog/demo-catalog-screen';
+ * import { AcmeThingsScreen } from '@/components/acme/acme-things-screen';
  *
- * registerPluginScreen('demo-catalog', DemoCatalogScreen);
+ * registerPluginScreen('acme-things', AcmeThingsScreen);
  *
  * export function PluginScreenRegistrations(): null {
  *   return null;

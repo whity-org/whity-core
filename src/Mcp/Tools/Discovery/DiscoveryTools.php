@@ -197,6 +197,73 @@ final class DiscoveryTools
     }
 
     /**
+     * The tools/list handler for `?tools=guided`: init_session and
+     * search_operations, then the full list this caller may call (the same
+     * filter as `?tools=full`: exposure, RBAC, the token's permissions and
+     * toolsets, the request's toolsets). No call_operation: every operation is
+     * called by its own name and keeps its own annotations.
+     */
+    public function guidedListHandler(MethodHandler $fullList): MethodHandler
+    {
+        return new class ($fullList) implements MethodHandler {
+            public function __construct(private readonly MethodHandler $fullList) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $full  = ($this->fullList)($params, $bearerToken);
+                $tools = is_array($full) && is_array($full['tools'] ?? null) ? $full['tools'] : [];
+                // Keep whatever else the full list returns (a cursor), replace the tools.
+                $result          = is_array($full) ? $full : [];
+                $result['tools'] = [DiscoveryTools::initDefinition(), DiscoveryTools::guidedSearchDefinition(), ...$tools];
+                return $result;
+            }
+        };
+    }
+
+    /**
+     * The tools/call handler for `?tools=guided`: like search and call, but
+     * call_operation (and its WHIT-707 name) is refused with a pointer to the
+     * operation's own tool, so nothing bypasses the per-operation annotations.
+     */
+    public function guidedCallHandler(): MethodHandler
+    {
+        $self = $this;
+        return new class ($self) implements MethodHandler {
+            public function __construct(private readonly DiscoveryTools $discovery) {}
+
+            /** @param array<string, mixed>|null $params */
+            public function __invoke(?array $params, ?string $bearerToken): mixed
+            {
+                $name = $params['name'] ?? null;
+                if ($name === DiscoveryTools::CALL || $name === DiscoveryTools::LEGACY_CALL) {
+                    throw new McpException(
+                        ErrorCode::INVALID_PARAMS,
+                        'On this address each operation is its own tool: call it by its operationId instead of call_operation.',
+                    );
+                }
+                return $this->discovery->call($params, $bearerToken);
+            }
+        };
+    }
+
+    /**
+     * search_operations as guided mode offers it: the same tool, pointing at
+     * the operations' own tools rather than call_operation.
+     *
+     * @return array<string, mixed>
+     */
+    public static function guidedSearchDefinition(): array
+    {
+        $search                = self::definitions()[0];
+        $search['description'] = 'Find what you can do here. Search with a few words ("list exams", "approve exam", '
+            . '"إجازة"); an empty query lists the areas. Pass operationId to get one operation in full: '
+            . 'its arguments, whether it changes data, and whether it needs a person to approve it. '
+            . 'Each operation is its own tool, named by its operationId.';
+        return $search;
+    }
+
+    /**
      * `init_session` (WHIT-794): first in the search-and-call list, read-only.
      *
      * @return array<string, mixed>

@@ -1008,6 +1008,15 @@ What the host does with it:
 - **Navigation**: every validated descriptor gets a sidebar entry automatically
   (`/admin/x/{id}`) via the `navigation.register` chain — `navigation.register`
   itself remains available for bespoke links.
+- **Your own nav group** (#2887): put `'navGroup' => ['label' => ['en' =>
+  'Assessment', 'ar' => 'التقييم'], 'after' => 'overview']` on one descriptor
+  of a `group` and the menus show that heading in the reader's language, with
+  the group right after Home instead of below Settings. `after` names any
+  group, core's or another of yours; leave it out to keep the group at the end.
+  Core's own groups can't be renamed.
+- **Screens kept out of the menus** (#2888): `'nav' => false` on a record or
+  detail screen you open from a list. It keeps its address and permission,
+  it just isn't a menu item or a page in Ctrl+K.
 - **`screen: 'crud'`**: the host renders a schema-driven list/create/edit/delete
   screen for `resource.basePath`, derived at runtime from the published
   OpenAPI spec (declare route `schema`s — see Step 2 — or the screen has

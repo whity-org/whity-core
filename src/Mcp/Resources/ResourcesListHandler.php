@@ -119,7 +119,7 @@ final class ResourcesListHandler implements MethodHandler
         // #2266: what resources/read would refuse is not listed either: a
         // token's toolset narrowing, and an agent's grant and agentPolicy.
         if ($principal !== null && array_key_exists('toolset', $access)
-            && !McpScope::of($principal)->allowsToolset(is_string($access['toolset']) ? $access['toolset'] : null)) {
+            && !McpScope::of($principal)->allowsToolset(is_string($access['toolset']) ? $access['toolset'] : null, true)) {
             return false;
         }
         if ($principal !== null && !AgentScopeGrant::permitsRead(

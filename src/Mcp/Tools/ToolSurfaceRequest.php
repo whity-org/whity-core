@@ -34,8 +34,16 @@ final class ToolSurfaceRequest
     public const MODE_FULL     = 'full';
     public const MODE_DEFAULT  = 'default';
     public const MODE_DISCOVER = 'discover';
+    /**
+     * `init_session`, `search_operations`, then every operation the caller may
+     * call as its own tool, and no `call_operation`: each operation keeps its
+     * own read/destructive annotations, which a single pass-through tool can't
+     * (what connector directories require). The list is the full mode's list,
+     * so RBAC, the token's permissions and toolsets decide what is in it.
+     */
+    public const MODE_GUIDED   = 'guided';
 
-    public const MODES = [self::MODE_FULL, self::MODE_DEFAULT, self::MODE_DISCOVER];
+    public const MODES = [self::MODE_FULL, self::MODE_DEFAULT, self::MODE_DISCOVER, self::MODE_GUIDED];
 
     /**
      * What a bare `/mcp` (or an unknown `tools=`) gets. The one switch for the
@@ -54,14 +62,19 @@ final class ToolSurfaceRequest
     }
 
     /**
-     * On a split: the mode from the query, the toolsets from the split.
+     * On a split: the mode from the query, else the split's default; the toolsets from the split.
      *
      * @param array<string, mixed> $query
      * @param list<string>         $toolsets
      */
-    public static function forSplit(array $query, string $split, array $toolsets): self
+    public static function forSplit(array $query, string $split, array $toolsets, ?string $defaultMode = null): self
     {
-        return new self(self::fromQuery($query)->mode, $toolsets, $split);
+        // A split's own default (a plugin can ask for guided) when the URL names no mode.
+        $asked = $query['tools'] ?? null;
+        $mode  = is_string($asked) && in_array($asked, self::MODES, true)
+            ? $asked
+            : ($defaultMode !== null && in_array($defaultMode, self::MODES, true) ? $defaultMode : self::BARE_MODE);
+        return new self($mode, $toolsets, $split);
     }
 
     /**

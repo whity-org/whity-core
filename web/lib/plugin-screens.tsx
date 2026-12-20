@@ -37,15 +37,20 @@
  * `screen: 'blocks'` feature REPLACES the host-derived screen wholesale —
  * including the capability gating (#199/#951) and the record route (#948) that
  * come with it for free. That is the intended escape hatch when the block DSL
- * genuinely cannot express a screen, and a poor trade otherwise. `demo-catalog`
- * declares `screen: 'custom'` and so has no host-derived screen to lose: the
- * registration below is the ONLY way it can render at all.
+ * genuinely cannot express a screen, and a poor trade otherwise.
+ *
+ * A PLUGIN'S OWN SCREENS DON'T BELONG HERE. They ship in the plugin's `web/`
+ * folder as a web extension (`@whity/plugin-sdk/web`) and the build compiles
+ * them in, so adding one is not an edit to this app.
  */
 
-import { registerPluginScreen } from '@/lib/plugin-ui-registry';
-import { DemoCatalogScreen } from '@/components/demo-catalog/demo-catalog-screen';
-
-registerPluginScreen('demo-catalog', DemoCatalogScreen);
+// No app-owned overrides today. DemoCatalog's screen, the one that lived here,
+// is now the plugin's own web extension (plugins/DemoCatalog/web), registered
+// by lib/generated/plugin-web-extensions.tsx. A plugin's screen belongs there;
+// this file is for a screen an APP adds over a plugin it does not own:
+//
+//   import { registerPluginScreen } from '@/lib/plugin-ui-registry';
+//   registerPluginScreen('feature-id', MyScreen);
 
 /**
  * Rendered once by `app/layout.tsx` so the registrations above land in the
