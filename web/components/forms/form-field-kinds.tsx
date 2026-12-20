@@ -10,7 +10,7 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@whity/ui/input';
 import { useTranslation } from '@whity/features/i18n';
 import { SignaturePad, type SignatureAppearance } from '@/components/documents/signature-drawing';
-import type { Answer, FileUploader, FormFieldSpec, LocalizedText } from '@/components/forms/form-fields';
+import type { Answer, FileUploader, FormFieldSpec, KnownFiles, LocalizedText } from '@/components/forms/form-fields';
 
 export interface TableColumn {
   key: string;
@@ -40,6 +40,7 @@ export function SeveralFilesField({
   max,
   value,
   upload,
+  known,
   onChange,
 }: {
   id: string;
@@ -47,6 +48,8 @@ export function SeveralFilesField({
   max: number;
   value: string[];
   upload: FileUploader | undefined;
+  /** Files already attached, by reference: a draft brings these back (WHIT-1684). */
+  known?: KnownFiles;
   onChange: (value: string[]) => void;
 }) {
   const t = useTranslation('forms');
@@ -109,7 +112,15 @@ export function SeveralFilesField({
       {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
       {value.map((reference) => (
         <div key={reference} className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span className="min-w-0 truncate">{names[reference] ?? t('review.attached', 'Attached')}</span>
+          <span className="min-w-0 truncate">
+            {names[reference] ??
+              (known?.[reference]?.filename
+                ? t('field.attached', 'Attached: {name} ({size})', {
+                    name: known[reference]?.filename ?? '',
+                    size: humanSize(known[reference]?.byte_size ?? 0),
+                  })
+                : t('review.attached', 'Attached'))}
+          </span>
           <Button
             type="button"
             variant="ghost"

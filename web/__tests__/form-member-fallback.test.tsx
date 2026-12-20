@@ -187,13 +187,13 @@ describe('unsent answers', () => {
     expect(screen.getByText(/You started this earlier/)).toBeTruthy();
   });
 
-  it('says files are not kept in a draft, and which to attach again', async () => {
+  it('brings back a file the draft kept, with its name, and keeps it in the next save', async () => {
     const paper = {
       field_key: 'paper',
       field_type: 'file',
       label: { en: 'Signed paper' },
       help_text: null,
-      is_required: false,
+      is_required: true,
       options: [],
       multi_valued: false,
       position: 2,
@@ -201,13 +201,26 @@ describe('unsent answers', () => {
     rendered.fields.push(paper);
     rendered.sections[0].field_keys.push('paper');
     try {
-      serve(200, { data: { supplier: 'Example Mill' }, step: 0, updated_at: '2026-11-05 08:00:00' });
+      const reference = 'tenants/1/form-uploads/7/abc.pdf';
+      serve(200, {
+        data: { supplier: 'Example Mill', paper: reference },
+        step: 0,
+        updated_at: '2026-11-05 08:00:00',
+        files: { [reference]: { filename: 'signed.pdf', byte_size: 2048 } },
+      });
 
-      await open();
+      const input = await open();
 
-      expect(screen.getByTestId('draft-files-note').textContent).toBe(
-        'Files aren’t kept in a draft. Attach them again before you send: Signed paper.'
-      );
+      expect(screen.getByTestId('field-paper-attached').textContent).toBe('Attached: signed.pdf (2 KB)');
+      await userEvent.type(input, ' Ltd');
+      await waitFor(() => expect(draftCalls('PUT').length).toBeGreaterThan(0), { timeout: 3000 });
+      const body = JSON.parse(String((draftCalls('PUT').at(-1)?.[1] as { body: string }).body));
+      expect(body.data).toEqual({ supplier: 'Example Mill Ltd', paper: reference });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(submitted()).toEqual(['/api/v1/forms/7/submissions']));
+      const sent = client.mock.calls.find(([url]) => String(url).endsWith('/submissions'));
+      expect(JSON.parse(String((sent?.[1] as { body: string }).body)).data.paper).toBe(reference);
     } finally {
       rendered.fields.pop();
       rendered.sections[0].field_keys.pop();

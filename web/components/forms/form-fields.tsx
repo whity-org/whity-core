@@ -233,6 +233,9 @@ export interface UploadedFileRef {
  */
 export type FileUploader = (file: File) => Promise<UploadedFileRef>;
 
+/** What is known about files already attached, by reference: a draft's, or this visit's. */
+export type KnownFiles = Partial<Record<string, { filename: string | null; byte_size: number }>>;
+
 /**
  * The kinds the server accepts, as an `accept` attribute.
  *
@@ -273,12 +276,14 @@ function FileField({
   required,
   value,
   upload,
+  known,
   onChange,
 }: {
   id: string;
   required: boolean;
   value: string | undefined;
   upload: FileUploader | undefined;
+  known?: KnownFiles;
   onChange: (value: Answer) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -337,14 +342,19 @@ function FileField({
 
       {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
 
-      {!busy && attached !== null && (
-        <p className="text-xs text-muted-foreground">
-          {t('field.attached', 'Attached: {name} ({size})', {
-            name: attached.name,
-            size: humanSize(attached.size),
-          })}
-        </p>
-      )}
+      {!busy && value !== undefined && (() => {
+        // This visit's upload, or one a draft brought back (WHIT-1684). A file that
+        // is attached always says so, even when its name isn't known here.
+        const file = attached ?? (known?.[value] !== undefined ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 } : null);
+
+        return (
+          <p className="text-xs text-muted-foreground" data-testid={`${id}-attached`}>
+            {file !== null && file.name !== ''
+              ? t('field.attached', 'Attached: {name} ({size})', { name: file.name, size: humanSize(file.size) })
+              : t('review.attached', 'Attached')}
+          </p>
+        );
+      })()}
 
       {error !== null && (
         <p className="text-xs text-destructive" role="alert">
@@ -362,6 +372,7 @@ export function FormField({
   onChange,
   references,
   upload,
+  knownFiles,
 }: {
   field: FormFieldSpec;
   value: Answer | undefined;
@@ -386,6 +397,8 @@ export function FormField({
    * nothing about the organisation, so it is not the oracle they are.
    */
   upload?: FileUploader;
+  /** Names and sizes of files already attached, so a draft's files show what they are. */
+  knownFiles?: KnownFiles;
 }) {
   const t = useTranslation('forms');
   const label = localizedText(field.label, preferArabic ? 'ar' : 'en') || field.field_key;
@@ -451,6 +464,7 @@ export function FormField({
           max={field.validation?.maxFiles ?? 1}
           value={Array.isArray(value) ? (value as string[]) : []}
           upload={upload}
+          known={knownFiles}
           onChange={onChange}
         />
       ) : field.field_type === 'file' ? (
@@ -463,6 +477,7 @@ export function FormField({
           required={field.is_required}
           value={typeof value === 'string' && value !== '' ? value : undefined}
           upload={upload}
+          known={knownFiles}
           onChange={onChange}
         />
       ) : field.field_type === 'textarea' ? (
