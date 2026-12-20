@@ -1043,6 +1043,8 @@
         "print.record.subtitle": "التفاصيل",
         "print.recordHidden": "سجل غير متاح لك",
         "print.reference": "المرجع {reference}",
+        "print.screen.asOf": "لقطة: كل رقم فيها كما كان وقت إنشائها.",
+        "print.screen.madeBy": "أنشأها {name} في {date} الساعة {time} ({zone})",
         "print.signature": "التوقيع",
         "record.actions.download": "تنزيل PDF",
         "record.actions.error": "تعذّر جلب ملف PDF",

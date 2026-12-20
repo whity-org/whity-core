@@ -10073,6 +10073,23 @@ final class CoreApiSchemas
                 ], ['key', 'type', 'overridable', 'label', 'labelAr'])],
                 'form' => ['type' => 'object', 'description' => 'The Form printouts tab (design 3.4): the entitlement that unlocks it, whether this workspace holds it (allowed), each option with its standard value and English and Arabic labels, the footer parts and the marks limit.'],
             ], ['tokens']),
+            // #2864: what a blocks screen showed, in the print vocabulary the
+            // web app turns each visible block into. Checked in full by
+            // ScreenSnapshotPrinter::errors(); the parts stay open here so the
+            // two cannot drift into disagreeing about a shape.
+            'ScreenPrintRequest' => self::object([
+                'lang' => ['type' => 'string', 'enum' => ['en', 'ar'], 'description' => 'The language the screen was shown in; Arabic prints right to left.'],
+                'selections' => [
+                    'type' => 'array',
+                    'description' => 'The values the screen\'s selectors hold, printed under the header.',
+                    'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value']),
+                ],
+                'content' => [
+                    'type' => 'array',
+                    'description' => 'What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300).',
+                    'items' => ['type' => 'object', 'additionalProperties' => true],
+                ],
+            ], ['content']),
             'FormPrintoutPreviewRequest' => self::object([
                 'form' => ['type' => 'object', 'description' => 'Unsaved `form` options (FormPrintoutStyle) to preview.'],
                 'letterhead' => ['type' => 'object', 'description' => 'Unsaved letterhead options, `layout` among them.'],
@@ -13061,6 +13078,13 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => ['type' => 'object', 'additionalProperties' => true],
                 ],
+                // #2864: present ONLY for screen='blocks' — whether the screen
+                // offers "Print or save as PDF" (POST /api/screens/{id}/print)
+                // and on which paper.
+                'print' => self::object([
+                    'printable' => self::bool(),
+                    'orientation' => ['type' => 'string', 'enum' => ['portrait', 'landscape']],
+                ], ['printable', 'orientation']),
             ], ['id', 'plugin', 'label', 'icon', 'group', 'order', 'screen', 'resource', 'action', 'embed', 'requiredPermission', 'capabilities', 'capabilityReasons']),
             // #951: one denied capability, explained for both audiences at once.
             // `code` is the stable machine discriminant the renderer keys its
@@ -21647,6 +21671,25 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The resolved theme', 'ResolvedDocumentThemeResponse'),
                     400 => self::errorResponse('Tenant context is required'),
                     422 => self::errorResponse('Invalid ref, overrides or kind'),
+                ] + self::authErrors(),
+            ]),
+            // #2864: a blocks screen as a dated PDF snapshot. Any signed-in
+            // person; the screen is the gate (the handler looks it up in what
+            // /api/frontend/features serves this caller).
+            self::ungatedRoute('POST', '/api/screens/{featureId:[a-z0-9-]+}/print', [
+                'summary' => 'Print a blocks screen as a dated PDF snapshot',
+                'description' => 'What the screen shows now, with its selections, as a PDF headed with who made it and '
+                    . 'when (the session and the server clock, in the workspace time zone). The screen must be one '
+                    . 'GET /api/frontend/features serves the caller, of screen blocks, and not opted out with '
+                    . '`printable: false`. Nothing is stored. One render against the workspace render limits.',
+                'tags' => ['frontend'],
+                'request' => 'ScreenPrintRequest',
+                'responses' => [
+                    200 => ['description' => 'The PDF, named after the screen and the day', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such screen for this caller'),
+                    422 => self::errorResponse('The screen opted out of printing, or the snapshot is not valid'),
+                    429 => self::errorResponse('The document render limit has been reached'),
+                    503 => self::errorResponse('PDFs are turned off, or the render service is unavailable'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/document-themes/form-printout-preview', 'documents:themes', [

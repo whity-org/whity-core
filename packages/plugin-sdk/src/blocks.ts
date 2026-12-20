@@ -1176,6 +1176,12 @@ export interface PluginFeature {
    * The host has already validated this against the SDK block whitelist.
    */
   blocks?: Block[];
+  /**
+   * #2864 (SDK 1.232): whether a `screen: 'blocks'` feature offers "Print or
+   * save as PDF" and on which paper; absent for other screens and from a host
+   * that predates it (treat absent as printable, portrait).
+   */
+  print?: { printable: boolean; orientation: 'portrait' | 'landscape' };
   /** Permission the server used to filter this feature (informational). */
   requiredPermission: string;
   /** `false` when the screen stays out of the menus (#2888); absent otherwise. */

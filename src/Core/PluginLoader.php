@@ -7224,6 +7224,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return $drop('order must be an integer when present', $id);
         }
 
+        // #2864: a blocks screen prints as a dated PDF snapshot unless its
+        // plugin says `printable => false`, and on the paper it names
+        // (`printOrientation`, portrait by default). Type-checked fail-closed
+        // like the presentation fields above; meaningless on other screens.
+        $printable = $descriptor['printable'] ?? true;
+        if (!is_bool($printable)) {
+            return $drop('printable must be true or false when present', $id);
+        }
+        $printOrientation = $descriptor['printOrientation'] ?? 'portrait';
+        if ($printOrientation !== 'portrait' && $printOrientation !== 'landscape') {
+            return $drop("printOrientation must be 'portrait' or 'landscape' when present", $id);
+        }
+
         // #2888: `nav: false` keeps a screen out of every menu (and so out of
         // the palette's pages, which read the nav). It stays routable at
         // /admin/x/{id}, listed by /api/frontend/features and gated by its
@@ -7283,6 +7296,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // every other screen omits the key so the existing contract is unchanged.
         if ($blocks !== null) {
             $normalized['blocks'] = $blocks;
+            $normalized['print'] = ['printable' => $printable, 'orientation' => $printOrientation];
         }
 
         // Served only when declared, so a descriptor that says neither keeps

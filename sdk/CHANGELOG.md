@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.232
+
+PRINT A BLOCKS SCREEN (#2864): every `screen: 'blocks'` screen gets "Print or save as PDF", a dated snapshot of what the person has on screen with the values its selectors hold, made through Whity Render with the person's own session, so it never shows more than they can see. The header says who made it and when. Two optional descriptor keys: `printable` (`false` takes the button off and the host refuses to print the screen) and `printOrientation` (`'portrait'`, the default, or `'landscape'`). Charts print as the register says a chart prints on paper: grey, the one bar that matters in ink, values on the bars, no legend.
+
+Purely additive: two new optional descriptor keys; a screen that declares neither prints, portrait.
+
 ## 1.231
 
 CASCADING SELECTORS, A DEFAULT AND THE URL (#2861): a `selector` now takes the same optional `params` as the data-bound blocks, so one selector can narrow its own owned `source` from another's value (term, then faculty, then programme). Picking a different parent clears every selection that depends on it. `defaultField` names a row field whose truthy value marks the option chosen before any click (the current term), and `default` is a fixed value instead; a selector takes one or the other. `syncToUrl` (on by default on feature screens) keeps the selection in a query param named after the selector and reads it on load, so `/admin/x/{screen}?term=2026-1&faculty=12` opens the screen already filtered and a row action's `href` can link to it. `allowAll` adds an "All" option, in the reader's language, that clears the filter. The validator refuses `default` with `defaultField`, an empty one of either, and a selector whose `params` read its own selection. `source` is ownership-checked exactly as before; only the whitelisted query params interpolate.
