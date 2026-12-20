@@ -6,6 +6,17 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.37] - 2026-12-20
+
+### Security
+
+- **PHP 8.4.29 for the December PHP security release.** The 17 December release fixes 15 CVEs in PHP, five of them critical, among them CVE-2026-128988 (shell escaping) and CVE-2026-151070 (MySQL driver escaping). 0.2.36 shipped PHP 8.4.28; update self-hosted installs to this release (WHIT-1644).
+- **The app image is built on FrankenPHP 1.14.2 with PHP 8.4.29.** The
+  FrankenPHP binary in the old base carried golang.org/x/net 0.63.0 with two
+  denial-of-service CVEs (CVE-2026-97044, CVE-2026-97047). The image scan
+  refused every develop image built since 16 December, so no new develop image
+  was published (WHIT-1644).
+
 ## [0.2.36] - 2026-12-15
 
 ### Added
