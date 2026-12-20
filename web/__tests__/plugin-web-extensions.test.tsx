@@ -21,6 +21,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import {
   defineWebExtension,
   resolveExtensionHref,
+  ScreenLayout,
   useWhityHost,
   type WebExtensionScreenProps,
 } from '@whity/plugin-sdk/web';
@@ -307,6 +308,42 @@ describe('the DemoCatalog extension in the host', () => {
 // ---------------------------------------------------------------------------
 // 4. The boundary
 // ---------------------------------------------------------------------------
+
+describe('ScreenLayout', () => {
+  const WEB = path.join(__dirname, '..');
+
+  it('marks full width, and focus (which is full width too), as a hidden marker', () => {
+    const { container, rerender } = render(<ScreenLayout width="full" />);
+    let marker = container.querySelector('[data-whity-screen-layout]') as HTMLElement;
+    expect(marker.hidden).toBe(true);
+    expect(marker.hasAttribute('data-full-width')).toBe(true);
+    expect(marker.hasAttribute('data-whity-focus')).toBe(false);
+
+    rerender(<ScreenLayout focus />);
+    marker = container.querySelector('[data-whity-screen-layout]') as HTMLElement;
+    expect(marker.hasAttribute('data-full-width')).toBe(true);
+    expect(marker.hasAttribute('data-whity-focus')).toBe(true);
+
+    rerender(<ScreenLayout />);
+    marker = container.querySelector('[data-whity-screen-layout]') as HTMLElement;
+    expect(marker.hasAttribute('data-full-width')).toBe(false);
+    expect(marker.hasAttribute('data-whity-focus')).toBe(false);
+  });
+
+  it('is read by the staff shell: chrome, root and content are marked, and the CSS hides the chrome', () => {
+    const shell = readFileSync(path.join(WEB, 'app', '(protected)', 'layout.tsx'), 'utf8');
+    expect(shell).toMatch(/data-shell-root=""/);
+    expect(shell.match(/data-shell-chrome=""/g)?.length).toBe(2);
+    expect(shell).toMatch(/data-shell-content=""/);
+    // The sidebar and the top bar sit inside the chrome.
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*<Sidebar \/>/);
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*<TopBar \/>/);
+
+    const css = readFileSync(path.join(WEB, 'app', 'globals.css'), 'utf8');
+    expect(css).toMatch(/body:has\(\[data-whity-focus\]\) \[data-shell-chrome\]/);
+    expect(css).toMatch(/@media print \{\s*\[data-shell-chrome\]/);
+  });
+});
 
 describe('the boundary', () => {
   const WEB = path.join(__dirname, '..');

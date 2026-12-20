@@ -207,3 +207,36 @@ export function resolveExtensionHref(basePath: string, to: string): string {
   const trimmed = to.replace(/^\.\/?/, '').replace(/^\/+/, '');
   return trimmed === '' ? basePath : `${basePath}/${trimmed}`;
 }
+
+/** How a plugin screen sits in the staff shell. */
+export interface ScreenLayoutProps {
+  /**
+   * `'full'` takes the whole width of the content area instead of the
+   * reading width (as the calendar does). Use it for wide tables, boards and
+   * side-by-side editors.
+   */
+  width?: 'full';
+  /**
+   * Hide the sidebar, top bar, banners and phone tab bar while this screen is
+   * showing, for work that needs the whole window: composing a paper,
+   * scanning, a letter editor. Implies full width. The screen must give the
+   * person its own way back (a Back or Done button), because the menu is gone.
+   */
+  focus?: boolean;
+}
+
+/**
+ * Render anywhere in a plugin screen to change how the shell lays it out. It
+ * is a hidden marker the shell's CSS reads, so the layout follows the screen:
+ * it applies while the marker is mounted and goes away with it, including on
+ * a sub-address of the same screen. Printing (window.print()) always hides
+ * the shell; hide the screen's own controls with Tailwind's `print:hidden`.
+ */
+export function ScreenLayout({ width, focus }: ScreenLayoutProps) {
+  return createElement('span', {
+    hidden: true,
+    'data-whity-screen-layout': '',
+    'data-full-width': width === 'full' || focus ? '' : undefined,
+    'data-whity-focus': focus ? '' : undefined,
+  });
+}
