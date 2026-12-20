@@ -130,6 +130,24 @@ describe('defineWebExtension', () => {
   });
 });
 
+describe('defineWebExtension actions', () => {
+  const Screen = () => null;
+  const action = { id: 'new-exam', feature: 'learnco-exams', label: { en: 'New exam', ar: 'امتحان جديد' }, to: 'new' };
+
+  it('keeps well-formed actions', () => {
+    const extension = defineWebExtension({ plugin: 'Learnco', screens: { 'learnco-exams': Screen }, actions: [action] });
+    expect(extension.actions).toEqual([action]);
+  });
+
+  it('refuses an action without both languages, with a duplicate id, or without a feature id', () => {
+    const make = (actions: unknown[]) => () =>
+      defineWebExtension({ plugin: 'Learnco', screens: { 'learnco-exams': Screen }, actions: actions as never });
+    expect(make([{ ...action, label: { en: 'New exam' } }])).toThrow(/English and Arabic/);
+    expect(make([action, action])).toThrow(/unique/);
+    expect(make([{ ...action, feature: 'Learnco Exams' }])).toThrow(/feature id/);
+  });
+});
+
 describe('resolveExtensionHref', () => {
   const base = '/admin/x/learnco-exams';
 

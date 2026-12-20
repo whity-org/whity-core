@@ -108,4 +108,16 @@ function DemoCatalogScreen({ feature }: WebExtensionScreenProps) {
 export default defineWebExtension({
   plugin: 'DemoCatalog',
   screens: { 'demo-catalog': DemoCatalogScreen },
+  // A row in Ctrl+K's Actions, for people who have the feature and may write.
+  actions: [
+    {
+      id: 'new-item',
+      feature: 'demo-catalog',
+      label: { en: 'New catalog item', ar: 'عنصر جديد في الكتالوج' },
+      keywords: ['add', 'create', 'إضافة'],
+      to: 'new',
+      permission: 'demo_catalog:manage',
+      icon: 'plus',
+    },
+  ],
 });

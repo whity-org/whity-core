@@ -28,6 +28,7 @@ import {
   WhityHostProvider,
   resolveExtensionHref,
   type WebExtension,
+  type WebExtensionAction,
   type WebExtensionScreen,
   type WhityHost,
   type WhityToastTone,
@@ -69,6 +70,42 @@ export function registerWebExtension(extension: WebExtension): void {
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
   }
+}
+
+/** A palette action with the plugin that declared it. */
+export interface RegisteredWebExtensionAction extends WebExtensionAction {
+  plugin: string;
+}
+
+/**
+ * Every plugin's Ctrl+K actions, in registration order. The palette lists one
+ * only when its feature is in the person's feature list and they hold its
+ * permission ({@link visibleWebExtensionActions}).
+ */
+export function registeredWebExtensionActions(): RegisteredWebExtensionAction[] {
+  return extensions.flatMap((extension) =>
+    (extension.actions ?? []).map((action) => ({ ...action, plugin: extension.plugin }))
+  );
+}
+
+/**
+ * The actions this person may see: their feature is one the server gave them,
+ * and they hold the action's own permission when it names one. Fail closed:
+ * `can` answers false until permissions load.
+ */
+export function visibleWebExtensionActions(
+  actions: readonly RegisteredWebExtensionAction[],
+  featureIds: ReadonlySet<string>,
+  can: (permission: string) => boolean
+): RegisteredWebExtensionAction[] {
+  return actions.filter(
+    (action) => featureIds.has(action.feature) && (action.permission === undefined || can(action.permission))
+  );
+}
+
+/** Where an action goes: relative to its feature, or an app address. */
+export function webExtensionActionHref(action: WebExtensionAction): string {
+  return resolveExtensionHref(featureHref(action.feature), action.to);
 }
 
 /** True when a plugin web extension renders this feature, sub-paths included. */

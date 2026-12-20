@@ -72,7 +72,15 @@ jest.mock('@/hooks/useCapabilities', () => ({
   useCapabilities: () => ({ has: (p: string) => mockPermissions.includes(p) }),
 }));
 
+let mockPluginFeatures: { id: string }[] = [];
+jest.mock('@/lib/plugin-features-context', () => ({
+  useOptionalPluginFeatures: () => ({ features: mockPluginFeatures }),
+}));
+
 import { AppCommandPalette, OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/app-command-palette';
+import { registerWebExtension, resetWebExtensionsForTests } from '@/lib/plugin-web-extensions';
+import { unregisterPluginScreen } from '@/lib/plugin-ui-registry';
+import { defineWebExtension } from '@whity/plugin-sdk/web';
 import { TopBar } from '@/components/shell/top-bar';
 import { clearNewIntent, useNewIntent, type NewIntent } from '@/lib/commands/new-intent';
 
@@ -95,6 +103,58 @@ beforeEach(() => {
     { id: 'users', href: '/admin/users', label: 'Users', icon: 'users' },
     { id: 'ai-principals', href: '/admin/ai-principals', label: 'AI Principals', icon: 'robot' },
   ];
+});
+
+describe('plugin web extension actions', () => {
+  beforeAll(() => {
+    registerWebExtension(
+      defineWebExtension({
+        plugin: 'Learnco',
+        screens: { 'learnco-exams': () => null },
+        actions: [
+          {
+            id: 'new-exam',
+            feature: 'learnco-exams',
+            label: { en: 'New exam', ar: 'امتحان جديد' },
+            to: 'new',
+            permission: 'learnco_exams:write',
+            icon: 'file-plus',
+          },
+        ],
+      })
+    );
+  });
+  afterAll(() => {
+    unregisterPluginScreen('learnco-exams');
+    resetWebExtensionsForTests();
+  });
+  afterEach(() => {
+    mockPluginFeatures = [];
+  });
+
+  it('lists an action for someone with its feature and permission, and opens its page', () => {
+    mockPluginFeatures = [{ id: 'learnco-exams' }];
+    mockPermissions = ['learnco_exams:write'];
+    render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(screen.getByText('New exam'));
+    expect(push).toHaveBeenCalledWith('/admin/x/learnco-exams/new');
+  });
+
+  it('hides it without the feature, or without the permission', () => {
+    mockPluginFeatures = [];
+    mockPermissions = ['learnco_exams:write'];
+    const { unmount } = render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.queryByText('New exam')).not.toBeInTheDocument();
+    unmount();
+
+    mockPluginFeatures = [{ id: 'learnco-exams' }];
+    mockPermissions = [];
+    render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.queryByText('New exam')).not.toBeInTheDocument();
+  });
 });
 
 describe('AppCommandPalette', () => {

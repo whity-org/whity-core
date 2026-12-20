@@ -24,6 +24,7 @@ Welcome to the Whity Core documentation.
 - **[Data feed](Data-Feed.md)** — Let Power BI, Excel or Tableau read the workspace's figures over OData: feed keys, datasets, filters, paging and limits.
 - **[Taking customers' payments](Payments.md)** — Gateways and cash, booking deposits, refunds, the API and events, writing a gateway plugin.
 - **[AI models](AI-Models.md)** — Anthropic and Google keys (operator and workspace), the local runner, which model answers, usage, and the `Ai\Models` SDK service.
+- **[KPI period calendars](KPI-Period-Calendars.md)** — KPIs by term, semester or fiscal year, KPIs for a unit and the units beneath it, and the `Metrics\PeriodCalendars` SDK service.
 - **[Permission System](PERMISSION_SYSTEM.md)** — RBAC permissions, registry, role hierarchy, enforcement.
 - **[Tenant Isolation](TENANT_ISOLATION.md)** — Multi-tenancy, `TenantContext`, query scoping.
 - **[Monetization & Metering](Monetization-and-Metering.md)** — Entitlements → plans → subscriptions → payment wall → rate limits: the one runtime access gate, per-tenant enforcement modes, and plan-driven throughput (the operator never walls themselves).

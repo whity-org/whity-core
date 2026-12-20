@@ -780,6 +780,7 @@ Planned: later.
 
 - Contribute\FeedDatasets: row-level datasets in the workspace's OData data feed for Power BI and Excel, with Feed\Dataset, Field, Condition and Request, and Testing\FeedDatasetContractTestCase; WorkspaceReports reports appear in the feed flattened (SDK 1.202)
 - Contribute\WorkspaceMetrics: a plugin's own numbers as KPIs with targets, counted every night and shown only to people who hold the data's permission, with Metrics\Metric, MetricRequest and MetricValue (SDK 1.221)
+- KPIs by the workspace's own periods (terms, fiscal years) with Metrics\Metric::PERIOD and the Metrics\PeriodCalendars host service a plugin keeps its calendar in step with, and for a unit with the units beneath it with Metrics\CountsByOu (SDK 1.224)
 
 **Missing**
 
