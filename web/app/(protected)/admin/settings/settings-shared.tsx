@@ -453,6 +453,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'How long that plan is free. If it isn’t paid when the trial ends, the workspace becomes read-only until it is; nothing is deleted. 0 means it is read-only until it’s paid. Used only when the plan above is set.'
       ),
     },
+    'workspaces.first_trial': {
+      label: t('settings.meta.workspaces.first_trial.label', 'First workspace starts in that trial too'),
+      help: t(
+        'settings.meta.workspaces.first_trial.help',
+        'For an installation with no free plan: a person’s first workspace also starts on the plan above, in its trial, and is asked to pay when the trial ends. Off: their first workspace starts on the default plan.'
+      ),
+    },
     'auth.password_sign_in': {
       label: t('settings.meta.auth.password_sign_in.label', 'Password sign-in'),
       help: t(
@@ -740,6 +747,7 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         // Each further owned workspace pays (WHIT-1203).
         'workspaces.additional_plan',
         'workspaces.additional_trial_days',
+        'workspaces.first_trial',
       ],
     },
     {

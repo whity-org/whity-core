@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Identity\FederatedProviderContext;
 use Whity\Core\Identity\ProfileEmailRepository;
+use Whity\Core\Plan\PlanRepository;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -88,6 +89,45 @@ final class FederatedWorkspaceProvisionerRealEngineTest extends TestCase
         $tenantId = $this->provisioner->provisionFor($pid, 'payer@example.test', self::global());
 
         self::assertNotNull($tenantId);
+        $stmt = $this->pdo->prepare('SELECT status, enforcement_mode FROM tenant_plan WHERE tenant_id = :t');
+        $stmt->execute([':t' => $tenantId]);
+        self::assertSame(['status' => 'expired', 'enforcement_mode' => 'block_all'], $stmt->fetch(PDO::FETCH_ASSOC));
+    }
+
+    public function testFirstTrialStartsThePaidPlanInItsTrialInsteadOfTheGate(): void
+    {
+        $planId = (new PlanRepository($this->pdo))->createPlan('elmak', 'Elmak', null, true, 0, false);
+        $this->settings->setGlobal(SettingsRegistry::REGISTRATION_PAYMENT_REQUIRED, 'true');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN, 'elmak');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_TRIAL_DAYS, '14');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_FIRST_TRIAL, 'true');
+        $pid = $this->profile('Trier', 'trier@example.test');
+
+        $before = time();
+        $tenantId = $this->provisioner->provisionFor($pid, 'trier@example.test', self::global());
+
+        self::assertNotNull($tenantId);
+        $stmt = $this->pdo->prepare('SELECT plan_id, status, enforcement_mode, current_period_end FROM tenant_plan WHERE tenant_id = :t');
+        $stmt->execute([':t' => $tenantId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        self::assertIsArray($row);
+        self::assertSame($planId, (int) $row['plan_id']);
+        self::assertSame('trialing', $row['status']);
+        self::assertSame('block_writes', $row['enforcement_mode']);
+        $ends = (int) strtotime((string) $row['current_period_end']);
+        self::assertGreaterThanOrEqual($before + 14 * 86400 - 1, $ends);
+        self::assertLessThanOrEqual(time() + 14 * 86400 + 1, $ends);
+    }
+
+    public function testFirstTrialOffKeepsTheClosedGate(): void
+    {
+        (new PlanRepository($this->pdo))->createPlan('elmak', 'Elmak', null, true, 0, false);
+        $this->settings->setGlobal(SettingsRegistry::REGISTRATION_PAYMENT_REQUIRED, 'true');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN, 'elmak');
+        $pid = $this->profile('Gated', 'gated@example.test');
+
+        $tenantId = $this->provisioner->provisionFor($pid, 'gated@example.test', self::global());
+
         $stmt = $this->pdo->prepare('SELECT status, enforcement_mode FROM tenant_plan WHERE tenant_id = :t');
         $stmt->execute([':t' => $tenantId]);
         self::assertSame(['status' => 'expired', 'enforcement_mode' => 'block_all'], $stmt->fetch(PDO::FETCH_ASSOC));
