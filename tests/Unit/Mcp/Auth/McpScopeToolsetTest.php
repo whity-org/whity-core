@@ -85,6 +85,22 @@ final class McpScopeToolsetTest extends TestCase
         );
     }
 
+    public function testAReadLevelReachesOnlyTheToolsetsReadOnlyTools(): void
+    {
+        $scope = new McpScope(['tools:call', 'toolset:acme.letters:read', 'toolset:acme.exams', 'toolset:acme.reports.*:read']);
+
+        self::assertTrue($scope->allowsToolset('acme.letters', true));
+        self::assertFalse($scope->allowsToolset('acme.letters', false));
+        self::assertTrue($scope->allowsToolset('acme.exams', false));
+        self::assertTrue($scope->allowsToolset('acme.reports.monthly', true));
+        self::assertFalse($scope->allowsToolset('acme.reports.monthly', false));
+        self::assertFalse($scope->allowsToolset('acme.other', true));
+        // A read level is a toolset entry, never a permission.
+        self::assertTrue($scope->allowsPermission('anything:write'));
+        self::assertSame([], McpScope::issuanceErrors(['tools:call', 'toolset:acme.letters:read', 'toolset:core.forms:read'], []));
+        self::assertNotSame([], McpScope::issuanceErrors(['tools:call', 'toolset:core.nope:read'], []));
+    }
+
     // ---- tools/list and tools/call ----
 
     public function testTheListShowsOnlyTheTokensToolsets(): void

@@ -152,7 +152,7 @@ final class ResourcesReadHandler implements MethodHandler
         // as with tools/call; and an agent reads only what its grant and the
         // route's agentPolicy leave Allowed. There is no approval here, so Ask
         // first is refused as well as Off.
-        if (!McpScope::of($principal)->allowsToolset($access['toolset'])) {
+        if (!McpScope::of($principal)->allowsToolset($access['toolset'], true)) {
             throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
         }
         if (!AgentScopeGrant::permitsRead($principal, $gate, $access['agentPolicy'])) {
