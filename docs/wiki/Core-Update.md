@@ -448,8 +448,13 @@ and `calendar:manage`.
 
 ## Rolling back
 
-Check out the previous tag and restart (steps 5–6). Migrations are
-backward-compatible and non-destructive by project policy, so the previous
-code runs against the newer schema; rolling the schema itself back uses
+Check out the previous tag and restart (steps 5–6). The previous release's
+code runs against the newer schema because a migration never takes away
+what the previous release still uses: anything destructive, such as dropping a
+column, waits for a later release than the one that stopped using it (see
+"Two releases for anything destructive" in
+[docs/ops/migrations.md](../ops/migrations.md)). So rolling
+the code back one release is safe, but going back further may meet a column
+that is already gone. Rolling the schema itself back uses
 `migrate rollback` (mind the global-LIFO caveat documented in
 [Plugin-Distribution.md](./Plugin-Distribution.md)) or the step-1 backup.

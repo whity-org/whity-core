@@ -115,7 +115,8 @@ PostgreSQL in the dialect shards.
 
 ### When a baseline migration changes
 
-Migrations that have shipped must not change. If one does, its fingerprint no
+A migration that has been applied anywhere must not change (see
+[Always](#always)). If one does, its fingerprint no
 longer matches: `migrate run` refuses the baseline and replays instead (and
 says so), and CI fails (`php scripts/migration-baseline.php check` and the
 equivalence test) until the baseline is made again.
@@ -151,6 +152,13 @@ A migration is a file `database/migrations/NNN_snake_case.php` with a class in
 
 ### Always
 
+- **Forward only.** A migration that has been applied anywhere is never
+  edited. Once it is merged to `develop`, assume it has run on staging and on
+  installs: they record it by name and will not run it again, so an edit never
+  reaches them and leaves their schema different from a fresh install's. To fix
+  or change it, ship a **new** migration that moves the schema forward and is
+  idempotent, so it is safe on databases that ran the old one and on those that
+  did not.
 - **Idempotent.** It must be safe to run twice, because a failed run is fixed
   by running again. `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX … IF NOT EXISTS`,
   `ADD COLUMN IF NOT EXISTS`, `DROP … IF EXISTS`, `INSERT … ON CONFLICT DO NOTHING`.
