@@ -38,8 +38,12 @@ final class SignInSignUpHint
      * (never the unlisted ones, WHIT-1611), so the page can say which address
      * to use, as the join and form pages already do (WHIT-1686).
      *
+     * `email_code`: a newcomer's emailed code from this page creates their
+     * account in that workspace (WHIT-1687), so the page can say so instead
+     * of sending them to a password sign-up.
+     *
      * @param int|null $hostTenantId The workspace the request's host belongs to, if any.
-     * @return array{workspace: bool, join_slug: string|null, domains: list<string>}
+     * @return array{workspace: bool, join_slug: string|null, domains: list<string>, email_code: bool}
      */
     public function forSignInPage(?int $hostTenantId = null): array
     {
@@ -47,9 +51,11 @@ final class SignInSignUpHint
         $tenantId = $this->signInWorkspace($hostTenantId);
         $signups = new WorkspaceSignupSettings($this->db);
         $domains = [];
+        $open = false;
         if ($tenantId !== null) {
             $settings = $signups->get($tenantId);
-            if ($settings['mode'] !== WorkspaceSignupSettings::MODE_OFF && $settings['role_id'] !== null) {
+            $open = $settings['mode'] !== WorkspaceSignupSettings::MODE_OFF && $settings['role_id'] !== null;
+            if ($open) {
                 $domains = $settings['allowed_domains'];
             }
         }
@@ -58,6 +64,7 @@ final class SignInSignUpHint
             'workspace' => $workspace,
             'join_slug' => $workspace || $tenantId === null ? null : $signups->openJoinSlug($tenantId),
             'domains' => $domains,
+            'email_code' => $open && \Whity\Auth\EmailSignInCodes::allowed($this->settings),
         ];
     }
 

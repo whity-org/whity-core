@@ -5857,6 +5857,7 @@ final class CoreApiSchemas
                     'workspace' => self::bool(),
                     'join_slug' => self::str(true),
                     'domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'The public list of email domains the sign-in page\'s workspace takes sign-ups from; empty when any address, or none, is taken.'],
+                    'email_code' => self::bool() + ['description' => 'A newcomer\'s emailed code from the sign-in page creates their account in that workspace.'],
                 ], ['workspace', 'join_slug']),
                 'email_code' => self::bool() + ['description' => 'Whether people may sign in with an emailed code (WHIT-1617).'],
                 'bot_check' => ['type' => 'object', 'nullable' => true, 'description' => 'The check to show before asking for a code; null when there is none.', 'properties' => [

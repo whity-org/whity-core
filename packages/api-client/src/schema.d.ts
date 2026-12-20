@@ -41654,6 +41654,8 @@ export interface components {
                 join_slug: string | null;
                 /** @description The public list of email domains the sign-in page's workspace takes sign-ups from; empty when any address, or none, is taken. */
                 domains?: string[];
+                /** @description A newcomer's emailed code from the sign-in page creates their account in that workspace. */
+                email_code?: boolean;
             };
             /** @description Whether people may sign in with an emailed code (WHIT-1617). */
             email_code?: boolean;

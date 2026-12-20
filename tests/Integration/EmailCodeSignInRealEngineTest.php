@@ -182,6 +182,8 @@ final class EmailCodeSignInRealEngineTest extends TestCase
     public function testTheSignInPageDoesNotSayWhetherAnAddressHasAnAccount(): void
     {
         $this->joinAs('known@uni.example');
+        // No workspace to join from the sign-in page: only an account gets a code.
+        $this->signUp('off', []);
         $this->sent = [];
 
         $known = $this->request('known@uni.example');
@@ -207,7 +209,74 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         self::assertTrue($this->decode($known)['data']['outside_domains']);
         self::assertTrue($this->decode($unknown)['data']['outside_domains'], 'the same answer whether or not it has an account');
         self::assertFalse($this->decode($inside)['data']['outside_domains']);
-        self::assertSame(['known@uni.example'], array_column($this->sent, 'to'), 'somebody with an account still gets a code');
+        self::assertSame(
+            ['known@uni.example', 'new@learnco.example.edu'],
+            array_column($this->sent, 'to'),
+            'somebody with an account still gets a code; a newcomer outside the domains does not (WHIT-1687)',
+        );
+    }
+
+    public function testANewcomerOnAOneWorkspaceSiteJoinsWithACodeFromTheSignInPage(): void
+    {
+        $challenge = $this->ask('newcomer@uni.example');
+        self::assertSame('newcomer@uni.example', $this->sent[0]['to']);
+        self::assertStringContainsString('tenant-a', $this->sent[0]['subject'], 'the workspace they join is named');
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE email = 'newcomer@uni.example'"), 'nothing is made before the code');
+
+        self::assertSame(422, $this->verify($challenge, $this->code())->getStatusCode(), 'a name first');
+        $in = $this->verify($challenge, $this->code(), 'Sam Learner');
+        self::assertSame(200, $in->getStatusCode(), $in->getBody());
+        self::assertSame(self::TENANT, $this->decode($in)['user']['tenant_id']);
+        self::assertSame(
+            'Sam Learner||customer|1',
+            $this->scalar("SELECT p.display_name || '|' || COALESCE(p.password_hash, '') || '|' || m.kind || '|' || m.tenant_id FROM profiles p
+                JOIN profile_emails e ON e.profile_id = p.id JOIN memberships m ON m.profile_id = p.id WHERE e.email = 'newcomer@uni.example'"),
+            'a customer of the workspace, with no password',
+        );
+    }
+
+    public function testAnUnknownAddressOnADomainTheWorkspaceRefusesGetsNoAccount(): void
+    {
+        $asked = $this->request('stranger@elsewhere.example');
+        self::assertSame(202, $asked->getStatusCode(), 'the same answer as for any address');
+        self::assertTrue($this->decode($asked)['data']['outside_domains']);
+        self::assertSame([], $this->sent, 'no code is sent');
+
+        $guess = $this->verify((string) $this->decode($asked)['data']['challenge'], '123456', 'Stranger');
+        self::assertSame(401, $guess->getStatusCode());
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM profile_emails WHERE email = 'stranger@elsewhere.example'"));
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM profiles WHERE display_name = 'Stranger'"));
+    }
+
+    public function testTheWorkspacesRulesAreAppliedAgainWhenTheCodeIsUsed(): void
+    {
+        $challenge = $this->ask('late@uni.example');
+        $this->signUp('open', ['learnco.example.edu']);
+
+        $refused = $this->verify($challenge, $this->code(), 'Late Person');
+        self::assertNotSame(200, $refused->getStatusCode(), $refused->getBody());
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM memberships m JOIN profile_emails e ON e.profile_id = m.profile_id WHERE e.email = 'late@uni.example'"));
+    }
+
+    public function testNoNewcomerJoinsWhenTheSiteStandsForNoOneWorkspace(): void
+    {
+        $this->pdo->exec("INSERT INTO roles (name, description, tenant_id, created_at) VALUES ('shoppers', '', 2, CURRENT_TIMESTAMP)");
+        $other = (int) $this->scalar("SELECT id FROM roles WHERE name = 'shoppers' AND tenant_id = 2");
+        (new WorkspaceSignupSettings($this->pdo))->save(self::OTHER, 'open', $other, [], null);
+
+        $asked = $this->request('newcomer@uni.example');
+        self::assertSame(202, $asked->getStatusCode());
+        self::assertSame([], $this->sent, 'two workspaces take sign-ups: joining one would be a guess');
+    }
+
+    public function testSomebodyWithAnAccountSignsInFromTheSignInPageWithoutBeingAddedToTheWorkspace(): void
+    {
+        $this->joinAs('elsewhere@uni.example');
+        $profile = (int) $this->scalar("SELECT profile_id FROM profile_emails WHERE email = 'elsewhere@uni.example'");
+        $this->pdo->exec("UPDATE memberships SET tenant_id = 2 WHERE profile_id = {$profile}");
+
+        $this->verify($this->ask('elsewhere@uni.example'), $this->code());
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM memberships WHERE tenant_id = 1 AND profile_id = {$profile}"));
     }
 
     public function testFiveWrongTriesSpendTheCode(): void

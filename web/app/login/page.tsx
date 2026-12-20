@@ -554,9 +554,21 @@ export default function LoginPage() {
         ? t('login.subtitle.workspace', 'Choose a workspace to continue')
         : t('login.subtitle', 'Sign in to your account to continue');
 
+  // WHIT-1687: here an emailed code creates a newcomer's account, so "New
+  // here?" leads to the code, not to a sign-up that asks for a password.
+  const codeSignsUp = codeSignIn.emailCode && signUp?.emailCode === true && returnTo.form === null;
+  const toCode = () => {
+    setLoginError(null);
+    setNoMatch(false);
+    setUsingCode(true);
+  };
+
   // WHIT-1686: what "New here?" in a refused sign-in offers.
-  const newHereAction =
-    joinSlug !== null ? (
+  const newHereAction = codeSignsUp ? (
+    <button type="button" onClick={toCode} className="font-medium text-link underline hover:text-link/80" data-testid="login-no-match-sign-up">
+      {t('login.join.link', 'Create your account')}
+    </button>
+  ) : joinSlug !== null ? (
       <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-link hover:underline" data-testid="login-no-match-sign-up">
         {t('login.join.link', 'Create your account')}
       </Link>
@@ -583,7 +595,20 @@ export default function LoginPage() {
           taking sign-ups sends newcomers to its join link instead. From a
           form it is the form's own workspace, and the way back goes along
           (WHIT-1616); with a provider button, the note above says it. */}
-      {joinSlug !== null && (
+      {codeSignsUp && usingCode && (
+        <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
+          {t('login.codeSignUp.note', 'New here? Enter your email address: the code we send creates your account.')}
+        </p>
+      )}
+      {codeSignsUp && !usingCode && (
+        <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
+          {t('login.register.prompt', 'New here?')}{' '}
+          <button type="button" onClick={toCode} className="font-medium text-link hover:underline">
+            {t('login.join.link', 'Create your account')}
+          </button>
+        </p>
+      )}
+      {!codeSignsUp && joinSlug !== null && (
         <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
           {t('login.register.prompt', 'New here?')}{' '}
           <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-link hover:underline">
