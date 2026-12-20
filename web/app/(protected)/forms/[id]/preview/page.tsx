@@ -35,6 +35,8 @@ interface PreviewForm {
   };
   fields: FillableField[];
   sections: FormSectionSpec[];
+  /** WHIT-1688: the workspace offers the guided way (beta), so the preview does too. */
+  guided_mode?: boolean;
 }
 
 export default function PreviewFormPage({ params }: { params: Promise<{ id: string }> }) {
@@ -139,6 +141,7 @@ export default function PreviewFormPage({ params }: { params: Promise<{ id: stri
               }}
               submitLabel={submitLabel}
               submit={nothingIsSent}
+              guidedAvailable={rendered.guided_mode === true}
             />
           </ContentDirection>
         </CardContent>

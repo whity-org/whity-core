@@ -453,6 +453,9 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 'sign_in_required', 'form_id',
                 // WHIT-932: whether the page shows "Built on Whity".
                 'built_on_whity',
+                // WHIT-1688: whether the workspace offers the guided way (beta).
+                // A yes or no about how the page draws, nothing about who runs it.
+                'guided_mode',
                 // WHIT-1546: with sign-in, the email domains the workspace
                 // accepts, the list its join page already shows.
                 'allowed_domains',

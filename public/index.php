@@ -5208,7 +5208,9 @@ $formFieldRepository = new \Whity\Core\Form\FormFieldRepository($db->getPdo());
 $formSubmissionRepository = new \Whity\Core\Form\FormSubmissionRepository($db->getPdo());
 $formRenderer = new \Whity\Core\Form\FormRenderer(
     $formFieldRepository,
-    new \Whity\Core\Form\PrefillResolver($db->getPdo())
+    new \Whity\Core\Form\PrefillResolver($db->getPdo()),
+    // WHIT-1688: whether the workspace offers the guided way.
+    $settingsService
 );
 
 // The link service (migration 132). $frontendUrls->base() is the public origin,

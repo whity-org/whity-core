@@ -105,6 +105,7 @@ final class MemberFormsApiHandler
                     static fn (array $entry): bool => isset($keys[$entry['field_key']]),
                 )),
                 'accepts_submissions' => $fields !== [],
+                'guided_mode' => $rendered['guided_mode'],
             ]]);
         } catch (\Exception $e) {
             error_log('[MemberFormsApiHandler] render failed: ' . $e->getMessage());

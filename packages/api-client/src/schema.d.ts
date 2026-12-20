@@ -31944,6 +31944,11 @@ export interface components {
                 ar?: string;
                 en?: string;
             };
+            /**
+             * @description The icon the guided way shows on this choice (WHIT-1688). Optional.
+             * @enum {string}
+             */
+            icon?: "check" | "close" | "minus" | "ban" | "help" | "star" | "flag" | "user" | "users" | "calendar" | "clock" | "money" | "document" | "mail" | "phone" | "world";
         };
         FormFieldResponse: {
             data: components["schemas"]["FormField"];
@@ -32042,6 +32047,8 @@ export interface components {
                     reason: string;
                 }[];
                 accepts_submissions: boolean;
+                /** @description Whether the workspace offers the guided way to fill it (beta, WHIT-1688). */
+                guided_mode?: boolean;
             };
         };
         FormResponse: {
@@ -35008,6 +35015,8 @@ export interface components {
                     [key: string]: unknown;
                 }[];
                 accepts_submissions: boolean;
+                /** @description Whether the workspace offers the guided way to fill it (beta, WHIT-1688). */
+                guided_mode?: boolean;
             };
         };
         Membership: {
@@ -39098,6 +39107,8 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /** @description Whether the workspace offers the guided way to fill it (beta, WHIT-1688). */
+                guided_mode?: boolean;
                 /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
                 allowed_domains?: string[];
                 /** @description When true, the page signs people in with an email address and a six-digit code (WHIT-1617). */

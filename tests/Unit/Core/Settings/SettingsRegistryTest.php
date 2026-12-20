@@ -101,6 +101,8 @@ final class SettingsRegistryTest extends TestCase
              'documents.qr_enabled', 'documents.qr_public_detail',
              // WHIT-920: whether applicants see who reviewed their form.
              'forms.show_reviewer_names',
+             // WHIT-1688: whether people are offered the guided way (beta). Off.
+             'forms.guided_mode',
              // #1730: whether the public check names who signed. Off.
              'documents.qr_public_signer_names',
              // #999: how many people a USER GROUP preview SHOWS beside its
@@ -373,7 +375,8 @@ final class SettingsRegistryTest extends TestCase
         // 71 since WHIT-1447: Approve their online bookings and its threshold.
         // 72 since WHIT-1553: branding_logo_wide_size.
         // 73 since WHIT-1607: notifications.push_show_content.
-        self::assertCount(73, SettingsRegistry::tenantTextKeys());
+        // 74 since WHIT-1688: forms.guided_mode.
+        self::assertCount(74, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -577,7 +580,8 @@ final class SettingsRegistryTest extends TestCase
         // 198 since WHIT-1607: notifications.push_show_content.
         // 199 since WHIT-1611: signup.unlisted_domains.
         // 201: workspaces.first_trial.
-        self::assertCount(201, $describe);
+        // 202 since WHIT-1688: forms.guided_mode.
+        self::assertCount(202, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

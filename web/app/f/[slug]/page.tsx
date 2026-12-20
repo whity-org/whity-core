@@ -71,6 +71,8 @@ interface PublicForm {
   form_id?: number | null;
   /** WHIT-932: false when the workspace's plan removes "Built on Whity". */
   built_on_whity?: boolean;
+  /** WHIT-1688: the workspace offers the guided way (beta). */
+  guided_mode?: boolean;
   /** WHIT-1546: with sign-in, the email domains the workspace accepts; empty for any. */
   allowed_domains?: string[];
   /** WHIT-1616: the workspace's join page, when it takes sign-ups. */
@@ -527,6 +529,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
               upload={uploadAttachment}
               submitLabel={submitLabel}
               submit={submitAnswers}
+              guidedAvailable={form.guided_mode === true}
               footer={
                 <>
                   {/* Hidden from people and from screen readers; only a bot fills it. */}

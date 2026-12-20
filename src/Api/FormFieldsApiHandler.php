@@ -735,7 +735,7 @@ final class FormFieldsApiHandler
      * drop them.
      *
      * @param array<string, mixed> $body
-     * @return list<array{value: string, label: array<string, string>}>|Response
+     * @return list<array{value: string, label: array<string, string>, icon?: string}>|Response
      */
     private static function options(array $body, string $fieldType): array|Response
     {
@@ -778,7 +778,14 @@ final class FormFieldsApiHandler
                 return Response::error($e->clientMessage, 422);
             }
 
-            $options[] = ['value' => $value, 'label' => $label];
+            $entry = ['value' => $value, 'label' => $label];
+            // WHIT-1688: an icon for the guided way, kept only when it is one
+            // the fill pages can draw. Anything else is dropped, not refused:
+            // the choice still works without it.
+            if (\Whity\Core\Form\GuidedMode::isIcon($option['icon'] ?? null)) {
+                $entry['icon'] = (string) $option['icon'];
+            }
+            $options[] = $entry;
         }
 
         if ($options === []) {

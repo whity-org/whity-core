@@ -191976,6 +191976,28 @@
                                 "type": "string"
                             }
                         }
+                    },
+                    "icon": {
+                        "type": "string",
+                        "enum": [
+                            "check",
+                            "close",
+                            "minus",
+                            "ban",
+                            "help",
+                            "star",
+                            "flag",
+                            "user",
+                            "users",
+                            "calendar",
+                            "clock",
+                            "money",
+                            "document",
+                            "mail",
+                            "phone",
+                            "world"
+                        ],
+                        "description": "The icon the guided way shows on this choice (WHIT-1688). Optional."
                     }
                 },
                 "required": [
@@ -192259,6 +192281,10 @@
                             },
                             "accepts_submissions": {
                                 "type": "boolean"
+                            },
+                            "guided_mode": {
+                                "type": "boolean",
+                                "description": "Whether the workspace offers the guided way to fill it (beta, WHIT-1688)."
                             }
                         },
                         "required": [
@@ -202360,6 +202386,10 @@
                             },
                             "accepts_submissions": {
                                 "type": "boolean"
+                            },
+                            "guided_mode": {
+                                "type": "boolean",
+                                "description": "Whether the workspace offers the guided way to fill it (beta, WHIT-1688)."
                             }
                         },
                         "required": [
@@ -216473,6 +216503,10 @@
                             "built_on_whity": {
                                 "type": "boolean",
                                 "description": "Whether the page shows \"Built on Whity\"."
+                            },
+                            "guided_mode": {
+                                "type": "boolean",
+                                "description": "Whether the workspace offers the guided way to fill it (beta, WHIT-1688)."
                             },
                             "allowed_domains": {
                                 "type": "array",

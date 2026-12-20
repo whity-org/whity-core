@@ -36,6 +36,27 @@ import { fieldVisibility, type FieldConditionRule } from '@/components/forms/for
 import type { TableRow } from '@/components/forms/form-field-kinds';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { contentLanguage, localizedText, localizedTextLanguage, type ContentLanguage } from '@whity/ui/localized-text';
+import { GuidedFill } from '@/components/forms/guided-fill';
+
+/** This browser's choice of the guided way, kept so the next form opens the same way. */
+const GUIDED_CHOICE_KEY = 'whity:forms:guided';
+
+function rememberedGuided(): boolean {
+  try {
+    return window.localStorage.getItem(GUIDED_CHOICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberGuided(on: boolean) {
+  try {
+    if (on) window.localStorage.setItem(GUIDED_CHOICE_KEY, '1');
+    else window.localStorage.removeItem(GUIDED_CHOICE_KEY);
+  } catch {
+    // A browser that keeps nothing still switches; it just won't remember.
+  }
+}
 
 export interface FormSectionSpec {
   key: string | null;
@@ -72,15 +93,25 @@ const STEPPER_STEPS_MAX = 6;
 /** A step with at least this many questions says how many are answered. */
 export const ANSWERED_COUNT_MIN = 6;
 
-/** Option values that mean "not applicable", for Mark the rest as Not applicable. */
-const NOT_APPLICABLE_VALUES = new Set(['n_a', 'not_applicable']);
+/**
+ * Option values that mean "not applicable", for Mark the rest as Not applicable and
+ * the guided way's icons. `n_a` is the declared one; the rest are what the builder
+ * makes from a choice written "N/A" or "Not applicable", the same words a printout
+ * already treats as not applicable (FormPrintout::NA_WORDS).
+ */
+const NOT_APPLICABLE_VALUES = new Set(['n_a', 'not_applicable', 'na', 'n/a', 'n.a.', 'not applicable', 'لا ينطبق']);
+
+/** Whether an option's value means "not applicable". */
+export function meansNotApplicable(value: string): boolean {
+  return NOT_APPLICABLE_VALUES.has(value.trim().toLowerCase());
+}
 
 /** The value of a single choice's "not applicable" option, or null when it has none. */
 export function notApplicableValue(field: FillableField): string | null {
   if (field.field_type !== 'select' || field.multi_valued) return null;
   for (const option of field.options) {
     const value = typeof option === 'string' ? option : String(option.value ?? '');
-    if (NOT_APPLICABLE_VALUES.has(value.toLowerCase())) return value;
+    if (meansNotApplicable(value)) return value;
   }
 
   return null;
@@ -112,13 +143,13 @@ function focusQuestion(fieldKey: string, controlId?: string) {
   (control ?? question).focus({ preventScroll: true });
 }
 
-function hasText(value: unknown): boolean {
+export function hasText(value: unknown): boolean {
   if (typeof value === 'string') return value.trim() !== '';
 
   return value !== undefined && value !== null && value !== false;
 }
 
-function isUnanswered(field: FillableField, value: Answer | undefined): boolean {
+export function isUnanswered(field: FillableField, value: Answer | undefined): boolean {
   if (field.field_type === 'checkbox') return value !== true;
   if (value === undefined) return true;
   if (typeof value === 'string') return value.trim() === '';
@@ -147,6 +178,7 @@ export function FormFill({
   initialStep = 0,
   onStepChange,
   footer,
+  guidedAvailable = false,
 }: {
   fields: FillableField[];
   sections: FormSectionSpec[];
@@ -165,6 +197,8 @@ export function FormFill({
   onStepChange?: (step: number) => void;
   /** Beside the buttons: "Draft saved at 10:42". */
   footer?: React.ReactNode;
+  /** The workspace offers the guided way (WHIT-1688, `forms.guided_mode`). */
+  guidedAvailable?: boolean;
 }) {
   const t = useTranslation('forms');
   const refusalMessage = useRefusalMessage();
@@ -183,6 +217,9 @@ export function FormFill({
   const [blocked, setBlocked] = useState(false);
   // The questions the last Mark the rest as Not applicable filled, for Undo.
   const [markedNotApplicable, setMarkedNotApplicable] = useState<string[]>([]);
+  // The guided way (WHIT-1688): the same answers drawn one question at a time.
+  const [guided, setGuided] = useState(() => guidedAvailable && rememberedGuided());
+  const [guidedFrom, setGuidedFrom] = useState<string | null>(null);
 
   const ordered = useMemo(() => fields.slice().sort((a, b) => a.position - b.position), [fields]);
   const asked = useMemo(() => {
@@ -443,6 +480,41 @@ export function FormFill({
     setMarkedNotApplicable([]);
   }
 
+  if (guidedAvailable && guided) {
+    return (
+      <GuidedFill
+        fields={fields}
+        sections={sections}
+        answers={answers}
+        onAnswersChange={onAnswersChange}
+        preferArabic={preferArabic}
+        references={references}
+        upload={upload}
+        knownFiles={knownFiles}
+        submitLabel={submitLabel}
+        submit={submit}
+        initialFieldKey={guidedFrom}
+        footer={footer}
+        onSectionChange={(sectionKey) => {
+          const at = steps.findIndex((step) => step.section.key === sectionKey);
+          if (at >= 0) {
+            setStepIndex(at);
+            setReached((was) => Math.max(was, at));
+            onStepChange?.(at);
+          }
+        }}
+        onExit={(fieldKey) => {
+          rememberGuided(false);
+          setGuided(false);
+          setFieldErrors({});
+          setBlocked(false);
+          const at = fieldKey === null ? reviewIndex : steps.findIndex((step) => step.fields.some((f) => f.field_key === fieldKey));
+          goTo(stepped ? (at >= 0 ? at : 0) : 0, fieldKey ?? undefined);
+        }}
+      />
+    );
+  }
+
   return (
     <form
       noValidate
@@ -457,6 +529,26 @@ export function FormFill({
       }}
     >
       <div ref={top} />
+
+      {guidedAvailable && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
+          <span className="text-muted-foreground">
+            {t('guided.offer', 'One question at a time, with big buttons. Your answers stay as they are.')}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              rememberGuided(true);
+              setGuidedFrom(onReview ? null : (visibleFields[0]?.field_key ?? null));
+              setGuided(true);
+            }}
+          >
+            {t('guided.try', 'Try the guided way (beta)')}
+          </Button>
+        </div>
+      )}
 
       {stepped && steps.length + 1 > STEPPER_STEPS_MAX && (
         <StepProgress
@@ -688,7 +780,7 @@ function StepProgress({
   );
 }
 
-function ReviewAnswer({
+export function ReviewAnswer({
   field,
   value,
   preferArabic,

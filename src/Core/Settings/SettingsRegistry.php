@@ -752,6 +752,12 @@ final class SettingsRegistry
     // organisation speaks to the people it serves.
     public const FORMS_SHOW_REVIEWER_NAMES = 'forms.show_reviewer_names';
 
+    // WHIT-1688 (beta). Whether people filling this workspace's forms are offered
+    // the guided way: one question per screen with large choices. Off by default,
+    // and tenant-overridable: a workspace's admins try it on their own forms. It
+    // only adds an offer; the normal form stays, and both share one draft.
+    public const FORMS_GUIDED_MODE = 'forms.guided_mode';
+
     // #1730. At the `signed` level of `documents.qr_public_detail`, whether the
     // public check also names who signed. Off: a holder reads "Director, signed
     // 21 Nov 2026", not the director's name. Tenant-overridable: the workspace
@@ -1386,6 +1392,7 @@ final class SettingsRegistry
         self::DOCUMENTS_PERSIST_ENABLED,
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
+        self::FORMS_GUIDED_MODE,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
@@ -1720,6 +1727,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_PUBLIC_DETAIL => 'minimal',
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
+        self::FORMS_GUIDED_MODE => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
         // Ten faces. Enough to recognise a group at a glance — "yes, those are
         // the instructors" — and small enough that nobody mistakes the sample
@@ -2278,6 +2286,7 @@ final class SettingsRegistry
             self::DOCUMENTS_QR_ENABLED => self::validateBoolean($value, self::DOCUMENTS_QR_ENABLED),
             self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
+            self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
             self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => self::validateBoolean($value, self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES),
             self::GROUPS_PREVIEW_SAMPLE_SIZE => self::validateGroupsPreviewSampleSize($value),
             self::DATA_TYPES_BULK_MAX_IDS => self::validateBulkMaxIds($value),

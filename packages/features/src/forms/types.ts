@@ -82,6 +82,8 @@ export type FieldKind =
 export interface FieldOption {
   value: string
   label: LocalizedMap
+  /** The icon the guided way shows on this choice (WHIT-1688); one of GUIDED_OPTION_ICONS. */
+  icon?: string
 }
 
 export interface FieldColumn {

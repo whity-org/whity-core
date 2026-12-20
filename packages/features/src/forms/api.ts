@@ -166,7 +166,12 @@ function cleanOptions(kind: string, options: readonly FieldOption[] | undefined)
   // Only a kind with written choices keeps them. Switching a choice question to text
   // leaves its choices on the draft, so they can come back if it is switched again.
   if (!OPTION_KINDS.includes(kind)) return []
-  return (options ?? []).map((option) => ({ value: option.value.trim(), label: cleanText(option.label) }))
+  // WHIT-1688: a choice's picture for the guided way travels only when it is set.
+  return (options ?? []).map((option) => ({
+    value: option.value.trim(),
+    label: cleanText(option.label),
+    ...(option.icon !== undefined && option.icon !== "" ? { icon: option.icon } : {}),
+  }))
 }
 
 function cleanNumber(value: unknown): unknown {

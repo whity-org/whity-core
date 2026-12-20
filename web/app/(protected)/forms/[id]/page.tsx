@@ -69,6 +69,8 @@ interface RenderedForm {
   prefill: Record<string, unknown>;
   unresolved_prefill: Array<{ field_key: string }>;
   accepts_submissions: boolean;
+  /** WHIT-1688: the workspace offers the guided way (beta). */
+  guided_mode?: boolean;
 }
 
 /** WHIT-920: the parts of the person's own submission that seed the answers. */
@@ -521,6 +523,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   references={{ ou_ref: units, profile_ref: people }}
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
+                  guidedAvailable={rendered.guided_mode === true}
                   submitLabel={submitLabel}
                   submit={submitAnswers}
                   initialStep={startStep}

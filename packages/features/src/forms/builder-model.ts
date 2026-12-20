@@ -2,6 +2,12 @@ import { keyFrom } from "./text"
 import type { ConditionOperator, FieldCondition, FieldDraft, FieldKind, FieldOption, LocalizedMap } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
+/**
+ * Icons an author may put on a choice for the guided way to fill a form (WHIT-1688).
+ * The server keeps only these (GuidedMode::ICONS), so the two lists change together.
+ */
+export const GUIDED_OPTION_ICONS = ["check", "close", "minus", "ban", "help", "star", "flag", "user", "users", "calendar", "clock", "money", "document", "mail", "phone", "world"] as const
+
 /** Kinds that carry choices the author writes. */
 export const CHOICE_KINDS: readonly string[] = ["select", "multiselect"]
 

@@ -329,6 +329,8 @@ final class PublicFormsApiHandler
                 'intake' => ['name' => $intake['name'], 'email' => $intake['email'], 'phone' => $intake['phone']],
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
+                // WHIT-1688 (beta): the workspace offers the guided way.
+                'guided_mode' => \Whity\Core\Form\GuidedMode::on($this->globalSettings, (int) $form['tenant_id']),
                 'allowed_domains' => $this->signUpDomains($form),
                 'join_slug' => $this->joinSlug($form),
                 'email_code' => ($form['public_requires_sign_in'] ?? false) === true
