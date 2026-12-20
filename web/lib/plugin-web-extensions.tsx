@@ -22,13 +22,14 @@
  *     {@link isWebExtensionScreen}).
  */
 
-import { useCallback, useMemo, type ReactNode } from 'react';
+import { Component, Suspense, useCallback, useMemo, type ErrorInfo, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   WhityHostProvider,
   resolveExtensionHref,
   type WebExtension,
   type WebExtensionAction,
+  type WebExtensionOverlay,
   type WebExtensionScreen,
   type WhityHost,
   type WhityToastTone,
@@ -37,6 +38,7 @@ import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plug
 import { useLanguageCode } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
+import { useOptionalPluginFeatures } from '@/lib/plugin-features-context';
 import { useDirection } from '@/lib/direction-context';
 import { useToast } from '@/lib/toast-context';
 import { apiFetch } from '@/lib/api/client';
@@ -70,6 +72,7 @@ export function registerWebExtension(extension: WebExtension, options: { folder?
   }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
+    extensionAssets.set(extension.plugin, assets);
   }
 }
 
@@ -109,6 +112,47 @@ export function webExtensionActionHref(action: WebExtensionAction): string {
   return resolveExtensionHref(featureHref(action.feature), action.to);
 }
 
+/** An overlay with the plugin that declared it. */
+export interface RegisteredWebExtensionOverlay extends WebExtensionOverlay {
+  plugin: string;
+  /** Where the build copied the plugin's `web/public/`. */
+  assets: string;
+}
+
+/** The plugin folder each extension was registered from, for its overlays' assets. */
+const extensionAssets = new Map<string, string>();
+
+/** Every plugin's overlays, in registration order. */
+export function registeredWebExtensionOverlays(): RegisteredWebExtensionOverlay[] {
+  return extensions.flatMap((extension) =>
+    (extension.overlays ?? []).map((overlay) => ({
+      ...overlay,
+      plugin: extension.plugin,
+      assets: extensionAssets.get(extension.plugin) ?? pluginAssetsPath(extension.plugin),
+    }))
+  );
+}
+
+/**
+ * The overlays this person may see, each with its feature: the feature is one
+ * the server gave them, and they hold the overlay's own permission when it
+ * names one. Fail closed: `can` answers false until permissions load.
+ */
+export function visibleWebExtensionOverlays(
+  overlays: readonly RegisteredWebExtensionOverlay[],
+  features: readonly PluginFeature[],
+  can: (permission: string) => boolean
+): { overlay: RegisteredWebExtensionOverlay; feature: PluginFeature }[] {
+  const byId = new Map(features.map((feature) => [feature.id, feature]));
+  return overlays.flatMap((overlay) => {
+    const feature = byId.get(overlay.feature);
+    if (feature === undefined || (overlay.permission !== undefined && !can(overlay.permission))) {
+      return [];
+    }
+    return [{ overlay, feature }];
+  });
+}
+
 /** True when a plugin web extension renders this feature, sub-paths included. */
 export function isWebExtensionScreen(featureId: string): boolean {
   return extensionScreens.has(featureId);
@@ -122,6 +166,7 @@ export function registeredWebExtensions(): readonly WebExtension[] {
 /** Forget every registration. Tests only. */
 export function resetWebExtensionsForTests(): void {
   extensionScreens.clear();
+  extensionAssets.clear();
   extensions.length = 0;
 }
 
@@ -233,14 +278,73 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
       toast,
       text,
       basePath,
+      pathname: pathname ?? '',
       path,
       search,
       navigate,
       href,
       asset,
     }),
-    [user, language, dir, has, toast, text, basePath, path, search, navigate, href, asset]
+    [user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;
+}
+
+/**
+ * Drops an overlay that throws, so a broken tour never takes a core page down
+ * with it. The page carries on; the error goes to the console for whoever
+ * runs the installation.
+ */
+class OverlayBoundary extends Component<{ name: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error(`Plugin overlay ${this.props.name} stopped:`, error, info.componentStack);
+  }
+
+  render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/**
+ * Every plugin overlay this person may see (a tour's step card, say), mounted
+ * once in the shell beside the page. Hidden for printing and in focus mode
+ * with the rest of the shell chrome. Each gets the same host a screen gets,
+ * with its feature's base path, and every page's {@link WhityHost.pathname}.
+ */
+export function WebExtensionOverlays(): ReactNode {
+  const features = useOptionalPluginFeatures()?.features;
+  const { has } = useCapabilitiesContext();
+  const visible = useMemo(
+    () => visibleWebExtensionOverlays(registeredWebExtensionOverlays(), features ?? [], has),
+    [features, has]
+  );
+
+  if (visible.length === 0) {
+    return null;
+  }
+
+  return (
+    <div data-shell-chrome="" data-plugin-overlays="" className="contents print:hidden">
+      <Suspense fallback={null}>
+        {visible.map(({ overlay, feature }) => {
+          const Overlay = overlay.component;
+          const name = `${overlay.plugin}/${overlay.id}`;
+          return (
+            <OverlayBoundary key={name} name={name}>
+              <ExtensionHost feature={feature} assets={overlay.assets}>
+                <Overlay feature={feature} />
+              </ExtensionHost>
+            </OverlayBoundary>
+          );
+        })}
+      </Suspense>
+    </div>
+  );
 }
