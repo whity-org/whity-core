@@ -16485,6 +16485,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/version/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only) */
+        get: operations["get_api_v1_platform_version_preflight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugin-frames/{feature}/token": {
         parameters: {
             query?: never;
@@ -36743,6 +36760,34 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             questions: components["schemas"]["PlatformField"][];
+        };
+        PlatformUpdatePreflightPlugin: {
+            name: string;
+            version: string;
+            core_constraint: string;
+            currently_loaded: boolean;
+            /** @enum {string} */
+            verdict: "quarantined" | "unaffected";
+            cause: string | null;
+            depends_on: string | null;
+            reason: string | null;
+        };
+        PlatformUpdatePreflightResponse: {
+            /** @enum {string} */
+            status: "ready" | "no_target" | "not_an_upgrade";
+            current_version: string;
+            target_version?: string;
+            /** @enum {string} */
+            target_source?: "latest" | "requested";
+            release_status?: string | null;
+            release_url?: string | null;
+            published_at?: string | null;
+            /** @enum {string} */
+            deployment?: "image" | "source" | "unknown";
+            plugins?: components["schemas"]["PlatformUpdatePreflightPlugin"][];
+            quarantine_count?: number;
+            sdk_checked?: boolean;
+            runbook?: string;
         };
         PlatformUpdateRequest: {
             /** @description The platform's name: text, or {en, ar}. */
@@ -131586,6 +131631,83 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_platform_version_preflight: {
+        parameters: {
+            query?: {
+                /** @description The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream. */
+                target?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUpdatePreflightResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `target` is not a MAJOR.MINOR.PATCH version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

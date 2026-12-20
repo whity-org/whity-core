@@ -13,7 +13,10 @@ use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\BuildIdentity;
 use Whity\Core\Update\LatestReleaseCheck;
+use Whity\Core\Update\ReleaseCheckResult;
+use Whity\Core\Update\UpdatePreflight;
 use Whity\Sdk\Sdk;
 
 /**
@@ -44,11 +47,21 @@ final class PlatformVersionApiHandler
 {
     private const PERMISSION = CorePermissions::SETTINGS_MANAGE;
 
+    /**
+     * @param (\Closure(): list<array{name: string, version: string, core_constraint: string, dependencies: array<string, string>, currently_loaded: bool}>)|null $pluginRequirements
+     *        Each installed plugin's declared requirements, read when the
+     *        pre-flight runs (the plugin loader's {@see \Whity\Core\PluginLoader::getDeclaredRequirements()}).
+     * @param string|null $deploymentSource Where the running build's commit came from
+     *        ({@see BuildIdentity::SOURCE_BUILD} for an image, SOURCE_CHECKOUT for a
+     *        source checkout), which decides what "rebuild the frontend" means.
+     */
     public function __construct(
         private readonly RoleChecker $roleChecker,
         private readonly LatestReleaseCheck $releaseCheck,
         private readonly ?RenderServiceClientInterface $renderService = null,
         private readonly ?SettingsService $settings = null,
+        private readonly ?\Closure $pluginRequirements = null,
+        private readonly ?string $deploymentSource = null,
     ) {
     }
 
@@ -124,6 +137,115 @@ final class PlatformVersionApiHandler
         }
 
         return Response::json($this->releaseCheck->run()->toArray(), 200);
+    }
+
+    /**
+     * GET /api/v1/platform/version/preflight[?target=X.Y.Z] — what updating
+     * to a version would do, before anyone applies it.
+     *
+     * The pre-flight is the half of an "apply" button that matters: applying
+     * involves a backup, migrations, a frontend rebuild and possibly a plugin
+     * quarantine, and an operator who finds the quarantine after the update
+     * may have no shell to fix it with. So this says, in advance:
+     *
+     *  - which installed plugins the target version would quarantine, and why
+     *    (the loader's own core-version and dependency gates, replayed against
+     *    the target);
+     *  - what kind of deployment this is, which decides what the update steps
+     *    are (pull images, or check out and rebuild);
+     *  - where the release notes are.
+     *
+     * Without `target`, the latest published release is the target, which
+     * needs the release stream. When that cannot be reached, or there is
+     * nothing newer, the answer is still a 200 with `status` saying so: "no
+     * pre-flight to run" is information, not an error. A target that is not
+     * newer than the running version is `not_an_upgrade`: downgrades are a
+     * restore, not an update (docs/wiki/Core-Update.md, Upgrade paths).
+     *
+     * READ-ONLY, like the rest of this handler. Nothing here applies anything.
+     */
+    public function preflight(Request $request): Response
+    {
+        if (($denied = $this->authorize($request)) !== null) {
+            return $denied;
+        }
+
+        $current = CoreVersion::VERSION;
+        $requested = self::queryParam($request, 'target');
+        $releaseStatus = null;
+        $releaseUrl = null;
+        $publishedAt = null;
+
+        if ($requested !== null) {
+            if (!UpdatePreflight::isVersion($requested)) {
+                return Response::error('target must be a version like 0.3.0', 422, ['field' => 'target']);
+            }
+            $target = UpdatePreflight::normalise($requested);
+            $targetSource = 'requested';
+        } else {
+            $release = $this->releaseCheck->run();
+            $releaseStatus = $release->status;
+            if ($release->status !== ReleaseCheckResult::STATUS_UPDATE_AVAILABLE || $release->latestVersion === null) {
+                return Response::json([
+                    'status' => 'no_target',
+                    'current_version' => $current,
+                    'release_status' => $release->status,
+                ], 200);
+            }
+            $target = $release->latestVersion;
+            $targetSource = 'latest';
+            $releaseUrl = $release->releaseUrl;
+            $publishedAt = $release->publishedAt;
+        }
+
+        if (!UpdatePreflight::isUpgrade($current, $target)) {
+            return Response::json([
+                'status' => 'not_an_upgrade',
+                'current_version' => $current,
+                'target_version' => $target,
+            ], 200);
+        }
+
+        $requirements = $this->pluginRequirements !== null ? ($this->pluginRequirements)() : [];
+        $plugins = UpdatePreflight::forecastPlugins($requirements, $target);
+
+        return Response::json([
+            'status' => 'ready',
+            'current_version' => $current,
+            'target_version' => $target,
+            'target_source' => $targetSource,
+            'release_status' => $releaseStatus,
+            'release_url' => $releaseUrl,
+            'published_at' => $publishedAt,
+            'deployment' => match ($this->deploymentSource) {
+                BuildIdentity::SOURCE_BUILD => 'image',
+                BuildIdentity::SOURCE_CHECKOUT => 'source',
+                default => 'unknown',
+            },
+            'plugins' => $plugins,
+            'quarantine_count' => UpdatePreflight::newlyQuarantined($plugins),
+            // The target's plugin SDK version is not known until it is
+            // installed, so the SDK gate is NOT part of this forecast. Said
+            // outright so a clean plugin list is not read as "safe on every axis".
+            'sdk_checked' => UpdatePreflight::SDK_CHECKED,
+            'runbook' => 'docs/wiki/Core-Update.md',
+        ], 200);
+    }
+
+    /** A query-string value, from the request path or $_GET; null when absent or empty. */
+    private static function queryParam(Request $request, string $name): ?string
+    {
+        $query = parse_url($request->getPath(), PHP_URL_QUERY);
+        if (is_string($query) && $query !== '') {
+            parse_str($query, $parsed);
+            if (isset($parsed[$name]) && is_string($parsed[$name]) && trim($parsed[$name]) !== '') {
+                return trim($parsed[$name]);
+            }
+        }
+
+        $fromGet = $_GET[$name] ?? null;
+
+        return is_string($fromGet) && trim($fromGet) !== '' ? trim($fromGet) : null;
     }
 
     /**

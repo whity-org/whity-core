@@ -3803,6 +3803,21 @@ final class CoreApiSchemas
                     ),
                 ] + self::authErrors(),
             ]),
+            // WHIT-587: the update pre-flight. Read-only; nothing is applied.
+            self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
+                'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
+                'tags' => ['platform-ops'],
+                'parameters' => [
+                    self::queryParam('target', 'string', 'The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse(
+                        'The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast',
+                        'PlatformUpdatePreflightResponse'
+                    ),
+                    422 => self::errorResponse('`target` is not a MAJOR.MINOR.PATCH version'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/platform/version/latest', 'settings:manage', [
                 'summary' => 'Compare the running core against the latest published release (system tenant only)',
                 'tags' => ['platform-ops'],
@@ -13454,6 +13469,36 @@ final class CoreApiSchemas
                 'failure_reason' => self::str(true),
                 'detail' => self::str(true),
             ], ['status', 'update_available', 'repository', 'current_version']),
+
+            // GET /api/platform/version/preflight (WHIT-587). `status` is
+            // `ready` when there is a forecast; the other two carry only the
+            // versions and, for no_target, the release verdict that explains it.
+            'PlatformUpdatePreflightPlugin' => self::object([
+                'name' => self::str(),
+                'version' => self::str(),
+                'core_constraint' => self::str(),
+                'currently_loaded' => self::bool(),
+                'verdict' => ['type' => 'string', 'enum' => ['quarantined', 'unaffected']],
+                // Why, as data: `core_constraint`, `unparseable` or `dependency`
+                // (then `depends_on` names the plugin). Null when unaffected.
+                'cause' => self::str(true),
+                'depends_on' => self::str(true),
+                'reason' => self::str(true),
+            ], ['name', 'version', 'core_constraint', 'currently_loaded', 'verdict', 'cause', 'depends_on', 'reason']),
+            'PlatformUpdatePreflightResponse' => self::object([
+                'status' => ['type' => 'string', 'enum' => ['ready', 'no_target', 'not_an_upgrade']],
+                'current_version' => self::str(),
+                'target_version' => self::str(),
+                'target_source' => ['type' => 'string', 'enum' => ['latest', 'requested']],
+                'release_status' => self::str(true),
+                'release_url' => self::str(true),
+                'published_at' => self::str(true),
+                'deployment' => ['type' => 'string', 'enum' => ['image', 'source', 'unknown']],
+                'plugins' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformUpdatePreflightPlugin']],
+                'quarantine_count' => self::int(),
+                'sdk_checked' => self::bool(),
+                'runbook' => self::str(),
+            ], ['status', 'current_version']),
 
             // GET /api/instance/status (WC-instance-first-run)
             'InstanceStatusResponse' => self::object([
