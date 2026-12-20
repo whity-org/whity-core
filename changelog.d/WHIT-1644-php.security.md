@@ -1,1 +1,0 @@
-- **PHP 8.4.29 for the December PHP security release.** The 17 December release fixes 15 CVEs in PHP, five of them critical, among them CVE-2026-128988 (shell escaping) and CVE-2026-151070 (MySQL driver escaping). 0.2.36 shipped PHP 8.4.28; update self-hosted installs to this release (WHIT-1644).
