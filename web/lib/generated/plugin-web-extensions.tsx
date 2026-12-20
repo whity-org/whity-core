@@ -12,7 +12,7 @@
 import { registerWebExtension } from '@/lib/plugin-web-extensions';
 import demoCatalogExtension from '../../../plugins/DemoCatalog/web/whity-web-extension';
 
-registerWebExtension(demoCatalogExtension);
+registerWebExtension(demoCatalogExtension, { folder: 'DemoCatalog' });
 
 /** The extensions this build compiled, by plugin name. */
 export const COMPILED_WEB_EXTENSIONS: readonly string[] = ["DemoCatalog"];
