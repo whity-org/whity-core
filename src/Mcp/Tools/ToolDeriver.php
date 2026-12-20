@@ -151,6 +151,12 @@ final class ToolDeriver
                 $schema,
             );
             $tool = self::withCoreReadDecision($tool, $route);
+            // WHIT-1670: a plugin route's label the method contradicts was refused; say so.
+            if (is_string($route['namespacePrefix'] ?? null) && $route['namespacePrefix'] !== '') {
+                foreach (ToolAnnotations::mislabels((string) ($route['method'] ?? ''), ToolAnnotations::sanitize($schema['mcp_annotations'] ?? null) ?? []) as $why) {
+                    ($this->warn)("MCP lint: {$route['method']} {$route['path']} is mislabelled: {$why}; the label was refused.");
+                }
+            }
             $tool['_meta'] = $this->surfaceMeta($route, (string) $tool['name'], ($tool['annotations']['readOnlyHint'] ?? false) === true);
             $tools[] = $tool;
         }
@@ -409,11 +415,6 @@ final class ToolDeriver
 
         $inputSchema = $this->buildInputSchema($pathParams, $schema);
         $this->lintMutationSchema($method, $path, $schema, $inputSchema);
-        // WHIT-1670: a declared hint the method contradicts is refused; say so.
-        foreach (ToolAnnotations::mislabels($method, ToolAnnotations::sanitize($schema['mcp_annotations'] ?? null) ?? []) as $why) {
-            ($this->warn)("MCP lint: {$method} {$path} is mislabelled: {$why}; the label was refused.");
-        }
-
         return [
             'name'        => $name,
             'description' => $description,
@@ -505,6 +506,10 @@ final class ToolDeriver
         }
         $annotations = is_array($tool['annotations'] ?? null) ? $tool['annotations'] : [];
         $annotations['readOnlyHint'] = false;
+        // WHIT-1670: nor can a plugin's DELETE say it is harmless.
+        if (strtoupper((string) ($route['method'] ?? '')) === 'DELETE') {
+            $annotations['destructiveHint'] = true;
+        }
         $tool['annotations'] = $annotations;
 
         return $tool;

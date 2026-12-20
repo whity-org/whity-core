@@ -65,20 +65,15 @@ final class ToolAnnotations
         $annotations['openWorldHint'] = false;
 
         $declared = self::sanitize($schema['mcp_annotations'] ?? null);
-        if ($declared !== null) {
-            // WHIT-1670: the method is the truth. A declared hint that says a
-            // write is a read, or a delete is harmless, is refused.
-            foreach (array_keys(self::mislabels($method, $declared)) as $hint) {
-                unset($declared[$hint]);
-            }
-        }
 
         return $declared === null ? $annotations : array_merge($annotations, $declared);
     }
 
     /**
      * Declared hints that contradict the route's HTTP method, by hint, with
-     * why (WHIT-1670). Only the unsafe direction counts: a write claiming to
+     * why (WHIT-1670). A plugin's route can't keep them
+     * ({@see ToolDeriver}); core may, since a core POST can be a real read
+     * (a check or a preview). Only the unsafe direction counts: a write claiming to
      * be read-only, or a DELETE claiming to be harmless. A GET labelled as a
      * write is only overcautious, so it is kept.
      *
