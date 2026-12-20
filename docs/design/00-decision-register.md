@@ -1391,9 +1391,9 @@ The owner asked for "a tenant wide calendar, OU wide calendar events, and more c
 | SH.13 | Making one | The quick panel adds Shared event for those who may post; the gear adds a Shared calendars page with categories and upcoming closures |
 | SH.14 | Public holidays | Data files in core per country, community-edited; switched on per workspace as closures; Hijri-based dates tentative (dashed) until an admin confirms them |
 
-## Product identity (proposed 20 December 2026, waiting for the owner)
+## Product identity (decided 20 December 2026)
 
-An installation that runs Whity under another product's name (BM.6, BM.10) must not say "Whity" where it means the product. Proposed, not decided: the owner confirms or changes these before the pull request merges.
+An installation that runs Whity under another product's name (BM.6, BM.10) must not say "Whity" where it means the product.
 
 | # | Decision | Choice |
 | --- | --- | --- |
