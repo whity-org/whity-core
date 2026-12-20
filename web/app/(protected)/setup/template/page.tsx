@@ -80,7 +80,7 @@ export default function TemplatePickerPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 pb-16 md:px-0">
       <PageHeader
-        title={t('templates.title', 'How will you use Whity?')}
+        title={t('templates.title', 'How will you use {product}?')}
         description={t(
           'templates.description',
           'Pick the one closest to your business. It sets up the basics in a minute, free. It only adds what is missing, and you can change everything later.',

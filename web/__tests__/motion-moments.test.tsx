@@ -16,7 +16,8 @@ import { FirstVisitScene } from '@/components/first-visit-scene';
 import { libraryEmptyState } from '@/app/(protected)/admin/document-library/library-empty-state';
 
 jest.mock('@whity/features/i18n', () => ({
-  useTranslation: () => (_key: string, fallback: string) => fallback,
+  // `{product}` is a global placeholder (PI.1); with no installation name it reads Whity.
+  useTranslation: () => (_key: string, fallback: string) => fallback.split('{product}').join('Whity'),
 }));
 
 function setReducedMotion(matches: boolean) {

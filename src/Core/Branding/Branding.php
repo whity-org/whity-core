@@ -63,6 +63,11 @@ final readonly class Branding
         public ?string $logoWideDarkUrl = null,
         public ?string $logoSquareDarkUrl = null,
         public string $logoWideSize = 'standard',
+        /**
+         * PI.1: the installation's product name, what `{product}` reads in
+         * every string: the instance's `site_name`, never a workspace's.
+         */
+        public string $productName = 'Whity',
     ) {
     }
 
@@ -70,7 +75,7 @@ final readonly class Branding
      * The main colour (2.8) and the light and dark token sets derived from it
      * are null until the workspace sets one; clients then keep Whity Blue.
      *
-     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string}
+     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string, productName: string}
      */
     public function toArray(): array
     {
@@ -91,6 +96,7 @@ final readonly class Branding
             'logoWideDarkUrl' => $this->logoWideDarkUrl,
             'logoSquareDarkUrl' => $this->logoSquareDarkUrl,
             'logoWideSize' => $this->logoWideSize,
+            'productName' => $this->productName,
         ];
     }
 }

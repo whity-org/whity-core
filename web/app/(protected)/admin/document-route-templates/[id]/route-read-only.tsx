@@ -165,7 +165,7 @@ export function RouteReadOnly({ name, graph, rules, roles, groups }: RouteReadOn
           email: t('routeTemplates.phone.email', 'Email me the link'),
           notNow: t('routeTemplates.phone.notNow', 'Not now'),
           close: t('routeTemplates.phone.close', 'Close'),
-          emailSubject: t('routeTemplates.phone.emailSubject', 'A Whity route to change on a computer'),
+          emailSubject: t('routeTemplates.phone.emailSubject', 'A {product} route to change on a computer'),
         }}
       />
     </div>

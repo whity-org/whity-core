@@ -447,17 +447,17 @@
         "ui.tooltipTrigger": "مزيد من المعلومات",
         "workspaceNew.back": "العودة إلى مساحة عملك",
         "workspaceNew.cancel": "إلغاء",
-        "workspaceNew.colour.default": "أزرق Whity (الافتراضي)",
+        "workspaceNew.colour.default": "أزرق {product} (الافتراضي)",
         "workspaceNew.colour.label": "اللون الرئيسي",
         "workspaceNew.colour.option": "اللون {n}",
         "workspaceNew.create": "أنشئ مساحة العمل",
         "workspaceNew.creating": "جارٍ الإنشاء…",
-        "workspaceNew.disabled": "لا يتيح Whity هذا للأشخاص إنشاء مساحات عمل خاصة بهم. اطلب ذلك من مسؤوله.",
+        "workspaceNew.disabled": "لا يتيح {product} هذا للأشخاص إنشاء مساحات عمل خاصة بهم. اطلب ذلك من مسؤوله.",
         "workspaceNew.error.busy": "تعذّر إنشاء مساحة العمل. لم يُحفظ شيء. حاول مرة أخرى بعد دقيقة.",
         "workspaceNew.error.choice": "اختر لغة ولونًا من الخيارات.",
-        "workspaceNew.error.notAllowed": "لا يمكن إنشاء مساحات عمل على Whity هذا الآن.",
+        "workspaceNew.error.notAllowed": "لا يمكن إنشاء مساحات عمل على {product} هذا الآن.",
         "workspaceNew.language.label": "اللغة الرئيسية",
-        "workspaceNew.limit": "تملك الآن {limit} مساحات عمل، وهو أقصى ما يسمح به Whity هذا. سلّم ملكية إحداها لشخص آخر لتتمكن من إنشاء غيرها.",
+        "workspaceNew.limit": "تملك الآن {limit} مساحات عمل، وهو أقصى ما يسمح به {product} هذا. سلّم ملكية إحداها لشخص آخر لتتمكن من إنشاء غيرها.",
         "workspaceNew.name.hint": "اسم الشركة أو الفريق. يمكنك تغييره لاحقًا.",
         "workspaceNew.name.label": "اسم مساحة العمل",
         "workspaceNew.name.required": "اكتب اسمًا لمساحة العمل.",
@@ -501,6 +501,6 @@
         "workspaceSwitch.refused.paused": "مساحة العمل هذه متوقفة مؤقتاً حتى يدفع أحد المالكين.",
         "workspaceSwitch.refused.signedOut": "انتهت جلسة تسجيل الدخول. سجّل الدخول من جديد، ثم افتح مساحة العمل.",
         "workspaceSwitch.refused.tooMany": "محاولات كثيرة متتالية. انتظر دقيقة، ثم حاول مرة أخرى.",
-        "workspaceSwitch.refused.unreachable": "تعذّر الوصول إلى Whity. تحقّق من اتصالك، ثم حاول مرة أخرى."
+        "workspaceSwitch.refused.unreachable": "تعذّر الوصول إلى {product}. تحقّق من اتصالك، ثم حاول مرة أخرى."
     }
 }

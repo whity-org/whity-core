@@ -13964,6 +13964,7 @@ final class CoreApiSchemas
                 'logoWideDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The wide logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
+                'productName' => ['type' => 'string', 'description' => 'The installation\'s product name (the instance\'s site_name, else Whity): what {product} reads in every string. Never a workspace\'s own name.'],
                 // WHIT-1597: what the phone and desktop apps need before sign-in.
                 // On GET /api/branding only.
                 'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],

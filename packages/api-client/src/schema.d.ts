@@ -25086,6 +25086,8 @@ export interface components {
              * @enum {string}
              */
             logoWideSize?: "standard" | "large" | "larger";
+            /** @description The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name. */
+            productName?: string;
             /** @description The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only. */
             names?: {
                 [key: string]: string;

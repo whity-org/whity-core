@@ -620,7 +620,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.navigation.back_to_product_url.label', 'Back to your product: address'),
       help: t(
         'settings.meta.navigation.back_to_product_url.help',
-        'Adds a link at the top of the sidebar, for when Whity runs beside your own app: a path on this site, such as /, or an https:// address. Leave it empty for no link.'
+        'Adds a link at the top of the sidebar, for when {product} runs beside your own app: a path on this site, such as /, or an https:// address. Leave it empty for no link.'
       ),
     },
     'navigation.back_to_product_label': {
@@ -676,7 +676,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.plugins.store_allow_unsigned.label', 'Allow unsigned store packages'),
       help: t(
         'settings.meta.plugins.store_allow_unsigned.help',
-        "Server plugins from a store are installed only when Whity has signed that exact package. Whity doesn't sign store packages yet, so while this is off they can't be installed from a store. Turning this on lets unsigned ones in until Whity signs them; it's temporary, so turn it off again once it does. Every change to this switch, and every unsigned plugin it lets in, is kept in the audit log. A .zip you upload yourself isn't affected."
+        "Server plugins from a store are installed only when Whity has signed that exact package. Whity doesn't sign store packages yet, so while this is off they can't be installed from a store. Turning this on lets unsigned ones in until {product} signs them; it's temporary, so turn it off again once it does. Every change to this switch, and every unsigned plugin it lets in, is kept in the audit log. A .zip you upload yourself isn't affected."
       ),
     },
     'plugins.billing_email_senders': {
@@ -784,7 +784,7 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
       title: t('settings.section.pages.title', 'Pages'),
       description: t(
         'settings.section.pages.description',
-        'Where people land, the way back to your own app, and the pages this installation leaves out, for when Whity runs beside another app.'
+        'Where people land, the way back to your own app, and the pages this installation leaves out, for when {product} runs beside another app.'
       ),
       keys: ['navigation.home_path', 'navigation.back_to_product_url', 'navigation.back_to_product_label', 'navigation.hidden_ids'],
     },

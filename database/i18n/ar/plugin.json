@@ -52,7 +52,7 @@
         "blocks.documentViewer.notFramableHint": "صدر بصيغة {type}.",
         "blocks.documentViewer.pending.finalWaiting": "يجري إنشاء ملف PDF. عد بعد دقيقة.",
         "blocks.documentViewer.pending.notMade": "لم يُنشأ ملف PDF عند إصدار هذا المستند. أعد المحاولة.",
-        "blocks.documentViewer.pending.renderRefused": "تعذّر على Whity ترتيب صفحات ملف PDF. أعد المحاولة، وإن تكرّر ذلك فأبلغ مسؤول مساحة العمل.",
+        "blocks.documentViewer.pending.renderRefused": "تعذّر على {product} ترتيب صفحات ملف PDF. أعد المحاولة، وإن تكرّر ذلك فأبلغ مسؤول مساحة العمل.",
         "blocks.documentViewer.pickVersion": "اختر نسخة",
         "blocks.documentViewer.pinnedHint": "فتحت هذه الصفحة نسخة محدّدة من هذا المستند.",
         "blocks.documentViewer.pinnedMissing": "تلك النسخة من هذا المستند غير متاحة.",

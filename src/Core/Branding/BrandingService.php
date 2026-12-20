@@ -100,7 +100,20 @@ final class BrandingService
             logoWideDarkUrl: $wideDark,
             logoSquareDarkUrl: $squareDark,
             logoWideSize: in_array($wideSize, SettingsRegistry::LOGO_WIDE_SIZES, true) ? $wideSize : 'standard',
+            productName: $this->productName(),
         );
+    }
+
+    /**
+     * PI.1: the installation's product name, the instance's `site_name` (else
+     * the registry default, Whity). A workspace's own name brands its pages,
+     * but the product the strings talk about stays the installation's.
+     */
+    public function productName(): string
+    {
+        $name = trim((string) ($this->settings->storedGlobals()[SettingsRegistry::SITE_NAME] ?? ''));
+
+        return $name !== '' ? $name : (string) SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME);
     }
 
     /** The workspace currency as an upper-case ISO code, or the registry default for anything else. */

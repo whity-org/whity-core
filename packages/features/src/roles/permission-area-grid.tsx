@@ -407,7 +407,7 @@ export function PermissionAreaGrid({
             email: t('roles.areaGrid.phone.email', 'Email me the link'),
             notNow: t('roles.areaGrid.phone.notNow', 'Not now'),
             close: t('roles.areaGrid.phone.close', 'Close'),
-            emailSubject: t('roles.areaGrid.phone.emailSubject', 'A Whity role to change on a computer'),
+            emailSubject: t('roles.areaGrid.phone.emailSubject', 'A {product} role to change on a computer'),
           }}
         />
       )}

@@ -397,7 +397,7 @@ export function SettleRefundDialog({
         <DialogHeader>
           <DialogTitle>{t('takings.settleTitle', 'Did the refund of {amount} happen?', { amount: isolated(refund.amount_minor, taking.currency) })}</DialogTitle>
           <DialogDescription>
-            {t('takings.settleHint', 'The provider hasn’t confirmed it, and Whity asks again by itself for a day. Look at the payment there before you answer.')}
+            {t('takings.settleHint', 'The provider hasn’t confirmed it, and {product} asks again by itself for a day. Look at the payment there before you answer.')}
           </DialogDescription>
         </DialogHeader>
         <Problem text={problem} />

@@ -280,7 +280,7 @@ export function FormSettingsTab({
             <CardDescription>
               {t(
                 "builder.settings.final.body",
-                "When this form's route ends with a final document, Whity makes the PDF from the approved answers with this template, unless the route chooses its own."
+                "When this form's route ends with a final document, {product} makes the PDF from the approved answers with this template, unless the route chooses its own."
               )}
             </CardDescription>
           </CardHeader>
