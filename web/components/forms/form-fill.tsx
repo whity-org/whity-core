@@ -30,7 +30,7 @@ import {
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
-  FormField, type Answer, type FileUploader, type FormFieldSpec, type LocalizedText, type ReferenceOption
+  FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
@@ -141,6 +141,7 @@ export function FormFill({
   preferArabic,
   references,
   upload,
+  knownFiles,
   submitLabel,
   submit,
   initialStep = 0,
@@ -154,6 +155,8 @@ export function FormFill({
   preferArabic: boolean;
   references?: Partial<Record<string, ReferenceOption[]>>;
   upload?: FileUploader;
+  /** Names and sizes of attached files, by reference, such as a draft's (WHIT-1684). */
+  knownFiles?: KnownFiles;
   submitLabel: string;
   /** Sends the answers. Resolves with a refusal, or null once the server has them. */
   submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null>;
@@ -546,6 +549,7 @@ export function FormFill({
                 preferArabic={preferArabic}
                 references={references}
                 upload={upload}
+                knownFiles={knownFiles}
                 onChange={(value) => {
                   onAnswersChange({ ...answers, [field.field_key]: value });
                   if (fieldErrors[field.field_key] !== undefined) {

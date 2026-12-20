@@ -5502,7 +5502,8 @@ $formDraftsHandler = new \Whity\Api\FormDraftsApiHandler(
     $formRepository,
     $formFieldRepository,
     new \Whity\Core\Form\FormDraftRepository($db->getPdo()),
-    $roleChecker
+    $roleChecker,
+    $formUploadRepository
 );
 $router->register('GET', '/api/me/form-drafts', [$formDraftsHandler, 'list'], null);
 $router->register('GET', '/api/me/forms/{id:\d+}/draft', [$formDraftsHandler, 'show'], null);

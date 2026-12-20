@@ -1779,14 +1779,15 @@ final class CoreApiSchemas
                 'schema' => [
                     'summary' => 'Save the caller\'s unsent answers',
                     'description' => 'Not validated, because half-finished answers are what a draft is. '
-                        . 'Staff questions, file answers and unknown keys are dropped. Sending the form '
-                        . 'deletes the draft.',
+                        . 'Staff questions and unknown keys are dropped. A file answer is kept only if each '
+                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). Sending the '
+                        . 'form deletes the draft.',
                     'tags' => ['forms'],
                     'request' => 'FormDraftSaveRequest',
                     'responses' => [
                         200 => self::jsonResponse('The saved draft', 'FormDraftResponse'),
                         404 => self::errorResponse('Not available to this caller'),
-                        422 => self::errorResponse('Malformed, or larger than 256 KB'),
+                        422 => self::errorResponse('Malformed, larger than 256 KB, or a file that is not the caller\'s unsent upload on this form'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -11294,6 +11295,14 @@ final class CoreApiSchemas
                 'data' => ['type' => 'object', 'additionalProperties' => true],
                 'step' => self::int(true),
                 'updated_at' => self::str(),
+                'files' => [
+                    'type' => 'object',
+                    'description' => 'Each attached file still held, by its upload reference (WHIT-1684).',
+                    'additionalProperties' => self::object([
+                        'filename' => self::str(true),
+                        'byte_size' => self::int(),
+                    ], ['filename', 'byte_size']),
+                ],
             ], ['form_id', 'data', 'updated_at']),
             'FormDraftResponse' => self::dataEnvelope(SchemaBuilder::ref('FormDraft') + ['nullable' => true]),
             'FormDraftListResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([

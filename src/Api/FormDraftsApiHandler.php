@@ -11,6 +11,7 @@ use Whity\Core\Form\FormDraftRepository;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormStatus;
+use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -27,8 +28,15 @@ use Whity\Http\JsonBody;
  * including an administrator, because nobody has declared it yet.
  *
  * NOT VALIDATED, on purpose: half-finished answers are what a draft is. Only the shape
- * is bounded. Staff questions and `file` answers are dropped, because the first was
- * never asked of this person and an upload reference is single-use and expires.
+ * is bounded, and staff questions are dropped because they were never asked of this
+ * person.
+ *
+ * FILES ARE KEPT (WHIT-1684). A `file` answer is an upload reference, and a draft holds
+ * one only if it is this person's own upload on this form that nobody has submitted yet:
+ * anything else is refused with the same `bad_file_reference` for every reason. Reading
+ * the draft drops a reference whose upload has gone and sends each file's name and size,
+ * so the page can show what is attached. While the draft names an upload, the daily
+ * sweep keeps it ({@see \Whity\Core\Form\FormUploadRepository::sweepUnclaimed()}).
  */
 final class FormDraftsApiHandler
 {
@@ -41,6 +49,7 @@ final class FormDraftsApiHandler
         private readonly FormFieldRepository $fields,
         private readonly FormDraftRepository $drafts,
         private readonly RoleChecker $roles,
+        private readonly FormUploadRepository $uploads,
     ) {
     }
 
@@ -90,7 +99,7 @@ final class FormDraftsApiHandler
             }
             [$tenantId, $profileId, $formId] = $context;
 
-            return Response::json(['data' => $this->drafts->find($tenantId, $profileId, $formId)]);
+            return Response::json(['data' => $this->withFiles($tenantId, $profileId, $formId)]);
         } catch (\Exception $e) {
             error_log('[FormDraftsApiHandler] show failed: ' . $e->getMessage());
 
@@ -123,10 +132,34 @@ final class FormDraftsApiHandler
             }
 
             $kept = [];
+            /** @var array<string, list<string>> $fileAnswers */
+            $fileAnswers = [];
             foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
                 $key = (string) $field['field_key'];
-                if (array_key_exists($key, $data) && $field['field_type'] !== FieldType::FILE) {
-                    $kept[$key] = $data[$key];
+                if (!array_key_exists($key, $data)) {
+                    continue;
+                }
+                if ($field['field_type'] === FieldType::FILE) {
+                    $references = self::references($data[$key]);
+                    if ($references === null) {
+                        return self::badFile($key);
+                    }
+                    if ($references === []) {
+                        continue;
+                    }
+                    $fileAnswers[$key] = $references;
+                }
+                $kept[$key] = $data[$key];
+            }
+
+            if ($fileAnswers !== []) {
+                $own = $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, array_merge(...array_values($fileAnswers)));
+                foreach ($fileAnswers as $key => $references) {
+                    foreach ($references as $reference) {
+                        if (!isset($own[$reference])) {
+                            return self::badFile($key);
+                        }
+                    }
                 }
             }
 
@@ -136,7 +169,7 @@ final class FormDraftsApiHandler
 
             $this->drafts->save($tenantId, $profileId, $formId, $kept, $step);
 
-            return Response::json(['data' => $this->drafts->find($tenantId, $profileId, $formId)]);
+            return Response::json(['data' => $this->withFiles($tenantId, $profileId, $formId)]);
         } catch (\Exception $e) {
             error_log('[FormDraftsApiHandler] save failed: ' . $e->getMessage());
 
@@ -194,6 +227,92 @@ final class FormDraftsApiHandler
             || (MemberFormsApiHandler::openToSignedIn($form) && $this->isActiveMember($tenantId, $profileId));
 
         return $mayFill ? [$tenantId, $profileId, $formId] : null;
+    }
+
+    /**
+     * The draft with every `file` answer checked again: a reference whose upload has
+     * gone (sent, swept) is dropped, and `files` carries each kept file's name and size.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function withFiles(int $tenantId, int $profileId, int $formId): ?array
+    {
+        $draft = $this->drafts->find($tenantId, $profileId, $formId);
+        if ($draft === null) {
+            return null;
+        }
+
+        $data = is_array($draft['data']) ? $draft['data'] : [];
+        $fileKeys = [];
+        foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
+            if ($field['field_type'] === FieldType::FILE && array_key_exists((string) $field['field_key'], $data)) {
+                $fileKeys[] = (string) $field['field_key'];
+            }
+        }
+
+        $wanted = [];
+        foreach ($fileKeys as $key) {
+            $wanted = array_merge($wanted, self::references($data[$key]) ?? []);
+        }
+        $own = $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, $wanted);
+
+        $files = [];
+        foreach ($fileKeys as $key) {
+            $value = $data[$key];
+            $kept = array_values(array_filter(self::references($value) ?? [], static fn (string $ref): bool => isset($own[$ref])));
+            foreach ($kept as $reference) {
+                $files[$reference] = ['filename' => $own[$reference]['filename'], 'byte_size' => $own[$reference]['byte_size']];
+            }
+            if ($kept === []) {
+                unset($data[$key]);
+            } else {
+                $data[$key] = is_array($value) ? $kept : $kept[0];
+            }
+        }
+
+        $draft['data'] = $data === [] ? new \stdClass() : $data;
+        $draft['files'] = $files === [] ? new \stdClass() : $files;
+
+        return $draft;
+    }
+
+    /**
+     * A `file` answer's references: one string, or a list of them. Empty means no
+     * file; null means the answer isn't shaped like one.
+     *
+     * @return list<string>|null
+     */
+    private static function references(mixed $value): ?array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+        if (is_string($value)) {
+            return [$value];
+        }
+        if (!is_array($value) || !array_is_list($value)) {
+            return null;
+        }
+        $out = [];
+        foreach ($value as $item) {
+            if (!is_string($item)) {
+                return null;
+            }
+            if ($item !== '') {
+                $out[] = $item;
+            }
+        }
+
+        return $out;
+    }
+
+    private static function badFile(string $fieldKey): Response
+    {
+        return Response::error(
+            'A file in this draft is not one you attached to this form',
+            422,
+            ['reason' => 'bad_file_reference', 'field_key' => $fieldKey],
+        );
     }
 
     private function isActiveMember(int $tenantId, int $profileId): bool

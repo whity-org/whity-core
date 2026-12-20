@@ -39,7 +39,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
 import {
-  type Answer, type LocalizedText, type ReferenceOption, type UploadedFileRef
+  type Answer, type KnownFiles, type LocalizedText, type ReferenceOption, type UploadedFileRef
 } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { ContentDirection } from '@whity/ui/content-direction';
@@ -139,6 +139,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     [localizedUnits]
   );
   const [restored, setRestored] = useState(false);
+  // Names and sizes of attached files, from the draft and from this visit's uploads.
+  const [knownFiles, setKnownFiles] = useState<KnownFiles>({});
   const [startStep, setStartStep] = useState(0);
   // Bumped by Start over, so the steps begin again too.
   const [attempt, setAttempt] = useState(0);
@@ -273,6 +275,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         const saved = body.data.accepts_submissions && seedId === null ? await draft.load() : null;
         if (cancelled) return;
         setAnswers({ ...seed, ...(saved?.answers ?? {}) });
+        setKnownFiles(saved?.files ?? {});
         setRestored(saved !== null);
         stepRef.current = saved?.step ?? 0;
         setStartStep(stepRef.current);
@@ -294,16 +297,13 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   }, [id, capabilitiesKnown]);
 
   // Keep the draft current, but only once they have changed something: opening a form
-  // isn't starting one. File answers are deliberately EXCLUDED: an upload reference is
-  // single-use, so restoring one would hand the server a reference it has already spent
-  // and refuse the submission for a reason nobody can see.
+  // isn't starting one. File answers go in too (WHIT-1684): an upload is spent only when
+  // a submission claims it, the server keeps only this person's unsent uploads on this
+  // form, and the daily sweep leaves alone the files a draft still names.
   function keepDraft(next: Record<string, Answer>, step: number) {
     // Seeded from a submission (WHIT-920): the answers already live on it.
     if (seedId !== null) return;
-    const fileKeys = new Set(
-      (rendered?.fields ?? []).filter((f) => f.field_type === 'file').map((f) => f.field_key)
-    );
-    draft.schedule(Object.fromEntries(Object.entries(next).filter(([key]) => !fileKeys.has(key))), step);
+    draft.schedule(next, step);
   }
 
   function changeAnswers(next: Record<string, Answer>) {
@@ -319,6 +319,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   function startOver() {
     void draft.discard();
     setAnswers(prefilled.current);
+    setKnownFiles({});
     setRestored(false);
     stepRef.current = 0;
     setStartStep(0);
@@ -368,7 +369,10 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
       );
     }
 
-    return payload.data;
+    const stored = payload.data;
+    setKnownFiles((known) => ({ ...known, [stored.reference]: { filename: stored.filename, byte_size: stored.byte_size } }));
+
+    return stored;
   }
 
   /** Resolves with a refusal, or null once the server has the answers. */
@@ -432,11 +436,6 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const submitLabel = localizedText(rendered.form.submit_label, preferArabic ? 'ar' : 'en') || t('fill.send', 'Send');
   // WHIT-1379: the form reads in its own language's direction; the page around it keeps the interface's.
   const content = formContentLanguage(rendered.form, rendered.fields, rendered.sections ?? [], preferArabic);
-  // A draft keeps typed answers only, so a form that asks for files says so (WHIT-1683).
-  const fileLabels = rendered.fields
-    .filter((field) => field.field_type === 'file')
-    .sort((a, b) => a.position - b.position)
-    .map((field) => labelOf(field.field_key));
 
   if (submitted) {
     return (
@@ -487,17 +486,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
               )}
               {restored && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
-                  <span className="space-y-1 text-muted-foreground">
-                    <span className="block">
-                      {t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
-                    </span>
-                    {fileLabels.length > 0 && (
-                      <span className="block text-foreground" data-testid="draft-files-note">
-                        {t('fill.draftRestoredFiles', 'Files aren’t kept in a draft. Attach them again before you send: {fields}.', {
-                          fields: fileLabels.join(', '),
-                        })}
-                      </span>
-                    )}
+                  <span className="text-muted-foreground">
+                    {t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
                   </span>
                   <Button
                     type="button"
@@ -530,6 +520,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   preferArabic={preferArabic}
                   references={{ ou_ref: units, profile_ref: people }}
                   upload={uploadAttachment}
+                  knownFiles={knownFiles}
                   submitLabel={submitLabel}
                   submit={submitAnswers}
                   initialStep={startStep}
@@ -540,9 +531,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                     ) : draft.savedAt !== null ? (
                       <span className="inline-flex items-center gap-1.5">
                         <Icon name="check" size={16} />
-                        {fileLabels.length > 0
-                          ? t('fill.draftSavedNoFiles', 'Draft saved at {time} (files not included)', { time: time(draft.savedAt) ?? '' })
-                          : t('fill.draftSaved', 'Draft saved at {time}', { time: time(draft.savedAt) ?? '' })}
+                        {t('fill.draftSaved', 'Draft saved at {time}', { time: time(draft.savedAt) ?? '' })}
                       </span>
                     ) : undefined
                   }

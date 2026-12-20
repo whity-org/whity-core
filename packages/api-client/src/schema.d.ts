@@ -13823,7 +13823,7 @@ export interface paths {
         get: operations["get_api_v1_me_forms_id_draft"];
         /**
          * Save the caller's unsent answers
-         * @description Not validated, because half-finished answers are what a draft is. Staff questions, file answers and unknown keys are dropped. Sending the form deletes the draft.
+         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.
          */
         put: operations["put_api_v1_me_forms_id_draft"];
         post?: never;
@@ -31819,6 +31819,13 @@ export interface components {
             };
             step?: number | null;
             updated_at: string;
+            /** @description Each attached file still held, by its upload reference (WHIT-1684). */
+            files?: {
+                [key: string]: {
+                    filename: string | null;
+                    byte_size: number;
+                };
+            };
         };
         FormDraftListResponse: {
             data: {
@@ -117553,7 +117560,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Malformed, or larger than 256 KB */
+            /** @description Malformed, larger than 256 KB, or a file that is not the caller's unsent upload on this form */
             422: {
                 headers: {
                     [name: string]: unknown;
