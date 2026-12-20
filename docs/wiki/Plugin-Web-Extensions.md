@@ -141,6 +141,24 @@ the build stops if a plugin lists them anywhere else, or has no lockfile.
 Locally, run `node web/scripts/plugin-web-extensions.mjs --install` once
 after adding a plugin with a package.json.
 
+A library from a private registry (GitHub Packages, for example) goes
+through the plugin's own `web/.npmrc`, with the token left as a variable:
+
+```
+@acme:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+The web image build gives that variable from the optional BuildKit secret
+`plugin_npm_token`, which never lands in an image layer:
+
+```
+docker build --secret id=plugin_npm_token,env=PLUGIN_NPM_TOKEN -f web/Dockerfile .
+```
+
+For GitHub Packages the token needs `read:packages` on the package's
+owner. Locally, export `NODE_AUTH_TOKEN` before `--install`.
+
 Static files (WASM, fonts, images, a prebuilt worker) go in `web/public/`.
 The build copies them to `/plugin-assets/<Plugin>/`, and a screen links them
 with `host.asset('scan/zbar.wasm')`. A worker written as code needs no copy:
