@@ -96,9 +96,9 @@ final class FederatedWorkspaceProvisionerRealEngineTest extends TestCase
 
     public function testFirstTrialStartsThePaidPlanInItsTrialInsteadOfTheGate(): void
     {
-        $planId = (new PlanRepository($this->pdo))->createPlan('elmak', 'Elmak', null, true, 0, false);
+        $planId = (new PlanRepository($this->pdo))->createPlan('learnco', 'Learnco', null, true, 0, false);
         $this->settings->setGlobal(SettingsRegistry::REGISTRATION_PAYMENT_REQUIRED, 'true');
-        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN, 'elmak');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN, 'learnco');
         $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_TRIAL_DAYS, '14');
         $this->settings->setGlobal(SettingsRegistry::WORKSPACES_FIRST_TRIAL, 'true');
         $pid = $this->profile('Trier', 'trier@example.test');
@@ -121,9 +121,9 @@ final class FederatedWorkspaceProvisionerRealEngineTest extends TestCase
 
     public function testFirstTrialOffKeepsTheClosedGate(): void
     {
-        (new PlanRepository($this->pdo))->createPlan('elmak', 'Elmak', null, true, 0, false);
+        (new PlanRepository($this->pdo))->createPlan('learnco', 'Learnco', null, true, 0, false);
         $this->settings->setGlobal(SettingsRegistry::REGISTRATION_PAYMENT_REQUIRED, 'true');
-        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN, 'elmak');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN, 'learnco');
         $pid = $this->profile('Gated', 'gated@example.test');
 
         $tenantId = $this->provisioner->provisionFor($pid, 'gated@example.test', self::global());
