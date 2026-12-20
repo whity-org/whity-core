@@ -25,6 +25,9 @@ use Whity\Core\Subscription\SubscriptionService;
  * counted: only {@see WorkspaceOwners} rows are, so a co-owned workspace
  * counts for each of its owners.
  *
+ * `workspaces.first_trial` extends the same plan and trial to the FIRST
+ * owned workspace, for a deployment with no free tier (try it, then pay).
+ *
  * With the setting empty (the default) nothing here applies and every
  * workspace starts on the default plan, so a self-hosted install, which pays
  * only for paid plugins (BM.3), is unchanged. A plan key that is missing,
@@ -63,10 +66,10 @@ final class AdditionalWorkspacePlan
      */
     public function forOwnedCount(int $ownedCount): ?array
     {
-        if ($ownedCount < 1) {
+        $global = $this->settings->getGlobal();
+        if ($ownedCount < 1 && ($global[SettingsRegistry::WORKSPACES_FIRST_TRIAL] ?? 'false') !== 'true') {
             return null;
         }
-        $global = $this->settings->getGlobal();
         $key = trim((string) ($global[SettingsRegistry::WORKSPACES_ADDITIONAL_PLAN] ?? ''));
         if ($key === '') {
             return null;

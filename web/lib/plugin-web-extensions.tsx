@@ -56,7 +56,8 @@ const extensions: WebExtension[] = [];
  * Two plugins claiming one feature id is a build mistake, not a choice to make
  * quietly at run time, so it throws and names both.
  */
-export function registerWebExtension(extension: WebExtension): void {
+export function registerWebExtension(extension: WebExtension, options: { folder?: string } = {}): void {
+  const assets = pluginAssetsPath(options.folder ?? extension.plugin);
   for (const [featureId, screen] of Object.entries(extension.screens)) {
     const owner = extensionScreens.get(featureId);
     if (owner !== undefined && owner !== extension.plugin) {
@@ -65,7 +66,7 @@ export function registerWebExtension(extension: WebExtension): void {
       );
     }
     extensionScreens.set(featureId, extension.plugin);
-    registerPluginScreen(featureId, hostedScreen(screen));
+    registerPluginScreen(featureId, hostedScreen(screen, assets));
   }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
@@ -129,16 +130,33 @@ export function resetWebExtensionsForTests(): void {
  * once per registration, at module level, so the component identity is stable
  * across renders.
  */
-function hostedScreen(Screen: WebExtensionScreen): PluginScreenComponent {
+function hostedScreen(Screen: WebExtensionScreen, assets: string): PluginScreenComponent {
   function HostedExtensionScreen({ feature }: { feature: PluginFeature }) {
     return (
-      <ExtensionHost feature={feature}>
+      <ExtensionHost feature={feature} assets={assets}>
         <Screen feature={feature} />
       </ExtensionHost>
     );
   }
   HostedExtensionScreen.displayName = `HostedExtensionScreen(${Screen.displayName ?? Screen.name ?? 'Screen'})`;
   return HostedExtensionScreen;
+}
+
+/**
+ * Where the build copied a plugin's `web/public/` (web/scripts/plugin-web-extensions.mjs):
+ * `/plugin-assets/<folder>`.
+ */
+export function pluginAssetsPath(folder: string): string {
+  return `/plugin-assets/${encodeURIComponent(folder)}`;
+}
+
+/** The address of `file` under a plugin's assets; a leading `/` or `./` is ignored, `..` is refused. */
+export function pluginAssetHref(assets: string, file: string): string {
+  const parts = file.replace(/^(\.?\/)+/, '').split('/').filter((part) => part !== '' && part !== '.');
+  if (parts.some((part) => part === '..')) {
+    throw new Error(`host.asset: '${file}' leaves the plugin's assets.`);
+  }
+  return `${assets}/${parts.map(encodeURIComponent).join('/')}`;
 }
 
 /** The segments of `pathname` after `basePath`, decoded; empty when there are none. */
@@ -159,7 +177,7 @@ export function extensionPath(pathname: string | null, basePath: string): string
     });
 }
 
-function ExtensionHost({ feature, children }: { feature: PluginFeature; children: ReactNode }) {
+function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; assets: string; children: ReactNode }) {
   const { user } = useAuth();
   const { has } = useCapabilitiesContext();
   const { dir } = useDirection();
@@ -174,18 +192,19 @@ function ExtensionHost({ feature, children }: { feature: PluginFeature; children
   const basePath = featureHref(feature.id);
   const path = useMemo(() => extensionPath(pathname, basePath), [pathname, basePath]);
 
-  const href = useCallback((to: string) => resolveExtensionHref(basePath, to), [basePath]);
+  const href = useCallback((to: string) => resolveExtensionHref(basePath, to, pathname), [basePath, pathname]);
   const navigate = useCallback(
     (to: string, options?: { replace?: boolean }) => {
-      const target = resolveExtensionHref(basePath, to);
+      const target = resolveExtensionHref(basePath, to, pathname);
       if (options?.replace) {
         router.replace(target);
       } else {
         router.push(target);
       }
     },
-    [basePath, router]
+    [basePath, pathname, router]
   );
+  const asset = useCallback((file: string) => pluginAssetHref(assets, file), [assets]);
   const toast = useCallback(
     (message: string, tone: WhityToastTone = 'info') => addToast(message, tone),
     [addToast]
@@ -218,8 +237,9 @@ function ExtensionHost({ feature, children }: { feature: PluginFeature; children
       search,
       navigate,
       href,
+      asset,
     }),
-    [user, language, dir, has, toast, text, basePath, path, search, navigate, href]
+    [user, language, dir, has, toast, text, basePath, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;
