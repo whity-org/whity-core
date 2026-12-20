@@ -1,1 +1,0 @@
-- **The local CI image runs PHP 8.4.29.** `docker/ci-local` moves from PHP 8.4.28 to 8.4.29, the 17 December PHP security release, so local runs match the app image, which moved on 19 December.

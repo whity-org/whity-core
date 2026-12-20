@@ -6,6 +6,194 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.38] - 2026-12-20
+
+### Added
+
+- **Plugin screens: cascading filters, a default and filters in the link.** A
+  plugin's `selector` can now be filtered by another one (term, then faculty,
+  then programme), and choosing a different parent clears the choices that
+  depended on it. A selector can start on a default (the current term, say)
+  instead of waiting for a first click, offer an "All" option, and keep its
+  value in the page address, so a filtered screen can be bookmarked, shared or
+  opened from a link already filtered (#2861).
+- **Plugin screens follow changes as they happen and say how old their numbers are.** A plugin
+  can say that one of its topics changed (`$context->liveUpdates()->changed('results', $id)`,
+  SDK 1.223), and data-bound blocks that follow it (`liveTopic`) fetch their data again a moment
+  later, without blanking the screen. Only people who hold the topic's permission in that
+  workspace are told, and the block reads its own route with their session. Blocks can also
+  poll (`refreshSeconds`, once a minute at most) when the live-updates line is not open, and
+  every data-bound block shows "Updated 5 minutes ago" once its data is a few minutes old (#2862).
+- **KPIs by term, semester or fiscal year, and for a unit with everything beneath it.** A workspace can keep its own period calendars, such as Terms or Fiscal years, each a list of named periods with their own first and last day, and a KPI can be counted for each period of one ("pass rate per term"). An app can keep a calendar in step with its own table of terms through the new `Metrics\PeriodCalendars` SDK service (SDK 1.224). A KPI can also be made for an organisational unit, such as a faculty, and is then counted for it and every unit beneath it; only people who reach the unit see it. Invoiced already counts this way. Week, month and quarter KPIs, and KPIs for one branch, work exactly as before. Add KPI offers the calendar and the unit's tree; calendars are made through `/api/kpis/calendars` or by an app for now, and their settings screen comes next (#2863).
+- **Print or save a blocks screen as a dated PDF.** Every plugin screen built from blocks has Print or save as PDF in its header: a snapshot of what you see, with the values its selectors hold, headed with who made it and when, for minutes and audits. It is made with your own session, so it never shows more than you can see. Charts print grey with the one bar that matters in ink and the values on the bars. A plugin can turn it off for a screen (`printable: false`) or print on landscape paper (`printOrientation`) (#2864).
+- **Plugins name and place their own menu groups, and keep detail screens out
+  of the menu.** A plugin's menu group now shows the heading it declares, in
+  Arabic too, and can sit right after Home instead of below Settings; record
+  screens opened from a list no longer appear as menu items or as pages in
+  Ctrl+K (#2887, #2888).
+- **Log level and JSON logs.** `LOG_LEVEL` drops log records below a level you choose, and `LOG_FORMAT=json` writes one JSON object per line for a log collector, with exceptions reduced to their class, message, file and line. The current line format stays the default (WHIT-180).
+- **Audit log export as NDJSON.** `GET /api/audit-logs/export?format=ndjson`
+  returns the same rows, filters and limits as the CSV, one JSON object per
+  line with the metadata as an object, for loading into log tools. Any other
+  format is refused with 422 (WHIT-230).
+- **A warning before a plugin's version constraint breaks it.** Before 1.0, a plugin that declares core `^0.2` is refused by core 0.3.0, because a caret on a zero version pins the minor. The plugin loader now logs a warning while such a plugin still loads, naming the release that will refuse it and a constraint that will not (WHIT-587).
+- **See what an update will do before you apply it.** When a newer release is available, the Latest release card on the system dashboard now lists the installed plugins the new version would stop loading, and why, and says what the update involves on this installation. The same forecast is available from `GET /api/v1/platform/version/preflight` (WHIT-587).
+- **Latest release on the system dashboard.** Operators now see a Latest release card on Admin, System statistics with the running version, the newest published version, whether an update is available and a link to the release notes. If the check cannot reach the release server, the card says so in one line and the rest of the page works as before (WHIT-587).
+- **Connect to Whity ID in one press.** A self-hosted installation's operator
+  can now open Settings › Single sign-on and press **Connect to Whity ID**,
+  approve it in Whity ID and come straight back, with nothing to copy. Your
+  team can then sign in with Whity ID, and AI apps such as Claude can connect
+  to this installation by signing in. **Check again** shows whether Whity ID
+  has verified the installation, in plain words, and **Disconnect** removes it.
+  A server that sets `MCP_OAUTH_ISSUER` keeps using it: its configuration
+  always wins, and the page says so (WHIT-1623).
+- **AI models: Anthropic and Google keys.** Settings › AI models takes an Anthropic (Claude) or Google (Gemini) key for the server or for one workspace, tests it without spending tokens, and shows each workspace's usage for the last 30 days. Keys are stored encrypted and only their last four characters are ever shown; adding, replacing and removing one is in the audit trail. The server's keys serve other workspaces only when Share with workspaces is on. Agents still ask before they change anything, whichever model answers. Self-hosters can set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` instead, and plugins ask a model through the new `Ai\Models` SDK service (SDK 1.222) (WHIT-1631).
+- **A morning briefing and hand-offs for the Whity app.** `GET /api/v1/me/briefing`
+  gives each person a short summary of their day: approvals waiting, what is
+  waiting in the inbox, overdue invoices, today's appointments, customers
+  waiting for a reply and goals that missed their target. Each line follows the
+  person's own permissions, and a line whose area is down is named instead of
+  failing the whole briefing. `POST /api/v1/me/assistant/tasks` hands work to
+  the new built-in **Whity** assistant agent, starting with reminding customers
+  about overdue invoices. The assistant is an ordinary workspace agent: it
+  follows Off, Ask first and Allowed, its steps wait in Approvals, and what it
+  did can be undone (WHIT-1633).
+- **An approval says what it acts on.** Each agent proposal in
+  `GET /api/me/agent-proposals` and `GET /api/me/waiting` now carries a
+  `subject`, one plain line such as "INV-2026-0002 · $522.00 · Example Bakery":
+  the number, the amount in the record's own currency with its own decimals,
+  and the contact. Two reminders for different invoices no longer look the
+  same in the Whity app or on the Approvals page. It covers invoices, bills and
+  payments, is worked out when the list is read (so it follows a renamed
+  contact), and is null for anything else, where the card shows its summary as
+  before. It reads only the caller's own workspace (WHIT-1641).
+- **AI usage for the workspace.** `GET /api/ai/usage` returns what the
+  workspace's AI model calls used since a date (`since`, YYYY-MM-DD, default
+  30 days back, at most 366): calls and tokens in, out, read from and written
+  to the cache, overall and by provider, model, purpose and day. Read only,
+  behind `settings:read`, and only the calling workspace's own usage; a bad
+  `since` is refused with 422 (WHIT-1642).
+- **A plugin can cap how many tools its MCP address lists.** A toolset declared
+  with `toolListLimit` (10 to 500) lists at most that many operations on its
+  guided address, reads before writes; the rest are found with
+  `search_operations` and still called by name. The list says how many it
+  left out (`_meta["dev.whity/unlistedOperations"]`).
+- **A plugin can ask that AI apps' writes wait for a person.** A toolset
+  declared with `writesNeedApproval: true` turns every write an AI app asks
+  for there, a person's own app or a workspace agent, into a proposal in that
+  person's Approvals; accepting it runs the write once. Reads run as before.
+- **Edit tasks from the desktop app.** The tasks API can now change a task's description, add, rename, tick and delete checklist items, list and add comments, and move a task to another board and column of the same workspace, all with the same `tasks:write` permission and workspace limits as before.
+- **Phones can reach the Whity desktop app through the workspace's own core.** A desktop shows a pairing code, the same person's phone pairs with it, the person confirms at the desktop, and the two exchange end-to-end encrypted messages through `/api/v1/remote/` (with a long-poll, and the live hub where there is one) plus a wake-up push that says only "<desktop> needs you". Signing the phone out, revoking the computer, leaving the workspace or 90 days unused ends a pairing at once, and core keeps messages for five minutes without ever seeing their content (whity-desktop ADR 0006, WHIT-1672).
+- **Time codes can be tied to a Taskaat task.** `POST /api/time/task-code`
+  finds the code for a task ref or adds one, and `GET /api/time/codes` and
+  `GET /api/time/entries` take `taskaat_task_ref`, so a client can log and time
+  work against the task itself and show all the time spent on it, instead of
+  writing the task into a note (WHIT-1677).
+- **Create and rename boards through the API.** `POST /api/tasks/boards` makes a board (a Taskaat project) with a name and an optional prefix, and `PATCH /api/tasks/boards/{board}` renames it or changes its prefix, so the desktop app and other clients can set up boards without opening Taskaat. Both need `tasks:write` and pass Taskaat's refusals through as written (WHIT-1678).
+- **A first workspace can start in a trial.** An installation with no free plan
+  can turn on `workspaces.first_trial`: a person's first workspace then starts
+  on the plan for further workspaces, in its trial, and is asked to pay when the
+  trial ends, instead of paying before they have used it. It works for creating
+  a workspace while signed in and for the "no workspace yet" step after single
+  sign-on. Off by default.
+- **Plugin web extensions can use libraries from a private registry.** A plugin names the registry in its own `web/.npmrc`, and the web image build passes the token as the optional build secret `plugin_npm_token`, which never ends up in the image.
+- **Plugins can add actions to Ctrl+K.** A plugin's web extension can list
+  actions such as "New exam" in the palette, in English and Arabic, shown only
+  to people who have the plugin's screen and the permission the action needs.
+- **Plugin screens can take the whole width, or hide the menu in a focus
+  mode.** `ScreenLayout` from `@whity/plugin-sdk/web` asks for either, so a
+  wide table or an exam paper gets the room it needs; printing any staff page
+  now prints only the page, without the sidebar and top bar.
+- **Plugins can ship their own screens inside Whity's shell.** A plugin an
+  operator installs can include a `web/` folder whose React screens are compiled
+  into the web app and render with the sidebar, Ctrl+K, the phone layout and
+  Arabic, each with its own addresses under `/admin/x/<feature>/…`. Nothing is
+  loaded at run time. A product built on Whity gets every new shell feature by
+  rebuilding on the new core release. The DemoCatalog reference plugin's screen
+  now lives in the plugin instead of in the web app.
+- **Plugin screens can bring their own libraries and static files.** A
+  `package.json` and lockfile in the plugin's `web/` folder are installed by
+  the web image build with React shared from the host, and `web/public/` is
+  served at `/plugin-assets/<Plugin>/` and linked with `host.asset()`, so a
+  plugin can use a scanner or chart library without core shipping it.
+- **Themes can set a link colour, the main button's hover and press, a highlighter, and the outline of menus and dialogs.** A brand whose button colour is too light for text can give links their own readable colour, and keep its own hover and press shades, all checked for contrast like every other colour. Themes that don't set them look exactly as before.
+
+### Changed
+
+- **Tests for forged sign-in tokens.** The OIDC sign-in tests now check that an ID token signed by a key the provider does not publish, or sent unsigned with `alg` "none", is rejected (WHIT-244).
+- **Host-neutral API spec.** The published OpenAPI document now names its server as the relative `/` instead of a local development address, so the same spec works against any Whity host. The API deprecation guide explains the difference between the product version in the spec and the `/api/v1` contract version (WHIT-299).
+- **Server statistics are cached for a minute.** Each server worker now reuses the figures on the system statistics page for 60 seconds, kept separately for each tenant, so its counting queries run at most once a minute (WHIT-426).
+- **Workers stop cleanly.** In the development compose file the queue worker and the event relay now run php with `exec`, so `docker compose stop` reaches php directly instead of waiting out the timeout, and both services, there and in the production compose file, get a 30-second stop grace period (WHIT-550).
+- **The status watchdog can watch more than the backup.** Any job can now report
+  in to the watchdog, each with its own allowed silence, listed in
+  `HEARTBEAT_NAMES` (for example `backup:26h,sync:90m`); one that goes quiet
+  past its window alerts by name. With nothing listed it watches the backup on
+  the same 26-hour window as before (WHIT-602).
+- **The contributing guide no longer forbids AI attribution.** CONTRIBUTING, the development wiki page and a release workflow comment now match CI, which stopped checking for it.
+- **Leaner public documentation.** Internal working notes, design hand-over prompts and out-of-date status reports are gone from `docs/`. Examples in the design sections now use sample organisations only, and the security readiness page keeps the audit method, the controls it confirmed and the closed findings (WHIT-1626).
+- **MCP tool labels can't claim a write is a read.** A plugin route's declared
+  `mcp_annotations` can no longer say a POST, PUT, PATCH or DELETE is
+  read-only, or a DELETE is not destructive; the label is refused and the
+  route is reported. Core keeps its own read-only POSTs (checks, previews). A plugin's own tool can't be both read-only and
+  destructive. On a directory connector (a `guided` toolset) every listed tool
+  says whether it changes data, and a plugin tool labelled read-only that
+  tries to write is refused and rolled back.
+- **Neutral example names in tests and docs (WHIT-1673).** Fixtures, examples and comments now use made-up names instead of the names of real products and customers, with the same meaning and the same checks.
+- **Migration numbers that were reserved and never used are skipped for good.** The migration-order test now names them (441, 449, 451, 452, 453, 462), so open work with new migrations no longer trips it, and any other missing number still fails.
+- **A plugin's MCP address carries the plugin's name.** An AI app connecting to
+  a plugin's own address, such as `/mcp/<plugin>.connector`, now shows the title
+  the plugin gave that toolset (for example "Example Learning") instead of a name made from
+  "whity-core/<plugin>.connector". The title is sent as the server's display
+  `title` and as the sign-in metadata's `resource_name`. Core and operator
+  splits keep "Whity · <split>".
+- **Web routes added:** `/admin/settings/ai-models`, `/admin/settings/whity-id/connected`, `/admin/x/:featureId/:recordId/:rest*`.
+  The full list is at `/web-build/routes.json` (#2386).
+
+### Removed
+
+- **CI no longer checks for AI attribution.** The owner dropped the rule, so commits and PR text may carry attribution lines again.
+
+### Fixed
+
+- **Work done after an event is credited to whoever raised it.** When a person or an agent acting for them triggers something that finishes in the background, the audit trail and any document record written along the way now name that person or agent instead of the system (WHIT-745).
+- **Workspace plugin screens and menu items show their Arabic name.** A
+  screen built in a workspace plugin kept its English label in Arabic, on the
+  screen list and in the menu; it now uses the Arabic label the plugin declares,
+  falling back to English (WHIT-790).
+- **Email and web addresses print the right way round in Arabic PDFs.** On a
+  right-to-left page, an address such as `irb@example.edu` in a letterhead or
+  any other line printed as `example.edu@irb`, because the "@" split it in two.
+  An email address, and a web address with a query string, now stay in one
+  piece (WHIT-1624).
+- **The API description says which plugin endpoints need you to be signed in.**
+  `public/openapi.json` showed a plugin endpoint as open unless it asked for a
+  role or a permission, but every plugin endpoint needs a signed-in session
+  unless the plugin made it public. Those endpoints now carry the bearer-token
+  requirement and the 401 answer, so a client generated from the description
+  sends a token (WHIT-1629).
+- **Release — prepare works for a hotfix with no npm changesets.** It skipped nothing before and failed on `changeset version`, which exits 1 when no changeset is pending; it now keeps the npm package versions and goes on.
+- **A Taskaat call that gets no usable answer says so in the log.** When
+  Taskaat times out, answers with an error page, or sends more than the size
+  limit, the task screens say "Taskaat is not answering" and the server log now
+  names the tool and how long it waited, instead of only the 502 (WHIT-1644).
+
+### Security
+
+- **Device and connected-account changes are on the audit trail.** Adding or
+  removing a device, and removing a connected sign-in account, are now recorded
+  in the audit log with the provider or device platform only, never a token or
+  device fingerprint (WHIT-357).
+- **Values in inline HTML notification emails are now escaped.** When a
+  notification has no stored template and uses its own HTML body, values filled
+  into that HTML are now HTML-escaped, so they can no longer add markup or
+  scripts to the email. The subject and plain-text body are unchanged (WHIT-551).
+- **The local CI image runs PHP 8.4.29.** `docker/ci-local` moves from PHP 8.4.28 to 8.4.29, the 17 December PHP security release, so local runs match the app image, which moved on 19 December.
+- **The app image is built on FrankenPHP 1.14.2 with PHP 8.4.29.** The
+  FrankenPHP binary in the old base carried golang.org/x/net 0.63.0 with two
+  denial-of-service CVEs (CVE-2026-97044, CVE-2026-97047). The image scan
+  refused every develop image built since 16 December, so no new develop image
+  was published (WHIT-1644).
+
 ## [0.2.37] - 2026-12-20
 
 ### Security

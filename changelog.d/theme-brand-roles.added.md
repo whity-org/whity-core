@@ -1,1 +1,0 @@
-- **Themes can set a link colour, the main button's hover and press, a highlighter, and the outline of menus and dialogs.** A brand whose button colour is too light for text can give links their own readable colour, and keep its own hover and press shades, all checked for contrast like every other colour. Themes that don't set them look exactly as before.

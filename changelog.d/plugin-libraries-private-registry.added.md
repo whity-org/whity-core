@@ -1,1 +1,0 @@
-- **Plugin web extensions can use libraries from a private registry.** A plugin names the registry in its own `web/.npmrc`, and the web image build passes the token as the optional build secret `plugin_npm_token`, which never ends up in the image.
