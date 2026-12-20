@@ -9066,6 +9066,12 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
+$router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'deleteCheckItem'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('GET',    '/api/tasks/{task}/comments',          [$tasksHandler, 'comments'],        null, null, CorePermissions::TASKS_READ);
+$router->register('POST',   '/api/tasks/{task}/comments',          [$tasksHandler, 'addComment'],      null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/{task}/move',              [$tasksHandler, 'move'],            null, null, CorePermissions::TASKS_WRITE);
 // WHIT-754: the plugin MCP tools a workspace turned on as always-on.
 $mcpEnabledPluginAlwaysOn = static function (int $tenantId) use ($settingsService): array {
     $raw = (string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::MCP_ALWAYS_ON_PLUGIN_TOOLS] ?? '');
