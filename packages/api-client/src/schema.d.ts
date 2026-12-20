@@ -21398,7 +21398,7 @@ export interface paths {
         };
         /**
          * List logged time
-         * @description Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all.
+         * @description Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all. With `taskaat_task_ref` the days are optional: left out, all of the task's time.
          */
         get: operations["get_api_v1_time_entries"];
         put?: never;
@@ -21452,6 +21452,26 @@ export interface paths {
         get: operations["get_api_v1_time_summary"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time/task-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find or add the time code for a task
+         * @description The code already tied to `taskaat_task_ref` (200), or a new code for it (201), so time can be logged and timed against a Taskaat task. An open code is preferred over a closed one. Anyone who logs time may ask; renaming or closing it stays with the workspace's settings.
+         */
+        post: operations["post_api_v1_time_task_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -42578,6 +42598,7 @@ export interface components {
             /** @description Whether time against it is billable by default. */
             billable: boolean;
             proposal_item_id?: number | null;
+            /** @description The Taskaat task the code is for, if any. */
             taskaat_task_ref?: string | null;
             contact_id?: number | null;
             position: number;
@@ -42696,6 +42717,17 @@ export interface components {
                 /** @description The billable part. */
                 billable_minutes: number;
             }[];
+        };
+        TimeTaskCodeRequest: {
+            /** @description The Taskaat task, such as `ABC-12`. */
+            taskaat_task_ref: string;
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Whether a new code's time is billable by default. False when left out. */
+            billable?: boolean;
         };
         TimeTimerRequest: {
             /** @description What the time is for: an open code. */
@@ -158364,6 +158396,8 @@ export interface operations {
             query?: {
                 /** @description `true` to include closed codes. */
                 closed?: string;
+                /** @description Only the codes tied to this Taskaat task, such as `ABC-12`. */
+                taskaat_task_ref?: string;
             };
             header?: never;
             path?: never;
@@ -158638,6 +158672,8 @@ export interface operations {
                 profile_id?: string;
                 /** @description Only time against this code. */
                 time_code_id?: number;
+                /** @description Only time against the codes tied to this Taskaat task, such as `ABC-12`. */
+                taskaat_task_ref?: string;
                 /** @description `true` or `false`: only billable, or only not billable, time. */
                 billable?: string;
             };
@@ -159120,6 +159156,106 @@ export interface operations {
                 };
             };
             /** @description Someone else's time needs time:read:all */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_time_task_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeTaskCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description The task's code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TimeCode"];
+                    };
+                };
+            };
+            /** @description The new code for the task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TimeCode"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
             403: {
                 headers: {
                     [name: string]: unknown;

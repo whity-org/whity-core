@@ -7128,6 +7128,7 @@ $timeLogHandler = new \Whity\Api\TimeLogApiHandler($timeLog, $roleChecker);
 $router->register('GET',    '/api/time/codes',                  [$timeLogHandler, 'codes'],       null, null, CorePermissions::TIME_LOG);
 $router->register('POST',   '/api/time/codes',                  [$timeLogHandler, 'createCode'],  null, null, CorePermissions::SETTINGS_WRITE);
 $router->register('PATCH',  '/api/time/codes/{id:\d+}',         [$timeLogHandler, 'updateCode'],  null, null, CorePermissions::SETTINGS_WRITE);
+$router->register('POST',   '/api/time/task-code',              [$timeLogHandler, 'taskCode'],    null, null, CorePermissions::TIME_LOG);
 $router->register('GET',    '/api/time/entries',                [$timeLogHandler, 'entries'],     null, null, CorePermissions::TIME_LOG);
 $router->register('POST',   '/api/time/entries',                [$timeLogHandler, 'createEntry'], null, null, CorePermissions::TIME_LOG);
 $router->register('GET',    '/api/time/entries/{id:\d+}',       [$timeLogHandler, 'entry'],       null, null, CorePermissions::TIME_LOG);
