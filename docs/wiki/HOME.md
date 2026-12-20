@@ -38,6 +38,7 @@ Welcome to the Whity Core documentation.
 - **[Plugin Dashboard](Plugin-Dashboard.md)** — Setup points on Finish setting up and dashboard widgets (stat, list, chart, actions) from a plugin (SDK 1.115).
 - **[Workspace Templates](Plugin-Workspace-Templates.md)** — Ready starts for one kind of business, applied as the person choosing them, with a paid plugin offered on trial (SDK 1.116).
 - **[Plugin UI Blocks](Plugin-UI-Blocks.md)** — Server-driven UI: the platform-neutral block contract (display / data-bound / interactive) plugins declare and each platform renders.
+- **[Plugin Web Extensions](Plugin-Web-Extensions.md)** — A code plugin's own React screens, compiled into the web app and rendered inside Whity's shell, with their own addresses.
 - **[Plugin Data Types](Plugin-Data-Types.md)** — `registerDataType`: a plugin declares its records' lifecycle (trashed ≠ retired) and reference graph as data; core owns the guard evaluation, the refusals, and the generated trash/restore/retire surface.
 - **[Family Relations](RELATIONS.md)** — Person-node graph, relationship types, the relations API + admin hub.
 - **[Document & Label Designer (removed)](Document-Designer.md)** — The old canvas designer was replaced by the document editor in 0.2.20: what the upgrade converts, what it leaves out, and what happens to documents issued from it.

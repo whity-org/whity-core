@@ -9,7 +9,7 @@ import type {
  * desktop-analogue stand-in for "wire the same interface to local SQLite".
  * `DemoCatalogList`/`DemoCatalogDetail` are otherwise byte-identical to what
  * web/ renders; only this file (and the Next.js-backed one at
- * web/lib/demo-catalog-adapter.ts) differs between the two clients.
+ * plugins/DemoCatalog/web/whity-web-extension.tsx) differs between the two clients.
  */
 export function createInMemoryDemoCatalogAdapter(): DemoCatalogAdapter {
   let nextId = 3

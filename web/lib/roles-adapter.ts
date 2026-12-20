@@ -10,7 +10,8 @@
  * `per_page=100` cap, the `{ data }` unwrap, and the 404→'not-manageable'
  * mapping (WC-110/WC-222) are written once here, over a transport-agnostic
  * `{ status, body }` seam, so the desktop adapter is just a different transport
- * passed to the same shape. Direct sibling of `web/lib/demo-catalog-adapter.ts`.
+ * passed to the same shape. Same idea as the adapter in
+ * `plugins/DemoCatalog/web/whity-web-extension.tsx`.
  */
 
 import { apiFetch } from '@/lib/api/client';

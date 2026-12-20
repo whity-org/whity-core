@@ -80,7 +80,7 @@ const adapter: DemoCatalogAdapter = {
 <DemoCatalogList adapter={adapter} onSelect={(id) => navigate(`/demo-catalog/${id}`)} onCreate={() => navigate("/demo-catalog/new")} />
 ```
 
-See `web/lib/demo-catalog-adapter.ts` for the real web-side implementation,
+See `plugins/DemoCatalog/web/whity-web-extension.tsx` for the real web-side implementation,
 and `packages/spa-harness` for a minimal Vite SPA proving the same
 components render with an in-memory adapter and a hash-router link adapter —
 no Next.js anywhere in the render path.
