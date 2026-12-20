@@ -489,6 +489,20 @@ final class AuthoredToolRegistry implements HostWiredService
         return false;
     }
 
+    /**
+     * Whether writes in a toolset wait for a person (WHIT-1670): it, or a
+     * toolset it sits under, declared `writesNeedApproval`.
+     */
+    public function writesNeedApproval(string $toolset): bool
+    {
+        foreach ($this->toolsets as $id => $declared) {
+            if ($declared['writesNeedApproval'] && ToolSurface::isWithin($toolset, $id)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function has(string $name): bool
     {
         return isset($this->tools[$name]);

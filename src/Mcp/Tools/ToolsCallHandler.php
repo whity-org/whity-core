@@ -703,7 +703,7 @@ final class ToolsCallHandler implements MethodHandler
             if ($authored !== null) {
                 try {
                     $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
-                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved);
+                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName));
                     if ($proposal !== null) {
                         return $proposal;
                     }
@@ -748,7 +748,7 @@ final class ToolsCallHandler implements MethodHandler
         // outcome (RBAC denial, handler error, or success).
         try {
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved);
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved, $this->toolDeriver->toolsetOf($toolName));
             if ($proposal !== null) {
                 return $proposal;
             }
@@ -973,18 +973,52 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null): ?array
     {
+        // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
+        // write an AI app asks for into a proposal, whoever's app it is.
+        $areaApproval = $this->writeNeedsApproval($toolset, $tool);
         if (!AgentScopeGrant::appliesTo($principal)) {
-            return null;
+            return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
         }
         $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
         if ($mode === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
-        if ($mode === AgentScopeGrant::ALLOW || $approved) {
+        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval)) {
             return null;
         }
+        return $this->propose($principal, $toolName, $arguments, $tool, $access);
+    }
+
+    /**
+     * Whether a write in $toolset waits for a person (WHIT-1670): the tool
+     * changes data and its toolset, or one it sits under, declared
+     * `writesNeedApproval`. Reads never wait.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private function writeNeedsApproval(?string $toolset, array $tool): bool
+    {
+        if ($this->authoredTools === null || $toolset === null) {
+            return false;
+        }
+        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+        return !$readOnly && $this->authoredTools->writesNeedApproval($toolset);
+    }
+
+    /**
+     * Stores the call as a proposal for the person the caller acts for, and
+     * answers with it (WHIT-784). Approving it runs the call as they asked.
+     *
+     * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $tool
+     * @param array<string, mixed> $access
+     * @return array<string, mixed>
+     * @throws McpException
+     */
+    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access): array
+    {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
         }
