@@ -26,7 +26,7 @@ final class SignInSignUpHintRealEngineTest extends TestCase
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make();
-        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (4, 'AAU IRB', 'aau-irb'), (5, 'Example Bakery', 'example-bakery')");
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (4, 'Learnco', 'learnco'), (5, 'Example Bakery', 'example-bakery')");
         $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (40, 'researcher', '', 4, datetime('now')), (50, 'shopper', '', 5, datetime('now'))");
         $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
     }
@@ -57,7 +57,7 @@ final class SignInSignUpHintRealEngineTest extends TestCase
     {
         $this->openSignUp(4, 40, 'approval');
 
-        self::assertSame(['workspace' => false, 'join_slug' => 'aau-irb', 'domains' => []], $this->hint());
+        self::assertSame(['workspace' => false, 'join_slug' => 'learnco', 'domains' => []], $this->hint());
     }
 
     public function testOffersNoJoinLinkWhenTwoWorkspacesTakeSignUps(): void
