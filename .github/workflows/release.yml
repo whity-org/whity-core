@@ -726,8 +726,7 @@ jobs:
           fi
 
           # WHIT-1340: no click left. develop's merge queue picks the method
-          # (MERGE), so no method flag. The title needs no WHIT id: the only
-          # check that reads PR titles is the no-AI-attribution one, and this
-          # title passed it on every back-merge so far (#2387 for v0.2.31).
+          # (MERGE), so no method flag. The title needs no WHIT id: no check
+          # reads PR titles.
           gh pr merge "$URL" --auto
           echo "Auto-merge armed on ${URL}."

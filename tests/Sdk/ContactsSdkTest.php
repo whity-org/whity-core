@@ -18,50 +18,50 @@ final class ContactsSdkTest extends TestCase
 {
     public function testAKeyIsNamedUnderThePluginAndNeverUnderAnother(): void
     {
-        self::assertSame('keyhub.supplier_code', ContactFieldValidator::qualifiedKey('KeyHub', 'supplier_code'));
-        self::assertSame('keyhub.supplier_code', ContactFieldValidator::qualifiedKey('KeyHub', 'keyhub.supplier_code'));
+        self::assertSame('northwind.supplier_code', ContactFieldValidator::qualifiedKey('Northwind', 'supplier_code'));
+        self::assertSame('northwind.supplier_code', ContactFieldValidator::qualifiedKey('Northwind', 'northwind.supplier_code'));
         self::assertSame('front_office.sku', ContactFieldValidator::qualifiedKey('Front-Office', 'sku'));
-        self::assertSame('keyhub.code', ContactFieldValidator::qualifiedKey('Acme\\Plugins\\KeyHub', 'code'));
+        self::assertSame('northwind.code', ContactFieldValidator::qualifiedKey('Acme\\Plugins\\Northwind', 'code'));
 
-        self::assertNull(ContactFieldValidator::qualifiedKey('KeyHub', 'acme.supplier_code'), 'another plugin\'s name');
-        self::assertNull(ContactFieldValidator::qualifiedKey('KeyHub', 'keyhub.a.b'));
-        self::assertNull(ContactFieldValidator::qualifiedKey('KeyHub', 'Supplier Code'));
-        self::assertNull(ContactFieldValidator::qualifiedKey('KeyHub', '1code'));
-        self::assertNull(ContactFieldValidator::qualifiedKey('KeyHub', str_repeat('a', 60)), 'longer than the column');
+        self::assertNull(ContactFieldValidator::qualifiedKey('Northwind', 'acme.supplier_code'), 'another plugin\'s name');
+        self::assertNull(ContactFieldValidator::qualifiedKey('Northwind', 'northwind.a.b'));
+        self::assertNull(ContactFieldValidator::qualifiedKey('Northwind', 'Supplier Code'));
+        self::assertNull(ContactFieldValidator::qualifiedKey('Northwind', '1code'));
+        self::assertNull(ContactFieldValidator::qualifiedKey('Northwind', str_repeat('a', 60)), 'longer than the column');
         self::assertNull(ContactFieldValidator::qualifiedKey('!!!', 'code'), 'no usable plugin name');
-        self::assertNull(ContactFieldValidator::qualifiedKey('KeyHub', 42));
+        self::assertNull(ContactFieldValidator::qualifiedKey('Northwind', 42));
     }
 
     public function testADeclaredFieldIsChecked(): void
     {
         $ok = ['key' => 'supplier_code', 'label' => ['en' => 'Supplier code', 'ar' => 'رمز المورّد'], 'type' => 'text'];
-        self::assertSame([], ContactFieldValidator::errors('KeyHub', $ok));
-        self::assertSame([], ContactFieldValidator::errors('KeyHub', $ok + ['required' => false, 'inList' => true, 'editPermission' => 'keyhub:purchasing']));
-        self::assertSame([], ContactFieldValidator::errors('KeyHub', ['type' => 'select', 'options' => ['Distributor']] + $ok));
+        self::assertSame([], ContactFieldValidator::errors('Northwind', $ok));
+        self::assertSame([], ContactFieldValidator::errors('Northwind', $ok + ['required' => false, 'inList' => true, 'editPermission' => 'northwind:purchasing']));
+        self::assertSame([], ContactFieldValidator::errors('Northwind', ['type' => 'select', 'options' => ['Distributor']] + $ok));
 
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['label' => ['en' => 'Supplier code']] + $ok), 'Arabic is required');
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['type' => 'file'] + $ok));
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['type' => 'select'] + $ok), 'a choice field needs choices');
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['type' => 'multiselect', 'options' => ['', 'A']] + $ok));
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['inList' => 'yes'] + $ok));
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['editPermission' => 'purchasing'] + $ok));
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', ['key' => 'acme.code'] + $ok));
-        self::assertNotSame([], ContactFieldValidator::errors('KeyHub', 'supplier_code'));
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['label' => ['en' => 'Supplier code']] + $ok), 'Arabic is required');
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['type' => 'file'] + $ok));
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['type' => 'select'] + $ok), 'a choice field needs choices');
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['type' => 'multiselect', 'options' => ['', 'A']] + $ok));
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['inList' => 'yes'] + $ok));
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['editPermission' => 'purchasing'] + $ok));
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', ['key' => 'acme.code'] + $ok));
+        self::assertNotSame([], ContactFieldValidator::errors('Northwind', 'supplier_code'));
     }
 
     public function testTheHostKeepsTheGoodFieldsAndDropsTheBadOnesWithAReason(): void
     {
         $why = [];
-        $fields = PluginContactFields::normalize('KeyHub', [
+        $fields = PluginContactFields::normalize('Northwind', [
             ['key' => 'supplier_code', 'label' => ['en' => ' Supplier code ', 'ar' => 'رمز المورّد'], 'type' => 'text', 'inList' => true],
-            ['key' => 'keyhub.supplier_code', 'label' => ['en' => 'Again', 'ar' => 'مرة أخرى'], 'type' => 'text'],
+            ['key' => 'northwind.supplier_code', 'label' => ['en' => 'Again', 'ar' => 'مرة أخرى'], 'type' => 'text'],
             ['key' => 'kind', 'label' => ['en' => 'Kind', 'ar' => 'النوع'], 'type' => 'select', 'options' => ['Distributor', 'distributor', ' PCB house ']],
             ['key' => 'broken', 'label' => 'Broken', 'type' => 'text'],
         ], static function (string $reason) use (&$why): void {
             $why[] = $reason;
         });
 
-        self::assertSame(['keyhub.supplier_code', 'keyhub.kind'], array_column($fields, 'key'));
+        self::assertSame(['northwind.supplier_code', 'northwind.kind'], array_column($fields, 'key'));
         self::assertSame(['en' => 'Supplier code', 'ar' => 'رمز المورّد'], $fields[0]['label']);
         self::assertTrue($fields[0]['in_list']);
         self::assertFalse($fields[0]['required']);
@@ -78,7 +78,7 @@ final class ContactsSdkTest extends TestCase
         for ($i = 0; $i < ContactFieldValidator::MAX_FIELDS + 2; $i++) {
             $many[] = ['key' => 'f' . $i, 'label' => ['en' => 'F' . $i, 'ar' => 'ح' . $i], 'type' => 'text'];
         }
-        self::assertCount(ContactFieldValidator::MAX_FIELDS, PluginContactFields::normalize('KeyHub', $many));
+        self::assertCount(ContactFieldValidator::MAX_FIELDS, PluginContactFields::normalize('Northwind', $many));
     }
 
     public function testAContactReadsTheApiShape(): void
@@ -91,7 +91,7 @@ final class ContactsSdkTest extends TestCase
             'is_supplier' => true,
             'profile_id' => null,
             'tags' => [['id' => 3, 'name' => 'Electronics']],
-            'fields' => (object) ['keyhub.supplier_code' => 'DK-0042', 'keyhub.preferred' => true],
+            'fields' => (object) ['northwind.supplier_code' => 'DK-0042', 'northwind.preferred' => true],
             'archived' => false,
             'created_at' => '2026-11-18 09:00:00',
         ]);
@@ -100,9 +100,9 @@ final class ContactsSdkTest extends TestCase
         self::assertTrue($contact->isSupplier);
         self::assertFalse($contact->isCustomer);
         self::assertSame(['Electronics'], $contact->tags);
-        self::assertSame('DK-0042', $contact->field('keyhub.supplier_code'));
-        self::assertTrue($contact->field('keyhub.preferred'));
-        self::assertNull($contact->field('keyhub.missing'));
+        self::assertSame('DK-0042', $contact->field('northwind.supplier_code'));
+        self::assertTrue($contact->field('northwind.preferred'));
+        self::assertNull($contact->field('northwind.missing'));
         self::assertSame('', $contact->phone);
         self::assertSame('2026-11-18 09:00:00', $contact->createdAt);
     }

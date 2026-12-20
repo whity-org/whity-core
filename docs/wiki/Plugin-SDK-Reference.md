@@ -30,11 +30,11 @@ $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
 $ctx->http(AddressPolicy::publicOnly())->send('GET', $urlSomeoneTyped, []);
 $ctx->themes()->current()['light']['primary'] ?? null;   // 1.125: Theme\WorkspaceTheme, read-only
-$ctx->database()->select('keyhub_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
+$ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
-$ctx->contacts()->findByField('keyhub.supplier_code', 'DK-0042');   // 1.161: Contacts\WorkspaceContacts
-$ctx->timeOff()->byExternalRef('keyhub.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
+$ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161: Contacts\WorkspaceContacts
+$ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
