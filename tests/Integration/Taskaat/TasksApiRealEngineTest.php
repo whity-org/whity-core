@@ -337,4 +337,82 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame(422, $this->api->move($this->request('POST', '/x', ['column' => 'todo']), ['task' => 'BAKE-3'])->getStatusCode());
         self::assertSame(422, $this->api->move($this->request('POST', '/x', ['board' => 'OVEN', 'column' => 'done']), ['task' => 'BAKE-3'])->getStatusCode());
     }
+
+    public function testANewBoardIsATaskaatProjectAndComesBackFromTheList(): void
+    {
+        $this->json('list_boards', ['boards' => [
+            ['id' => 'p-1', 'slug' => 'bakery', 'prefix' => 'BAKE', 'name' => 'Bakery', 'url' => 'https://taskaat.test/p/bakery'],
+            ['id' => 'p-2', 'slug' => 'ovens', 'prefix' => 'OVEN', 'name' => 'Ovens', 'url' => 'https://taskaat.test/p/ovens'],
+        ]]);
+
+        $response = $this->api->createBoard($this->request('POST', '/api/tasks/boards', ['name' => '  Ovens ', 'prefix' => 'OVEN']));
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(['name' => 'Ovens', 'prefix' => 'OVEN'], $this->call('create_project')['arguments']);
+        $data = self::body($response)['data'];
+        self::assertTrue($data['created']);
+        self::assertSame('p-2', $data['board']['id']);
+    }
+
+    public function testANewBoardWithoutAPrefixIsFoundByName(): void
+    {
+        $this->json('list_boards', ['boards' => [['id' => 'p-3', 'slug' => 'deliveries', 'prefix' => 'DELI', 'name' => 'Deliveries', 'url' => 'u']]]);
+
+        $response = $this->api->createBoard($this->request('POST', '/api/tasks/boards', ['name' => 'Deliveries']));
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(['name' => 'Deliveries'], $this->call('create_project')['arguments']);
+        self::assertSame('p-3', self::body($response)['data']['board']['id']);
+    }
+
+    public function testABoardNeedsANameAndAWellFormedPrefix(): void
+    {
+        self::assertSame(422, $this->api->createBoard($this->request('POST', '/x', ['name' => ' ']))->getStatusCode());
+        self::assertSame(422, $this->api->createBoard($this->request('POST', '/x', ['name' => str_repeat('a', 201)]))->getStatusCode());
+        self::assertSame(422, $this->api->createBoard($this->request('POST', '/x', ['name' => 'Ovens', 'prefix' => 'ov']))->getStatusCode());
+        self::assertSame(422, $this->api->createBoard($this->request('POST', '/x', ['name' => 'Ovens', 'prefix' => 'TOOLONG']))->getStatusCode());
+        self::assertSame([], $this->calls);
+    }
+
+    public function testATaskaatRefusalOfANewBoardReachesThePerson(): void
+    {
+        $this->results['create_project'][] = ['content' => [['type' => 'text', 'text' => 'Error: prefix OVEN is already used']], 'isError' => true];
+
+        $response = $this->api->createBoard($this->request('POST', '/x', ['name' => 'Ovens', 'prefix' => 'OVEN']));
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame('prefix OVEN is already used', self::body($response)['error']);
+    }
+
+    public function testRenamingABoardUpdatesTheProjectAndAnswersTheBoard(): void
+    {
+        $this->json('get_board', ['project' => ['id' => 'p-2', 'slug' => 'ovens', 'name' => 'Ovens and trays'], 'columns' => [], 'tasks' => []]);
+
+        $response = $this->api->updateBoard($this->request('PATCH', '/x', ['name' => 'Ovens and trays']), ['board' => 'OVEN']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['project_id' => 'OVEN', 'name' => 'Ovens and trays'], $this->call('update_project')['arguments']);
+        self::assertSame(['project_id' => 'OVEN'], $this->call('get_board')['arguments']);
+        self::assertSame('Ovens and trays', self::body($response)['data']['project']['name']);
+    }
+
+    public function testANewPrefixFindsTheBoardUnderItUnlessAskedByItsId(): void
+    {
+        $this->api->updateBoard($this->request('PATCH', '/x', ['prefix' => 'OVN']), ['board' => 'OVEN']);
+        self::assertSame(['project_id' => 'OVEN', 'prefix' => 'OVN'], $this->call('update_project')['arguments']);
+        self::assertSame(['project_id' => 'OVN'], $this->call('get_board')['arguments']);
+
+        $id = '0b6f2c1e-4a7d-4f3e-9a51-2d8c7e6b5a40';
+        $this->api->updateBoard($this->request('PATCH', '/x', ['prefix' => 'OVN']), ['board' => $id]);
+        self::assertSame(['project_id' => $id], $this->call('get_board')['arguments']);
+    }
+
+    public function testABoardChangeNeedsSomethingToChangeAndAKnownBoard(): void
+    {
+        self::assertSame(422, $this->api->updateBoard($this->request('PATCH', '/x', []), ['board' => 'OVEN'])->getStatusCode());
+        self::assertSame(422, $this->api->updateBoard($this->request('PATCH', '/x', ['name' => '']), ['board' => 'OVEN'])->getStatusCode());
+        self::assertSame(422, $this->api->updateBoard($this->request('PATCH', '/x', ['prefix' => 'a b']), ['board' => 'OVEN'])->getStatusCode());
+        self::assertSame(404, $this->api->updateBoard($this->request('PATCH', '/x', ['name' => 'Ovens']), ['board' => '../x'])->getStatusCode());
+        self::assertSame([], $this->calls);
+    }
 }

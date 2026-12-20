@@ -9153,7 +9153,9 @@ $tasksHandler = new \Whity\Api\TasksApiHandler(
     new \Whity\Core\Taskaat\TaskPeople($db->getPdo(), new \Whity\Core\Agent\AgentRepository($db->getPdo())),
 );
 $router->register('GET',   '/api/tasks/boards',         [$tasksHandler, 'boards'], null, null, CorePermissions::TASKS_READ);
+$router->register('POST',  '/api/tasks/boards',         [$tasksHandler, 'createBoard'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('GET',   '/api/tasks/boards/{board}', [$tasksHandler, 'board'],  null, null, CorePermissions::TASKS_READ);
+$router->register('PATCH', '/api/tasks/boards/{board}', [$tasksHandler, 'updateBoard'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('GET',   '/api/tasks',                [$tasksHandler, 'list'],   null, null, CorePermissions::TASKS_READ);
 $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
