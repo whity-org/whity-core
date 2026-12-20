@@ -197,6 +197,10 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             ))
         );
 
+        // #2862: plugins' live-updates topics, as public/index.php registers it.
+        // No hub here, so a nudge from a command is not sent (a courtesy).
+        \Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, new \Whity\Core\Realtime\PluginLiveTopics());
+
         // #1074: the narrowing check for plugin resource types, as public/index.php
         // registers it, over the same delegation-aware checker registered above.
         \Whity\register_service(

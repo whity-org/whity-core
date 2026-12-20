@@ -135,6 +135,15 @@ namespace Whity\Sdk;
  * - `icon` (string, optional): kebab-case tabler icon name. Default: none.
  * - `group` (string, optional non-empty): navigation group. Default `'plugins'`.
  * - `order` (int, optional): sort order within the group. Default `100`.
+ * - `nav` (bool, optional): `false` keeps the screen out of every menu and
+ *   the palette's pages, for a record or detail screen opened from a list. It
+ *   stays routable at `/admin/x/{id}` and gated by `requiredPermission`.
+ *   Default `true` (#2888).
+ * - `navGroup` (array, optional): names this descriptor's `group` in the
+ *   menus (#2887). `label` (string or `{en, ar}`, REQUIRED) is the heading;
+ *   `after` (string, optional) is the group it follows, such as `'overview'`
+ *   to sit right under Home. The first descriptor to declare a group names it;
+ *   core's own groups (`work`, `people`, …) can't be renamed.
  *
  * An invalid descriptor is DROPPED by the host with a logged warning naming
  * the plugin, the descriptor id (when present) and the exact reason; the

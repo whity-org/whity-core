@@ -148,6 +148,7 @@ import { submitErrorText, submitPluginAction } from '@/lib/plugin-action-submit'
 import type { ActionIssue } from '@/lib/plugin-action-submit';
 import { useToast } from '@/lib/toast-context';
 import { usePluginData } from '@/lib/use-plugin-data';
+import { DataAge, fetchedAtOf, useLiveBlockData } from '@/components/plugin/blocks/live-data';
 import {
   usePermittedActions,
   type PermittedActionCheck,
@@ -1537,10 +1538,10 @@ function DataTableRenderer({ block }: { block: DataTableBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -1610,7 +1611,8 @@ function DataTableRenderer({ block }: { block: DataTableBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -1640,12 +1642,12 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
   type Metric = Record<string, unknown>;
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Metric>(source, (body) => {
+  const state = useLiveBlockData<Metric>(source, (body) => {
     if (typeof body !== 'object' || body === null) return null;
     const obj = body as Record<string, unknown>;
     if (!(block.valueField in obj)) return null;
     return obj;
-  });
+  }, block);
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -1709,7 +1711,8 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2051,10 +2054,10 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -2116,7 +2119,8 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2153,10 +2157,10 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -2222,7 +2226,8 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2258,10 +2263,10 @@ function TimelineRenderer({ block }: { block: TimelineBlock }) {
   const t = useTranslation('plugin');
   const dates = useDateDisplay();
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   const [page, setPage] = React.useState(1);
 
   useRefetchOnSignal(
@@ -2343,7 +2348,8 @@ function TimelineRenderer({ block }: { block: TimelineBlock }) {
 
   return (
     <div className="space-y-2" data-slot="block-timeline">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2593,10 +2599,10 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
   const t = useTranslation('plugin');
   const dates = useDateDisplay();
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   const [page, setPage] = React.useState(1);
 
   const rows = state.status === 'ready' ? state.data : EMPTY_ROWS;
@@ -2741,6 +2747,7 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
             )}
           </span>
         )}
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2844,10 +2851,10 @@ function FlowRenderer({ block }: { block: FlowBlock }) {
   const t = useTranslation('plugin');
   const md = useMasterDetail();
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -2972,15 +2979,18 @@ function FlowRenderer({ block }: { block: FlowBlock }) {
         ) : (
           <span />
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('blocks.data.refresh', 'Refresh')}
-          onClick={refresh}
-        >
-          <IconRefresh className="size-3.5" aria-hidden />
-        </Button>
+        <span className="flex items-center gap-2">
+          <DataAge fetchedAt={fetchedAtOf(state)} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('blocks.data.refresh', 'Refresh')}
+            onClick={refresh}
+          >
+            <IconRefresh className="size-3.5" aria-hidden />
+          </Button>
+        </span>
       </div>
       <FlowCanvas
         model={model}
