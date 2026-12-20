@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.224.0",
+    "sdk_version": "1.228.0",
     "core_version": "0.2.37",
     "updated": "2026-12-20",
     "ratings": {
@@ -1940,6 +1940,10 @@
                 {
                     "what": "MCP connections, read without secrets, and connection events",
                     "since": "1.79"
+                },
+                {
+                    "what": "Connected AI apps: McpConnections::apps(), recorded on first use, with mcp.app.connected and mcp.app.revoked",
+                    "since": "1.228"
                 },
                 {
                     "what": "Ai\\Models host service: ask the Anthropic, Google Gemini or local model the workspace can use, by tier or model id, with tools returned and never run, streaming, token counts and usage counted per workspace; Testing\\FakeModels",

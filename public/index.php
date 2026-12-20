@@ -8968,6 +8968,13 @@ $router->register('PATCH',  '/api/mcp/tokens/{jti}/grant', [$mcpTokenHandler, 'u
 $aiPrincipalsHandler = new AiPrincipalsApiHandler($db->getPdo(), $roleChecker, $mcpConnectionEvents);
 $router->register('GET',    '/api/admin/mcp/tokens',       [$aiPrincipalsHandler, 'list'],   null, null, CorePermissions::MCP_TOKENS_MANAGE);
 $router->register('DELETE', '/api/admin/mcp/tokens/{jti}', [$aiPrincipalsHandler, 'revoke'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
+// WHIT-1670: the AI apps people connected; see them and remove one. The MCP
+// transport records them through its own copy of the same stateless service.
+$connectedAppsHandler = new \Whity\Api\ConnectedAppsApiHandler(new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager), $roleChecker);
+$router->register('GET',    '/api/mcp/apps',            [$connectedAppsHandler, 'listMine']);
+$router->register('DELETE', '/api/mcp/apps/{id}',       [$connectedAppsHandler, 'revokeMine']);
+$router->register('GET',    '/api/admin/mcp/apps',      [$connectedAppsHandler, 'listAll'],   null, null, CorePermissions::MCP_TOKENS_MANAGE);
+$router->register('DELETE', '/api/admin/mcp/apps/{id}', [$connectedAppsHandler, 'revokeAny'], null, null, CorePermissions::MCP_TOKENS_MANAGE);
 
 // WC-c10b292e / WC-001754c6: build the ToolDeriver here, before both the
 // admin tool-catalogue endpoint and the MCP transport, so both share the
@@ -9399,6 +9406,10 @@ $mcpRecordTokenUse = static function (\Whity\Mcp\Auth\McpPrincipal $principal) u
 // WHIT-1528: an app that signs in has no token row, so its handshake is counted
 // for the wizard that is waiting for it.
 $mcpSignIns = new \Whity\Mcp\Connect\SignInConnections(new DatabaseSharedStore($db->getPdo()), $db->getPdo());
+// WHIT-1670: the AI apps people connected, recorded as they call; an app whose
+// access a person removed is refused until it signs in again.
+$mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager);
+$mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
     $mcpSignIns->record($principal, $clientName);
 };
@@ -9563,7 +9574,7 @@ $mcpWithWorkspaceTools = static fn (array $handlers): array => array_merge($hand
     'resources/read' => $mcpWorkspaceTools->wrapRead($handlers['resources/read']),
 ]);
 $mcpTransportHandler = new McpTransportHandler(
-    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn),
+    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn, $mcpConnectedApp),
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
@@ -9579,6 +9590,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
+        connectedApp: $mcpConnectedApp,
     ),
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
@@ -9599,6 +9611,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
+        connectedApp: $mcpConnectedApp,
     ),
     // /mcp?tools=guided (or a plugin split that asks for it): init and search,
     // then each operation the caller may call as its own tool, with its own
@@ -9624,6 +9637,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tenantMcpEnabled,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
+        connectedApp: $mcpConnectedApp,
     ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);
