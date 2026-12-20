@@ -1547,8 +1547,8 @@ function SelectorRenderer({ block }: { block: SelectorBlock }) {
         })
       : [];
   // #2864: the printout says what this selector was set to.
-  const chosen = options.find((opt) => opt.value === current);
-  usePrintSelection(block.name, chosen ? { label: block.label, value: chosen.label } : null);
+  const chosenOption = options.find((opt) => opt.value === chosen);
+  usePrintSelection(block.name, chosenOption ? { label: block.label, value: chosenOption.label } : null);
 
   // The default, applied once the options for the current source are in.
   // `usePluginData` answers `loading` while a new source is in flight, so a
