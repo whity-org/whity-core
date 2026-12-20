@@ -69,6 +69,12 @@ RUN npm ci
 COPY packages packages
 COPY templates templates
 COPY web web
+# Plugin web extensions (@whity/plugin-sdk/web): each plugin's web/ folder and
+# nothing else of it (Dockerfile.dockerignore keeps the PHP out). `prebuild`
+# regenerates web/lib/generated/plugin-web-extensions.tsx from what is here, so
+# a product image built with its own plugins in plugins/ compiles their screens
+# in, and the plain Whity image compiles the reference plugins this repo tracks.
+COPY plugins plugins
 
 # The bundle's IDENTITY, baked in at build time (WHIT-587).
 #
