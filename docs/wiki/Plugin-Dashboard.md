@@ -110,6 +110,8 @@ The blocks follow [Plugin UI Blocks](Plugin-UI-Blocks.md) and are checked like a
 
 Keep a widget short. A list shows a handful of rows and links to the screen for the rest; a stat shows the number that matters today.
 
+A widget can say whether its number is OK and where to go next with no work of its own: a `dataStat` can carry a status, a target and a sparkline, and a `dataStat`, each `dataList` item and each `chart` point can link to the detail screen for that item (`href`, templated like a `rowActions` href). See [Is it OK, and where next?](Plugin-UI-Blocks.md#is-it-ok-and-where-next-status-target-sparkline-and-drill-down-links-2860).
+
 ### Scope
 
 The widget's route answers in the person's scope, because core shows whatever it returns: a branch manager's "Today's bookings" lists their branch. Core never reads the data itself; the browser asks the plugin's route with the person's session, so the route's own permission check and scope apply.

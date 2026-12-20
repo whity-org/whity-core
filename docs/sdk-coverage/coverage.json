@@ -1,8 +1,8 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.222.0",
+    "sdk_version": "1.223.0",
     "core_version": "0.2.36",
-    "updated": "2026-12-15",
+    "updated": "2026-12-18",
     "ratings": {
         "full": "A plugin can read, change, react to and extend this area through a published SDK contract.",
         "partial": "Some of it is in the SDK; the rest is missing or reachable only through internal core classes.",
@@ -1766,6 +1766,10 @@
                 {
                     "what": "flow block",
                     "since": "1.35"
+                },
+                {
+                    "what": "Status (a word with an icon), target and sparkline on dataStat, and drill-down links on dataStat, dataList items and chart points, reachable by keyboard from Show as table",
+                    "since": "1.223"
                 },
                 {
                     "what": "Labels and other visible text in English and Arabic ({en, ar}), served in the reader's language",

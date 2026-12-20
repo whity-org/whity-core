@@ -68,6 +68,13 @@ export interface ChartProps extends React.ComponentProps<"div"> {
   stacked?: boolean
   /** For `pie`: draw a ring instead of a full disc. */
   donut?: boolean
+  /**
+   * Called with the row index of the point, bar or slice a pointer clicked.
+   * A pointer convenience only: a caller that links points must also offer
+   * the same links somewhere a keyboard reaches (the plugin `chart` block lists
+   * them in its "Show as table" view).
+   */
+  onPointClick?: (index: number) => void
 }
 
 /** The next round axis end at or above `value` (38.5 → 40, 5346 → 6000). */
@@ -126,14 +133,23 @@ function Chart({
   formatTooltip,
   stacked = false,
   donut = false,
+  onPointClick,
   className,
   ...props
 }: ChartProps) {
   const content = React.useMemo(() => {
+    // Recharts hands the chart-level click the hovered row's index.
+    const onChartClick =
+      onPointClick === undefined
+        ? undefined
+        : (state: { activeTooltipIndex?: unknown }) => {
+            const index = Number(state.activeTooltipIndex)
+            if (Number.isInteger(index) && index >= 0) onPointClick(index)
+          }
     switch (type) {
       case "bar":
         return (
-          <BarChart data={data}>
+          <BarChart data={data} onClick={onChartClick}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             {xKey !== undefined && <XAxis dataKey={xKey} tickLine={false} axisLine={false} />}
             {/* Headroom above the tallest bar, so its printed value is not clipped. */}
@@ -155,7 +171,7 @@ function Chart({
         )
       case "line":
         return (
-          <LineChart data={data}>
+          <LineChart data={data} onClick={onChartClick}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             {xKey !== undefined && <XAxis dataKey={xKey} tickLine={false} axisLine={false} />}
             <YAxis tickLine={false} axisLine={false} />
@@ -176,7 +192,7 @@ function Chart({
         )
       case "area":
         return (
-          <AreaChart data={data}>
+          <AreaChart data={data} onClick={onChartClick}>
             <CartesianGrid vertical={false} stroke="var(--border)" />
             {xKey !== undefined && <XAxis dataKey={xKey} tickLine={false} axisLine={false} />}
             <YAxis tickLine={false} axisLine={false} />
@@ -202,7 +218,14 @@ function Chart({
           <PieChart>
             <Tooltip content={<ChartTooltipContent format={formatTooltip} />} />
             {legend && <Legend />}
-            <Pie data={data} dataKey={first.key} nameKey={xKey} label={!donut} innerRadius={donut ? "60%" : 0}>
+            <Pie
+              data={data}
+              dataKey={first.key}
+              nameKey={xKey}
+              label={!donut}
+              innerRadius={donut ? "60%" : 0}
+              onClick={onPointClick === undefined ? undefined : (_slice, index) => onPointClick(index)}
+            >
               {data.map((_, index) => (
                 <Cell
                   key={index}
@@ -215,14 +238,14 @@ function Chart({
         )
       }
     }
-  }, [type, data, series, xKey, legend, highlight, formatValue, formatTooltip, stacked, donut])
+  }, [type, data, series, xKey, legend, highlight, formatValue, formatTooltip, stacked, donut, onPointClick])
 
   return (
     <div
       data-slot="chart"
       role="img"
       aria-label={series.map((s) => s.label).join(", ")}
-      className={cn("w-full", className)}
+      className={cn("w-full", onPointClick !== undefined && "cursor-pointer", className)}
       style={{ height }}
       {...props}
     >
