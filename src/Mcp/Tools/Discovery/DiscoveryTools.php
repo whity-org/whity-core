@@ -12,6 +12,7 @@ use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Tools\CoreToolsets;
+use Whity\Mcp\Tools\ToolAnnotations;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Mcp\Tools\ToolsListHandler;
 use Whity\Mcp\Tools\ToolSurface;
@@ -216,6 +217,8 @@ final class DiscoveryTools
                 $tools = is_array($full) && is_array($full['tools'] ?? null) ? array_values(array_filter($full['tools'], 'is_array')) : [];
                 // Keep whatever else the full list returns (a cursor), replace the tools.
                 $result = is_array($full) ? $full : [];
+                // WHIT-1670: every tool says whether it changes data.
+                $tools  = array_map(static fn (array $tool): array => ToolAnnotations::withExplicitReadHint($tool), $tools);
                 $split  = ToolSurfaceRequest::fromParams($params)->split;
                 $limit  = $split !== null && $this->limitOf !== null ? ($this->limitOf)($split) : null;
                 if ($limit !== null && count($tools) > $limit) {
