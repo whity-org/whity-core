@@ -6997,6 +6997,8 @@
         "settings.meta.auth.self_registration_enabled.label": "التسجيل العام",
         "settings.meta.auth.sso_enabled.help": "المفتاح الرئيسي للدخول الموحّد. وعند إيقافه، يُعطَّل كل مزوّد هوية مضبوط على مستوى النظام كله.",
         "settings.meta.auth.sso_enabled.label": "الدخول الموحّد (SSO)",
+        "settings.meta.auth.sso_self_provision_approval_required.help": "مساحة العمل التي تُنشأ عند أول دخول موحّد تنتظر في التسجيلات المعلّقة إلى أن يوافق عليها أحد في مساحة عمل النظام. وحتى ذلك الحين يرى الشخص أنها بانتظار الموافقة.",
+        "settings.meta.auth.sso_self_provision_approval_required.label": "مساحات العمل الجديدة تنتظر الموافقة",
         "settings.meta.auth.sso_self_provision_workspace.help": "يمنح من يسجّل الدخول عبر مزوّد هوية المشغّل ولا ينتمي إلى أي مساحة عمل مساحة عمل جديدة خاصة به.",
         "settings.meta.auth.sso_self_provision_workspace.label": "مساحة عمل عند أول تسجيل دخول موحّد",
         "settings.meta.billing.default_currency.help": "تبدأ الأسعار والخدمات والمستندات الجديدة بهذه العملة، برمز من ثلاثة أحرف مثل USD أو JOD. المبالغ المحفوظة تبقى بعملتها.",

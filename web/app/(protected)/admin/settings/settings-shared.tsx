@@ -427,6 +427,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Give a person who signs in through an operator identity provider, and belongs to no workspace, a new workspace of their own.'
       ),
     },
+    'auth.sso_self_provision_approval_required': {
+      label: t('settings.meta.auth.sso_self_provision_approval_required.label', 'New workspaces wait for approval'),
+      help: t(
+        'settings.meta.auth.sso_self_provision_approval_required.help',
+        'A workspace made on a first single sign-on waits in pending registrations until someone in the system workspace approves it. Until then the person sees that it is waiting.'
+      ),
+    },
     'workspaces.self_create_enabled': {
       label: t('settings.meta.workspaces.self_create_enabled.label', 'People create their own workspaces'),
       help: t(

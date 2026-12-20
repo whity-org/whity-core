@@ -154,6 +154,15 @@ final class SettingsRegistry
     // Default 'false': a sovereign instance is operator-provisioned.
     public const SSO_SELF_PROVISION_WORKSPACE = 'auth.sso_self_provision_workspace';
 
+    // Whether a workspace made that way waits for the operator's approval
+    // before anyone can use it. Global/operator-level. When 'true', the
+    // owner's membership is written 'invited', so the workspace appears in
+    // the system workspace's pending registrations (the same queue
+    // self-registration uses when approval is required) and the person sees
+    // "waiting" until an operator approves it. For a deployment that vets
+    // each new customer by hand. Default 'false': the workspace opens at once.
+    public const SSO_SELF_PROVISION_APPROVAL_REQUIRED = 'auth.sso_self_provision_approval_required';
+
     // Creating more workspaces while signed in (WHIT-1169). Global/operator-level.
     // When 'true', any signed-in person may create another workspace from the
     // workspace switcher or Ctrl+K and becomes its owner; it starts on the
@@ -1277,6 +1286,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
+        self::SSO_SELF_PROVISION_APPROVAL_REQUIRED,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::WORKSPACES_MAX_OWNED_PER_PERSON,
         self::HANDLES_RESERVED,
@@ -1384,6 +1394,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
+        self::SSO_SELF_PROVISION_APPROVAL_REQUIRED,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
         self::EMAIL_CODE_SIGN_IN,
@@ -1472,6 +1483,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
+        self::SSO_SELF_PROVISION_APPROVAL_REQUIRED,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PLUGINS_STORE_ENABLED,
         self::DOCUMENTS_RENDER_ENABLED,
@@ -1568,6 +1580,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED => 'true',
         self::SSO_ENABLED => 'true',
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
+        self::SSO_SELF_PROVISION_APPROVAL_REQUIRED => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
         self::HANDLES_RESERVED => '',
@@ -2206,6 +2219,7 @@ final class SettingsRegistry
             self::SELF_2FA_RECOVERY_ENABLED => self::validateBoolean($value, self::SELF_2FA_RECOVERY_ENABLED),
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
+            self::SSO_SELF_PROVISION_APPROVAL_REQUIRED => self::validateBoolean($value, self::SSO_SELF_PROVISION_APPROVAL_REQUIRED),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
             self::WORKSPACES_MAX_OWNED_PER_PERSON => self::validateWholeNumberBetween($value, self::WORKSPACES_MAX_OWNED_PER_PERSON, 0, 1000),
             self::HANDLES_RESERVED => self::validateReservedHandles($value),

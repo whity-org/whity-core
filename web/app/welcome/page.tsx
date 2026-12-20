@@ -167,6 +167,11 @@ export default function WelcomePage() {
         router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
         return;
       }
+      if (response.status === 202) {
+        // The workspace waits for the operator's approval: show the waiting state.
+        await load();
+        return;
+      }
       if (response.ok && body.requires_tenant_selection) {
         router.push('/login?sso=select');
         return;

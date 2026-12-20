@@ -80,9 +80,9 @@ final class WorkspaceFounder
     /**
      * Write the workspace. Must run inside the caller's open transaction.
      *
-     * @return array{tenant_id: int, membership_id: int, role_id: int, name: string}
+     * @return array{tenant_id: int, membership_id: int, role_id: int, name: string, status: string}
      */
-    public function found(int $profileId, string $name, int $roleId, bool $paymentRequired): array
+    public function found(int $profileId, string $name, int $roleId, bool $paymentRequired, bool $pendingApproval = false): array
     {
         if (!$this->db->inTransaction()) {
             throw new \LogicException('WorkspaceFounder::found() must run inside the caller\'s transaction.');
@@ -95,13 +95,17 @@ final class WorkspaceFounder
 
         // is_primary: the person's only row in this new workspace.
         // Written as a boolean literal, not 1 — PostgreSQL rejects the integer.
+        // A workspace that waits for the operator's approval gets its owner
+        // as 'invited': a tenant with only an invited member is exactly what
+        // the system workspace's pending registrations list (WC-235).
         $this->db->prepare(
             "INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, is_primary, status, created_at)
-             VALUES (:profile_id, :tenant_id, :role_id, NULL, true, 'active', NOW())"
+             VALUES (:profile_id, :tenant_id, :role_id, NULL, true, :status, NOW())"
         )->execute([
             ':profile_id' => $profileId,
             ':tenant_id'  => $tenantId,
             ':role_id'    => $roleId,
+            ':status'     => $pendingApproval ? 'invited' : 'active',
         ]);
         $membershipId = (int) $this->db->lastInsertId();
 
@@ -121,7 +125,13 @@ final class WorkspaceFounder
 
         (new WorkspaceOwners($this->db))->add($tenantId, $profileId, $profileId);
 
-        return ['tenant_id' => $tenantId, 'membership_id' => $membershipId, 'role_id' => $roleId, 'name' => $name];
+        return [
+            'tenant_id' => $tenantId,
+            'membership_id' => $membershipId,
+            'role_id' => $roleId,
+            'name' => $name,
+            'status' => $pendingApproval ? 'invited' : 'active',
+        ];
     }
 
     /**
@@ -130,7 +140,7 @@ final class WorkspaceFounder
      * announcements. Best effort: a listener failure must not undo a workspace
      * that now exists.
      *
-     * @param array{tenant_id: int, membership_id: int, role_id: int, name: string} $founded
+     * @param array{tenant_id: int, membership_id: int, role_id: int, name: string, status?: string} $founded
      */
     public function afterCommit(array $founded, int $profileId, string $via): void
     {
@@ -147,7 +157,7 @@ final class WorkspaceFounder
                 'role_id'       => $founded['role_id'],
                 'role_name'     => self::OWNER_ROLE,
                 'ou_id'         => null,
-                'status'        => 'active',
+                'status'        => $founded['status'] ?? 'active',
                 'is_primary'    => true,
                 'via'           => $via,
             ]);

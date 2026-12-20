@@ -169,6 +169,20 @@ final class SsoWorkspaceSetupHandler
             }
         }
 
+        // `auth.sso_self_provision_approval_required`: the workspace exists
+        // but its owner is 'invited' until the operator approves it, so there
+        // is nothing to sign into yet. Keep the setup cookie, so the page can
+        // read GET again and show the "waiting" state, and answer 202.
+        if ($this->workspaces->approvalRequired()) {
+            return Response::json([
+                'data' => [
+                    'state' => FederatedWorkspaceProvisioner::STATE_WAITING,
+                    'email' => $email,
+                    'workspaces' => $this->workspaces->waitingWorkspaces($profileId),
+                ],
+            ], 202)->withHeaders(['Cache-Control' => 'no-store']);
+        }
+
         CookieManager::clearWorkspaceSetupToken();
         $session = $this->auth->completeFederatedLogin($profileId, $email, $request, null, false);
 
