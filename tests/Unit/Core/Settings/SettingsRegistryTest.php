@@ -34,7 +34,7 @@ final class SettingsRegistryTest extends TestCase
              'auth.self_2fa_recovery_enabled',
              'auth.sso_enabled', 'auth.sso_self_provision_workspace',
              'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'handles.reserved',
-             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'auth.password_sign_in', 'auth.email_code_sign_in',
+             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in',
              'auth.desktop_login_max_hours',
              'storage.driver', 'storage.s3.endpoint', 'storage.s3.region', 'storage.s3.bucket',
              'storage.s3.access_key', 'storage.s3.path_style', 'storage.s3.public_base_url',
@@ -576,7 +576,8 @@ final class SettingsRegistryTest extends TestCase
         // 197 since WHIT-1553: the two dark logos and the wide logo's size.
         // 198 since WHIT-1607: notifications.push_show_content.
         // 199 since WHIT-1611: signup.unlisted_domains.
-        self::assertCount(200, $describe);
+        // 201: workspaces.first_trial.
+        self::assertCount(201, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]
