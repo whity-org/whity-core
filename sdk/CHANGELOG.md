@@ -6,11 +6,35 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
-## 1.223
+## 1.232
 
 PRINT A BLOCKS SCREEN (#2864): every `screen: 'blocks'` screen gets "Print or save as PDF", a dated snapshot of what the person has on screen with the values its selectors hold, made through Whity Render with the person's own session, so it never shows more than they can see. The header says who made it and when. Two optional descriptor keys: `printable` (`false` takes the button off and the host refuses to print the screen) and `printOrientation` (`'portrait'`, the default, or `'landscape'`). Charts print as the register says a chart prints on paper: grey, the one bar that matters in ink, values on the bars, no legend.
 
 Purely additive: two new optional descriptor keys; a screen that declares neither prints, portrait.
+
+## 1.231
+
+CASCADING SELECTORS, A DEFAULT AND THE URL (#2861): a `selector` now takes the same optional `params` as the data-bound blocks, so one selector can narrow its own owned `source` from another's value (term, then faculty, then programme). Picking a different parent clears every selection that depends on it. `defaultField` names a row field whose truthy value marks the option chosen before any click (the current term), and `default` is a fixed value instead; a selector takes one or the other. `syncToUrl` (on by default on feature screens) keeps the selection in a query param named after the selector and reads it on load, so `/admin/x/{screen}?term=2026-1&faculty=12` opens the screen already filtered and a row action's `href` can link to it. `allowAll` adds an "All" option, in the reader's language, that clears the filter. The validator refuses `default` with `defaultField`, an empty one of either, and a selector whose `params` read its own selection. `source` is ownership-checked exactly as before; only the whitelisted query params interpolate.
+
+Purely additive: five new optional props on `selector`; a selector without them behaves as before.
+
+## 1.228
+
+CONNECTED AI APPS (WHIT-1670): `Mcp\McpConnections::apps()` lists the AI apps people connected to the workspace over MCP, one row per person and app, recorded the first time the app used a token: what it calls itself ("Claude"), how it signs in, the MCP address it last used, when it was first and last seen, and whether a person removed its access. A plugin can show "Claude connected" on its own pages. New events `mcp.app.connected` and `mcp.app.revoked`. People see and remove apps through core's `/api/mcp/apps` routes; a removed app is refused until it signs in again (migration 460). Also documented, with no new types: the toolset declaration keys `guided`, `writesNeedApproval` and `toolListLimit` on `PluginMcpToolsetsInterface`.
+
+Purely additive: one new method on a host service plugins never implement, and two new event names.
+
+## 1.224
+
+KPIS BY THE WORKSPACE'S OWN PERIODS AND FOR A UNIT'S TREE (#2863): `Metrics\Metric::PERIOD` is a new cadence, the periods of one of the workspace's own calendars (terms, semesters, fiscal years), each with its own first and last day. A metric that counts by its dates alone offers it by adding `PERIOD` to `cadences()`; `Metrics\MetricRequest` then carries `periodId` and `periodKey` with the same `from`, `to`, `fromAt`, `untilAt` and `asOf`. `Metrics\PeriodCalendars`, a host service, lets a plugin keep its own calendar in step with its own table of terms: `for($this)->sync($key, $name, $periods)` with `Metrics\CalendarPeriod`s (a stable key, a name in English or Arabic, two days), `periods($key)` and `remove($key)`; its keys go under the plugin's namespace, people can't change it in the settings, and refusals throw `Metrics\PeriodCalendarRejected`. `Metrics\CountsByOu`, an optional interface beside `Metric`, says with `byOu()` that a metric can be counted for an organisational unit and every unit beneath it; `MetricRequest::$ouId` names the unit and `$ouIds` lists it with its descendants, walked by core inside the workspace.
+
+Purely additive: a new constant on `Metric`, an optional interface instead of a new method on `Metric` (so 1.221 metrics keep compiling), new trailing constructor arguments with defaults on `MetricRequest`, and a new host service. Week, month, quarter and branch KPIs are asked exactly as before.
+
+## 1.223
+
+LIVE UPDATES FOR PLUGIN DATA (#2862): a plugin declares the topics it says changed with `Contribute\PluginLiveTopicsInterface` (`getLiveTopics()`: topic => the permission needed to hear it, the plugin's own or a core one), and says one changed with `PluginScope::liveUpdates()->changed('results', $examId)` (`Live\LiveUpdates`; `Context\Service::LIVE_UPDATES` for plugins that declare their services). The browsers of people in the same workspace who hold the topic's permission, where the plugin is on, hear `{plugin, topic, scope}` on the live-updates line and nothing more. Every data-bound display block (`dataTable`, `dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`; not `dataRecord`, whose children may be a form) accepts `liveTopic` (one of the plugin's own topics, written bare; the host qualifies it with the plugin's namespace) and `refreshSeconds` (60 to 86400, how often it fetches again while the line is not open); the block fetches its own `source` again with the person's session, a moment after the nudge. `Live\LiveTopic` holds the shapes. Where there is no hub (the queue worker, the command line) nothing is sent.
+
+Purely additive: one new host service on `PluginScope`, one new contribution interface, two new optional block props and new classes.
 
 ## 1.222
 
@@ -501,7 +525,7 @@ Purely additive.
 
 ## 1.119
 
-CONTACTS: the host service `Contacts\Contacts` lists, reads, finds by a custom field, creates and updates core's customers and suppliers without HTTP, writes acting as a person who holds `contacts:write`, and `PluginContactFieldsInterface` declares a plugin's own fields on contacts (`keyhub.supplier_code`), checked by `Manifest\ContactFieldValidator`, made in each workspace where the plugin is on and archived with their values kept where it is off (WHIT-1209, #2131).
+CONTACTS: the host service `Contacts\Contacts` lists, reads, finds by a custom field, creates and updates core's customers and suppliers without HTTP, writes acting as a person who holds `contacts:write`, and `PluginContactFieldsInterface` declares a plugin's own fields on contacts (`northwind.supplier_code`), checked by `Manifest\ContactFieldValidator`, made in each workspace where the plugin is on and archived with their values kept where it is off (WHIT-1209, #2131).
 
 Purely additive.
 

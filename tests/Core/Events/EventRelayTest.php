@@ -7,6 +7,7 @@ namespace Tests\Core\Events;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\Actor;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Events\DomainEventStore;
 use Whity\Core\Events\EventRelay;
@@ -74,7 +75,8 @@ final class EventRelayTest extends TestCase
                 agent_principal_id TEXT,
                 on_behalf_of_profile_id INTEGER,
                 payload TEXT NOT NULL,
-                occurred_at TEXT NOT NULL
+                occurred_at TEXT NOT NULL,
+                created_at TEXT
             )'
         );
         $this->pdo->exec(
@@ -95,18 +97,27 @@ final class EventRelayTest extends TestCase
     }
 
     /** @param array<string, mixed> $payload */
-    private function appendEvent(int $tenantId, string $name, array $payload = [], int $maxAttempts = 3): string
+    /**
+     * @param array<string, mixed> $payload
+     * @param array{actor_user_id?: int|null, actor_kind?: string|null, agent_principal_id?: string|null, on_behalf_of_profile_id?: int|null} $actor
+     */
+    private function appendEvent(int $tenantId, string $name, array $payload = [], int $maxAttempts = 3, array $actor = []): string
     {
         $id = bin2hex(random_bytes(8));
         $now = date('Y-m-d H:i:s');
 
         $this->pdo->prepare(
-            'INSERT INTO domain_events (id, tenant_id, event_name, aggregate_type, aggregate_id, actor_user_id, payload, occurred_at)
-             VALUES (:id, :t, :n, NULL, NULL, NULL, :p, :o)'
+            'INSERT INTO domain_events (id, tenant_id, event_name, aggregate_type, aggregate_id, actor_user_id,
+                                        actor_kind, agent_principal_id, on_behalf_of_profile_id, payload, occurred_at)
+             VALUES (:id, :t, :n, NULL, NULL, :u, :k, :ap, :obo, :p, :o)'
         )->execute([
             ':id' => $id,
             ':t' => $tenantId,
             ':n' => $name,
+            ':u' => $actor['actor_user_id'] ?? null,
+            ':k' => $actor['actor_kind'] ?? null,
+            ':ap' => $actor['agent_principal_id'] ?? null,
+            ':obo' => $actor['on_behalf_of_profile_id'] ?? null,
             ':p' => json_encode($payload),
             ':o' => $now,
         ]);
@@ -279,6 +290,83 @@ final class EventRelayTest extends TestCase
 
         self::assertSame([], self::permissionCache());
         self::assertNull(AuditContext::getActorUserId());
+    }
+
+    // ── WHIT-745: the event's own actor is who its listeners act as ─────────
+
+    public function testAListenerActsAsThePersonWhoRaisedTheEvent(): void
+    {
+        $seen = null;
+        $this->hooks->listen('thing.happened.async', static function () use (&$seen): void {
+            $seen = AuditContext::getActor();
+        });
+        $this->appendEvent(11, 'thing.happened.async', [], 3, ['actor_user_id' => 7, 'actor_kind' => Actor::PERSON]);
+
+        $this->relay->relayNext();
+
+        self::assertNotNull($seen);
+        self::assertSame(Actor::PERSON, $seen->kind);
+        self::assertSame(7, $seen->profileId);
+    }
+
+    /** Recorded by the real store from an agent acting, then relayed: the agent comes back, not just its person. */
+    public function testAListenerActsAsTheAgentWhoRaisedTheEvent(): void
+    {
+        AuditContext::setActor(Actor::agent('agp_billing', 7));
+        $this->store->append(11, 'thing.happened.async', [], ['actor_user_id' => 7]);
+        AuditContext::reset();
+
+        $seen = null;
+        $this->hooks->listen('thing.happened.async', static function () use (&$seen): void {
+            $seen = AuditContext::getActor();
+        });
+
+        $this->relay->relayNext();
+
+        self::assertNotNull($seen);
+        self::assertSame(Actor::AGENT, $seen->kind);
+        self::assertSame('agp_billing', $seen->agentPrincipalId);
+        self::assertSame(7, $seen->onBehalfOfProfileId);
+        self::assertSame(7, $seen->profileId);
+    }
+
+    public function testOneEventsActorDoesNotLeakIntoTheNext(): void
+    {
+        $seen = [];
+        $this->hooks->listen('thing.happened.async', static function (array $data) use (&$seen): void {
+            $actor = AuditContext::getActor();
+            $seen[$data['n']] = [$actor->kind, $actor->profileId, $actor->agentPrincipalId];
+        });
+        $this->appendEvent(11, 'thing.happened.async', ['n' => 1], 3, [
+            'actor_user_id' => 7, 'actor_kind' => Actor::AGENT,
+            'agent_principal_id' => 'agp_billing', 'on_behalf_of_profile_id' => 7,
+        ]);
+
+        $this->relay->relayNext();
+        // Appended only after the first is relayed, so the order is certain.
+        $this->appendEvent(11, 'thing.happened.async', ['n' => 2]);
+        $this->relay->relayNext();
+
+        self::assertSame([Actor::AGENT, 7, 'agp_billing'], $seen[1] ?? null);
+        self::assertSame([Actor::SYSTEM, null, null], $seen[2] ?? null, "the second event must not act as the first's agent");
+        self::assertNull(AuditContext::getActorUserId(), 'and nothing is left behind after the relay');
+        self::assertSame(Actor::SYSTEM, AuditContext::getActor()->kind);
+    }
+
+    public function testAnEventWithNoActorStillActsAsTheSystem(): void
+    {
+        AuditContext::set(42, null);
+        $seen = null;
+        $this->hooks->listen('thing.happened.async', static function () use (&$seen): void {
+            $seen = AuditContext::getActor();
+        });
+        $this->appendEvent(11, 'thing.happened.async', [], 3, ['actor_kind' => Actor::SYSTEM]);
+
+        $this->relay->relayNext();
+
+        self::assertNotNull($seen);
+        self::assertSame(Actor::SYSTEM, $seen->kind);
+        self::assertNull($seen->profileId);
     }
 
     /** @param array<string, list<string>> $entries */

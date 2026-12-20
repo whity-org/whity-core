@@ -300,9 +300,15 @@ jobs:
               "The typed client follows core's API as of ${{ steps.check.outputs.version }}." \
               > .changeset/api-client-release.md
           fi
-          npx changeset version
-          # Keep the lockfile's workspace versions in step with the bumps.
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          # A hotfix cut from main usually carries no changesets, and
+          # `changeset version` exits 1 when there is nothing to release.
+          if ls .changeset/*.md 2>/dev/null | grep -vq '/README\.md$'; then
+            npx changeset version
+            # Keep the lockfile's workspace versions in step with the bumps.
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          else
+            echo "No pending changesets: the npm packages keep their versions."
+          fi
           for p in api-client ui tokens features cli; do
             echo "packages/${p}: $(node -p "require('./packages/${p}/package.json').version")"
           done

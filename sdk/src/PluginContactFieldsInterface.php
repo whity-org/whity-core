@@ -8,11 +8,11 @@ namespace Whity\Sdk;
  * A plugin's own fields on core's contacts (SDK 1.119, WHIT-1209, #2131).
  *
  * Optional. Each field is a custom field on `contact`, owned by the plugin and
- * named under it: the key `supplier_code` from the plugin `keyhub` becomes
- * `keyhub.supplier_code` (a key already written `keyhub.supplier_code` is
+ * named under it: the key `supplier_code` from the plugin `northwind` becomes
+ * `northwind.supplier_code` (a key already written `northwind.supplier_code` is
  * kept; one under another plugin's name is refused). Use the full key
  * everywhere: in `fields` on {@see Contacts\Contacts}, in `field[...]`
- * filters, and in documents as `{{contact.keyhub.supplier_code}}`. The
+ * filters, and in documents as `{{contact.northwind.supplier_code}}`. The
  * prefix is {@see PluginNamespace::slug()} of the plugin's name.
  *
  * WHEN THEY ARE MADE. Custom fields belong to a workspace, so a plugin's

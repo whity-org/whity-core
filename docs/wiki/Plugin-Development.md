@@ -46,7 +46,7 @@ There is **no manual registration step** — dropping a well-formed plugin into
 A plugin MAY additionally implement
 [`Whity\Sdk\PluginRequirementsInterface`](../../sdk/src/PluginRequirementsInterface.php)
 (SDK 1.1, WC-165) to declare a required SDK constraint, a host CORE-version
-constraint (`getCoreConstraint(): '^0.1'`, SDK 1.4 / WC-211), and inter-plugin
+constraint (`getCoreConstraint(): '>=0.2 <1.0'`, SDK 1.4 / WC-211), and inter-plugin
 dependencies in composer constraint syntax (`getSdkConstraint(): '^1.1'`,
 `getPluginDependencies(): ['HelloWorld' => '^1.0']`). The loader evaluates
 these with composer/semver against `Whity\Sdk\Sdk::VERSION`,
@@ -57,6 +57,13 @@ hooks registered) with the reason visible in `GET /api/plugins`. Plugins that
 declare nothing keep loading exactly as before. See the
 [SDK README](../../sdk/README.md) for the versioning policy (1.0 → 1.1 → 1.2,
 additive minors).
+
+**A caret on a zero-major version pins the minor.** Before 1.0, `^0.2` means
+`>=0.2.0 <0.3.0`, not "0.2 or newer", so the next minor release of core
+quarantines the plugin. Write `'>=0.2 <1.0'` if you mean "0.2 or newer". The
+loader warns about a constraint like this while the plugin still loads
+(`Plugin <name> requires core '^0.2', and on a version below 1.0 a caret pins
+the minor …`), so it shows in the log before a release breaks it.
 
 The interface is small and explicit. These are the exact signatures you must
 implement:
@@ -447,7 +454,7 @@ throws `ServiceNotDeclared`. The operator sees the list under your plugin
 use Whity\Sdk\Context\Service;
 use Whity\Sdk\Contribute\PluginCapabilitiesInterface;
 
-final class KeyHubPlugin implements PluginInterface, PluginCapabilitiesInterface
+final class NorthwindPlugin implements PluginInterface, PluginCapabilitiesInterface
 {
     public function getServices(): array
     {
@@ -456,14 +463,14 @@ final class KeyHubPlugin implements PluginInterface, PluginCapabilitiesInterface
 
     public function getTables(): array
     {
-        return ['keyhub_orders'];   // created by your migrations, with a tenant_id column
+        return ['northwind_orders'];   // created by your migrations, with a tenant_id column
     }
 }
 
 $db = \Whitypp(PluginContext::class)->for($this)->database();
-$db->insert('keyhub_orders', ['ref' => 'A-1', 'status' => 'open']);
-$open = $db->select('keyhub_orders', ['status' => ['open', 'held']], ['ref' => 'asc'], 50);
-$db->update('keyhub_orders', ['status' => 'paid'], ['ref' => 'A-1']);
+$db->insert('northwind_orders', ['ref' => 'A-1', 'status' => 'open']);
+$open = $db->select('northwind_orders', ['status' => ['open', 'held']], ['ref' => 'asc'], 50);
+$db->update('northwind_orders', ['status' => 'paid'], ['ref' => 'A-1']);
 ```
 
 The host adds `tenant_id = <this workspace>` to every condition and sets it on
@@ -1008,6 +1015,15 @@ What the host does with it:
 - **Navigation**: every validated descriptor gets a sidebar entry automatically
   (`/admin/x/{id}`) via the `navigation.register` chain — `navigation.register`
   itself remains available for bespoke links.
+- **Your own nav group** (#2887): put `'navGroup' => ['label' => ['en' =>
+  'Assessment', 'ar' => 'التقييم'], 'after' => 'overview']` on one descriptor
+  of a `group` and the menus show that heading in the reader's language, with
+  the group right after Home instead of below Settings. `after` names any
+  group, core's or another of yours; leave it out to keep the group at the end.
+  Core's own groups can't be renamed.
+- **Screens kept out of the menus** (#2888): `'nav' => false` on a record or
+  detail screen you open from a list. It keeps its address and permission,
+  it just isn't a menu item or a page in Ctrl+K.
 - **`screen: 'crud'`**: the host renders a schema-driven list/create/edit/delete
   screen for `resource.basePath`, derived at runtime from the published
   OpenAPI spec (declare route `schema`s — see Step 2 — or the screen has
@@ -2053,8 +2069,8 @@ public function getContactFields(): array
 }
 ```
 
-Each key is named under your plugin: `supplier_code` from `KeyHub` becomes
-`keyhub.supplier_code`. Use that full key everywhere. `type` is one of the
+Each key is named under your plugin: `supplier_code` from `Northwind` becomes
+`northwind.supplier_code`. Use that full key everywhere. `type` is one of the
 custom field kinds (`text`, `textarea`, `number`, `date`, `select`,
 `multiselect`, `checkbox`, `profile_ref`); both labels are required.
 `Manifest\ContactFieldValidator::errors()` runs the host's checks in your own
@@ -2067,7 +2083,7 @@ are used. When the workspace turns you off, or you are removed, they are
 archived and every value is kept; turning you on brings them back. Core never
 overwrites what the workspace changed on them (the label, list column or
 order), and they don't count toward its 50 fields. People see them on the
-contact screens, marked "From KeyHub", and can match a spreadsheet column to
+contact screens, marked "From Northwind", and can match a spreadsheet column to
 them in an import. They can't archive them. Be careful with `required`: a
 required field is required on every contact the workspace adds, customers
 too.
@@ -2081,21 +2097,21 @@ use Whity\Sdk\Contacts\Contacts;
 
 $contacts = \Whity\app(Contacts::class); // null before SDK 1.119
 
-$supplier = $contacts?->findByField($tenantId, 'keyhub.supplier_code', 'DK-0042')
+$supplier = $contacts?->findByField($tenantId, 'northwind.supplier_code', 'DK-0042')
     ?? $contacts?->create($tenantId, [
         'name' => 'Example Components',
         'is_customer' => false,
         'is_supplier' => true,
-        'fields' => ['keyhub.supplier_code' => 'DK-0042', 'keyhub.supplier_kind' => 'Distributor'],
+        'fields' => ['northwind.supplier_code' => 'DK-0042', 'northwind.supplier_kind' => 'Distributor'],
     ], $actingProfileId);
 
 try {
-    $contacts?->update($tenantId, $supplier->id, ['fields' => ['keyhub.distributor_account' => 'ACC-991']], $actingProfileId);
+    $contacts?->update($tenantId, $supplier->id, ['fields' => ['northwind.distributor_account' => 'ACC-991']], $actingProfileId);
 } catch (ContactRejected $e) {
-    // $e->status (403, 404, 422) and $e->field ('fields.keyhub.distributor_account')
+    // $e->status (403, 404, 422) and $e->field ('fields.northwind.distributor_account')
 }
 
-$suppliers = $contacts?->list($tenantId, ['is_supplier' => true, 'field' => ['keyhub.supplier_kind' => 'Distributor']]);
+$suppliers = $contacts?->list($tenantId, ['is_supplier' => true, 'field' => ['northwind.supplier_kind' => 'Distributor']]);
 ```
 
 Writes take the same body as `POST /api/contacts` and are checked the same
@@ -2131,14 +2147,14 @@ try {
         '2026-11-25T00:00:00+03:00',     // the end is exclusive
         'Annual leave',
         $hrProfileId,                    // acting person: the final approver
-        'keyhub.leave:123',              // your reference
+        'northwind.leave:123',              // your reference
     );
 } catch (TimeOffRejected $e) {
     // $e->reason: forbidden, not_staff, invalid_times, invalid_ref, ref_conflict
 }
 
 // The request was withdrawn.
-$row = $timeOff?->byExternalRef($tenantId, 'keyhub.leave:123');
+$row = $timeOff?->byExternalRef($tenantId, 'northwind.leave:123');
 if ($row !== null) {
     $timeOff->cancel($tenantId, $row['id'], $actingProfileId);
 }

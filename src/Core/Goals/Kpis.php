@@ -13,6 +13,7 @@ use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Sdk\Metrics\CountsByOu;
 use Whity\Sdk\Metrics\Metric;
 use Whity\Sdk\Metrics\MetricValue;
 
@@ -22,7 +23,9 @@ use Whity\Sdk\Metrics\MetricValue;
  * person may see of one is {@see KpiView}'s.
  *
  * A branch's KPI is seen by the people who reach the branch; to anyone else it
- * does not exist. THE AUDIT LOG NEVER HOLDS AN AMOUNT, because reading the log
+ * does not exist. So is a unit's KPI, counted for the unit and every unit
+ * beneath it (#2863). A KPI by the `period` cadence is counted for the
+ * periods of one of the workspace's own calendars ({@see KpiPeriodCalendars}). THE AUDIT LOG NEVER HOLDS AN AMOUNT, because reading the log
  * is a different permission from reading the money.
  *
  * TENANT-OWNED: every statement binds `tenant_id`.
@@ -33,9 +36,11 @@ final class Kpis
     public const MAX_TARGETS = 24;
 
     /** What a KPI is made of; changing one would make its old values mean something else. */
-    private const FIXED = ['source', 'metric', 'unit', 'currency', 'cadence', 'branch_id'];
+    private const FIXED = ['source', 'metric', 'unit', 'currency', 'cadence', 'branch_id', 'ou_id', 'period_calendar_id'];
 
     private readonly KpiValues $values;
+
+    private readonly KpiPeriodCalendars $calendars;
 
     /**
      * @param \Closure(int): array<string, string> $effective a workspace's settings
@@ -47,13 +52,20 @@ final class Kpis
         private readonly \Closure $effective,
         private readonly \Closure $now,
         private readonly ?AuditLogger $audit = null,
+        ?KpiPeriodCalendars $calendars = null,
     ) {
         $this->values = new KpiValues($db, $now);
+        $this->calendars = $calendars ?? new KpiPeriodCalendars($db, $now, $audit);
     }
 
     public function values(): KpiValues
     {
         return $this->values;
+    }
+
+    public function calendars(): KpiPeriodCalendars
+    {
+        return $this->calendars;
     }
 
     // ── reading ──────────────────────────────────────────────────────────
@@ -94,17 +106,20 @@ final class Kpis
         }
         $today = $this->today($tenantId);
 
+        $names = $this->periodNames($tenantId, [$row])[(int) $row['id']] ?? [];
+
         return array_map(static fn (array $v): array => [
             'id' => (int) $v['id'],
             'replaces_id' => InventoryDb::int($v['replaces_id']),
             'replaced_at' => KpiView::at($v['replaced_at']),
             'note' => (string) $v['note'],
-        ] + KpiView::value($v, $row, $today, true), $this->values->history($tenantId, $id));
+        ] + KpiView::value($v, $row, $today, true, $names), $this->values->history($tenantId, $id));
     }
 
     /**
      * What a new KPI can be made of: the metrics this person holds the
-     * permission for, the people who can own one, the branches they reach.
+     * permission for, the people who can own one, the branches and units they
+     * reach, and the workspace's period calendars.
      *
      * @return array<string, mixed>
      */
@@ -115,7 +130,7 @@ final class Kpis
             if ($viewer->may($metric->permission())) {
                 $metrics[] = [
                     'key' => $key, 'label' => $metric->label(), 'description' => $metric->description(), 'unit' => $metric->unit(),
-                    'direction' => $metric->direction(), 'cadences' => $metric->cadences(), 'by_branch' => $metric->byBranch(), 'counts_past' => $metric->countsPast(),
+                    'direction' => $metric->direction(), 'cadences' => $metric->cadences(), 'by_branch' => $metric->byBranch(), 'by_ou' => self::byOu($metric), 'counts_past' => $metric->countsPast(),
                 ];
             }
         }
@@ -132,6 +147,7 @@ final class Kpis
                 [':tenant_id' => $tenantId]
             )),
             'branches' => array_map(static fn (array $b): array => ['id' => (int) $b['id'], 'name' => (string) $b['name']], $branches),
+            'calendars' => $this->calendars->choices($tenantId),
             'currency' => $this->currency($tenantId),
         ];
     }
@@ -142,7 +158,8 @@ final class Kpis
      * Makes a KPI.
      *
      * @param array<string, mixed> $data `name` (text or {en, ar}), `description`, `source`, `metric` (counted),
-     *     `unit`, `currency`, `direction` (typed, sent), `cadence`, `branch_id`, `owner_profile_id`, `shown_to_all`, `targets`
+     *     `unit`, `currency`, `direction` (typed, sent), `cadence`, `period_calendar_id` (for the `period` cadence),
+     *     `branch_id` or `ou_id` (a unit and the units beneath it), `owner_profile_id`, `shown_to_all`, `targets`
      */
     public function create(int $tenantId, KpiViewer $viewer, array $data): int
     {
@@ -166,7 +183,16 @@ final class Kpis
             $unit = self::oneOf($data['unit'] ?? null, [MetricValue::NUMBER, MetricValue::PERCENT, MetricValue::MONEY], 'unit', 'unit is number, percent or money');
             $direction = self::oneOf($data['direction'] ?? Metric::UP, [Metric::UP, Metric::DOWN], 'direction', 'direction is up or down');
         }
-        $cadence = self::oneOf($data['cadence'] ?? Metric::MONTH, $metric?->cadences() ?? KpiPeriods::CADENCES, 'cadence', 'cadence is week, month or quarter');
+        $cadence = self::oneOf($data['cadence'] ?? Metric::MONTH, $metric?->cadences() ?? KpiPeriods::ALL, 'cadence', $metric === null ? 'cadence is week, month, quarter or period' : 'This is counted by ' . implode(', ', $metric->cadences()) . ' only');
+        $calendar = null;
+        if ($cadence === Metric::PERIOD) {
+            $calendar = $data['period_calendar_id'] ?? null;
+            if (!is_int($calendar) || !$this->calendars->exists($tenantId, $calendar)) {
+                throw GoalsRejectedException::field('period_calendar_id', 'Choose the calendar whose periods it is counted for');
+            }
+        } elseif (($data['period_calendar_id'] ?? null) !== null) {
+            throw GoalsRejectedException::field('period_calendar_id', 'A calendar is only for a KPI counted by period');
+        }
         $currency = null;
         if ($unit === MetricValue::MONEY) {
             $currency = is_string($data['currency'] ?? null) && $data['currency'] !== '' ? strtoupper(trim($data['currency'])) : $this->currency($tenantId);
@@ -174,9 +200,16 @@ final class Kpis
                 throw GoalsRejectedException::field('currency', 'currency is three letters, such as USD');
             }
         }
-        $branch = $this->branch($tenantId, $viewer, $data['branch_id'] ?? null);
+        $branch = $this->branch($tenantId, $viewer, $data['branch_id'] ?? null, 'branch_id');
         if ($branch !== null && $metric !== null && !$metric->byBranch()) {
             throw GoalsRejectedException::field('branch_id', 'This is counted for the whole company only');
+        }
+        $ou = $this->branch($tenantId, $viewer, $data['ou_id'] ?? null, 'ou_id');
+        if ($ou !== null && $branch !== null) {
+            throw GoalsRejectedException::field('ou_id', 'Choose a branch or a unit with the units beneath it, not both');
+        }
+        if ($ou !== null && $metric !== null && !self::byOu($metric)) {
+            throw GoalsRejectedException::field('ou_id', 'This can\'t be counted for a unit and the units beneath it');
         }
         $name = self::name($data['name'] ?? null);
         $shown = self::flag($data['shown_to_all'] ?? ($metric === null), 'shown_to_all');
@@ -184,17 +217,18 @@ final class Kpis
         $owner = $this->owner($tenantId, array_key_exists('owner_profile_id', $data) ? $data['owner_profile_id'] : $viewer->profileId);
         $description = self::text($data['description'] ?? '', 'description', 1000);
 
-        $id = $this->db->transaction(function () use ($tenantId, $viewer, $name, $description, $source, $metricKey, $metric, $unit, $currency, $direction, $cadence, $branch, $owner, $shown, $targets): int {
+        $id = $this->db->transaction(function () use ($tenantId, $viewer, $name, $description, $source, $metricKey, $metric, $unit, $currency, $direction, $cadence, $calendar, $branch, $ou, $owner, $shown, $targets): int {
             $stamp = $this->stamp();
             $id = $this->db->insert(
-                'INSERT INTO kpis (tenant_id, name, names, description, source, metric_key, data_permission, unit, currency, direction, cadence, for_branch, ou_id,
+                'INSERT INTO kpis (tenant_id, name, names, description, source, metric_key, data_permission, unit, currency, direction, cadence, period_calendar_id, for_branch, for_ou, ou_id,
                         owner_profile_id, shown_to_all, created_by_profile_id, created_at, updated_at)
-                 VALUES (:tenant_id, :name, :names, :description, :source, :metric, :permission, :unit, :currency, :direction, :cadence, :for_branch, :ou_id,
+                 VALUES (:tenant_id, :name, :names, :description, :source, :metric, :permission, :unit, :currency, :direction, :cadence, :calendar, :for_branch, :for_ou, :ou_id,
                         :owner, :shown, :actor, :at, :at2)',
                 [
                     ':tenant_id' => $tenantId, ':name' => $name['en'] ?? $name['ar'] ?? '', ':names' => LocalizedText::encode($name), ':description' => $description,
                     ':source' => $source, ':metric' => $metricKey, ':permission' => $metric?->permission(), ':unit' => $unit, ':currency' => $currency,
-                    ':direction' => $direction, ':cadence' => $cadence, ':for_branch' => $branch !== null, ':ou_id' => $branch, ':owner' => $owner, ':shown' => $shown,
+                    ':direction' => $direction, ':cadence' => $cadence, ':calendar' => $calendar, ':for_branch' => $branch !== null, ':for_ou' => $ou !== null, ':ou_id' => $branch ?? $ou,
+                    ':owner' => $owner, ':shown' => $shown,
                     ':actor' => $viewer->profileId, ':at' => $stamp, ':at2' => $stamp,
                 ]
             );
@@ -202,7 +236,7 @@ final class Kpis
 
             return $id;
         });
-        $this->log('kpi.created', $tenantId, $id, ['name' => $name, 'source' => $source, 'metric' => $metricKey, 'target_dates' => array_column($targets, 'by_date')]);
+        $this->log('kpi.created', $tenantId, $id, ['name' => $name, 'source' => $source, 'metric' => $metricKey, 'cadence' => $cadence, 'target_dates' => array_column($targets, 'by_date')]);
         if ($shown && $metric !== null) {
             $this->log('kpi.shown_to_all', $tenantId, $id, ['name' => $name]);
         }
@@ -328,7 +362,7 @@ final class Kpis
             throw GoalsRejectedException::field('date', 'date is a day of the period, such as 2026-12-01');
         }
         $today = $this->today($tenantId);
-        $period = KpiPeriods::containing((string) $row['cadence'], $date, $this->calendar($tenantId)->weekStart);
+        $period = $this->periodOf($tenantId, $row, $date);
         if ($period[0] > $today) {
             throw GoalsRejectedException::field('date', 'This period hasn\'t started yet');
         }
@@ -355,6 +389,27 @@ final class Kpis
         }
 
         return $row;
+    }
+
+    /**
+     * The period of a KPI that a day is in: a week, month or quarter, or one
+     * of its calendar's periods.
+     *
+     * @param array<string, mixed> $row
+     * @return array{0: string, 1: string}
+     */
+    private function periodOf(int $tenantId, array $row, string $date): array
+    {
+        if ($row['cadence'] !== Metric::PERIOD) {
+            return KpiPeriods::containing((string) $row['cadence'], $date, $this->calendar($tenantId)->weekStart);
+        }
+        $calendar = InventoryDb::int($row['period_calendar_id']);
+        $period = $calendar === null ? null : $this->calendars->containing($tenantId, $calendar, $date);
+        if ($period === null) {
+            throw GoalsRejectedException::field('date', 'That day is in none of the calendar\'s periods');
+        }
+
+        return [$period['from'], $period['to']];
     }
 
     // ── for the count and Home ───────────────────────────────────────────
@@ -404,6 +459,7 @@ final class Kpis
         // Twelve quarters and a little more: the longest trend shown.
         $values = $this->values->current($tenantId, $ids, (new DateTimeImmutable($today))->modify('-40 months')->format('Y-m-d'));
         $targets = $this->targets($tenantId, $ids);
+        $names = $this->periodNames($tenantId, $rows);
 
         return array_map(fn (array $r): array => KpiView::of(
             $r,
@@ -411,18 +467,44 @@ final class Kpis
             $targets[(int) $r['id']] ?? [],
             is_string($r['metric_key']) ? $this->metrics->get($r['metric_key'], $tenantId) : null,
             $viewer,
-            $today
+            $today,
+            $names[(int) $r['id']] ?? []
         ), $rows);
+    }
+
+    /**
+     * The names of the calendar periods of the KPIs counted by period.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return array<int, array<string, array<string, string>>> KPI => first day => names
+     */
+    private function periodNames(int $tenantId, array $rows): array
+    {
+        $calendars = [];
+        foreach ($rows as $r) {
+            $calendar = InventoryDb::int($r['period_calendar_id'] ?? null);
+            if ($r['cadence'] === Metric::PERIOD && $calendar !== null) {
+                $calendars[(int) $r['id']] = $calendar;
+            }
+        }
+        $names = $this->calendars->names($tenantId, array_values(array_unique($calendars)));
+        $out = [];
+        foreach ($calendars as $kpi => $calendar) {
+            $out[$kpi] = $names[$calendar] ?? [];
+        }
+
+        return $out;
     }
 
     /** @return list<array<string, mixed>> */
     private function rows(int $tenantId, string $where): array
     {
         return $this->db->all(
-            'SELECT k.*, p.display_name AS owner_name, o.name AS ou_name
+            'SELECT k.*, p.display_name AS owner_name, o.name AS ou_name, c.name AS calendar_name, c.names AS calendar_names
                FROM kpis k
                LEFT JOIN profiles p ON p.id = k.owner_profile_id
                LEFT JOIN organizational_units o ON o.id = k.ou_id AND o.tenant_id = k.tenant_id
+               LEFT JOIN kpi_period_calendars c ON c.id = k.period_calendar_id AND c.tenant_id = k.tenant_id
               WHERE k.tenant_id = :tenant_id AND ' . $where . ' ORDER BY k.name, k.id LIMIT 500',
             [':tenant_id' => $tenantId]
         );
@@ -548,17 +630,23 @@ final class Kpis
         return $id;
     }
 
-    private function branch(int $tenantId, KpiViewer $viewer, mixed $id): ?int
+    private function branch(int $tenantId, KpiViewer $viewer, mixed $id, string $field): ?int
     {
         if ($id === null) {
             return null;
         }
         if (!is_int($id) || !$viewer->reaches($id)
             || $this->db->one('SELECT 1 AS hit FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) === null) {
-            throw GoalsRejectedException::field('branch_id', 'Choose a branch or team of this company');
+            throw GoalsRejectedException::field($field, 'Choose a branch or team of this company');
         }
 
         return $id;
+    }
+
+    /** Whether a metric can be counted for a unit and the units beneath it (SDK 1.224). */
+    public static function byOu(Metric $metric): bool
+    {
+        return $metric instanceof CountsByOu && $metric->byOu();
     }
 
     private function currency(int $tenantId): string

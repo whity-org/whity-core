@@ -140,7 +140,7 @@ final class AgentPresetRegistryTest extends TestCase
     public static function badPluginPresets(): iterable
     {
         yield 'a write starting Allowed' => [['grant' => ['documents:issue' => 'allow']], "can't start Allowed"];
-        yield "another plugin's toolset" => [['toolsets' => ['elmak.invoices']], "another plugin's"];
+        yield "another plugin's toolset" => [['toolsets' => ['learnco.invoices']], "another plugin's"];
         yield 'an unknown core toolset' => [['toolsets' => ['core.nowhere']], 'not a core toolset'];
         yield 'an unknown permission' => [['grant' => ['nothing:read' => 'allow']], "doesn't exist"];
     }

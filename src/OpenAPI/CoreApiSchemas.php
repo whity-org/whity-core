@@ -148,6 +148,7 @@ final class CoreApiSchemas
             self::planRoutes(),
             self::billingRoutes(),
             self::subscriptionRoutes(),
+            self::aiUsageRoutes(),
             self::featureRoutes(),
             self::documentSourceRoutes(),
             self::documentCollabRoutes(),
@@ -195,6 +196,7 @@ final class CoreApiSchemas
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
+            RemoteApiSchemas::routes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -3801,6 +3803,21 @@ final class CoreApiSchemas
                     ),
                 ] + self::authErrors(),
             ]),
+            // WHIT-587: the update pre-flight. Read-only; nothing is applied.
+            self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
+                'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
+                'tags' => ['platform-ops'],
+                'parameters' => [
+                    self::queryParam('target', 'string', 'The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse(
+                        'The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast',
+                        'PlatformUpdatePreflightResponse'
+                    ),
+                    422 => self::errorResponse('`target` is not a MAJOR.MINOR.PATCH version'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/platform/version/latest', 'settings:manage', [
                 'summary' => 'Compare the running core against the latest published release (system tenant only)',
                 'tags' => ['platform-ops'],
@@ -5485,11 +5502,24 @@ final class CoreApiSchemas
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
+                'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
                 'due_date' => self::str(),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
+            'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
+            'TaskChecklistUpdateRequest' => self::object([
+                'text' => self::str(),
+                'done' => self::bool(),
+            ], []),
+            'TaskCommentRequest' => self::object(['body' => self::str()], ['body']),
+            'TaskMoveRequest' => self::object([
+                'board' => array_merge(self::str(), ['description' => 'The destination board of this workspace: a Taskaat project prefix, slug or id.']),
+                'section' => array_merge(self::str(), ['description' => 'A section id on the destination board. Without it the task lands with no section.']),
+                'column' => ['type' => 'string', 'enum' => ['todo', 'doing']],
+            ], ['board']),
+            'TaskActivityResponse' => self::dataEnvelope(['type' => 'object', 'additionalProperties' => true, 'description' => 'The task\'s activity thread as Taskaat returns it, newest first.']),
             'TaskReviewRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['accept', 'send_back']],
                 'note' => array_merge(self::str(), ['description' => 'Required to send back: what to change.']),
@@ -5727,7 +5757,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -5749,7 +5779,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
@@ -5764,7 +5794,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
@@ -5774,7 +5804,7 @@ final class CoreApiSchemas
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
@@ -6985,6 +7015,16 @@ final class CoreApiSchemas
             ], ['tenant_id', 'status', 'plan', 'effective_enforcement_mode']),
             'SubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('Subscription')),
             'SelfSubscriptionResponse' => self::dataEnvelope(SchemaBuilder::ref('SelfSubscription')),
+            // WHIT-1642: GET /api/ai/usage. Calls and tokens only: the ledger keeps no cost.
+            'AiUsageCounts' => self::object(self::aiUsageCounts(), array_keys(self::aiUsageCounts())),
+            'AiUsageResponse' => self::dataEnvelope(self::object([
+                'since' => self::date(),
+                'totals' => SchemaBuilder::ref('AiUsageCounts'),
+                'by_provider' => self::aiUsageRows(['provider']),
+                'by_model' => self::aiUsageRows(['provider', 'model']),
+                'by_purpose' => self::aiUsageRows(['purpose']),
+                'by_day' => self::aiUsageRows(['day']),
+            ], ['since', 'totals', 'by_provider', 'by_model', 'by_purpose', 'by_day'])),
             // All fields optional. plan_id applies a plan (materialising its
             // entitlements); null clears a billing column.
             'SubscriptionPutRequest' => self::object([
@@ -8883,6 +8923,8 @@ final class CoreApiSchemas
                 // AQ.1: 1 Ordinary, 2 Check first, 3 Needs verifying. Only Ordinary ones can be approved together.
                 'tier' => ['type' => 'integer', 'enum' => [1, 2, 3]],
                 'summary' => self::str(),
+                // WHIT-1641: what it acts on, in one line ("INV-2026-0002 · $522.00 · Example Bakery").
+                'subject' => self::str(true) + ['description' => 'What it acts on, in one line: number, amount in the record\'s own currency, and contact, such as "INV-2026-0002 · $522.00 · Example Bakery". Null when core can\'t say; show the summary then.'],
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
@@ -13452,6 +13494,36 @@ final class CoreApiSchemas
                 'detail' => self::str(true),
             ], ['status', 'update_available', 'repository', 'current_version']),
 
+            // GET /api/platform/version/preflight (WHIT-587). `status` is
+            // `ready` when there is a forecast; the other two carry only the
+            // versions and, for no_target, the release verdict that explains it.
+            'PlatformUpdatePreflightPlugin' => self::object([
+                'name' => self::str(),
+                'version' => self::str(),
+                'core_constraint' => self::str(),
+                'currently_loaded' => self::bool(),
+                'verdict' => ['type' => 'string', 'enum' => ['quarantined', 'unaffected']],
+                // Why, as data: `core_constraint`, `unparseable` or `dependency`
+                // (then `depends_on` names the plugin). Null when unaffected.
+                'cause' => self::str(true),
+                'depends_on' => self::str(true),
+                'reason' => self::str(true),
+            ], ['name', 'version', 'core_constraint', 'currently_loaded', 'verdict', 'cause', 'depends_on', 'reason']),
+            'PlatformUpdatePreflightResponse' => self::object([
+                'status' => ['type' => 'string', 'enum' => ['ready', 'no_target', 'not_an_upgrade']],
+                'current_version' => self::str(),
+                'target_version' => self::str(),
+                'target_source' => ['type' => 'string', 'enum' => ['latest', 'requested']],
+                'release_status' => self::str(true),
+                'release_url' => self::str(true),
+                'published_at' => self::str(true),
+                'deployment' => ['type' => 'string', 'enum' => ['image', 'source', 'unknown']],
+                'plugins' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformUpdatePreflightPlugin']],
+                'quarantine_count' => self::int(),
+                'sdk_checked' => self::bool(),
+                'runbook' => self::str(),
+            ], ['status', 'current_version']),
+
             // GET /api/instance/status (WC-instance-first-run)
             'InstanceStatusResponse' => self::object([
                 'configured' => self::bool(),
@@ -14684,7 +14756,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -18283,6 +18355,30 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The tenant\'s add-on packs after the change', 'TenantAddonListResponse'),
                     404 => self::errorResponse('Tenant not found'),
                     422 => self::errorResponse('plan_id missing, unknown or not an add-on, or a bad quantity'),
+                ] + self::authErrors(),
+            ]),
+        ];
+    }
+
+    /**
+     * What the workspace's AI model calls used (WHIT-1642). Read only, behind
+     * `settings:read`, and only the calling workspace's own usage.
+     *
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function aiUsageRoutes(): array
+    {
+        return [
+            self::permissionRoute('GET', '/api/ai/usage', 'settings:read', [
+                'summary' => 'The workspace\'s AI usage by provider, model, purpose and day',
+                'description' => 'Calls and tokens (in, out, read from and written to the cache) since a date, from the workspace\'s own usage ledger. Days are UTC dates. No prompts, answers, keys or people.',
+                'tags' => ['settings'],
+                'parameters' => [
+                    self::queryParam('since', 'string', 'A date, YYYY-MM-DD (UTC). Default: 30 days ago. At most 366 days back and not after today.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s AI usage', 'AiUsageResponse'),
+                    422 => self::errorResponse('since is not a date, or outside the allowed range'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -22170,6 +22266,50 @@ final class CoreApiSchemas
                 'request' => 'TaskUpdateRequest',
                 'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
+                'summary' => 'Add a checklist item to a task',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistAddRequest',
+                'responses' => [201 => self::jsonResponse('The task, with its checklist in `milestones`', 'TaskDetailResponse'), 422 => self::errorResponse('No text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Rename, tick or untick a checklist item',
+                'description' => '`index` is the item\'s position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item'), 422 => self::errorResponse('Nothing to change')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Delete a checklist item',
+                'description' => 'Items after it move up one position.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/tasks/{task}/comments', 'tasks:read', [
+                'summary' => 'List a task\'s comments and activity',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 404 => self::errorResponse('No such task')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/comments', 'tasks:write', [
+                'summary' => 'Add a comment to a task',
+                'description' => 'Comments cannot be edited or deleted afterwards. They are written under the signed-in person\'s name.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskCommentRequest',
+                'responses' => [201 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 422 => self::errorResponse('No comment text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/move', 'tasks:write', [
+                'summary' => 'Move a task to another board of the workspace, and a column on it',
+                'description' => 'The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskMoveRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
             self::permissionRoute('POST', '/api/tasks/{task}/review', 'tasks:write', [
                 'summary' => 'Review a task: accept it as done, or send it back',
                 'tags' => ['tasks'],
@@ -24330,6 +24470,39 @@ final class CoreApiSchemas
     private static function dataEnvelope(array $itemSchema): array
     {
         return self::object(['data' => $itemSchema], ['data']);
+    }
+
+    /**
+     * The counts every AI usage row carries (WHIT-1642).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function aiUsageCounts(): array
+    {
+        return [
+            'calls' => self::int(),
+            'input_tokens' => self::int(),
+            'output_tokens' => self::int(),
+            'cache_read_tokens' => self::int(),
+            'cache_write_tokens' => self::int(),
+        ];
+    }
+
+    /**
+     * A list of AI usage rows grouped by these string keys (`day` is a date).
+     *
+     * @param list<string> $keys
+     * @return array<string, mixed>
+     */
+    private static function aiUsageRows(array $keys): array
+    {
+        $properties = [];
+        foreach ($keys as $key) {
+            $properties[$key] = $key === 'day' ? self::date() : self::str();
+        }
+        $properties += self::aiUsageCounts();
+
+        return ['type' => 'array', 'items' => self::object($properties, array_keys($properties))];
     }
 
     /**

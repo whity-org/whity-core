@@ -53,6 +53,7 @@ const customJestConfig = {
     '^@whity/api-client$': '<rootDir>/../packages/api-client/src/index.ts',
     '^@whity/plugin-sdk$': '<rootDir>/../packages/plugin-sdk/src/index.ts',
     '^@whity/plugin-sdk/testing$': '<rootDir>/../packages/plugin-sdk/src/testing.ts',
+    '^@whity/plugin-sdk/web$': '<rootDir>/../packages/plugin-sdk/src/web.ts',
     // Peer deps (react, radix, react-hook-form, …) are hoisted to the workspace
     // root node_modules by npm workspaces, so standard resolution walking up
     // from web/ (and from packages/ui/src) finds the single shared copy — no

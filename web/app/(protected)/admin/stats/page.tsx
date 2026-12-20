@@ -787,10 +787,159 @@ function LatestReleaseCard({
                 {t("stats.release.notes", "Release notes")}
               </a>
             )}
+            {release.status === "update_available" && release.latest_version && (
+              <UpdatePreflightSection target={release.latest_version} />
+            )}
           </>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * One plugin in the pre-flight, from `GET /api/v1/platform/version/preflight`
+ * (WHIT-587). `cause` and `depends_on` say why as data, so the sentence is
+ * written here in the reader's language rather than taken from the server.
+ */
+interface PreflightPlugin {
+  name: string;
+  version: string;
+  core_constraint: string;
+  currently_loaded: boolean;
+  verdict: "quarantined" | "unaffected";
+  cause: "core_constraint" | "unparseable" | "dependency" | null;
+  depends_on: string | null;
+  reason: string | null;
+}
+
+interface UpdatePreflight {
+  status: "ready" | "no_target" | "not_an_upgrade";
+  target_version?: string;
+  deployment?: "image" | "source" | "unknown";
+  plugins?: PreflightPlugin[];
+  quarantine_count?: number;
+}
+
+/**
+ * Before you update (WHIT-587): which plugins the new version would stop,
+ * and what the update involves on this installation. Read-only: there is no
+ * apply button, and this is what one would need in front of it.
+ *
+ * It asks for the version the card already shows, so the server does not
+ * reach the release stream a second time. Anything but a usable answer
+ * (refused, failed, the wrong shape) shows nothing: the card above already
+ * says an update exists, and a guess here would be worse than silence.
+ */
+function UpdatePreflightSection({ target }: { target: string }) {
+  const t = useTranslation("admin");
+  const [preflight, setPreflight] = useState<UpdatePreflight | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const hangGuard = setTimeout(() => controller.abort(), PLATFORM_FETCH_TIMEOUT_MS);
+
+    (async () => {
+      try {
+        const { data, response } = await api.GET("/api/v1/platform/version/preflight", {
+          params: { query: { target } },
+          signal: controller.signal,
+        });
+        if (cancelled || !response.ok) return;
+        const body = (data ?? null) as UpdatePreflight | null;
+        if (body && body.status === "ready" && Array.isArray(body.plugins)) {
+          setPreflight(body);
+        }
+      } catch {
+        // Silence, as the docblock says.
+      } finally {
+        clearTimeout(hangGuard);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(hangGuard);
+      controller.abort();
+    };
+  }, [target]);
+
+  if (!preflight) return null;
+
+  const stopping = (preflight.plugins ?? []).filter(
+    (p) => p.currently_loaded && p.verdict === "quarantined"
+  );
+
+  const why = (p: PreflightPlugin): string => {
+    switch (p.cause) {
+      case "dependency":
+        return t("stats.preflight.cause.dependency", "Needs {plugin}, which will also stop", {
+          plugin: p.depends_on ?? "",
+        });
+      case "unparseable":
+        return t("stats.preflight.cause.unparseable", "Its version requirement can’t be read");
+      default:
+        return t("stats.preflight.cause.core", "Works with core {constraint} only", {
+          constraint: p.core_constraint,
+        });
+    }
+  };
+
+  const steps = (() => {
+    switch (preflight.deployment) {
+      case "image":
+        return t(
+          "stats.preflight.steps.image",
+          "This installation runs the published images. The update backs up the database, pulls the new images and runs the migrations. The site is unavailable while it restarts."
+        );
+      case "source":
+        return t(
+          "stats.preflight.steps.source",
+          "This installation runs from a source checkout. Back up the database, then check out the new version, run the migrations and rebuild the web app. The site is unavailable while the web app rebuilds, which takes a few minutes."
+        );
+      default:
+        return t(
+          "stats.preflight.steps.unknown",
+          "Back up the database first, then follow the update guide for your installation."
+        );
+    }
+  })();
+
+  return (
+    <div className="space-y-3 border-t pt-4" data-testid="update-preflight">
+      <p className="text-sm font-medium">{t("stats.preflight.title", "Before you update")}</p>
+      {stopping.length > 0 ? (
+        <div className="space-y-2" data-testid="update-preflight-plugins">
+          <p className="text-sm">
+            {t(
+              "stats.preflight.willStop",
+              "Version {version} will stop these plugins from loading:",
+              { version: preflight.target_version ?? target }
+            )}
+          </p>
+          <ul className="space-y-1 text-sm">
+            {stopping.map((p) => (
+              <li key={p.name}>
+                <span className="font-medium">{p.name}</span>
+                <span className="text-muted-foreground"> · {why(p)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="text-sm" data-testid="update-preflight-clear">
+          {t("stats.preflight.noneStop", "No installed plugin will stop loading.")}
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        {t(
+          "stats.preflight.sdkNote",
+          "Changes to the plugin toolkit can only be checked once the new version is installed."
+        )}
+      </p>
+      <p className="text-sm text-muted-foreground">{steps}</p>
+    </div>
   );
 }
 

@@ -69,6 +69,16 @@ RUN npm ci
 COPY packages packages
 COPY templates templates
 COPY web web
+# Plugin web extensions (@whity/plugin-sdk/web): each plugin's web/ folder and
+# nothing else of it (Dockerfile.dockerignore keeps the PHP out). `prebuild`
+# regenerates web/lib/generated/plugin-web-extensions.tsx from what is here, so
+# a product image built with its own plugins in plugins/ compiles their screens
+# in, and the plain Whity image compiles the reference plugins this repo tracks.
+COPY plugins plugins
+# A plugin web extension's own libraries (plugins/<P>/web/package.json and its
+# lockfile): npm ci beside the plugin's code, without peers, so the host's React
+# stays the only one. Nothing to do for plugins without a package.json.
+RUN node web/scripts/plugin-web-extensions.mjs --install
 
 # The bundle's IDENTITY, baked in at build time (WHIT-587).
 #

@@ -161,6 +161,7 @@ import {
   usePrintPart,
   usePrintSelection,
 } from '@/components/plugin/blocks/print-snapshot';
+import { DataAge, fetchedAtOf, useLiveBlockData } from '@/components/plugin/blocks/live-data';
 import {
   usePermittedActions,
   type PermittedActionCheck,
@@ -850,6 +851,12 @@ function MarkdownRenderer({ block }: { block: MarkdownBlock }) {
 interface MasterDetail {
   selections: Record<string, string>;
   setSelection: (name: string, value: string) => void;
+  // #2861: what a PERSON choosing in a `selector` calls. Like `setSelection`,
+  // and it also clears every selector whose `params` read this one, directly or
+  // through another, so a faculty chosen under one term is not left filtering
+  // the next term's screen. `setSelection` stays the plain write a default or
+  // the URL uses: neither of those is a change of mind about the parent.
+  chooseSelection: (name: string, value: string) => void;
   // WC-block-modal-drawer: rows published by `open` row actions, keyed by the
   // opened overlay's id; and which overlays are currently open.
   rows: Record<string, Record<string, unknown>>;
@@ -937,11 +944,101 @@ export function resolveContextRef(md: MasterDetail | null, ref: string): string 
  */
 export const PAGE_RECORD_BINDING = 'record';
 
+/**
+ * #2861: what the provider needs to know about each `selector` in the tree —
+ * which selections it reads (so a parent's change can clear it) and whether it
+ * keeps its value in the URL.
+ */
+export interface SelectorSpec {
+  name: string;
+  parents: string[];
+  syncToUrl: boolean;
+}
+
+/**
+ * Every `selector` anywhere in the tree, whatever slot it sits in (a modal's
+ * children, an accessGate's branches). A plain deep walk rather than a slot
+ * list, so a slot added later is not silently skipped.
+ */
+export function collectSelectors(tree: unknown): SelectorSpec[] {
+  const found: SelectorSpec[] = [];
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    if (typeof value !== 'object' || value === null) return;
+    const node = value as Record<string, unknown>;
+    if (node.type === 'selector' && typeof node.name === 'string' && node.name !== '') {
+      const parents = Array.isArray(node.params)
+        ? (node.params as unknown[]).flatMap((p) => {
+            const from = (p as { from?: unknown } | null)?.from;
+            // Only a bare name is another selector; `{id}.{field}` is a row.
+            return typeof from === 'string' && from !== '' && !from.includes('.') ? [from] : [];
+          })
+        : [];
+      found.push({ name: node.name, parents, syncToUrl: node.syncToUrl !== false });
+    }
+    Object.values(node).forEach(walk);
+  };
+  walk(tree);
+  return found;
+}
+
+/**
+ * The selectors that read `name`, directly or through another selector, never
+ * `name` itself. Visited-set guarded, so a loop between selectors ends.
+ */
+export function dependentsOf(name: string, selectors: SelectorSpec[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>([name]);
+  const queue = [name];
+  while (queue.length > 0) {
+    const parent = queue.shift() as string;
+    for (const s of selectors) {
+      if (s.parents.includes(parent) && !seen.has(s.name)) {
+        seen.add(s.name);
+        out.push(s.name);
+        queue.push(s.name);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * #2861: the synced selectors' values in a query string. A param that is
+ * present but empty (`?faculty=`) is a deliberate "All", which is different
+ * from absent (nothing chosen yet, so a default may apply).
+ */
+function selectionsFromQuery(query: string, names: string[]): Record<string, string> {
+  const params = new URLSearchParams(query);
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    const v = params.get(name);
+    if (v !== null) out[name] = v;
+  }
+  return out;
+}
+
 function MasterDetailProvider({
   children,
   record,
+  selectors = [],
+  urlQuery,
 }: {
   children: React.ReactNode;
+  /**
+   * #2861: the selectors in the tree ({@link collectSelectors}).
+   */
+  selectors?: SelectorSpec[];
+  /**
+   * #2861: the page's current query string, without `?`. Given only by a host
+   * that lets selectors keep their values in the URL (a feature screen);
+   * undefined turns URL syncing off entirely (a dashboard widget, a setup step,
+   * a test).
+   */
+  urlQuery?: string;
   /**
    * #883 gap 2: the record a record-page route is about, published under
    * {@link PAGE_RECORD_BINDING} so a `dataRecord` can name it in its `source`
@@ -951,9 +1048,15 @@ function MasterDetailProvider({
    */
   record?: string;
 }) {
-  const [selections, setSelections] = React.useState<Record<string, string>>(
-    record !== undefined && record !== '' ? { [PAGE_RECORD_BINDING]: record } : {}
+  const syncedNames = React.useMemo(
+    () => (urlQuery === undefined ? [] : selectors.filter((s) => s.syncToUrl).map((s) => s.name)),
+    [selectors, urlQuery]
   );
+  const [selections, setSelections] = React.useState<Record<string, string>>(() => ({
+    // #2861: read on load, so the first fetch is already the filtered one.
+    ...(urlQuery !== undefined ? selectionsFromQuery(urlQuery, syncedNames) : {}),
+    ...(record !== undefined && record !== '' ? { [PAGE_RECORD_BINDING]: record } : {}),
+  }));
   const [rows, setRows] = React.useState<Record<string, Record<string, unknown>>>({});
   const [recordFacts, setRecordFacts] = React.useState<Record<string, RecordFact[]>>({});
   const [openTargets, setOpenTargets] = React.useState<Record<string, boolean>>({});
@@ -963,6 +1066,59 @@ function MasterDetailProvider({
     (name: string, value: string) => setSelections((prev) => ({ ...prev, [name]: value })),
     []
   );
+  const chooseSelection = React.useCallback(
+    (name: string, value: string) =>
+      setSelections((prev) => {
+        if (prev[name] === value) return prev;
+        const next = { ...prev, [name]: value };
+        for (const dependent of dependentsOf(name, selectors)) delete next[dependent];
+        return next;
+      }),
+    [selectors]
+  );
+
+  // #2861: the URL → the selections, when the URL changes under the screen (a
+  // link to the same screen with other filters, Back). What this provider
+  // wrote itself comes back here too and is a no-op, because it matches.
+  const seenQuery = React.useRef(urlQuery);
+  React.useEffect(() => {
+    if (urlQuery === undefined || seenQuery.current === urlQuery) return;
+    seenQuery.current = urlQuery;
+    const fromUrl = selectionsFromQuery(urlQuery, syncedNames);
+    setSelections((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const name of syncedNames) {
+        if (next[name] === fromUrl[name]) continue;
+        changed = true;
+        if (fromUrl[name] === undefined) delete next[name];
+        else next[name] = fromUrl[name];
+      }
+      return changed ? next : prev;
+    });
+  }, [urlQuery, syncedNames]);
+
+  // #2861: the selections → the URL. `replaceState`, not a push: choosing a
+  // filter is not a page someone expects Back to step through, and Next keeps
+  // its own search params in step with the native history API. Other params on
+  // the URL are left as they are.
+  React.useEffect(() => {
+    if (urlQuery === undefined || syncedNames.length === 0 || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    for (const name of syncedNames) {
+      const v = selections[name];
+      if (v === undefined) params.delete(name);
+      else params.set(name, v);
+    }
+    const query = params.toString();
+    if (query === window.location.search.replace(/^\?/, '')) return;
+    seenQuery.current = query;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`
+    );
+  }, [selections, syncedNames, urlQuery]);
   const openTarget = React.useCallback((id: string, row?: Record<string, unknown>) => {
     setOpenTargets((prev) => ({ ...prev, [id]: true }));
     if (row !== undefined) setRows((prev) => ({ ...prev, [id]: row }));
@@ -998,8 +1154,8 @@ function MasterDetailProvider({
   }, [record]);
 
   const value = React.useMemo<MasterDetail>(
-    () => ({ selections, setSelection, rows, recordFacts, openTargets, openTarget, closeTarget, refresh, publishRecord, refreshSignal }),
-    [selections, setSelection, rows, recordFacts, openTargets, openTarget, closeTarget, refresh, publishRecord, refreshSignal]
+    () => ({ selections, setSelection, chooseSelection, rows, recordFacts, openTargets, openTarget, closeTarget, refresh, publishRecord, refreshSignal }),
+    [selections, setSelection, chooseSelection, rows, recordFacts, openTargets, openTarget, closeTarget, refresh, publishRecord, refreshSignal]
   );
   return <MasterDetailContext.Provider value={value}>{children}</MasterDetailContext.Provider>;
 }
@@ -1348,17 +1504,39 @@ function useRefetchOnSignal(refetch: (() => void) | undefined): void {
 
 // WC-532 A7: the master selector — a dropdown fed from an owned collection
 // whose selection is published into the shared master-detail context.
+//
+// #2861: it may itself be a detail. Its `params` narrow its own `source` from
+// another selector (term → faculty), through the same `useEffectiveSource` every
+// data-bound block uses, so the base source stays the owned, ownership-checked
+// route. A person's choice clears the selectors that depend on it
+// (`chooseSelection`); `default` / `defaultField` pick an option once the options
+// for the CURRENT source are in and nothing is chosen yet; `allowAll` offers an
+// "All" option, published as an empty selection, which every `params` reader
+// already treats as "no filter".
+
+/** Radix Select reserves '' for "no value", so "All" needs a value of its own. */
+const SELECTOR_ALL = '__whity_all__';
+
+/** A `defaultField` value that marks a row as the default. */
+function isDefaultFlag(v: unknown): boolean {
+  return v === true || v === 1 || v === '1' || v === 'true';
+}
+
 function SelectorRenderer({ block }: { block: SelectorBlock }) {
   const t = useTranslation('plugin');
   const md = useMasterDetail();
+  const source = useEffectiveSource(block.source, block.params);
   const state = usePluginData<Array<Record<string, unknown>>>(
-    block.source,
+    source,
     (body) => (Array.isArray(body) ? (body as Array<Record<string, unknown>>) : null)
   );
-  const current = md?.selections[block.name] ?? '';
+  // undefined: nothing chosen yet (a default may apply); '': "All".
+  const chosen = md?.selections[block.name];
+  const allowAll = block.allowAll === true;
+  const rows = state.status === 'ready' ? state.data : null;
   const options =
-    state.status === 'ready'
-      ? state.data.flatMap((row) => {
+    rows !== null
+      ? rows.flatMap((row) => {
           const rawValue = row[block.valueField];
           const rawLabel = row[block.labelField];
           if (rawValue === undefined || rawValue === null) return [];
@@ -1372,6 +1550,31 @@ function SelectorRenderer({ block }: { block: SelectorBlock }) {
   const chosen = options.find((opt) => opt.value === current);
   usePrintSelection(block.name, chosen ? { label: block.label, value: chosen.label } : null);
 
+  // The default, applied once the options for the current source are in.
+  // `usePluginData` answers `loading` while a new source is in flight, so a
+  // cleared dependent never takes its default from its previous parent's rows.
+  const setSelection = md?.setSelection;
+  React.useEffect(() => {
+    if (chosen !== undefined || rows === null || setSelection === undefined) return;
+    let value: string | undefined;
+    if (typeof block.default === 'string' && block.default !== '') {
+      // Only when it is one of the options: a fixed default the current parent
+      // does not offer would filter the screen by a value nobody can see.
+      const wanted = block.default;
+      value = rows.some((r) => r[block.valueField] !== undefined && r[block.valueField] !== null && String(r[block.valueField]) === wanted)
+        ? wanted
+        : undefined;
+    } else if (typeof block.defaultField === 'string' && block.defaultField !== '') {
+      const field = block.defaultField;
+      const row = rows.find((r) => isDefaultFlag(r[field]));
+      const raw = row?.[block.valueField];
+      value = raw === undefined || raw === null ? undefined : String(raw);
+    }
+    if (value !== undefined) setSelection(block.name, value);
+  }, [chosen, rows, setSelection, block.default, block.defaultField, block.name, block.valueField]);
+
+  const selectValue = chosen === undefined ? '' : chosen === '' ? (allowAll ? SELECTOR_ALL : '') : chosen;
+
   return (
     <div className="space-y-1.5" data-slot="selector">
       <label className="text-sm font-medium">{block.label}</label>
@@ -1381,13 +1584,18 @@ function SelectorRenderer({ block }: { block: SelectorBlock }) {
           <Button type="button" variant="outline" size="sm" onClick={state.retry}>{t('blocks.retry', 'Retry')}</Button>
         </div>
       ) : (
-        <Select value={current} onValueChange={(v) => md?.setSelection(block.name, v)} disabled={state.status === 'loading'}>
+        <Select
+          value={selectValue}
+          onValueChange={(v) => md?.chooseSelection(block.name, v === SELECTOR_ALL ? '' : v)}
+          disabled={state.status === 'loading'}
+        >
           <SelectTrigger aria-label={block.label} data-slot="selector-trigger">
             {/* `block.placeholder` is the plugin's own copy — only our
                 substitute for it is keyed. */}
             <SelectValue placeholder={state.status === 'loading' ? t('blocks.loading', 'Loading…') : (block.placeholder ?? t('blocks.select.placeholder', 'Select {label}', { label: block.label }))} />
           </SelectTrigger>
           <SelectContent>
+            {allowAll ? <SelectItem value={SELECTOR_ALL}>{t('blocks.selector.all', 'All')}</SelectItem> : null}
             {options.map((opt) => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -1561,10 +1769,10 @@ function DataTableRenderer({ block }: { block: DataTableBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   // #2864: every row fetched, not only the page on screen.
   usePrintData(
     state,
@@ -1646,7 +1854,8 @@ function DataTableRenderer({ block }: { block: DataTableBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -1676,12 +1885,12 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
   type Metric = Record<string, unknown>;
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Metric>(source, (body) => {
+  const state = useLiveBlockData<Metric>(source, (body) => {
     if (typeof body !== 'object' || body === null) return null;
     const obj = body as Record<string, unknown>;
     if (!(block.valueField in obj)) return null;
     return obj;
-  });
+  }, block);
   // #2864
   usePrintData(
     state,
@@ -1755,7 +1964,8 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2108,10 +2318,10 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   // #2864
   usePrintData(
     state,
@@ -2182,7 +2392,8 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2219,10 +2430,10 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   // #2864: on paper a chart is grey, one bar in ink, values on the bars.
   const numberFormat = useFormattingLocale();
   usePrintData(
@@ -2308,7 +2519,8 @@ function ChartRenderer({ block }: { block: ChartBlock }) {
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2344,10 +2556,10 @@ function TimelineRenderer({ block }: { block: TimelineBlock }) {
   const t = useTranslation('plugin');
   const dates = useDateDisplay();
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   // #2864: every event, in the order served, as a table.
   usePrintData(
     state,
@@ -2451,7 +2663,8 @@ function TimelineRenderer({ block }: { block: TimelineBlock }) {
 
   return (
     <div className="space-y-2" data-slot="block-timeline">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2701,10 +2914,10 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
   const t = useTranslation('plugin');
   const dates = useDateDisplay();
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
   const [page, setPage] = React.useState(1);
 
   const rows = state.status === 'ready' ? state.data : EMPTY_ROWS;
@@ -2849,6 +3062,7 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
             )}
           </span>
         )}
+        <DataAge fetchedAt={fetchedAtOf(state)} />
         <Button
           type="button"
           variant="ghost"
@@ -2952,10 +3166,10 @@ function FlowRenderer({ block }: { block: FlowBlock }) {
   const t = useTranslation('plugin');
   const md = useMasterDetail();
   const source = useEffectiveSource(block.source, block.params);
-  const state = usePluginData<Rows>(source, (body) => {
+  const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
     return body as Rows;
-  });
+  }, block);
 
   useRefetchOnSignal(
     state.status === 'ready' || state.status === 'empty' ? state.refresh
@@ -3080,15 +3294,18 @@ function FlowRenderer({ block }: { block: FlowBlock }) {
         ) : (
           <span />
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('blocks.data.refresh', 'Refresh')}
-          onClick={refresh}
-        >
-          <IconRefresh className="size-3.5" aria-hidden />
-        </Button>
+        <span className="flex items-center gap-2">
+          <DataAge fetchedAt={fetchedAtOf(state)} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('blocks.data.refresh', 'Refresh')}
+            onClick={refresh}
+          >
+            <IconRefresh className="size-3.5" aria-hidden />
+          </Button>
+        </span>
       </div>
       <FlowCanvas
         model={model}
@@ -5056,9 +5273,23 @@ function BlockList({ blocks }: { blocks: Block[] }) {
  * placeholder rather than throwing, and no plugin string is ever interpreted
  * as HTML.
  */
-export function BlockRenderer({ blocks, record }: { blocks: Block[]; record?: string }) {
+export function BlockRenderer({
+  blocks,
+  record,
+  urlQuery,
+}: {
+  blocks: Block[];
+  record?: string;
+  /**
+   * #2861: the page's query string (without `?`). A host passes it only where
+   * a selector may keep its value in the URL — a feature screen; leaving it out
+   * turns URL syncing off.
+   */
+  urlQuery?: string;
+}) {
+  const selectors = React.useMemo(() => collectSelectors(blocks), [blocks]);
   return (
-    <MasterDetailProvider record={record}>
+    <MasterDetailProvider record={record} selectors={selectors} urlQuery={urlQuery}>
       {/* Inside the master-detail provider, because a gate's endpoint may carry
           `{record}` and resolves through the same context every source does. */}
       <AccessProvider blocks={blocks}>
