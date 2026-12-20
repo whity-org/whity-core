@@ -248,6 +248,16 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM profiles WHERE display_name = 'Stranger'"));
     }
 
+    public function testTheWorkspacesRulesAreAppliedAgainWhenTheCodeIsUsed(): void
+    {
+        $challenge = $this->ask('late@uni.example');
+        $this->signUp('open', ['learnco.example.edu']);
+
+        $refused = $this->verify($challenge, $this->code(), 'Late Person');
+        self::assertNotSame(200, $refused->getStatusCode(), $refused->getBody());
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM memberships m JOIN profile_emails e ON e.profile_id = m.profile_id WHERE e.email = 'late@uni.example'"));
+    }
+
     public function testNoNewcomerJoinsWhenTheSiteStandsForNoOneWorkspace(): void
     {
         $this->pdo->exec("INSERT INTO roles (name, description, tenant_id, created_at) VALUES ('shoppers', '', 2, CURRENT_TIMESTAMP)");

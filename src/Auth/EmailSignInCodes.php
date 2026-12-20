@@ -44,21 +44,19 @@ final class EmailSignInCodes
 
     /**
      * Start a sign-in. `$real` false stores a row no code can open, for an
-     * address nothing is sent to, so both answer alike. `$tenantId` is the
-     * workspace a code from the sign-in page joins (WHIT-1687); a form's code
-     * takes its form's.
+     * address nothing is sent to, so both answer alike.
      *
      * @return array{id: string, code: string}
      */
-    public function issue(string $email, ?int $formId, bool $real, ?int $tenantId = null): array
+    public function issue(string $email, ?int $formId, bool $real): array
     {
         $now = ($this->clock)();
         $this->pdo->prepare('DELETE FROM email_sign_in_codes WHERE expires_at < ? OR email = ?')->execute([$now, $email]);
         $id = bin2hex(random_bytes(32));
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $this->pdo->prepare(
-            'INSERT INTO email_sign_in_codes (id, code_hash, email, form_id, join_tenant_id, attempts, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?)'
-        )->execute([$id, $real ? self::hash($id, $code) : '', $email, $formId, $formId === null ? $tenantId : null, $now + self::TTL_SECONDS]);
+            'INSERT INTO email_sign_in_codes (id, code_hash, email, form_id, attempts, expires_at) VALUES (?, ?, ?, ?, 0, ?)'
+        )->execute([$id, $real ? self::hash($id, $code) : '', $email, $formId, $now + self::TTL_SECONDS]);
 
         return ['id' => $id, 'code' => $code];
     }
@@ -68,7 +66,7 @@ final class EmailSignInCodes
      * code is compared, so parallel guesses can't exceed the limit. The row
      * stays until {@see self::spend()}.
      *
-     * @return array{email: string, tenant_id: int|null}|null The workspace is the form's, else the sign-in page's (WHIT-1687), else null.
+     * @return array{email: string, tenant_id: int|null}|null The workspace is the form's; null without a form.
      */
     public function check(string $id, string $code): ?array
     {
@@ -79,9 +77,9 @@ final class EmailSignInCodes
         if ($count->rowCount() !== 1) {
             return null;
         }
-        // @tenant-guard-ignore: the code names its form, and the form its workspace, or the workspace itself; nobody is signed in yet
+        // @tenant-guard-ignore: the code names its form, and the form its workspace; nobody is signed in yet
         $select = $this->pdo->prepare(
-            'SELECT c.code_hash, c.email, COALESCE(f.tenant_id, c.join_tenant_id) AS tenant_id FROM email_sign_in_codes c LEFT JOIN forms f ON f.id = c.form_id WHERE c.id = ?'
+            'SELECT c.code_hash, c.email, f.tenant_id FROM email_sign_in_codes c LEFT JOIN forms f ON f.id = c.form_id WHERE c.id = ?'
         );
         $select->execute([$id]);
         $row = $select->fetch(PDO::FETCH_ASSOC);

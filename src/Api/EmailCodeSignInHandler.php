@@ -154,12 +154,9 @@ final class EmailCodeSignInHandler
         try {
             $profileId = (new ProfileProvisioner($this->db))->verifiedOwner($email);
             $send = $profileId === null ? $joins : !(new AuthMethod($this->db))->refusesLocalPassword($profileId);
-            // Only a newcomer's code from the sign-in page joins its workspace:
-            // somebody with an account signs in as before, with no membership
-            // added behind their back.
-            $joinsHere = $profileId === null ? $joinTenantId : null;
-            $issued = $this->codes->issue($email, $form['id'] ?? null, $send, $joinsHere);
-            $workspace = $form['tenant_id'] ?? $joinsHere;
+            $issued = $this->codes->issue($email, $form['id'] ?? null, $send);
+            // A newcomer's mail names the workspace the code joins.
+            $workspace = $form['tenant_id'] ?? ($profileId === null ? $joinTenantId : null);
             if ($send) {
                 $this->mailer->send(
                     $email,
@@ -209,6 +206,14 @@ final class EmailCodeSignInHandler
         $provisioner = new ProfileProvisioner($this->db);
         $profileId = $provisioner->verifiedOwner($email);
         $tenantId = $found['tenant_id'];
+        // WHIT-1687: a right code for an address with no account that names no
+        // form was sent from the sign-in page because its workspace takes the
+        // address, so it joins that workspace. Only a newcomer: somebody with
+        // an account signs in as before, with no membership added behind their
+        // back. joinByEmail applies the workspace's sign-up rules again.
+        if ($profileId === null && $tenantId === null) {
+            $tenantId = $this->signInWorkspace($request);
+        }
 
         if ($profileId === null && $tenantId === null) {
             return Response::error(self::WRONG, 401, ['code' => 'invalid']);
