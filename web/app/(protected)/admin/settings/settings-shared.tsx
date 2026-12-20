@@ -110,6 +110,8 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   // WHIT-1607: what this workspace's pushes to the phone apps say. A row on
   // this card rather than a tab of its own, for the same reason as above.
   'notifications.push_show_content',
+  // WHIT-1688 (beta): offer the guided way to fill this workspace's forms.
+  'forms.guided_mode',
 ];
 
 /**
@@ -251,6 +253,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.ui.hide_dates.help',
         'Stop showing dates and times anywhere in the interface. Everything is still recorded — timestamps stay in the database, in the audit trail and in the API, and turning this off brings them all back. The public document-verification page is not affected; it has its own setting.'
+      ),
+    },
+    'forms.guided_mode': {
+      label: t('settings.meta.forms.guided_mode.label', 'Offer the guided way to fill forms (beta)'),
+      help: t(
+        'settings.meta.forms.guided_mode.help',
+        'People filling your forms can choose to see one question at a time, with large buttons for choices, and switch back to the normal form at any time. Their answers and drafts stay the same either way.'
       ),
     },
     'notifications.push_show_content': {

@@ -10877,6 +10877,7 @@ final class CoreApiSchemas
             'FormFieldOption' => self::object([
                 'value' => self::name(nonEmpty: true),
                 'label' => self::localizedText(),
+                'icon' => ['type' => 'string', 'enum' => \Whity\Core\Form\GuidedMode::ICONS, 'description' => 'The icon the guided way shows on this choice (WHIT-1688). Optional.'],
             ], ['value', 'label']),
             // Every rule is optional and unknown keys are DROPPED on write rather
             // than stored: a rule nothing enforces is a promise on the row that no
@@ -11122,6 +11123,7 @@ final class CoreApiSchemas
                     ], ['field_key', 'source', 'reason']),
                 ],
                 'accepts_submissions' => self::bool(),
+                'guided_mode' => self::bool() + ['description' => 'Whether the workspace offers the guided way to fill it (beta, WHIT-1688).'],
             ], ['form', 'fields', 'sections', 'prefill', 'accepts_submissions'])),
             'FormSubmissionCreateRequest' => self::object([
                 // Answers keyed by field key. Values are typed per the field's
@@ -11186,6 +11188,7 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                'guided_mode' => self::bool() + ['description' => 'Whether the workspace offers the guided way to fill it (beta, WHIT-1688).'],
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 'email_code' => self::bool() + ['description' => 'When true, the page signs people in with an email address and a six-digit code (WHIT-1617).'],
@@ -11333,6 +11336,7 @@ final class CoreApiSchemas
                 'prefill' => ['type' => 'object', 'additionalProperties' => true],
                 'unresolved_prefill' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
                 'accepts_submissions' => self::bool(),
+                'guided_mode' => self::bool() + ['description' => 'Whether the workspace offers the guided way to fill it (beta, WHIT-1688).'],
             ], ['form', 'fields', 'sections', 'accepts_submissions'])),
             'FormSubmission' => self::object([
                 'id' => self::int(),

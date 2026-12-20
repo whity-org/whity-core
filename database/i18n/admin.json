@@ -6997,6 +6997,8 @@
         "settings.meta.error_tracking.provider.label": "Destination",
         "settings.meta.error_tracking.retention_days.help": "How long resolved groups and their occurrences are kept before pruning.",
         "settings.meta.error_tracking.retention_days.label": "Retention (days)",
+        "settings.meta.forms.guided_mode.help": "People filling your forms can choose to see one question at a time, with large buttons for choices, and switch back to the normal form at any time. Their answers and drafts stay the same either way.",
+        "settings.meta.forms.guided_mode.label": "Offer the guided way to fill forms (beta)",
         "settings.meta.handles.reserved.help": "One handle per line. Whity's own pages and words are already kept; add local brands or words you don't want used. A workspace already using one keeps it.",
         "settings.meta.handles.reserved.label": "Handles nobody may take",
         "settings.meta.i18n.enabled.help": "Let people choose the language the interface is shown in, and mirror it for right-to-left languages. Off means everyone sees the default language, left-to-right, with no language control anywhere — stored preferences and translations are kept, so turning it back on restores them.",

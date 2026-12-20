@@ -48,6 +48,8 @@ final class FormRenderer
     public function __construct(
         private readonly FormFieldRepository $fields,
         private readonly PrefillResolver $prefill,
+        // WHIT-1688: whether the workspace offers the guided way. Null: it doesn't.
+        private readonly ?\Whity\Core\Settings\SettingsService $settings = null,
     ) {
     }
 
@@ -62,7 +64,8 @@ final class FormRenderer
      *     sections: list<array{key: ?string, field_keys: list<string>, title: array<string, string>|null, description: array<string, string>|null}>,
      *     prefill: array<string, string>,
      *     unresolved_prefill: list<array{field_key: string, source: string, reason: string}>,
-     *     accepts_submissions: bool
+     *     accepts_submissions: bool,
+     *     guided_mode: bool
      * }
      */
     public function render(int $tenantId, ?int $profileId, array $form): array
@@ -88,6 +91,8 @@ final class FormRenderer
             // (draw a submit button, or draw a notice), and making it dig for it
             // inside a nested object is how a client ends up not checking.
             'accepts_submissions' => FormStatus::acceptsSubmissions((string) ($form['status'] ?? '')),
+            // WHIT-1688 (beta): offer the guided way beside the normal form.
+            'guided_mode' => GuidedMode::on($this->settings, $tenantId),
         ];
     }
 

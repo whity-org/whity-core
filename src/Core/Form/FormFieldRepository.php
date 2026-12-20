@@ -212,7 +212,7 @@ final class FormFieldRepository
      * every new field in front of everything already written.
      *
      * @param array<string, string> $label      A `{ar?, en?}` label.
-     * @param list<array{value: string, label: array<string, string>}> $options
+     * @param list<array{value: string, label: array<string, string>, icon?: string}> $options
      * @param array<string, mixed>  $validation
      * @param array<string, mixed>|null $visibleWhen See {@see FieldCondition}.
      *
