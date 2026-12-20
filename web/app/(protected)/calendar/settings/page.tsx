@@ -679,7 +679,7 @@ export default function CalendarSettingsPage() {
                   'Every time in the calendar is on this clock. It is the workspace’s time zone, changed in Settings. Changing it moves working hours with it; bookings already made keep their time.'
                 )}
               </p>
-              <Link href="/admin/settings" className="font-medium text-primary hover:underline">
+              <Link href="/admin/settings" className="font-medium text-link hover:underline">
                 {t('settings.zoneLink', 'Open workspace settings')}
               </Link>
             </CardContent>

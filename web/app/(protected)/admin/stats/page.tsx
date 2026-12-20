@@ -782,7 +782,7 @@ function LatestReleaseCard({
                 href={releaseUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-block text-sm text-primary underline"
+                className="inline-block text-sm text-link underline"
               >
                 {t("stats.release.notes", "Release notes")}
               </a>

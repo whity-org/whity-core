@@ -100,6 +100,14 @@
 @theme inline {
   --color-highlight: var(--highlight, var(--primary));
   --color-heading: var(--heading, var(--foreground));
+  /* Brand roles (30-themes §15): text links, the main button's hover and
+     press, and the highlighter behind a phrase. Unset, each is what Whity
+     already draws, so nothing changes until a theme sets one. */
+  --color-link: var(--link, var(--primary));
+  --color-primary-hover: var(--primary-hover, var(--primary));
+  --color-primary-pressed: var(--primary-pressed, var(--primary-hover, var(--primary)));
+  --color-highlighter: var(--highlighter, var(--primary-tint));
+  --color-on-highlighter: var(--on-highlighter, var(--primary-tint-foreground));
 }
 @layer base {
   :where(h1, h2, h3, h4) { color: var(--heading); }

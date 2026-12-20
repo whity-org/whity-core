@@ -27,7 +27,7 @@ export function ContactLoyalty({ contactId }: { contactId: number }) {
     <section className="space-y-3 rounded-lg border border-border p-5" data-testid="contact-loyalty">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">{t('loyalty.title', 'Loyalty')}</h2>
-        <Link href={`/sales/loyalty/customers/${contactId}`} className="text-primary underline-offset-4 hover:underline">
+        <Link href={`/sales/loyalty/customers/${contactId}`} className="text-link underline-offset-4 hover:underline">
           {t('loyalty.contact.open', 'Add or give a reward')}
         </Link>
       </div>

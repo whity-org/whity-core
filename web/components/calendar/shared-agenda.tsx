@@ -123,10 +123,10 @@ export function SharedAgenda({
             {monthTitle}
           </h3>
           <div className="flex items-center gap-3 text-sm">
-            <Link href={openIn('month')} className="text-primary underline-offset-4 hover:underline" data-testid="shared-agenda-month-view">
+            <Link href={openIn('month')} className="text-link underline-offset-4 hover:underline" data-testid="shared-agenda-month-view">
               {t('agenda.openMonth', 'Month view')}
             </Link>
-            <Link href={openIn('week')} className="text-primary underline-offset-4 hover:underline" data-testid="shared-agenda-week-view">
+            <Link href={openIn('week')} className="text-link underline-offset-4 hover:underline" data-testid="shared-agenda-week-view">
               {t('agenda.openWeek', 'Week view')}
             </Link>
           </div>

@@ -164,7 +164,7 @@ export function MonthView({ anchor, weekStart, weekendDays, today, timeZone, ite
                         <button
                           type="button"
                           onClick={() => onOpenDay(date)}
-                          className="px-1 text-xs font-semibold text-primary outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                          className="px-1 text-xs font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                           data-testid="calendar-month-more"
                         >
                           {t('grid.more', '{count} more', { count: onDay.length - shown.length })}

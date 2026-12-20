@@ -324,7 +324,7 @@ function ProposalRecord({
               </Fact>
               {proposal.change_of && (
                 <Fact label={t('proposals.change.of', 'A change to')}>
-                  <Link href={`/sales/proposals/${proposal.change_of.id}`} className="text-primary hover:underline" data-testid="proposal-change-of">
+                  <Link href={`/sales/proposals/${proposal.change_of.id}`} className="text-link hover:underline" data-testid="proposal-change-of">
                     <UserText>{proposal.change_of.title ?? ''}</UserText>{' '}
                     <bdi dir="ltr" className="font-mono">
                       {proposal.change_of.number}
@@ -334,7 +334,7 @@ function ProposalRecord({
               )}
               {proposal.deal_id !== null && (
                 <Fact label={t('proposals.deal', 'Deal')}>
-                  <Link href={`/sales/deals/${proposal.deal_id}`} className="text-primary hover:underline">
+                  <Link href={`/sales/deals/${proposal.deal_id}`} className="text-link hover:underline">
                     <UserText>{proposal.deal_title ?? ''}</UserText>
                   </Link>
                 </Fact>

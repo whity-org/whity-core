@@ -418,7 +418,7 @@ export default function WelcomePage() {
           {t('welcome.create.inviteInstead', 'Waiting for an invitation instead? Ask for it at {email}.', {
             email: setup.email,
           })}{' '}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href="/login" className="font-medium text-link hover:underline">
             {t('welcome.signOut', 'Sign out')}
           </Link>
         </p>

@@ -178,7 +178,7 @@ export default function Page() {
   const back = (
     <Link
       href={`/admin/document-library/${documentId}`}
-      className="text-sm text-primary underline-offset-4 hover:underline"
+      className="text-sm text-link underline-offset-4 hover:underline"
     >
       {t('audit.back', 'Back to the document')}
     </Link>

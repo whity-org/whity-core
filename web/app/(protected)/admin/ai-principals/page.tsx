@@ -135,7 +135,7 @@ export default function AiPrincipalsPage() {
           </span>
           <span className="min-w-0">
             {row.principalKind === 'ai-agent' ? (
-              <Link href={`/admin/ai-principals/${encodeURIComponent(row.jti)}`} className="font-medium text-primary hover:underline">
+              <Link href={`/admin/ai-principals/${encodeURIComponent(row.jti)}`} className="font-medium text-link hover:underline">
                 {row.name}
               </Link>
             ) : (

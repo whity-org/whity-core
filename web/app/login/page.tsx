@@ -558,7 +558,7 @@ export default function LoginPage() {
       {returnTo.form === null && signUp?.workspace && (
         <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
           {t('login.register.prompt', 'New here?')}{' '}
-          <Link href="/register" className="font-medium text-primary hover:underline">
+          <Link href="/register" className="font-medium text-link hover:underline">
             {t('login.register.link', 'Create a workspace')}
           </Link>
         </p>
@@ -570,7 +570,7 @@ export default function LoginPage() {
       {joinSlug !== null && (
         <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
           {t('login.register.prompt', 'New here?')}{' '}
-          <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-primary hover:underline">
+          <Link href={joinHref(joinSlug, returnTo)} className="font-medium text-link hover:underline">
             {t('login.join.link', 'Create your account')}
           </Link>
         </p>
@@ -738,7 +738,7 @@ export default function LoginPage() {
                 needs this reachable from login too. */}
             <p className="text-center text-sm text-muted-foreground">
               {t('login.recovery.prompt', 'Lost your authenticator too?')}{' '}
-              <Link href="/account-recovery" className="font-medium text-primary hover:underline">
+              <Link href="/account-recovery" className="font-medium text-link hover:underline">
                 {t('login.recovery.link', 'Recover your account')}
               </Link>
             </p>
@@ -925,7 +925,7 @@ export default function LoginPage() {
                   setTimeout(() => recoveryCodeInputRef.current?.focus(), 0);
                 }
               }}
-              className="font-medium text-primary underline hover:text-primary/80"
+              className="font-medium text-link underline hover:text-link/80"
             >
               {t('recovery.switch', "Can't access your authenticator? Use a recovery code instead")}
             </button>

@@ -44,7 +44,7 @@ export function PlatformCards() {
         <h2 id="dashboard-platform" className="text-lg font-semibold">
           {t('dashboard.platform.title', 'Platform')}
         </h2>
-        <Link href="/admin/stats" className="text-sm font-medium text-primary underline-offset-2 hover:underline">
+        <Link href="/admin/stats" className="text-sm font-medium text-link underline-offset-2 hover:underline">
           {t('dashboard.platform.open', 'Open System')}
         </Link>
       </div>

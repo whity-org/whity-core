@@ -508,7 +508,7 @@ const TimePicker = React.forwardRef<HTMLDivElement, TimePickerProps>(
             <button
               type="button"
               onClick={handleSetNow}
-              className="text-xs font-semibold text-primary hover:underline"
+              className="text-xs font-semibold text-link hover:underline"
             >
               {nowLabel}
             </button>
