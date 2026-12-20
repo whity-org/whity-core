@@ -103,15 +103,31 @@ final class RealtimeHub
     }
 
     /**
+     * To everyone in the workspace whose token opens this plugin topic: those
+     * who hold its permission where the plugin is on (SDK 1.223, #2862).
+     * The data says only which topic changed, and of what.
+     *
+     * @param array<string, int|string> $data
+     */
+    public function toPluginTopic(int $tenantId, string $pluginSlug, string $topic, array $data): void
+    {
+        $this->send([self::pluginTopic($tenantId, $pluginSlug, $topic)], $data);
+    }
+
+    /**
      * What a person listens to here, and the token that opens it.
      *
+     * @param list<array{plugin: string, topic: string}> $pluginTopics the plugin topics this person may hear here ({@see PluginLiveTopics::readableBy()})
      * @return array{token: string, topics: list<string>, expires_in: int}
      */
-    public function subscription(int $tenantId, int $profileId, bool $readsCustomers): array
+    public function subscription(int $tenantId, int $profileId, bool $readsCustomers, array $pluginTopics = []): array
     {
         $topics = [self::personTopic($tenantId, $profileId)];
         if ($readsCustomers) {
             $topics[] = self::customersTopic($tenantId);
+        }
+        foreach ($pluginTopics as $pluginTopic) {
+            $topics[] = self::pluginTopic($tenantId, $pluginTopic['plugin'], $pluginTopic['topic']);
         }
 
         return ['token' => $this->subscriberToken($topics), 'topics' => $topics, 'expires_in' => self::TOKEN_SECONDS];
@@ -159,5 +175,10 @@ final class RealtimeHub
     private static function customersTopic(int $tenantId): string
     {
         return self::RESOURCE . "/workspaces/{$tenantId}/customers";
+    }
+
+    private static function pluginTopic(int $tenantId, string $pluginSlug, string $topic): string
+    {
+        return self::RESOURCE . "/workspaces/{$tenantId}/plugins/" . rawurlencode($pluginSlug) . '/topics/' . rawurlencode($topic);
     }
 }

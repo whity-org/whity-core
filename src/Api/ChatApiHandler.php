@@ -60,6 +60,7 @@ final class ChatApiHandler
         private readonly ?ChatPersonal $personal = null,
         private readonly ?ChatLater $later = null,
         private readonly ?ChatCommands $commands = null,
+        private readonly ?\Whity\Core\Realtime\PluginLiveTopics $pluginTopics = null,
     ) {
     }
 
@@ -1028,7 +1029,7 @@ final class ChatApiHandler
                 return Response::error('Live updates are for people in a browser.', 403);
             }
 
-            return Response::json(['data' => $this->live->subscription($t, $v->profileId, $this->readsCustomers($t, $v))])
+            return Response::json(['data' => $this->live->subscription($t, $v->profileId, $this->readsCustomers($t, $v), $this->pluginTopicsFor($t, $v))])
                 ->withHeaders(['Cache-Control' => 'no-store']);
         });
     }
@@ -1163,6 +1164,26 @@ final class ChatApiHandler
         return !$viewer->isAgent()
             && $this->permissions !== null
             && $this->permissions->hasPermission($viewer->profileId, $tenantId, CorePermissions::MESSAGES_READ);
+    }
+
+    /**
+     * The plugin topics this person may hear in this workspace (SDK 1.223,
+     * #2862): each needs its permission, checked here, every time the token is
+     * renewed. Without a permission resolver, none.
+     *
+     * @return list<array{plugin: string, topic: string}>
+     */
+    private function pluginTopicsFor(int $tenantId, ChatViewer $viewer): array
+    {
+        $permissions = $this->permissions;
+        if ($this->pluginTopics === null || $permissions === null || $viewer->isAgent()) {
+            return [];
+        }
+
+        return $this->pluginTopics->readableBy(
+            $tenantId,
+            static fn (string $permission): bool => $permissions->hasPermission($viewer->profileId, $tenantId, $permission),
+        );
     }
 
     private static function agentPrincipalId(Request $request): ?string
