@@ -89,6 +89,14 @@ final class FormSentBackEmailRealEngineTest extends TestCase
         self::assertSame(['in_app'], $this->channelsToTheApplicant());
     }
 
+    public function testAnArabicNoteIsQuotedWhole(): void
+    {
+        $this->turnOn();
+        $this->sendBack("السعر مناسب.\nأضف الميزانية.");
+
+        self::assertStringContainsString("> السعر مناسب.\n> أضف الميزانية.", $this->sent[0]['body']);
+    }
+
     public function testNothingElseOnTheRouteIsEmailedToThem(): void
     {
         $this->turnOn();
@@ -158,10 +166,10 @@ final class FormSentBackEmailRealEngineTest extends TestCase
         $this->flow->pdo->exec("UPDATE forms SET sent_back_email = TRUE WHERE id = {$this->flow->formId}");
     }
 
-    private function sendBack(): int
+    private function sendBack(string $note = 'Please add the budget.'): int
     {
         [$submission, $route] = $this->flow->send();
-        $this->flow->router->sendBack(Flow::TENANT, Flow::COORDINATOR, $route, 'Please add the budget.', RouteResume::SENDER);
+        $this->flow->router->sendBack(Flow::TENANT, Flow::COORDINATOR, $route, $note, RouteResume::SENDER);
 
         return $submission;
     }

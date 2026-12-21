@@ -197,7 +197,7 @@ final class SourceDocumentPrinter
         $email = trim((string) ($effective[SettingsRegistry::COMPANY_EMAIL] ?? ''));
 
         return ['name' => $name, 'parts' => [
-            'address' => $address !== '' ? (preg_replace('/\s*\R\s*/', ', ', $address) ?? $address) : null,
+            'address' => $address !== '' ? (preg_replace('/\s*\R\s*/u', ', ', $address) ?? $address) : null,
             'taxId' => $tax !== '' ? $tax : null,
             'phone' => $phone !== '' ? $phone : null,
             'email' => $email !== '' ? $email : null,

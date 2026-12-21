@@ -130,7 +130,7 @@ final class FormDecisionEmailTest extends TestCase
     /** WHIT-1713: the workspace's own words, and no document when the form keeps it in the office. */
     public function testAnApprovalCanSayTheWorkspacesOwnWordsWithNoFile(): void
     {
-        $this->pdo->exec("UPDATE forms SET final_document_to_applicant = FALSE, approved_email = '{\"en\":\"It is ready to collect.\\n\\nRoom 12, 9:00 to 14:00.\",\"ar\":\"\\u062c\\u0627\\u0647\\u0632\"}'");
+        $this->pdo->exec("UPDATE forms SET final_document_to_applicant = FALSE, approved_email = '{\"en\":\"It is ready to collect.\\n\\nRoom 12, 9:00 to 14:00.\\n\\n\\u0642\\u0633\\u0645\\nOrbit\",\"ar\":\"\\u062c\\u0627\\u0647\\u0632\"}'");
         $submission = (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $this->formId, 1, $this->profileId, null, [], 'R-7');
         $this->pdo->exec("INSERT INTO documents (tenant_id, template_name, title, created_by, created_at) VALUES (1, 'Approval', 'Approval', NULL, CURRENT_TIMESTAMP)");
         $documentId = (int) $this->pdo->lastInsertId();
@@ -153,6 +153,7 @@ final class FormDecisionEmailTest extends TestCase
         self::assertStringContainsString('Hello Ahmad Khalil,', $mail->textBody);
         self::assertStringContainsString('It is ready to collect.', $mail->textBody);
         self::assertStringContainsString('Room 12, 9:00 to 14:00.', $mail->textBody);
+        self::assertStringContainsString("قسم\nOrbit", $mail->textBody);
         self::assertStringContainsString('Reference: R-7', $mail->textBody);
         self::assertStringNotContainsString('decided on your', $mail->textBody);
         self::assertStringNotContainsString('Download', $mail->textBody);

@@ -165,7 +165,7 @@ final class FormDecisionEmail
         $paragraphs = $own !== ''
             ? array_values(array_filter(array_merge(
                 [$name !== '' ? ($ar ? 'مرحباً ' . $name . '،' : 'Hello ' . $name . ',') : ''],
-                array_map(trim(...), preg_split('/\R\s*\R/', $own) ?: []),
+                array_map(trim(...), preg_split('/\R\s*\R/u', $own) ?: [$own]),
             ), static fn (string $paragraph): bool => $paragraph !== ''))
             : [$ar
                 ? ($name !== '' ? 'مرحباً ' . $name . '، ' : '') . 'أصدرت ' . $workspace . ' قرارها بشأن ' . $form . ' في ' . $when . '.'

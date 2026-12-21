@@ -239,7 +239,7 @@ HTML;
             $lines[] = '';
         }
         if ($c->quote !== null && $c->quote !== '') {
-            foreach (preg_split('/\R/', trim($c->quote)) ?: [] as $quoted) {
+            foreach (preg_split('/\R/u', trim($c->quote)) ?: [$c->quote] as $quoted) {
                 $lines[] = '> ' . $quoted;
             }
             $lines[] = '';
