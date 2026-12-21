@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Form\AnswerSuggestions;
 use Whity\Core\Form\FieldCondition;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
@@ -13,6 +14,7 @@ use Whity\Core\Form\FormStatus;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\Form\PrefillSource;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Form\SubmissionValidator;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -205,10 +207,16 @@ final class FormFieldsApiHandler
             if ($staff !== null) {
                 return $staff;
             }
-            FieldCondition::assertAuthorable([
+            $suggestions = AnswerSuggestions::parse($body['suggestions'] ?? null);
+            $after = [
                 ...$this->fields->listForForm($tenantId, (int) $form['id']),
-                ['field_key' => $fieldKey, 'field_type' => $fieldType, 'visible_when' => $visibleWhen],
-            ]);
+                [
+                    'field_key' => $fieldKey, 'field_type' => $fieldType, 'visible_when' => $visibleWhen,
+                    'label' => $label, 'options' => $options, 'validation' => $validation, 'suggestions' => $suggestions,
+                ],
+            ];
+            FieldCondition::assertAuthorable($after);
+            AnswerSuggestions::assertAuthorable($after, [$fieldKey]);
 
             $id = $this->fields->create(
                 $tenantId,
@@ -224,6 +232,7 @@ final class FormFieldsApiHandler
                 $sectionKey,
                 self::intField($body, 'position'),
                 $visibleWhen,
+                $suggestions,
             );
 
             return Response::json([
@@ -351,10 +360,22 @@ final class FormFieldsApiHandler
                     'prefill_source' => $prefill,
                     'section_key' => $sectionKey,
                     'visible_when' => FieldCondition::parse($entry['visible_when'] ?? null),
-                ];
+                ]
+                // Left out means left alone: a client from before suggestions must not clear them.
+                + (array_key_exists('suggestions', $entry)
+                    ? ['suggestions' => AnswerSuggestions::parse($entry['suggestions'], "fields[{$index}].suggestions")]
+                    : []);
             }
 
             FieldCondition::assertAuthorable($normalised);
+            try {
+                AnswerSuggestions::assertAuthorable($normalised);
+            } catch (FormRejectedException $e) {
+                // By place in the list, which is how the builder finds the question.
+                $at = array_search($e->fieldKey, array_column($normalised, 'field_key'), true);
+
+                return Response::error("fields[{$at}].suggestions: {$e->clientMessage}", 422);
+            }
 
             return Response::json([
                 'data' => $this->fields->replaceAll($tenantId, (int) $form['id'], $normalised),
@@ -497,15 +518,22 @@ final class FormFieldsApiHandler
             }
             // Asked of the set as it would be, because a change of TYPE can break
             // another question's rule as surely as a change of rule can.
+            if (array_key_exists('suggestions', $body)) {
+                $changes['suggestions'] = AnswerSuggestions::parse($body['suggestions']);
+            }
             if (
                 array_key_exists('visible_when', $changes)
                 || array_key_exists('field_type', $changes)
+                || array_key_exists('suggestions', $changes)
             ) {
                 $after = [];
                 foreach ($this->fields->listForForm($tenantId, $formId) as $row) {
                     $after[] = (int) $row['id'] === $fieldId ? array_merge($row, $changes) : $row;
                 }
                 FieldCondition::assertAuthorable($after);
+                if (array_key_exists('suggestions', $changes)) {
+                    AnswerSuggestions::assertAuthorable($after, [(string) $field['field_key']]);
+                }
             }
 
             if ($changes === []) {
@@ -522,6 +550,75 @@ final class FormFieldsApiHandler
 
             return Response::error('Failed to update form field', 500);
         }
+    }
+
+    /**
+     * GET /api/v1/forms/{id}/suggestions: the suggested answers of the whole form
+     * (WHIT-1710), as {@see replaceSuggestions()} takes them.
+     *
+     * @param array<string, string> $params
+     */
+    public function suggestions(Request $request, array $params): Response
+    {
+        try {
+            $context = $this->context($params);
+            if ($context instanceof Response) {
+                return $context;
+            }
+            [$tenantId, $form] = $context;
+
+            return self::suggestionsOf($this->fields->listForForm($tenantId, (int) $form['id']));
+        } catch (\Exception $e) {
+            ScrubbedErrorLog::failure('[FormFieldsApiHandler] suggestions failed', $e);
+
+            return Response::error('Failed to read the suggestions', 500);
+        }
+    }
+
+    /**
+     * PUT /api/v1/forms/{id}/suggestions: set them all, by question key. A question left
+     * out has none. The questions, the form's version, drafts and submissions stay as
+     * they are. With `"check": true` nothing is saved: the answer is what would be.
+     *
+     * @param array<string, string> $params
+     */
+    public function replaceSuggestions(Request $request, array $params): Response
+    {
+        try {
+            $context = $this->context($params);
+            if ($context instanceof Response) {
+                return $context;
+            }
+            [$tenantId, $form] = $context;
+            if ($editable = self::refuseIfNotEditable($form)) {
+                return $editable;
+            }
+
+            $body = JsonBody::parsed($request);
+            $set = AnswerSuggestions::forForm($this->fields->listForForm($tenantId, (int) $form['id']), $body['fields'] ?? null);
+            if (($body['check'] ?? false) !== true) {
+                $this->fields->setSuggestions($tenantId, (int) $form['id'], array_column($set, 'suggestions', 'field_key'));
+            }
+
+            return self::suggestionsOf($set);
+        } catch (FormRejectedException $e) {
+            return Response::error($e->clientMessage, 422);
+        } catch (\Exception $e) {
+            ScrubbedErrorLog::failure('[FormFieldsApiHandler] replaceSuggestions failed', $e);
+
+            return Response::error('Failed to save the suggestions', 500);
+        }
+    }
+
+    /** @param list<array<string, mixed>> $fields */
+    private static function suggestionsOf(array $fields): Response
+    {
+        $set = array_filter(array_column($fields, 'suggestions', 'field_key'));
+
+        return Response::json(['data' => [
+            'fields' => $set === [] ? new \stdClass() : $set,
+            'warnings' => AnswerSuggestions::warnings($fields),
+        ]]);
     }
 
     /**

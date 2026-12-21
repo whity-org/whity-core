@@ -134,9 +134,10 @@ final class GuidedRuns
      *
      * @param array<string, mixed> $run
      * @param int|null $step Where they are, as {@see stepIndex()} counts.
+     * @param array{kept: int, changed: int}|null $suggestions So far, not since last time (WHIT-1710).
      * @return string The version they see from now on.
      */
-    public function report(array $run, ?string $version, ?int $step, int $activeSeconds, bool $started): string
+    public function report(array $run, ?string $version, ?int $step, int $activeSeconds, bool $started, ?array $suggestions = null): string
     {
         $shown = $version ?? (string) $run['shown'];
         $switched = $shown !== (string) $run['shown'];
@@ -172,6 +173,12 @@ final class GuidedRuns
             $sets[] = 'switches = switches + 1';
             $sets[] = 'switched_step = COALESCE(switched_step, :switched_step)';
             $params[':switched_step'] = $step ?? (int) $run['furthest_step'];
+        }
+        if ($suggestions !== null) {
+            $sets[] = 'suggestions_kept = :kept';
+            $sets[] = 'suggestions_changed = :changed';
+            $params[':kept'] = $suggestions['kept'];
+            $params[':changed'] = $suggestions['changed'];
         }
         if ($started) {
             $sets[] = 'started_at = COALESCE(started_at, :started_at)';
@@ -212,7 +219,7 @@ final class GuidedRuns
     {
         $stmt = $this->db->prepare(
             'SELECT assigned, submitted_in, excluded, switches, switched_step, furthest_step, active_seconds,
-                    opened_at, last_seen_at, started_at, submitted_at
+                    suggestions_kept, suggestions_changed, opened_at, last_seen_at, started_at, submitted_at
                FROM form_guided_runs
               WHERE tenant_id = :tenant_id AND form_id = :form_id'
         );

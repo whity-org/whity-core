@@ -5221,7 +5221,8 @@ $formRenderer = new \Whity\Core\Form\FormRenderer(
     $formFieldRepository,
     new \Whity\Core\Form\PrefillResolver($db->getPdo()),
     // WHIT-1688: whether the workspace offers the guided way.
-    $settingsService
+    $settingsService,
+    new \Whity\Core\Form\SuggestionResolver($db->getPdo(), new \Whity\Core\Form\PrefillResolver($db->getPdo()))
 );
 
 // The link service (migration 132). $frontendUrls->base() is the public origin,
@@ -5312,6 +5313,9 @@ $router->register('POST', '/api/forms/{id:\d+}/fields', [$formFieldsHandler, 'cr
 // The whole set at once, for an editor that composes a form as one act
 // rather than as a sequence of single-field calls it must sequence itself.
 $router->register('PUT', '/api/forms/{id:\d+}/fields', [$formFieldsHandler, 'replace'], null, null, CorePermissions::FORMS_MANAGE);
+// WHIT-1710: suggested answers of a whole form, beside its questions.
+$router->register('GET', '/api/forms/{id:\d+}/suggestions', [$formFieldsHandler, 'suggestions'], null, null, CorePermissions::FORMS_READ);
+$router->register('PUT', '/api/forms/{id:\d+}/suggestions', [$formFieldsHandler, 'replaceSuggestions'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('PATCH', '/api/forms/{id:\d+}/fields/{fieldId:\d+}', [$formFieldsHandler, 'update'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('DELETE', '/api/forms/{id:\d+}/fields/{fieldId:\d+}', [$formFieldsHandler, 'delete'], null, null, CorePermissions::FORMS_MANAGE);
 

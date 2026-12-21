@@ -20,17 +20,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
-import { localizedText } from '@whity/ui/localized-text';
+import { localizedText, localizedTextLanguage } from '@whity/ui/localized-text';
 import { GUIDED_OPTION_ICONS } from '@whity/features/forms';
 import {
   FormField, type Answer, type FileUploader, type KnownFiles, type ReferenceOption
 } from '@/components/forms/form-fields';
 import { cellId, focusQuestion, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
+import { QuickAnswers, SuggestedNote } from '@/components/forms/suggested-answer';
+import { countSuggestions, type SuggestedMarks, type Suggestions } from '@/components/forms/suggestions';
 import { guidedScreens, isRowChoice, LONG_FORM_MIN } from '@/components/forms/guided-screens';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { FillHeader, InterfaceDirection, type FillSection, type FindableQuestion, type LeaveForm } from '@/components/forms/fill-header';
 import {
-  meansNotApplicable, notApplicableValue, CLEAR_OF_THE_BARS, fillingMark, ReviewAnswer, type FillableField, type FormSectionSpec
+  clearedAnswer, meansNotApplicable, notApplicableValue, CLEAR_OF_THE_BARS, fillingMark, ReviewAnswer, type FillableField, type FormSectionSpec
 } from '@/components/forms/form-fill';
 
 /** A choice with more options than this is a list to pick from, not a set of cards. */
@@ -109,6 +111,9 @@ export function GuidedFill({
   onAtStart,
   answers,
   onAnswer,
+  suggestions,
+  marks,
+  today,
   preferArabic,
   references,
   upload,
@@ -132,6 +137,10 @@ export function GuidedFill({
   onAtStart?: (atStart: boolean) => void;
   answers: Record<string, Answer>;
   onAnswer: (fieldKey: string, value: Answer) => void;
+  /** Suggested and quick answers (WHIT-1710), and which are still as suggested. */
+  suggestions?: Suggestions;
+  marks: SuggestedMarks;
+  today: string;
   preferArabic: boolean;
   references?: Partial<Record<string, ReferenceOption[]>>;
   upload?: FileUploader;
@@ -139,7 +148,7 @@ export function GuidedFill({
   /** Mark the rest of this section as Not applicable, when there is enough to mark. */
   notApplicableTools?: React.ReactNode;
   submitLabel: string;
-  submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null>;
+  submit: (answers: Record<string, Answer>, suggested?: { kept: number; changed: number }) => Promise<RefusalBody | null>;
   /** The question to open on, mid-form; null for the last screen, nothing for the first question. */
   initialFieldKey?: string | null;
   /** They switched here, so a screen reader starts at the question. */
@@ -218,7 +227,7 @@ export function GuidedFill({
     return (found !== undefined ? localizedText(found.label, language) : '') || fieldKey;
   }
 
-  const check = useAnswerChecks(labelOf, language);
+  const check = useAnswerChecks(labelOf, language, suggestions);
 
   function sectionTitle(at: number): string {
     return localizedText(steps[at]?.section.title, language);
@@ -301,13 +310,11 @@ export function GuidedFill({
     setSubmitting(true);
     setFormError(null);
     try {
-      const refusal = await submit(
-        Object.fromEntries(
-          asked.flatMap((candidate) =>
-            answers[candidate.field_key] === undefined ? [] : [[candidate.field_key, answers[candidate.field_key]]]
-          )
-        )
+      const toSend = Object.fromEntries(
+        asked.flatMap((candidate) => (answers[candidate.field_key] === undefined ? [] : [[candidate.field_key, answers[candidate.field_key]]]))
       );
+      const suggested = countSuggestions(asked, marks);
+      const refusal = await (suggested === undefined ? submit(toSend) : submit(toSend, suggested));
       if (refusal === null) return;
 
       const message = refusalMessage(
@@ -453,6 +460,28 @@ export function GuidedFill({
           </div>
         )}
 
+        {marks[key] === 'filled' && (
+          <SuggestedNote
+            label={labelOf(key)}
+            onClear={() => {
+              answer(key, clearedAnswer(field));
+              requestAnimationFrame(() => focusQuestion(key));
+            }}
+          />
+        )}
+        {suggestions?.[key] !== undefined && suggestions[key].quick.length > 0 && (
+          <QuickAnswers
+            field={field}
+            label={labelOf(key)}
+            quick={suggestions[key].quick}
+            answers={answers}
+            today={today}
+            language={language}
+            // Put in the language the question is asked in, whatever the page around it is in.
+            textLanguage={localizedTextLanguage(field.label, language) ?? language}
+            onAnswer={(given) => answer(key, given)}
+          />
+        )}
         {errors[key] !== undefined && (
           <p className="text-sm text-destructive" role="alert">
             {errors[key]}
@@ -478,22 +507,22 @@ export function GuidedFill({
           type="button"
           variant="ghost"
           size="sm"
-          aria-describedby={`review-${field.field_key}`}
+          aria-label={`${t('review.change', 'Change')} ${labelOf(field.field_key)}`}
           onClick={() => {
             setChecking(new Set(askedKeys));
             show(field.field_key);
           }}
         >
           {t('review.change', 'Change')}
-          <span id={`review-${field.field_key}`} className="sr-only">
-            {labelOf(field.field_key)}
-          </span>
         </Button>
       </div>
     );
   }
 
   const single = screen?.single ?? false;
+  // Everything here was suggested, so one tap agrees with the whole screen.
+  const looksRight = here.length > 0 && here.every((field) => marks[field.field_key] === 'filled');
+  const suggestedLeft = onReview ? asked.filter((field) => marks[field.field_key] === 'filled') : [];
   const title = step === undefined ? '' : sectionTitle(stepAt);
   // The section's introduction, on its first screen, as the normal form shows it.
   const intro = step?.fields[0]?.field_key === firstHere ? localizedText(step?.section.description, language) : '';
@@ -561,6 +590,20 @@ export function GuidedFill({
               {t('guided.reviewTitle', 'Check your answers')}
             </h2>
           </div>
+          {suggestedLeft.length > 0 && (
+            <section className="space-y-3" aria-labelledby="suggested-left" data-testid="suggested-left">
+              <div className="space-y-1">
+                <h3 id="suggested-left" className="text-base font-semibold">
+                  {t('suggest.reviewTitle', 'Suggested answers to check ({count})', { count: suggestedLeft.length })}
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  {t('suggest.reviewIntro', 'These were filled in for you and you have not changed them. You are sending them as your own answers.')}
+                </p>
+              </div>
+              <dl className="space-y-3">{suggestedLeft.map(reviewRow)}</dl>
+              <h3 className="pt-2 text-base font-semibold">{t('suggest.reviewAll', 'All your answers')}</h3>
+            </section>
+          )}
           {bySection ? (
             // A hundred answers in one list is too long to check, so each section opens on its own.
             <div className="space-y-3">
@@ -619,7 +662,7 @@ export function GuidedFill({
           </Button>
         ) : (
           <Button type="submit" size="lg" className="flex-1">
-            {checking !== null ? t('guided.done', 'Done') : t('guided.next', 'Next')}
+            {checking !== null ? t('guided.done', 'Done') : looksRight ? t('suggest.looksRight', 'Looks right') : t('guided.next', 'Next')}
             <Icon name={checking !== null ? 'check' : 'chevron-right'} size={20} aria-hidden />
           </Button>
         )}

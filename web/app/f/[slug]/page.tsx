@@ -51,6 +51,7 @@ import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
+import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { api } from '@/lib/api/client';
 import { localizedText } from '@whity/ui/localized-text';
 
@@ -77,6 +78,8 @@ interface PublicForm {
   guided_mode?: boolean;
   /** WHIT-1707: the server says which version this visitor gets. */
   guided_test?: boolean;
+  /** WHIT-1710: suggested and quick answers in the guided way; none about the visitor. */
+  suggestions?: Suggestions;
   /** WHIT-1546: with sign-in, the email domains the workspace accepts; empty for any. */
   allowed_domains?: string[];
   /** WHIT-1616: the workspace's join page, when it takes sign-ups. */
@@ -148,6 +151,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [loadError, setLoadError] = useState<'notValid' | 'loadFailed' | null>(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [marks, setMarks] = useState<SuggestedMarks>({});
   // Names and sizes of this visit's uploads, so moving between steps still shows them.
   const [knownFiles, setKnownFiles] = useState<KnownFiles>({});
   // The title and description show in full at the form's start only.
@@ -309,11 +313,11 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   }
 
   /** Resolves with a refusal, or null once the server has the answers. */
-  async function submitAnswers(toSend: Record<string, Answer>): Promise<RefusalBody | null> {
+  async function submitAnswers(toSend: Record<string, Answer>, suggested?: { kept: number; changed: number }): Promise<RefusalBody | null> {
     if (form?.bot_check && botToken === null) {
       return { error: t('fill.botPending', 'Wait for the check beside the button to finish, then try again.') };
     }
-    await guidedTest.beforeSubmit();
+    await guidedTest.beforeSubmit(suggested);
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
     const { data: sentBody, error: sentError, response } = await api.POST('/api/v1/public/forms/{slug}/submissions', {
       params: { path: { slug } },
@@ -554,10 +558,13 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
               fields={form.fields}
               sections={form.sections ?? []}
               answers={answers}
-              onAnswersChange={(next) => {
-                guidedTest.answered();
+              onAnswersChange={(next, nextMarks, byPerson) => {
+                if (byPerson) guidedTest.answered();
                 setAnswers(next);
+                setMarks(nextMarks);
               }}
+              suggestions={form.suggestions}
+              suggestedMarks={marks}
               preferArabic={preferArabic}
               upload={uploadAttachment}
               knownFiles={knownFiles}

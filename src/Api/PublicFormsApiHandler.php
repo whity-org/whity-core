@@ -11,6 +11,7 @@ use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadStore;
+use Whity\Core\Form\AnswerSuggestions;
 use Whity\Core\Form\GuidedMode;
 use Whity\Core\Form\GuidedRunReport;
 use Whity\Core\Form\PublicFormLink;
@@ -342,7 +343,10 @@ final class PublicFormsApiHandler
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
                 // WHIT-1688 (beta): the guided way is offered; WHIT-1707: or being tested.
-                ...GuidedMode::forPage($this->globalSettings, $form),
+                ...($guided = GuidedMode::forPage($this->globalSettings, $form)),
+                // WHIT-1710: nobody is signed in, so nothing here is about the visitor.
+                'suggestions' => ($guided['guided_mode'] ? AnswerSuggestions::forPage($fields, static fn (): ?string => null, static fn (): array => []) : [])
+                    ?: new \stdClass(),
                 'allowed_domains' => $this->signUpDomains($form),
                 'join_slug' => $this->joinSlug($form),
                 'email_code' => ($form['public_requires_sign_in'] ?? false) === true

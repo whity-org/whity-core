@@ -77383,6 +77383,218 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/suggestions": {
+            "get": {
+                "operationId": "get_api_v1_forms_id_suggestions",
+                "summary": "The suggested answers of a form in the guided way",
+                "tags": [
+                    "forms"
+                ],
+                "description": "By field key, as the PUT takes them, with a warning for each that would leave required questions unasked (WHIT-1710).",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The suggestions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormSuggestionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_api_v1_forms_id_suggestions",
+                "summary": "Set all the suggested answers of a form",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Replaces them for the whole form; a question left out has none. The questions, the form's version, drafts and submissions stay as they are.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormSuggestionsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The suggestions as saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormSuggestionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The form is archived",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key that is not on the form, or a suggestion its question would not take",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/uploads": {
             "post": {
                 "operationId": "post_api_v1_forms_id_uploads",
@@ -193056,6 +193268,19 @@
                         "type": "object",
                         "additionalProperties": true
                     },
+                    "suggested": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string",
+                            "enum": [
+                                "filled",
+                                "kept",
+                                "changed",
+                                "own"
+                            ]
+                        },
+                        "description": "By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start."
+                    },
                     "step": {
                         "type": "integer",
                         "nullable": true
@@ -193157,6 +193382,19 @@
                         "type": "integer",
                         "nullable": true,
                         "description": "Which step the person is on."
+                    },
+                    "suggested": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string",
+                            "enum": [
+                                "filled",
+                                "kept",
+                                "changed",
+                                "own"
+                            ]
+                        },
+                        "description": "By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start."
                     }
                 },
                 "required": [
@@ -193251,6 +193489,10 @@
                     },
                     "visible_when": {
                         "$ref": "#/components/schemas/FormFieldCondition"
+                    },
+                    "suggestions": {
+                        "$ref": "#/components/schemas/FormFieldSuggestions",
+                        "nullable": true
                     },
                     "multi_valued": {
                         "type": "boolean"
@@ -193426,6 +193668,11 @@
                         "$ref": "#/components/schemas/FormFieldCondition",
                         "description": "Show this question only when another answer matches; null means always."
                     },
+                    "suggestions": {
+                        "$ref": "#/components/schemas/FormFieldSuggestions",
+                        "nullable": true,
+                        "description": "Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off."
+                    },
                     "position": {
                         "type": "integer",
                         "description": "Position in the form; omitted appends it at the end."
@@ -193528,6 +193775,31 @@
                     "fields"
                 ]
             },
+            "FormFieldSuggestions": {
+                "type": "object",
+                "properties": {
+                    "suggest": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "$ref": "#/components/schemas/FormSuggestedAnswer"
+                        },
+                        "description": "The first that applies and has something to say is filled in, marked as a suggestion."
+                    },
+                    "quick": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": {
+                            "$ref": "#/components/schemas/FormQuickAnswer"
+                        }
+                    },
+                    "own_answer": {
+                        "type": "boolean",
+                        "description": "The person must answer this themselves, so nothing may be suggested. Files, signatures and tick boxes always are."
+                    }
+                },
+                "description": "What the guided way suggests for this question (WHIT-1710)."
+            },
             "FormFieldUpdateRequest": {
                 "type": "object",
                 "properties": {
@@ -193593,6 +193865,11 @@
                     "visible_when": {
                         "$ref": "#/components/schemas/FormFieldCondition",
                         "description": "Show this question only when another answer matches; null means always."
+                    },
+                    "suggestions": {
+                        "$ref": "#/components/schemas/FormFieldSuggestions",
+                        "nullable": true,
+                        "description": "Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off."
                     },
                     "position": {
                         "type": "integer",
@@ -193688,6 +193965,16 @@
                     "editing": {
                         "type": "boolean",
                         "description": "They are changing something already sent, so they are not counted."
+                    },
+                    "suggestions_kept": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many suggested answers they are sending as suggested (WHIT-1710)."
+                    },
+                    "suggestions_changed": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many they changed or cleared."
                     }
                 }
             },
@@ -193861,6 +194148,35 @@
                             "review",
                             "people"
                         ]
+                    },
+                    "suggestions": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "forms": {
+                                "type": "integer"
+                            },
+                            "kept": {
+                                "type": "integer"
+                            },
+                            "changed": {
+                                "type": "integer"
+                            },
+                            "kept_each": {
+                                "type": "number"
+                            },
+                            "changed_each": {
+                                "type": "number"
+                            }
+                        },
+                        "required": [
+                            "forms",
+                            "kept",
+                            "changed",
+                            "kept_each",
+                            "changed_each"
+                        ],
+                        "description": "Suggested answers kept and changed, over the forms sent with any (WHIT-1710). Null when none were."
                     }
                 },
                 "required": [
@@ -193884,6 +194200,27 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "FormPageSuggestions": {
+                "type": "object",
+                "properties": {
+                    "rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FormSuggestedAnswer"
+                        }
+                    },
+                    "quick": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FormQuickAnswer"
+                        }
+                    }
+                },
+                "required": [
+                    "rules",
+                    "quick"
                 ]
             },
             "FormPrintoutPreviewRequest": {
@@ -193957,6 +194294,40 @@
                     }
                 }
             },
+            "FormQuickAnswer": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "text": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "Put in by a tap. Three underscores in a row are a blank the person must fill in."
+                    },
+                    "date": {
+                        "$ref": "#/components/schemas/FormSuggestedDate"
+                    }
+                },
+                "description": "A text or a date, with an optional short label."
+            },
             "FormRenderResponse": {
                 "type": "object",
                 "properties": {
@@ -194016,6 +194387,13 @@
                             "guided_test": {
                                 "type": "boolean",
                                 "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
+                            },
+                            "suggestions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormPageSuggestions"
+                                },
+                                "description": "Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710)."
                             }
                         },
                         "required": [
@@ -194677,6 +195055,136 @@
                 "properties": {
                     "data": {
                         "$ref": "#/components/schemas/FormSubmission"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FormSuggestedAnswer": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "description": "This answer."
+                    },
+                    "date": {
+                        "$ref": "#/components/schemas/FormSuggestedDate"
+                    },
+                    "account": {
+                        "type": "string",
+                        "enum": [
+                            "profile.display_name",
+                            "profile.email",
+                            "profile.ou",
+                            "profile.ou_id"
+                        ],
+                        "description": "A detail from the person's account."
+                    },
+                    "answer": {
+                        "type": "string",
+                        "description": "The answer to another question, by its key."
+                    },
+                    "last_submission": {
+                        "type": "boolean",
+                        "enum": [
+                            true
+                        ],
+                        "description": "What this person sent from this form last time."
+                    },
+                    "when": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "$ref": "#/components/schemas/FormFieldCondition"
+                        },
+                        "description": "Only while all of these hold."
+                    }
+                },
+                "description": "Exactly one of value, date, account, answer and last_submission."
+            },
+            "FormSuggestedDate": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "description": "`today`, or the key of another date question, which this one then follows until the person changes it."
+                    },
+                    "years": {
+                        "type": "integer"
+                    },
+                    "months": {
+                        "type": "integer"
+                    },
+                    "days": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "from"
+                ]
+            },
+            "FormSuggestionsRequest": {
+                "type": "object",
+                "properties": {
+                    "fields": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/FormFieldSuggestions"
+                        },
+                        "description": "By field key. A question left out has none."
+                    },
+                    "check": {
+                        "type": "boolean",
+                        "description": "True to be told what would be saved, and save nothing."
+                    }
+                },
+                "required": [
+                    "fields"
+                ]
+            },
+            "FormSuggestionsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "fields": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormFieldSuggestions"
+                                }
+                            },
+                            "warnings": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "field_key": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "nullable": true,
+                                            "description": "The suggested answer, or null when it is known only once somebody fills the form in."
+                                        },
+                                        "hides": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            },
+                                            "description": "Required questions it would leave unasked."
+                                        }
+                                    },
+                                    "required": [
+                                        "field_key",
+                                        "hides"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "fields",
+                            "warnings"
+                        ]
                     }
                 },
                 "required": [
@@ -204141,6 +204649,13 @@
                             "guided_test": {
                                 "type": "boolean",
                                 "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
+                            },
+                            "suggestions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormPageSuggestions"
+                                },
+                                "description": "Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710)."
                             }
                         },
                         "required": [
@@ -218262,6 +218777,13 @@
                             "guided_test": {
                                 "type": "boolean",
                                 "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
+                            },
+                            "suggestions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormPageSuggestions"
+                                },
+                                "description": "Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710)."
                             },
                             "allowed_domains": {
                                 "type": "array",

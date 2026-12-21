@@ -1,3 +1,4 @@
+import { followKey } from "./suggestions-model"
 import { keyFrom } from "./text"
 import type { ConditionOperator, FieldCondition, FieldDraft, FieldKind, FieldOption, LocalizedMap } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
@@ -97,11 +98,13 @@ export function relabel(fields: readonly FieldDraft[], index: number, label: Loc
   const key = keyFrom(words, taken, "question")
   if (key === target.field_key) return next
   next[index] = { ...next[index], field_key: key }
-  return next.map((f) =>
-    f.visible_when !== null && f.visible_when.field === target.field_key
-      ? { ...f, visible_when: { ...f.visible_when, field: key } as FieldCondition }
-      : f
-  )
+  return next.map((f) => ({
+    ...f,
+    ...(f.visible_when !== null && f.visible_when.field === target.field_key
+      ? { visible_when: { ...f.visible_when, field: key } as FieldCondition }
+      : {}),
+    ...(f.suggestions ? { suggestions: followKey(f.suggestions, target.field_key, key) } : {}),
+  }))
 }
 
 /**
@@ -115,7 +118,10 @@ export function controllersFor(fields: readonly FieldDraft[], index: number): Fi
 /** Remove a question, and any rule that read it. */
 export function removeField(fields: readonly FieldDraft[], index: number): FieldDraft[] {
   const key = fields[index].field_key
-  return fields.filter((_, i) => i !== index).map((f) => (f.visible_when?.field === key ? { ...f, visible_when: null } : f))
+  return fields
+    .filter((_, i) => i !== index)
+    .map((f) => (f.visible_when?.field === key ? { ...f, visible_when: null } : f))
+    .map((f) => (f.suggestions ? { ...f, suggestions: followKey(f.suggestions, key, null) } : f))
 }
 
 /** A copy of a question, with its own key and no history. */

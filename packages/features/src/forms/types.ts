@@ -76,6 +76,8 @@ export interface GuidedVersionResults {
   finished_in_other: number
   stopped: number
   stopped_most_at?: { step: number; review: boolean; title?: LocalizedMap | null; people: number } | null
+  /** WHIT-1710: suggested answers kept and changed in the finished forms; null when none had any. */
+  suggestions?: { forms: number; kept: number; changed: number; kept_each: number; changed_each: number } | null
 }
 
 export interface GuidedTestResults {
@@ -172,6 +174,38 @@ export interface FieldDraft {
   section_key: string | null
   visible_when: FieldCondition | null
   audience: FieldAudience
+  /** WHIT-1710: suggested and quick answers in the guided way. Absent from an older server. */
+  suggestions?: FieldSuggestions | null
+}
+
+/** A date some time after `from`: "today", or the key of another date question. */
+export interface SuggestedDateDef {
+  from: string
+  years?: number
+  months?: number
+  days?: number
+}
+
+/** One suggestion, with exactly one source, and what must hold for it to apply. */
+export interface SuggestionRuleDef {
+  when?: FieldCondition[]
+  value?: string | number | string[]
+  date?: SuggestedDateDef
+  account?: string
+  answer?: string
+  last_submission?: true
+}
+
+export interface QuickAnswerDef {
+  label?: LocalizedMap
+  text?: LocalizedMap
+  date?: SuggestedDateDef
+}
+
+export interface FieldSuggestions {
+  suggest?: SuggestionRuleDef[]
+  quick?: QuickAnswerDef[]
+  own_answer?: true
 }
 
 export interface FieldVocabulary {

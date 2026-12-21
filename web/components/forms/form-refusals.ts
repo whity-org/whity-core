@@ -47,6 +47,8 @@ export function useRefusalMessage(): RefusalMessage {
         return t('refusal.required', '{label} is required.', vars);
       case 'must_be_ticked':
         return t('refusal.mustBeTicked', '{label} must be ticked.', vars);
+      case 'blank_left':
+        return t('refusal.blankLeft', '{label} still has a blank (___) to fill in.', vars);
       case 'not_text':
         return t('refusal.notText', '{label} must be text.', vars);
       case 'too_long':

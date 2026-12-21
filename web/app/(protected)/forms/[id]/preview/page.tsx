@@ -16,6 +16,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { type Answer, type LocalizedText, type ReferenceOption } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
+import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { FormHeading } from '@/components/forms/form-heading';
 import { ContentDirection } from '@whity/ui/content-direction';
 import type { RefusalBody } from '@/components/forms/form-refusals';
@@ -38,6 +39,8 @@ interface PreviewForm {
   sections: FormSectionSpec[];
   /** WHIT-1688: the workspace offers the guided way (beta), so the preview does too. */
   guided_mode?: boolean;
+  /** WHIT-1710: suggested answers, worked out for whoever is looking. */
+  suggestions?: Suggestions;
 }
 
 export default function PreviewFormPage({ params }: { params: Promise<{ id: string }> }) {
@@ -51,6 +54,7 @@ export default function PreviewFormPage({ params }: { params: Promise<{ id: stri
   // The title and description show in full at the form's start only.
   const [atStart, setAtStart] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [marks, setMarks] = useState<SuggestedMarks>({});
   const [unitRows, setUnitRows] = useState<UnitRow[]>([]);
   const localizedUnits = useLocalizedUnits(unitRows);
   const units = useMemo<ReferenceOption[]>(
@@ -137,7 +141,12 @@ export default function PreviewFormPage({ params }: { params: Promise<{ id: stri
               fields={rendered.fields}
               sections={rendered.sections ?? []}
               answers={answers}
-              onAnswersChange={setAnswers}
+              onAnswersChange={(next, nextMarks) => {
+                setAnswers(next);
+                setMarks(nextMarks);
+              }}
+              suggestions={rendered.suggestions}
+              suggestedMarks={marks}
               preferArabic={preferArabic}
               references={{ ou_ref: units }}
               upload={async () => {

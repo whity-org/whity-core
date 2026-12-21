@@ -278,6 +278,10 @@ final class SubmissionValidator
             throw self::refuse($field, 'not_text', ' must be text');
         }
         $value = trim($raw);
+        // WHIT-1710: a starter text nobody finished is not an answer.
+        if (AnswerSuggestions::hasBlankLeft($field, $value)) {
+            throw self::refuse($field, 'blank_left', ' still has a blank to fill in');
+        }
 
         $max = self::intRule($rules, 'maxLength');
         // The field may only TIGHTEN the platform ceiling — see TEXT_MAX.

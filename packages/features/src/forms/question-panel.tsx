@@ -14,6 +14,7 @@ import { useTranslation } from "../i18n"
 import { useCurrentLanguage } from "./language"
 import { ChoiceSelect } from "./choice-select"
 import { blankOption, canControl, CHOICE_KINDS, conditionOperator, controllersFor, GUIDED_OPTION_ICONS, optionValueFrom } from "./builder-model"
+import { SuggestionsPanel } from "./suggestions-panel"
 import { useKindLabel } from "./kind-labels"
 import { asMap } from "./text"
 import type { ConditionOperator, FieldColumn, FieldDraft, FieldKind, FieldValidation, FormSectionDef } from "./types"
@@ -559,6 +560,12 @@ export function QuestionPanel({
       )}
 
       </Section>
+
+      {field.audience !== "staff" && (
+        <Section title={t("builder.suggest.title", "Suggested answers")}>
+          <SuggestionsPanel field={field} fields={fields} readOnly={readOnly} onChange={(suggestions) => onChange({ ...field, suggestions })} />
+        </Section>
+      )}
 
       {sections.length > 0 && (
         <Section title={t("builder.panel.section.where", "Where it sits")}>

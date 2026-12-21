@@ -110,6 +110,10 @@ final class FormsGuidedCommand implements NamedSubcommand, CommandHelp
         }
         foreach ([GuidedRuns::NORMAL, GuidedRuns::GUIDED] as $version) {
             printf("Given the %s form: %d started, %d finished\n", $version, $results[$version]['started'], $results[$version]['finished']);
+            $suggestions = $results[$version]['suggestions'];
+            if ($suggestions !== null) {
+                printf("  Suggested answers in each: %s kept, %s changed\n", $suggestions['kept_each'], $suggestions['changed_each']);
+            }
         }
 
         return 0;

@@ -10929,6 +10929,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forms/{id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The suggested answers of a form in the guided way
+         * @description By field key, as the PUT takes them, with a warning for each that would leave required questions unasked (WHIT-1710).
+         */
+        get: operations["get_api_v1_forms_id_suggestions"];
+        /**
+         * Set all the suggested answers of a form
+         * @description Replaces them for the whole form; a question left out has none. The questions, the form's version, drafts and submissions stay as they are.
+         */
+        put: operations["put_api_v1_forms_id_suggestions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/uploads": {
         parameters: {
             query?: never;
@@ -32094,6 +32118,10 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+            /** @description By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start. */
+            suggested?: {
+                [key: string]: "filled" | "kept" | "changed" | "own";
+            };
             step?: number | null;
             updated_at: string;
             /** @description Each attached file still held, by its upload reference (WHIT-1684). */
@@ -32125,6 +32153,10 @@ export interface components {
             };
             /** @description Which step the person is on. */
             step?: number | null;
+            /** @description By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start. */
+            suggested?: {
+                [key: string]: "filled" | "kept" | "changed" | "own";
+            };
         };
         FormField: {
             id: number;
@@ -32150,6 +32182,7 @@ export interface components {
             section_key?: string | null;
             position: number;
             visible_when?: components["schemas"]["FormFieldCondition"];
+            suggestions?: components["schemas"]["FormFieldSuggestions"];
             multi_valued?: boolean;
             created_at?: string;
             updated_at?: string;
@@ -32208,6 +32241,8 @@ export interface components {
             section_key?: string;
             /** @description Show this question only when another answer matches; null means always. */
             visible_when?: components["schemas"]["FormFieldCondition"];
+            /** @description Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off. */
+            suggestions?: components["schemas"]["FormFieldSuggestions"];
             /** @description Position in the form; omitted appends it at the end. */
             position?: number;
         };
@@ -32234,6 +32269,14 @@ export interface components {
             /** @description Every field the form should have after this call. A stored field_key absent from this list is withdrawn; answers already given to it stay recorded and stop having a label. */
             fields: components["schemas"]["FormFieldCreateRequest"][];
         };
+        /** @description What the guided way suggests for this question (WHIT-1710). */
+        FormFieldSuggestions: {
+            /** @description The first that applies and has something to say is filled in, marked as a suggestion. */
+            suggest?: components["schemas"]["FormSuggestedAnswer"][];
+            quick?: components["schemas"]["FormQuickAnswer"][];
+            /** @description The person must answer this themselves, so nothing may be suggested. Files, signatures and tick boxes always are. */
+            own_answer?: boolean;
+        };
         FormFieldUpdateRequest: {
             /**
              * @description Kind of input: text, textarea, number, date, select, multiselect, checkbox, file, profile_ref (a person) or ou_ref (a unit).
@@ -32259,6 +32302,8 @@ export interface components {
             section_key?: string;
             /** @description Show this question only when another answer matches; null means always. */
             visible_when?: components["schemas"]["FormFieldCondition"];
+            /** @description Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off. */
+            suggestions?: components["schemas"]["FormFieldSuggestions"];
             /** @description New position in the form. */
             position?: number;
         };
@@ -32302,6 +32347,10 @@ export interface components {
             started?: boolean;
             /** @description They are changing something already sent, so they are not counted. */
             editing?: boolean;
+            /** @description How many suggested answers they are sending as suggested (WHIT-1710). */
+            suggestions_kept?: number;
+            /** @description How many they changed or cleared. */
+            suggestions_changed?: number;
         };
         FormGuidedRunResponse: {
             data: {
@@ -32355,9 +32404,21 @@ export interface components {
                 } | null;
                 people: number;
             } | null;
+            /** @description Suggested answers kept and changed, over the forms sent with any (WHIT-1710). Null when none were. */
+            suggestions?: {
+                forms: number;
+                kept: number;
+                changed: number;
+                kept_each: number;
+                changed_each: number;
+            } | null;
         };
         FormListResponse: {
             data: components["schemas"]["Form"][];
+        };
+        FormPageSuggestions: {
+            rules: components["schemas"]["FormSuggestedAnswer"][];
+            quick: components["schemas"]["FormQuickAnswer"][];
         };
         FormPrintoutPreviewRequest: {
             /** @description Unsaved `form` options (FormPrintoutStyle) to preview. */
@@ -32388,6 +32449,19 @@ export interface components {
             /** @description Same format. A bare date closes at MIDNIGHT THAT MORNING, so "all of the 30th" is written as the 31st or as an explicit time. */
             closes_at?: string | null;
         };
+        /** @description A text or a date, with an optional short label. */
+        FormQuickAnswer: {
+            label?: {
+                ar?: string;
+                en?: string;
+            };
+            /** @description Put in by a tap. Three underscores in a row are a blank the person must fill in. */
+            text?: {
+                ar?: string;
+                en?: string;
+            };
+            date?: components["schemas"]["FormSuggestedDate"];
+        };
         FormRenderResponse: {
             data: {
                 form: components["schemas"]["Form"];
@@ -32406,6 +32480,10 @@ export interface components {
                 guided_mode?: boolean;
                 /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
                 guided_test?: boolean;
+                /** @description Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710). */
+                suggestions?: {
+                    [key: string]: components["schemas"]["FormPageSuggestions"];
+                };
             };
         };
         FormResponse: {
@@ -32579,6 +32657,55 @@ export interface components {
         };
         FormSubmissionWithdrawnResponse: {
             data: components["schemas"]["FormSubmission"];
+        };
+        /** @description Exactly one of value, date, account, answer and last_submission. */
+        FormSuggestedAnswer: {
+            /** @description This answer. */
+            value?: unknown;
+            date?: components["schemas"]["FormSuggestedDate"];
+            /**
+             * @description A detail from the person's account.
+             * @enum {string}
+             */
+            account?: "profile.display_name" | "profile.email" | "profile.ou" | "profile.ou_id";
+            /** @description The answer to another question, by its key. */
+            answer?: string;
+            /**
+             * @description What this person sent from this form last time.
+             * @enum {boolean}
+             */
+            last_submission?: true;
+            /** @description Only while all of these hold. */
+            when?: components["schemas"]["FormFieldCondition"][];
+        };
+        FormSuggestedDate: {
+            /** @description `today`, or the key of another date question, which this one then follows until the person changes it. */
+            from: string;
+            years?: number;
+            months?: number;
+            days?: number;
+        };
+        FormSuggestionsRequest: {
+            /** @description By field key. A question left out has none. */
+            fields: {
+                [key: string]: components["schemas"]["FormFieldSuggestions"];
+            };
+            /** @description True to be told what would be saved, and save nothing. */
+            check?: boolean;
+        };
+        FormSuggestionsResponse: {
+            data: {
+                fields: {
+                    [key: string]: components["schemas"]["FormFieldSuggestions"];
+                };
+                warnings: {
+                    field_key: string;
+                    /** @description The suggested answer, or null when it is known only once somebody fills the form in. */
+                    value?: unknown;
+                    /** @description Required questions it would leave unasked. */
+                    hides: string[];
+                }[];
+            };
         };
         FormUpdateRequest: {
             /** @description New name as `{"en": ..., "ar": ...}`; a plain string is read as English. */
@@ -35383,6 +35510,10 @@ export interface components {
                 guided_mode?: boolean;
                 /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
                 guided_test?: boolean;
+                /** @description Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710). */
+                suggestions?: {
+                    [key: string]: components["schemas"]["FormPageSuggestions"];
+                };
             };
         };
         Membership: {
@@ -39477,6 +39608,10 @@ export interface components {
                 guided_mode?: boolean;
                 /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
                 guided_test?: boolean;
+                /** @description Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710). */
+                suggestions?: {
+                    [key: string]: components["schemas"]["FormPageSuggestions"];
+                };
                 /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
                 allowed_domains?: string[];
                 /** @description When true, the page signs people in with an email address and a six-digit code (WHIT-1617). */
@@ -102120,6 +102255,171 @@ export interface operations {
                 };
             };
             /** @description The form is not accepting submissions, an answer failed validation, a reference names no record in this tenant, or the form's route template cannot be run as drawn */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_forms_id_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggestions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSuggestionsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_forms_id_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSuggestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description The suggestions as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSuggestionsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The form is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A key that is not on the form, or a suggestion its question would not take */
             422: {
                 headers: {
                     [name: string]: unknown;

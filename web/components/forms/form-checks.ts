@@ -9,6 +9,7 @@ import { localizedText } from '@whity/ui/localized-text';
 import type { Answer } from '@/components/forms/form-fields';
 import type { TableRow } from '@/components/forms/form-field-kinds';
 import type { FillableField } from '@/components/forms/form-fill';
+import { hasBlankLeft, type Suggestions } from '@/components/forms/suggestions';
 
 export function hasText(value: unknown): boolean {
   if (typeof value === 'string') return value.trim() !== '';
@@ -85,7 +86,7 @@ export interface CheckResult {
   targets: Record<string, string>;
 }
 
-export function useAnswerChecks(labelOf: (fieldKey: string) => string, language: 'ar' | 'en') {
+export function useAnswerChecks(labelOf: (fieldKey: string) => string, language: 'ar' | 'en', suggestions?: Suggestions) {
   const t = useTranslation('forms');
 
   return (toCheck: FillableField[], answers: Record<string, Answer>): CheckResult => {
@@ -98,6 +99,11 @@ export function useAnswerChecks(labelOf: (fieldKey: string) => string, language:
           field.field_type === 'checkbox'
             ? t('refusal.mustBeTicked', '{label} must be ticked.', { label: labelOf(key) })
             : t('refusal.required', '{label} is required.', { label: labelOf(key) });
+        continue;
+      }
+      // A starter text nobody finished isn't an answer (WHIT-1710).
+      if (hasBlankLeft(suggestions?.[key]?.quick, answers[key])) {
+        errors[key] = t('refusal.blankLeft', '{label} still has a blank (___) to fill in.', { label: labelOf(key) });
         continue;
       }
       // A row somebody started must have its required cells, as the server checks.

@@ -50,6 +50,8 @@ final class FormRenderer
         private readonly PrefillResolver $prefill,
         // WHIT-1688: whether the workspace offers the guided way. Null: it doesn't.
         private readonly ?\Whity\Core\Settings\SettingsService $settings = null,
+        // WHIT-1710: suggested answers in the guided way. Null: none.
+        private readonly ?SuggestionResolver $suggestions = null,
     ) {
     }
 
@@ -95,6 +97,23 @@ final class FormRenderer
             // WHIT-1688 (beta): offer the guided way beside the normal form, and
             // whether this form is testing it (WHIT-1707).
         ] + GuidedMode::forPage($this->settings, $form);
+    }
+
+    /**
+     * Suggested and quick answers for this person (WHIT-1710), by question key. Empty
+     * unless the form offers the guided way, which is the only place they are used.
+     *
+     * @param array<string, mixed> $form
+     * @param list<array<string, mixed>> $fields The questions they are asked, with `suggestions`.
+     * @return array<string, mixed>|\stdClass
+     */
+    public function suggestions(int $tenantId, ?int $profileId, array $form, array $fields): array|\stdClass
+    {
+        $found = $this->suggestions === null || GuidedMode::modeFor($this->settings, $form) === GuidedMode::OFF
+            ? []
+            : $this->suggestions->forFields($tenantId, $profileId, (int) $form['id'], $fields);
+
+        return $found === [] ? new \stdClass() : $found;
     }
 
     /**
@@ -157,6 +176,18 @@ final class FormRenderer
         }
 
         return $sections;
+    }
+
+    /**
+     * The questions without what their author set up behind them: a page is given the
+     * suggestions already worked out for its reader ({@see suggestions()}).
+     *
+     * @param list<array<string, mixed>> $fields
+     * @return list<array<string, mixed>>
+     */
+    public static function withoutSetup(array $fields): array
+    {
+        return array_map(static fn (array $field): array => array_diff_key($field, ['suggestions' => true]), $fields);
     }
 
     /**

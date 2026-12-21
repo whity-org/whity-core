@@ -49,6 +49,7 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useFormDraft } from '@/components/forms/use-form-draft';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
+import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
@@ -77,6 +78,8 @@ interface RenderedForm {
   guided_mode?: boolean;
   /** WHIT-1707: the server says which version this person gets. */
   guided_test?: boolean;
+  /** WHIT-1710: suggested and quick answers in the guided way. */
+  suggestions?: Suggestions;
 }
 
 /** WHIT-920: the parts of the person's own submission that seed the answers. */
@@ -167,6 +170,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | null>(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [marks, setMarks] = useState<SuggestedMarks>({});
   // The title and description show in full at the form's start only.
   const [atStart, setAtStart] = useState(true);
   const [submitted, setSubmitted] = useState(false);
@@ -320,6 +324,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         ]);
         if (cancelled) return;
         setAnswers({ ...seed, ...(saved?.answers ?? {}) });
+        setMarks(saved?.marks ?? {});
         setKnownFiles(saved?.files ?? {});
         setRestored(saved !== null);
         stepRef.current = saved?.step ?? 0;
@@ -345,26 +350,28 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   // isn't starting one. File answers go in too (WHIT-1684): an upload is spent only when
   // a submission claims it, the server keeps only this person's unsent uploads on this
   // form, and the daily sweep leaves alone the files a draft still names.
-  function keepDraft(next: Record<string, Answer>, step: number) {
+  function keepDraft(next: Record<string, Answer>, step: number, nextMarks: SuggestedMarks) {
     // Seeded from a submission (WHIT-920): the answers already live on it.
     if (seedId !== null) return;
-    draft.schedule(next, step);
+    draft.schedule(next, step, nextMarks);
   }
 
-  function changeAnswers(next: Record<string, Answer>) {
-    guidedTest.answered();
+  function changeAnswers(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson: boolean) {
+    if (byPerson) guidedTest.answered();
     setAnswers(next);
-    keepDraft(next, stepRef.current);
+    setMarks(nextMarks);
+    keepDraft(next, stepRef.current, nextMarks);
   }
 
   function changeStep(step: number) {
     stepRef.current = step;
-    keepDraft(answers, step);
+    keepDraft(answers, step, marks);
   }
 
   function startOver() {
     void draft.discard();
     setAnswers(prefilled.current);
+    setMarks({});
     setKnownFiles({});
     setRestored(false);
     stepRef.current = 0;
@@ -422,10 +429,10 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   }
 
   /** Resolves with a refusal, or null once the server has the answers. */
-  async function submitAnswers(toSend: Record<string, Answer>): Promise<RefusalBody | null> {
+  async function submitAnswers(toSend: Record<string, Answer>, suggested?: { kept: number; changed: number }): Promise<RefusalBody | null> {
     // No save may land after this and bring the draft back. The server drops the draft
     // as it takes the answers.
-    await Promise.all([draft.pause(), guidedTest.beforeSubmit()]);
+    await Promise.all([draft.pause(), guidedTest.beforeSubmit(suggested)]);
     // WHIT-920: an edit sends the sent-back submission again rather than a new one.
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
     const payload = { body: { data: toSend } as never };
@@ -565,6 +572,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   sections={rendered.sections ?? []}
                   answers={answers}
                   onAnswersChange={changeAnswers}
+                  // An earlier submission's answers are the person's own: nothing is suggested over them.
+                  suggestions={seedId === null ? rendered.suggestions : undefined}
+                  suggestedMarks={marks}
                   preferArabic={preferArabic}
                   references={{ ou_ref: units, profile_ref: people }}
                   upload={uploadAttachment}
