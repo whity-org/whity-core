@@ -14478,7 +14478,25 @@ final class CoreApiSchemas
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::listEnvelope('InvitationItem'),
-            'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationItem')),
+            // Create and resend: the row, and what became of its email.
+            'InvitationSentItem' => self::object([
+                'id' => self::int(),
+                'email' => self::str(),
+                'role_id' => self::int(),
+                'role_name' => self::str(),
+                'ou_id' => self::int(true),
+                'status' => [
+                    'type' => 'string',
+                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'expired'],
+                ],
+                'expires_at' => self::str(),
+                'created_at' => self::str(),
+                'invited_by' => self::int(true),
+                'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
+                'delivery' => ['type' => 'string', 'enum' => ['sent', 'off', 'failed'], 'description' => '`sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend.'],
+                'link' => self::str() + ['description' => 'The accept link, only when `delivery` is `off`, to pass on by hand. Shown once.'],
+            ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at', 'delivery']),
+            'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
             'InvitationRevokedResponse' => self::dataEnvelope(self::object([
                 'id' => self::int(),
                 'status' => ['type' => 'string', 'enum' => ['revoked']],

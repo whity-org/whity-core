@@ -34290,7 +34290,7 @@ export interface components {
             kind?: "member" | "customer";
         };
         InvitationItemResponse: {
-            data: components["schemas"]["InvitationItem"];
+            data: components["schemas"]["InvitationSentItem"];
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
@@ -34313,6 +34313,27 @@ export interface components {
                 /** @enum {string} */
                 status: "revoked";
             };
+        };
+        InvitationSentItem: {
+            id: number;
+            email: string;
+            role_id: number;
+            role_name: string;
+            ou_id?: number | null;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked" | "superseded" | "expired";
+            expires_at: string;
+            created_at: string;
+            invited_by?: number | null;
+            /** @enum {string} */
+            kind?: "member" | "customer";
+            /**
+             * @description `sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend.
+             * @enum {string}
+             */
+            delivery: "sent" | "off" | "failed";
+            /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
+            link?: string;
         };
         Invoice: {
             id: number;

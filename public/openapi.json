@@ -200310,7 +200310,7 @@
                 "type": "object",
                 "properties": {
                     "data": {
-                        "$ref": "#/components/schemas/InvitationItem"
+                        "$ref": "#/components/schemas/InvitationSentItem"
                     }
                 },
                 "required": [
@@ -200403,6 +200403,77 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "InvitationSentItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "role_id": {
+                        "type": "integer"
+                    },
+                    "role_name": {
+                        "type": "string"
+                    },
+                    "ou_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "accepted",
+                            "revoked",
+                            "superseded",
+                            "expired"
+                        ]
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "invited_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "member",
+                            "customer"
+                        ]
+                    },
+                    "delivery": {
+                        "type": "string",
+                        "enum": [
+                            "sent",
+                            "off",
+                            "failed"
+                        ],
+                        "description": "`sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend."
+                    },
+                    "link": {
+                        "type": "string",
+                        "description": "The accept link, only when `delivery` is `off`, to pass on by hand. Shown once."
+                    }
+                },
+                "required": [
+                    "id",
+                    "email",
+                    "role_id",
+                    "role_name",
+                    "status",
+                    "expires_at",
+                    "created_at",
+                    "delivery"
                 ]
             },
             "Invoice": {
