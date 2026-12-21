@@ -378,6 +378,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1712: opinions due soon or late, every five minutes; each notice is
+        // claimed when sent, so it goes out once.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Document\Opinion\OpinionSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'route-opinions-sweep-' . $bucket,
+            ]);
+        }
+
         // WHIT-1339: settled audit rows into the hash chain, every five minutes.
         if ((int) $now->format('i') % 5 === 0) {
             $this->queue->dispatch(\Whity\Core\Audit\AuditSealJob::NAME, [], [

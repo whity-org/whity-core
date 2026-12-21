@@ -145,7 +145,7 @@ export function describeAudience(
   // A system-scope row skips the permission gate entirely — that is the policy's
   // branch, not a simplification here.
   if (row.scope === 'system') {
-    return t('documentTemplates.audience.system', 'Visible to {where}. It comes with Whity.', {
+    return t('documentTemplates.audience.system', 'Visible to {where}. It comes with {product}.', {
       where,
     });
   }

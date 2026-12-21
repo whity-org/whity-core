@@ -169,6 +169,11 @@
                         "value": "bilingual",
                         "label": "English and Arabic",
                         "labelAr": "بالعربية والإنجليزية"
+                    },
+                    {
+                        "value": "official",
+                        "label": "Official form, on every page",
+                        "labelAr": "نموذج رسمي، في كل صفحة"
                     }
                 ]
             },
@@ -189,6 +194,11 @@
                         "value": "strip",
                         "label": "A separate strip",
                         "labelAr": "شريط منفصل"
+                    },
+                    {
+                        "value": "box",
+                        "label": "\"Office use only\" box",
+                        "labelAr": "مربع «لاستخدام المكتب فقط»"
                     }
                 ]
             },
@@ -254,6 +264,11 @@
                         "value": "plane",
                         "label": "F · Plane",
                         "labelAr": "F · مستوى"
+                    },
+                    {
+                        "value": "capitals",
+                        "label": "Section 1: in capitals",
+                        "labelAr": "القسم 1: بخط عريض"
                     }
                 ]
             },
@@ -274,6 +289,11 @@
                         "value": "twoColumns",
                         "label": "Two columns",
                         "labelAr": "عمودان"
+                    },
+                    {
+                        "value": "paper",
+                        "label": "Paper form, in a grid",
+                        "labelAr": "نموذج ورقي بجدول"
                     }
                 ]
             },
@@ -406,6 +426,86 @@
                         "labelAr": "بطاقات توقيع"
                     }
                 ]
+            },
+            {
+                "key": "form.titleStyle",
+                "type": "enum",
+                "overridable": false,
+                "standard": "plain",
+                "label": "Title",
+                "labelAr": "العنوان",
+                "values": [
+                    {
+                        "value": "plain",
+                        "label": "Plain",
+                        "labelAr": "بلا إطار"
+                    },
+                    {
+                        "value": "boxed",
+                        "label": "In a grey box",
+                        "labelAr": "في مربع رمادي"
+                    }
+                ]
+            },
+            {
+                "key": "form.font",
+                "type": "enum",
+                "overridable": false,
+                "standard": "sans",
+                "label": "Font",
+                "labelAr": "الخط",
+                "values": [
+                    {
+                        "value": "sans",
+                        "label": "Noto Sans",
+                        "labelAr": "Noto Sans"
+                    },
+                    {
+                        "value": "serif",
+                        "label": "Serif, like Times New Roman",
+                        "labelAr": "خط نسخي، مثل Times New Roman"
+                    }
+                ]
+            },
+            {
+                "key": "form.answerStyle",
+                "type": "enum",
+                "overridable": false,
+                "standard": "plain",
+                "label": "Answer text",
+                "labelAr": "نص الإجابات",
+                "values": [
+                    {
+                        "value": "plain",
+                        "label": "Upright",
+                        "labelAr": "عادي"
+                    },
+                    {
+                        "value": "italic",
+                        "label": "Italic",
+                        "labelAr": "مائل"
+                    }
+                ]
+            },
+            {
+                "key": "form.pageNumbers",
+                "type": "enum",
+                "overridable": false,
+                "standard": "pageOf",
+                "label": "Page numbers",
+                "labelAr": "أرقام الصفحات",
+                "values": [
+                    {
+                        "value": "pageOf",
+                        "label": "Page 1 of 12",
+                        "labelAr": "الصفحة 1 من 12"
+                    },
+                    {
+                        "value": "short",
+                        "label": "1-12",
+                        "labelAr": "1-12"
+                    }
+                ]
             }
         ],
         "footer": [
@@ -438,6 +538,56 @@
         "marks": {
             "max": 3,
             "heightMm": 8
-        }
+        },
+        "colours": [
+            {
+                "key": "answerColor",
+                "label": "Answer colour",
+                "labelAr": "لون الإجابات"
+            },
+            {
+                "key": "fillColor",
+                "label": "Label cell colour",
+                "labelAr": "لون خلايا العناوين"
+            }
+        ],
+        "texts": [
+            {
+                "key": "department",
+                "label": "Department, under the logo",
+                "labelAr": "الدائرة، تحت الشعار"
+            }
+        ],
+        "prints": {
+            "max": 100,
+            "texts": [
+                {
+                    "key": "committee",
+                    "label": "Committee, beside the office box",
+                    "labelAr": "اللجنة، بجانب مربع المكتب"
+                },
+                {
+                    "key": "approvalLabel",
+                    "label": "Name of the approval number",
+                    "labelAr": "اسم رقم الموافقة"
+                }
+            ],
+            "control": {
+                "max": 3,
+                "maxLength": 80
+            }
+        },
+        "images": [
+            {
+                "key": "stamp",
+                "label": "Stamp, at the other end of the footer",
+                "labelAr": "الختم، في الطرف الآخر من التذييل"
+            },
+            {
+                "key": "logo",
+                "label": "Logo for printed forms",
+                "labelAr": "شعار النماذج المطبوعة"
+            }
+        ]
     }
 }

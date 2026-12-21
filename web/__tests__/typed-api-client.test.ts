@@ -126,7 +126,8 @@ describe('typed api client — 401 silent refresh', () => {
 
     const result = await client(fn).GET('/api/v1/users');
 
-    expect(fn).toHaveBeenCalledTimes(2);
+    // The original call, the refresh, and its one retry after no reply (WHIT-1686).
+    expect(fn).toHaveBeenCalledTimes(3);
     expect(result.response.status).toBe(401);
   });
 

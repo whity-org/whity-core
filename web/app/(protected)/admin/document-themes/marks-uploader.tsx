@@ -17,11 +17,14 @@ export function MarksUploader({
   max,
   disabled,
   onChange,
+  words,
 }: {
   marks: Mark[];
   max: number;
   disabled: boolean;
   onChange: (marks: Mark[]) => void;
+  /** For one image of another kind (a stamp, a logo): its own title, hint and button. */
+  words?: { title: string; hint: string; add: string };
 }) {
   const t = useTranslation('documents');
   const input = useRef<HTMLInputElement>(null);
@@ -50,9 +53,9 @@ export function MarksUploader({
   return (
     <div className="grid gap-2 border-t border-border pt-4">
       <div className="grid gap-0.5">
-        <span className="text-sm font-medium text-foreground">{t('themes.marks.title', 'Your marks')}</span>
+        <span className="text-sm font-medium text-foreground">{words?.title ?? t('themes.marks.title', 'Your marks')}</span>
         <span className="text-xs text-muted-foreground">
-          {t('themes.marks.hint', 'Up to {max} images, such as ISO or accreditation marks. PNG, JPEG or WebP, 300 KB at most each. They print in the footer on every plan.', { max: String(max) })}
+          {words?.hint ?? t('themes.marks.hint', 'Up to {max} images, such as ISO or accreditation marks. PNG, JPEG or WebP, 300 KB at most each. They print in the footer on every plan.', { max: String(max) })}
         </span>
       </div>
       {marks.length > 0 && (
@@ -90,9 +93,9 @@ export function MarksUploader({
           disabled={disabled || marks.length >= max}
           onClick={() => input.current?.click()}
         >
-          {t('themes.marks.add', 'Add a mark')}
+          {words?.add ?? t('themes.marks.add', 'Add a mark')}
         </Button>
-        {marks.length >= max && (
+        {marks.length >= max && !words && (
           <span className="text-xs text-muted-foreground">
             {t('themes.marks.full', 'That’s {max} marks, the most a footer holds. Remove one to add another.', { max: String(max) })}
           </span>

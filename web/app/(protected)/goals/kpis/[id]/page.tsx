@@ -11,7 +11,7 @@ import { use, useState } from 'react';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
-import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel } from '@/components/goals/kpi-bits';
+import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel, useScopeLabel } from '@/components/goals/kpi-bits';
 import { EditKpiDialog, EnterValueDialog, TargetsDialog } from '@/components/goals/kpi-dialogs';
 import { Chart } from '@/components/lazy-heavy';
 import { LoadProblem } from '@/components/load-problem';
@@ -38,6 +38,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
   const localName = useLocalName();
   const dates = useDateDisplay();
   const cadence = useCadenceLabel();
+  const scope = useScopeLabel();
   const period = usePeriodLabel();
   const { addToast } = useToast();
   const { has, loading: accessLoading } = useCapabilities();
@@ -101,14 +102,14 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
   const running = kpi.latest?.running ? kpi.latest : null;
   const trend = kpi.trend.map((v) => ({ label: period(v, kpi.cadence, true), [v.running ? 'running' : 'full']: Number(v.value) }) as Record<string, string | number>);
   const lastFull = kpi.trend.filter((v) => !v.running).length - 1;
-  const where = { counted: t('goals.from.counted', 'Whity counts it every night'), typed: t('goals.from.typed', 'Its owner types it'), sent: t('goals.from.sent', 'Another system sends it') }[kpi.source];
+  const where = { counted: t('goals.from.counted', '{product} counts it every night'), typed: t('goals.from.typed', 'Its owner types it'), sent: t('goals.from.sent', 'Another system sends it') }[kpi.source];
 
   return (
     <div className="space-y-6">
       <AdminHeader
         breadcrumb={<Breadcrumb linkComponent={Link} items={[{ label: t('goals.title', 'Goals'), href: '/goals' }, { label: t('goals.tab.kpis', 'KPIs'), href: '/goals/kpis' }, { label: name }]} />}
         title={name}
-        description={[cadence(kpi.cadence), kpi.branch ? (kpi.branch.name ?? t('goals.branchGone', 'a branch that was deleted')) : t('goals.form.company', 'The whole company'), where].join(' · ')}
+        description={[cadence(kpi.cadence, kpi.period_calendar), scope(kpi) ?? t('goals.form.company', 'The whole company'), where].join(' · ')}
         action={
           <>
             {kpi.can.count && (
@@ -165,7 +166,7 @@ export default function KpiPage({ params }: { params: Promise<{ id: string }> })
           <AlertDescription>
             {kpi.metric && !kpi.metric.available
               ? t('goals.staleApp', 'The app behind this number is off, so it isn’t counted. The numbers below are from before.')
-              : t('goals.staleNotice', 'The last count didn’t work, so the numbers below are from before. Whity tries again tonight.')}
+              : t('goals.staleNotice', 'The last count didn’t work, so the numbers below are from before. {product} tries again tonight.')}
           </AlertDescription>
         </Alert>
       )}
@@ -350,5 +351,5 @@ function HowItCame({ value }: { value: KpiHistoryValue }) {
   if (value.source === 'typed') {
     return value.by ? t('goals.how.typedBy', 'Typed by {name}, {at}', { name: value.by.name, at }) : t('goals.how.typed', 'Typed, {at}', { at });
   }
-  return value.source === 'sent' ? t('goals.how.sent', 'Sent by another system, {at}', { at }) : t('goals.how.counted', 'Counted by Whity, {at}', { at });
+  return value.source === 'sent' ? t('goals.how.sent', 'Sent by another system, {at}', { at }) : t('goals.how.counted', 'Counted by {product}, {at}', { at });
 }

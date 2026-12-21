@@ -39,6 +39,17 @@ until it is, and the resolution says so in `adjustments`.
 `phone` and `email` come from the workspace's company details (Settings,
 General), and print nothing until it fills them in. The title face and large print come with M8 (WHIT-786).
 
+### Form printouts
+
+The theme's `form` options decide how form responses print: Settings, Document
+themes, Form printouts, with a live preview. They can follow an organisation's
+own paper form (official header, boxed title, office box, a bordered grid of
+questions, control lines, stamp, serif type and a QR code on every page). With the
+official header, the approval certificate, the editor's documents and screen
+prints take the same page; control lines and the stamp are set for each document
+alone, under Details of one document. All
+options: `docs/design/handoff/print/FORM-PRINTOUTS.md`.
+
 ## Published means frozen
 
 Publishing a template stores its resolved theme with the version. Printing the

@@ -113,7 +113,7 @@ export default function PaymentPage({ params }: { params: Promise<{ id: string }
         </Fact>
         {payment.direction !== 'transfer' && payment.contact_id && (
           <Fact label={payment.direction === 'out' ? t('money.column.supplier', 'Supplier') : t('money.form.customer', 'Customer')}>
-            <Link href={`/contacts/${payment.contact_id}`} className="text-primary hover:underline">
+            <Link href={`/contacts/${payment.contact_id}`} className="text-link hover:underline">
               <UserText>{payment.contact_name ?? ''}</UserText>
             </Link>
           </Fact>
@@ -150,7 +150,7 @@ export default function PaymentPage({ params }: { params: Promise<{ id: string }
               {(payment.allocations ?? []).map((a) => (
                 <li key={a.id} className="flex min-h-12 items-center justify-between gap-3">
                   <span>
-                    <Link href={`/money/${payment.direction === 'out' ? 'bills' : 'invoices'}/${a.invoice_id}`} className="text-primary hover:underline">
+                    <Link href={`/money/${payment.direction === 'out' ? 'bills' : 'invoices'}/${a.invoice_id}`} className="text-link hover:underline">
                       <bdi dir="ltr" className="font-mono">
                         {a.invoice_number ?? ''}
                       </bdi>

@@ -49,6 +49,8 @@ final class RouteLeftOut
             $stmt = $this->db->prepare(
                 'SELECT left_out FROM document_route_steps
                   WHERE tenant_id = :tenant_id AND route_id = :route_id AND left_out IS NOT NULL
+                    -- WHIT-1712: a stage that collects opinions is not printed at all.
+                    AND opinion_role_id IS NULL
                   ORDER BY position ASC'
             );
             $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);

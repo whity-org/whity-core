@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\RouteTemplate;
 
+use Whity\Core\Document\Routing\RouteStepOpinions;
+
 /**
  * The wire shape of a route template (#1027).
  *
@@ -119,6 +121,7 @@ final class RouteTemplatePresenter
             'exclude_named_in' => $step['exclude_named_in'] ?? [],
             'canvas_x' => $step['canvas_x'],
             'canvas_y' => $step['canvas_y'],
-        ];
+            // WHIT-1712: whose opinion may be asked here, and whether one act settles it for all.
+        ] + RouteStepOpinions::of($step);
     }
 }

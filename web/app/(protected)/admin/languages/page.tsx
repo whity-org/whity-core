@@ -139,7 +139,7 @@ export default function LanguagesPage() {
         <button
           type="button"
           onClick={() => openRecord(language)}
-          className="text-start font-medium text-primary underline-offset-4 hover:underline"
+          className="text-start font-medium text-link underline-offset-4 hover:underline"
         >
           {language.name}
         </button>

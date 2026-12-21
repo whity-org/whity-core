@@ -196,6 +196,7 @@ final class CoreApiSchemas
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
+            RemoteApiSchemas::routes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -550,6 +551,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('New access-token cookie set; body carries status:success', 'RefreshResponse'),
                     401 => self::errorResponse('Missing, invalid, expired, or revoked refresh token'),
+                    409 => self::errorResponse('Another request renewed this session first; retry once with the cookie now held (body has retry: true)'),
                     429 => self::errorResponse('Too many attempts'),
                 ],
             ],
@@ -1731,12 +1733,55 @@ final class CoreApiSchemas
                     422 => self::errorResponse('The form is not published, or asks what members cannot answer'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/forms/{id:\d+}/route-moves', 'forms:manage', [
+                'summary' => 'Move forms already sent to another route',
+                'description' => 'Shows what would move unless `apply` is true, and then moves only the responses it '
+                    . 'names. Each starts at the new route\'s first step; one waiting for changes from the person who '
+                    . 'sent it goes on waiting for them. The old route stays in the record. Nobody is notified or '
+                    . 'emailed. Finished, withdrawn and finalising responses never move. Needs forms:read as well.',
+                'tags' => ['forms'],
+                'request' => 'FormRouteMoveRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What moved, or what would', 'FormRouteMoveResponse'),
+                    404 => self::errorResponse('Form not found'),
+                    422 => self::errorResponse('No route chosen, or no response named to move'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('DELETE', '/api/forms/{id:\d+}/member-access', 'forms:manage', [
                 'summary' => 'Stop members filling in this form',
                 'description' => 'Idempotent. Submissions already made are untouched.',
                 'tags' => ['forms'],
                 'responses' => [
                     200 => self::jsonResponse('The form', 'FormResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
+            [
+                'method' => 'POST',
+                'path' => '/api/me/forms/{id:\d+}/guided-test',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Which version of a form the caller fills in, while it tests the guided way',
+                    'description' => 'The first call gives the caller a version, which they keep on every device. '
+                        . 'Later calls say where they are and how long the page was in use; no answer is sent. '
+                        . 'Somebody with unsent answers from before keeps the normal form and is not counted.',
+                    'tags' => ['forms'],
+                    'request' => 'FormGuidedRunReport',
+                    'responses' => [
+                        200 => self::jsonResponse('The version to show, or null when there is no test', 'FormGuidedRunResponse'),
+                        404 => self::errorResponse('Not available to this caller'),
+                        422 => self::errorResponse('Malformed'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/guided-test', 'forms:read', [
+                'summary' => 'What a form\'s test of the guided way shows so far',
+                'description' => 'Both versions side by side, by the version each person was given. '
+                    . '`conclusion` names a faster one only with enough finished forms and a clear difference.',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The results', 'FormGuidedTestResponse'),
                     404 => self::errorResponse('Form not found'),
                 ] + self::authErrors(),
             ]),
@@ -1777,14 +1822,15 @@ final class CoreApiSchemas
                 'schema' => [
                     'summary' => 'Save the caller\'s unsent answers',
                     'description' => 'Not validated, because half-finished answers are what a draft is. '
-                        . 'Staff questions, file answers and unknown keys are dropped. Sending the form '
-                        . 'deletes the draft.',
+                        . 'Staff questions and unknown keys are dropped. A file answer is kept only if each '
+                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). Sending the '
+                        . 'form deletes the draft.',
                     'tags' => ['forms'],
                     'request' => 'FormDraftSaveRequest',
                     'responses' => [
                         200 => self::jsonResponse('The saved draft', 'FormDraftResponse'),
                         404 => self::errorResponse('Not available to this caller'),
-                        422 => self::errorResponse('Malformed, or larger than 256 KB'),
+                        422 => self::errorResponse('Malformed, larger than 256 KB, or a file that is not the caller\'s unsent upload on this form'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -2098,6 +2144,27 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'POST',
+                'path' => '/api/public/forms/{slug}/guided-test',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Which version of a public form a visitor fills in, while it tests the guided way (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'As POST /api/v1/me/forms/{id}/guided-test, for somebody with no account: a random '
+                        . 'first-party cookie keeps their version on this device. Null when there is no test.',
+                    'tags' => ['forms'],
+                    'request' => 'FormGuidedRunReport',
+                    'responses' => [
+                        200 => self::jsonResponse('The version to show, or null', 'FormGuidedRunResponse'),
+                        401 => self::errorResponse('This form asks people to sign in'),
+                        404 => self::errorResponse('No publicly-open form is served at this address'),
+                        422 => self::errorResponse('Malformed'),
+                        429 => self::errorResponse('Too many attempts from this address'),
+                        503 => self::errorResponse('Temporarily unavailable'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
                 'path' => '/api/public/forms/{slug}/submissions',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -2185,6 +2252,29 @@ final class CoreApiSchemas
                         'A malformed or duplicate key, an unknown kind or prefill source, a '
                         . 'choice-bearing field with no choices, or an invalid validation pattern'
                     ),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/suggestions', 'forms:read', [
+                'summary' => 'The suggested answers of a form in the guided way',
+                'description' => 'By field key, as the PUT takes them, with a warning for each that would leave '
+                    . 'required questions unasked (WHIT-1710).',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The suggestions', 'FormSuggestionsResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/forms/{id:\d+}/suggestions', 'forms:manage', [
+                'summary' => 'Set all the suggested answers of a form',
+                'description' => 'Replaces them for the whole form; a question left out has none. The questions, the '
+                    . 'form\'s version, drafts and submissions stay as they are.',
+                'tags' => ['forms'],
+                'request' => 'FormSuggestionsRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The suggestions as saved', 'FormSuggestionsResponse'),
+                    404 => self::errorResponse('Form not found'),
+                    409 => self::errorResponse('The form is archived'),
+                    422 => self::errorResponse('A key that is not on the form, or a suggestion its question would not take'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('PUT', '/api/forms/{id:\d+}/fields', 'forms:manage', [
@@ -3800,6 +3890,21 @@ final class CoreApiSchemas
                         'The renderer state, with a plain sentence and the exact fix when it is not ready',
                         'PlatformRendererResponse'
                     ),
+                ] + self::authErrors(),
+            ]),
+            // WHIT-587: the update pre-flight. Read-only; nothing is applied.
+            self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
+                'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
+                'tags' => ['platform-ops'],
+                'parameters' => [
+                    self::queryParam('target', 'string', 'The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream.'),
+                ],
+                'responses' => [
+                    200 => self::jsonResponse(
+                        'The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast',
+                        'PlatformUpdatePreflightResponse'
+                    ),
+                    422 => self::errorResponse('`target` is not a MAJOR.MINOR.PATCH version'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/platform/version/latest', 'settings:manage', [
@@ -5427,17 +5532,44 @@ final class CoreApiSchemas
                 'open_count' => self::int(),
                 'done_count' => self::int(),
                 'url' => self::str(),
+                'archived_at' => array_merge(self::str(), ['description' => 'When the board was archived. Only on an archived board.']),
             ], ['id', 'slug', 'name', 'url']),
             'TaskBoardsResponse' => self::dataEnvelope(self::object([
+                'archived_included' => array_merge(self::bool(), ['description' => 'Only when `include_archived=true` was asked for: whether archived boards are in the list. false when this Taskaat cannot list them yet.']),
                 'boards' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskBoardSummary']],
             ], ['boards'])),
-            'TaskBoardResponse' => self::dataEnvelope(self::object([
-                'project' => self::object(['id' => self::str(), 'slug' => self::str(), 'prefix' => self::str(true), 'name' => self::str()], ['id', 'slug', 'name']),
+            'TaskBoardResponse' => self::dataEnvelope(['$ref' => '#/components/schemas/TaskBoard']),
+            'TaskBoard' => self::object([
+                'project' => self::object(['id' => self::str(), 'slug' => self::str(), 'prefix' => self::str(true), 'name' => self::str(), 'archived_at' => array_merge(self::str(), ['description' => 'When the board was archived. Only on an archived board.'])], ['id', 'slug', 'name']),
                 'columns' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'title' => self::str()], ['id', 'title'])],
                 'sections' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str()], ['id', 'name'])],
                 'labels' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'color' => self::str(true)], ['id', 'name'])],
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
-            ], ['project', 'columns', 'tasks'])),
+            ], ['project', 'columns', 'tasks']),
+            'TaskBoardCreateRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+                'prefix' => array_merge(self::str(), ['description' => 'The short id prefix of the board\'s tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out.']),
+            ], ['name']),
+            'TaskBoardUpdateRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+                'prefix' => array_merge(self::str(), ['description' => '2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids.']),
+                'archived' => array_merge(self::bool(), ['description' => 'true archives the board, false brings it back. A Taskaat that cannot archive boards yet answers 501.']),
+            ], []),
+            'TaskSectionRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+            ], ['name']),
+            'TaskSectionResponse' => self::dataEnvelope(self::object([
+                'section' => self::object(['id' => self::str(), 'name' => self::str()], ['id', 'name']),
+                'board' => ['$ref' => '#/components/schemas/TaskBoard'],
+            ], ['section', 'board'])),
+            'TaskDeletedResponse' => self::dataEnvelope(self::object([
+                'deleted' => self::bool(),
+                'task' => array_merge(self::str(), ['description' => 'The task as it was asked for.']),
+            ], ['deleted', 'task'])),
+            'TaskBoardCreatedResponse' => self::dataEnvelope(self::object([
+                'created' => self::bool(),
+                'board' => array_merge(['$ref' => '#/components/schemas/TaskBoardSummary'], ['nullable' => true, 'description' => 'The new board, or null when the list did not show it yet.']),
+            ], ['created'])),
             'TaskListResponse' => self::dataEnvelope(self::object([
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
                 'next_cursor' => self::str(true),
@@ -5482,15 +5614,44 @@ final class CoreApiSchemas
                 'due_date' => array_merge(self::str(), ['description' => 'YYYY-MM-DD.']),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
+                'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). The new task carries them. A label the board does not have answers 422 with code `taskaat_unknown_label`, and a Taskaat that cannot set labels yet answers 501; neither creates the task.']),
             ], ['board', 'title']),
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
+                'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
                 'due_date' => self::str(),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
+                'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). Replaces the task\'s labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501.']),
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
+            'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
+            'TaskChecklistUpdateRequest' => self::object([
+                'text' => self::str(),
+                'done' => self::bool(),
+            ], []),
+            'TaskCommentRequest' => self::object(['body' => self::str()], ['body']),
+            'TaskMoveRequest' => self::object([
+                'board' => array_merge(self::str(), ['description' => 'The destination board of this workspace: a Taskaat project prefix, slug or id.']),
+                'section' => array_merge(self::str(), ['description' => 'A section id on the destination board. Without it the task lands with no section.']),
+                'column' => ['type' => 'string', 'enum' => ['todo', 'doing']],
+            ], ['board']),
+            'TaskActivityEntry' => array_merge(self::object([
+                'id' => self::str(),
+                'type' => array_merge(self::str(), ['description' => 'What kind of entry it is, like `progress`, `question` or `result`. A comment is `progress`.']),
+                'body' => self::str(),
+                'actor' => array_merge(self::str(true), ['description' => 'The name of whoever wrote it.']),
+                'author_recorded' => array_merge(self::bool(), ['description' => 'false when the entry has no author of its own and `actor` is the one who opened its session. Absent when Taskaat answers without entry details.']),
+                'created_at' => array_merge(self::str(true), ['description' => 'When it was written. null when this Taskaat does not say; `session_opened_at` is then the nearest time known.']),
+                'session_id' => self::str(),
+                'session_opened_at' => self::str(true),
+                'session_state' => self::str(true),
+            ], ['id', 'type', 'body', 'actor', 'created_at']), ['additionalProperties' => true]),
+            'TaskActivityResponse' => self::dataEnvelope(array_merge(self::object([
+                'activity' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskActivityEntry']],
+                'has_more' => array_merge(self::bool(), ['description' => 'Whether older entries were left out. The newest 100 are returned.']),
+            ], []), ['additionalProperties' => true, 'description' => 'The task\'s activity thread, newest first.'])),
             'TaskReviewRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['accept', 'send_back']],
                 'note' => array_merge(self::str(), ['description' => 'Required to send back: what to change.']),
@@ -5728,7 +5889,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -5750,7 +5911,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'client_id', 'issuer']),
             // All fields optional — a partial patch. Sending `client_secret`
@@ -5765,7 +5926,7 @@ final class CoreApiSchemas
                 'scopes' => self::str(),
                 'domain' => self::str(true),
                 'enabled' => self::bool(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], []),
             // Public login-screen shape — only the safe display fields.
@@ -5775,7 +5936,7 @@ final class CoreApiSchemas
             'SsoProvider' => self::object([
                 'provider_key' => self::str(),
                 'display_name' => self::str(),
-                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name.'],
+                'display_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'WHIT-1595: the provider\'s name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name.'],
                 'icon_url' => ['type' => 'string', 'nullable' => true, 'description' => 'WHIT-1595: the provider\'s own icon, an https address or a path on this site; null for the built-in icon.'],
             ], ['provider_key', 'display_name', 'display_names', 'icon_url']),
             // WHIT-1168: `password_sign_in` false = the server signs people in
@@ -5791,8 +5952,23 @@ final class CoreApiSchemas
             'DesktopPluginCatalogueEntry' => self::object([
                 'name' => self::str(),
                 'latestVersion' => self::str(),
+                'moduleDefault' => ['type' => 'string', 'nullable' => true, 'enum' => [...\Whity\Core\Settings\SettingsRegistry::DESKTOP_MODULE_STARTS, null], 'description' => "WHIT-1699: where the caller's workspace starts this module's own work on a computer, until the person there chooses. Null when the workspace never set one."],
                 'versions' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopPluginVersion')],
-            ], ['name', 'latestVersion', 'versions']),
+            ], ['name', 'latestVersion', 'moduleDefault', 'versions']),
+            // WHIT-1699: Settings › Desktop app.
+            'DesktopModuleStart' => self::object([
+                'name' => self::str(),
+                'label' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What people read, per language code; the plugin name when it declares none.'],
+                'start' => ['type' => 'string', 'nullable' => true, 'enum' => [...\Whity\Core\Settings\SettingsRegistry::DESKTOP_MODULE_STARTS, null], 'description' => "Null for the app's own default, Ask first."],
+            ], ['name', 'label', 'start']),
+            'DesktopModuleSettingsResponse' => self::object([
+                'data' => self::object([
+                    'modules' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopModuleStart')],
+                ], ['modules']),
+            ], ['data']),
+            'DesktopModuleSettingsRequest' => self::object([
+                'modules' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'nullable' => true, 'enum' => [...\Whity\Core\Settings\SettingsRegistry::DESKTOP_MODULE_STARTS, null]], 'description' => "Plugin name => where it starts, or null for the app's own default. A module left out keeps its setting; a name that is not one of the workspace's desktop modules is ignored."],
+            ], ['modules']),
             'DesktopPluginCatalogueResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopPluginCatalogueEntry')],
             ], ['data']),
@@ -5813,6 +5989,8 @@ final class CoreApiSchemas
                 'sign_up' => self::object([
                     'workspace' => self::bool(),
                     'join_slug' => self::str(true),
+                    'domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'The public list of email domains the sign-in page\'s workspace takes sign-ups from; empty when any address, or none, is taken.'],
+                    'email_code' => self::bool() + ['description' => 'A newcomer\'s emailed code from the sign-in page creates their account in that workspace.'],
                 ], ['workspace', 'join_slug']),
                 'email_code' => self::bool() + ['description' => 'Whether people may sign in with an emailed code (WHIT-1617).'],
                 'bot_check' => ['type' => 'object', 'nullable' => true, 'description' => 'The check to show before asking for a code; null when there is none.', 'properties' => [
@@ -5829,6 +6007,7 @@ final class CoreApiSchemas
                 'challenge' => self::str() + ['description' => 'Send it back with the code.'],
                 'expires_in' => self::int(),
                 'message' => self::str(),
+                'outside_domains' => self::bool() + ['description' => 'From the sign-in page: the address\'s domain is not one the site\'s workspace takes sign-ups from. Says nothing about whether it has an account.'],
             ], ['challenge', 'expires_in', 'message'])),
             'EmailCodeVerifyRequest' => self::object([
                 'challenge' => self::str(),
@@ -7305,6 +7484,11 @@ final class CoreApiSchemas
                 'inputs' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteStepInput')],
                 // WHIT-1018: the subject's people questions whose answers this step leaves out.
                 'exclude_named_in' => ['type' => 'array', 'items' => ['type' => 'string']],
+                // WHIT-1712: whose opinion a person holding this may ask, how long it is
+                // given, and whether the first person to act settles it for everybody.
+                'opinion_role_id' => self::int(true),
+                'opinion_days' => ['type' => 'integer'],
+                'first_act_closes' => self::bool(),
                 // #1037. HOW MANY TIMES A REJECTION HAS SENT THE DOCUMENT BACK
                 // FROM HERE. A backwards reject edge - "to the author, to fix" -
                 // is the most common approval design there is, and nothing
@@ -7350,6 +7534,7 @@ final class CoreApiSchemas
                 // afterwards cannot change a circulation already under way.
                 'template_id' => self::int(true),
                 'template_name' => self::str(true),
+                'superseded_by_route_id' => self::int(true) + ['description' => 'The route the office moved this one to. It decides nothing any more; its trail stays.'],
                 'created_at' => self::str(),
                 'steps' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteStep')],
                 'edges' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteEdge')],
@@ -7453,6 +7638,11 @@ final class CoreApiSchemas
                         'inputs' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteStepInput'), 'maxItems' => 5],
                         // WHIT-1018.
                         'exclude_named_in' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 10, 'description' => "The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this step leaves out: not asked, not counted in the quorum, not printed among the approvals."],
+                        // WHIT-1712: whose opinion a person holding this may ask, how long it is
+                        // given, and whether the first person to act settles it for everybody.
+                        'opinion_role_id' => self::int(true),
+                        'opinion_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
+                        'first_act_closes' => self::bool(),
                         // WHIT-922: `sign` makes the step a signing step, answered
                         // by signing or declining. Its quorum is `all` (the
                         // default) or `any`; it takes no edges.
@@ -9314,6 +9504,11 @@ final class CoreApiSchemas
                 'inputs' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteStepInput'), 'maxItems' => 5],
                 // WHIT-1018: people named in these questions are left out at this stage.
                 'exclude_named_in' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 10, 'description' => "The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this stage leaves out: not asked, not counted in the quorum, not printed among the approvals."],
+                // WHIT-1712: whose opinion a person holding this may ask, how long it is
+                // given, and whether the first person to act settles it for everybody.
+                'opinion_role_id' => self::int(true),
+                'opinion_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
+                'first_act_closes' => self::bool(),
                 'canvas_x' => self::int(),
                 'canvas_y' => self::int(),
                 // NOT in the required list, unlike `DocumentRouteStep` above.
@@ -10044,11 +10239,29 @@ final class CoreApiSchemas
                 ], ['key', 'type', 'overridable', 'label', 'labelAr'])],
                 'form' => ['type' => 'object', 'description' => 'The Form printouts tab (design 3.4): the entitlement that unlocks it, whether this workspace holds it (allowed), each option with its standard value and English and Arabic labels, the footer parts and the marks limit.'],
             ], ['tokens']),
+            // #2864: what a blocks screen showed, in the print vocabulary the
+            // web app turns each visible block into. Checked in full by
+            // ScreenSnapshotPrinter::errors(); the parts stay open here so the
+            // two cannot drift into disagreeing about a shape.
+            'ScreenPrintRequest' => self::object([
+                'lang' => ['type' => 'string', 'enum' => ['en', 'ar'], 'description' => 'The language the screen was shown in; Arabic prints right to left.'],
+                'selections' => [
+                    'type' => 'array',
+                    'description' => 'The values the screen\'s selectors hold, printed under the header.',
+                    'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value']),
+                ],
+                'content' => [
+                    'type' => 'array',
+                    'description' => 'What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300).',
+                    'items' => ['type' => 'object', 'additionalProperties' => true],
+                ],
+            ], ['content']),
             'FormPrintoutPreviewRequest' => self::object([
                 'form' => ['type' => 'object', 'description' => 'Unsaved `form` options (FormPrintoutStyle) to preview.'],
                 'letterhead' => ['type' => 'object', 'description' => 'Unsaved letterhead options, `layout` among them.'],
                 'accent' => self::str() + ['pattern' => '^#[0-9A-Fa-f]{6}$', 'description' => 'An unsaved print colour.'],
                 'submissionId' => self::int() + ['description' => 'The response to print. Left out, the workspace’s latest.'],
+                'formKey' => self::str() + ['description' => 'Print this form’s latest response instead of the workspace’s (WHIT-1708).'],
                 'lang' => ['type' => 'string', 'enum' => ['en', 'ar'], 'description' => 'The printout’s language. Left out, the language of the person who sent it.'],
             ], []),
             'DocumentThemeUsage' => self::object([
@@ -10713,7 +10926,13 @@ final class CoreApiSchemas
                 // the form can open the final document.
                 'final_template_id' => self::int(true),
                 'final_document_to_applicant' => self::bool(),
+                // WHIT-1713: what the form writes to the person who sent it.
+                'sent_back_email' => self::bool(),
+                'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
+                // WHIT-1707: the guided way on this form; null follows the workspace.
+                'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES],
+                'guided_share' => self::int(),
                 // 64 hex characters — 256 bits from a CSPRNG. It is the ONLY
                 // credential the public endpoints have, so treat it as one: it is
                 // returned to tenant members (who must be able to hand the link
@@ -10784,6 +11003,7 @@ final class CoreApiSchemas
                 'section_key' => self::str(true),
                 'position' => self::int(),
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition'),
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true],
                 'multi_valued' => self::bool(),
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -10805,6 +11025,47 @@ final class CoreApiSchemas
                 'required' => ['field'],
                 'additionalProperties' => false,
             ],
+            // WHIT-1710: see Whity\Core\Form\AnswerSuggestions.
+            'FormFieldSuggestions' => self::object([
+                'suggest' => ['type' => 'array', 'maxItems' => 10, 'items' => SchemaBuilder::ref('FormSuggestedAnswer'), 'description' => 'The first that applies and has something to say is filled in, marked as a suggestion.'],
+                'quick' => ['type' => 'array', 'maxItems' => 8, 'items' => SchemaBuilder::ref('FormQuickAnswer')],
+                'own_answer' => self::bool() + ['description' => 'The person must answer this themselves, so nothing may be suggested. Files, signatures and tick boxes always are.'],
+            ], []) + ['description' => 'What the guided way suggests for this question (WHIT-1710).'],
+            'FormSuggestedAnswer' => self::object([
+                'value' => ['description' => 'This answer.'],
+                'date' => SchemaBuilder::ref('FormSuggestedDate'),
+                'account' => ['type' => 'string', 'enum' => \Whity\Core\Form\PrefillSource::backed(), 'description' => 'A detail from the person\'s account.'],
+                'answer' => self::str() + ['description' => 'The answer to another question, by its key.'],
+                'last_submission' => ['type' => 'boolean', 'enum' => [true], 'description' => 'What this person sent from this form last time.'],
+                'when' => ['type' => 'array', 'maxItems' => 10, 'items' => SchemaBuilder::ref('FormFieldCondition'), 'description' => 'Only while all of these hold.'],
+            ], []) + ['description' => 'Exactly one of value, date, account, answer and last_submission.'],
+            'FormSuggestedDate' => self::object([
+                'from' => self::str() + ['description' => '`today`, or the key of another date question, which this one then follows until the person changes it.'],
+                'years' => self::int(),
+                'months' => self::int(),
+                'days' => self::int(),
+            ], ['from']),
+            'FormQuickAnswer' => self::object([
+                'label' => self::localizedText(),
+                'text' => self::localizedText() + ['description' => 'Put in by a tap. Three underscores in a row are a blank the person must fill in.'],
+                'date' => SchemaBuilder::ref('FormSuggestedDate'),
+            ], []) + ['description' => 'A text or a date, with an optional short label.'],
+            'FormPageSuggestions' => self::object([
+                'rules' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSuggestedAnswer')],
+                'quick' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormQuickAnswer')],
+            ], ['rules', 'quick']),
+            'FormSuggestionsRequest' => self::object([
+                'fields' => ['type' => 'object', 'additionalProperties' => SchemaBuilder::ref('FormFieldSuggestions'), 'description' => 'By field key. A question left out has none.'],
+                'check' => self::bool() + ['description' => 'True to be told what would be saved, and save nothing.'],
+            ], ['fields']),
+            'FormSuggestionsResponse' => self::dataEnvelope(self::object([
+                'fields' => ['type' => 'object', 'additionalProperties' => SchemaBuilder::ref('FormFieldSuggestions')],
+                'warnings' => ['type' => 'array', 'items' => self::object([
+                    'field_key' => self::str(),
+                    'value' => ['nullable' => true, 'description' => 'The suggested answer, or null when it is known only once somebody fills the form in.'],
+                    'hides' => ['type' => 'array', 'items' => self::str(), 'description' => 'Required questions it would leave unasked.'],
+                ], ['field_key', 'hides'])],
+            ], ['fields', 'warnings'])),
             'FormFieldColumn' => self::object([
                 'key' => self::str(),
                 'type' => ['type' => 'string', 'enum' => ['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'profile_ref'], 'description' => 'What the cell holds. profile_ref is a person, checked against the workspace like a person question.'],
@@ -10815,6 +11076,7 @@ final class CoreApiSchemas
             'FormFieldOption' => self::object([
                 'value' => self::name(nonEmpty: true),
                 'label' => self::localizedText(),
+                'icon' => ['type' => 'string', 'enum' => \Whity\Core\Form\GuidedMode::ICONS, 'description' => 'The icon the guided way shows on this choice (WHIT-1688). Optional.'],
             ], ['value', 'label']),
             // Every rule is optional and unknown keys are DROPPED on write rather
             // than stored: a rule nothing enforces is a promise on the row that no
@@ -10830,6 +11092,9 @@ final class CoreApiSchemas
                 'maxRows' => self::int() + ['description' => 'Most rows a repeating question takes, up to 200.'],
                 'maxWords' => self::int() + ['description' => 'A long answer limit in words, 1 to 20000. Refused on submit above it; printed as "142 of 300 words" (WHIT-1164).'],
                 'printGroup' => ['description' => 'Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164).'],
+                'printLabel' => ['description' => 'The question as a printout words it, as text or {en, ar}, when an official form says it another way than the screen (WHIT-1708).'],
+                'printHelp' => ['description' => 'The guidance a printout shows instead of the help text, as text or {en, ar}. Empty prints none (WHIT-1708).'],
+                'printOff' => ['type' => 'boolean', 'description' => 'True leaves the question and its answer off the printout (WHIT-1708).'],
             ], []),
             // DERIVED from the fields' `section_key`, never stored. There is no
             // `form_sections` table, so a section cannot exist with no fields and
@@ -10985,7 +11250,11 @@ final class CoreApiSchemas
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
+                'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
+                'approved_email' => self::localizedText() + ['nullable' => true, 'description' => 'The workspace\'s own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence.'],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Questions, by key, accepted as staying out of the final document. Emptied when the template changes.'],
+                'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES, 'description' => 'The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.'],
+                'guided_share' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 99, 'description' => 'In a test, how many of every 100 people start in the guided way. People already given a version keep it.'],
             ], []) + ['minProperties' => 1],
             'FormFieldCreateRequest' => self::object([
                 'field_key' => [
@@ -11009,6 +11278,7 @@ final class CoreApiSchemas
                 'prefill_source' => self::str(true) + ['description' => 'Fill the field in advance from the submitter\'s profile; sources are listed in the field list\'s `meta.prefill_sources`.'],
                 'section_key' => self::name() + ['description' => 'Section to group the field under; fields sharing a key form one section.'],
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition') + ['description' => 'Show this question only when another answer matches; null means always.'],
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true, 'description' => 'Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off.'],
                 // Absent means the server appends it after the current maximum.
                 'position' => self::int() + ['description' => 'Position in the form; omitted appends it at the end.'],
             ], ['field_key', 'field_type', 'label']),
@@ -11039,6 +11309,7 @@ final class CoreApiSchemas
                 'prefill_source' => self::str(true) + ['description' => 'Profile detail to prefill from; null for none.'],
                 'section_key' => self::name() + ['description' => 'Section to group the field under.'],
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition') + ['description' => 'Show this question only when another answer matches; null means always.'],
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true, 'description' => 'Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off.'],
                 'position' => self::int() + ['description' => 'New position in the form.'],
             ], []) + ['minProperties' => 1],
             // `prefill` is keyed by FIELD KEY, not by source: two fields may name
@@ -11060,6 +11331,9 @@ final class CoreApiSchemas
                     ], ['field_key', 'source', 'reason']),
                 ],
                 'accepts_submissions' => self::bool(),
+                'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
+                'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
+                'suggestions' => self::pageSuggestions(),
             ], ['form', 'fields', 'sections', 'prefill', 'accepts_submissions'])),
             'FormSubmissionCreateRequest' => self::object([
                 // Answers keyed by field key. Values are typed per the field's
@@ -11124,6 +11398,9 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
+                'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
+                'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
+                'suggestions' => self::pageSuggestions(),
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 'email_code' => self::bool() + ['description' => 'When true, the page signs people in with an email address and a six-digit code (WHIT-1617).'],
@@ -11228,11 +11505,92 @@ final class CoreApiSchemas
                     ], ['value', 'count'])],
                 ], ['field_key', 'field_type', 'label', 'answered', 'options'])],
             ], ['total', 'truncated', 'per_week', 'routing', 'questions'])),
+            // WHIT-1707: the guided way as a test. No answer has a place in it.
+            'FormGuidedRunReport' => self::object([
+                'version' => ['type' => 'string', 'enum' => ['guided', 'normal'], 'description' => 'The version on screen once the person has switched. Left out on the first report, which asks for one.'],
+                'section' => self::str(true) + ['description' => 'The section they are on, by key; null for questions in no section.'],
+                'review' => self::bool() + ['description' => 'They are on the last step, checking their answers.'],
+                'active_seconds' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How long the page was in use since the last report. No more than the time that has passed is kept.'],
+                'started' => self::bool() + ['description' => 'They have answered something.'],
+                'editing' => self::bool() + ['description' => 'They are changing something already sent, so they are not counted.'],
+                'suggestions_kept' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How many suggested answers they are sending as suggested (WHIT-1710).'],
+                'suggestions_changed' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How many they changed or cleared.'],
+            ], []),
+            'FormRouteMoveRequest' => self::object([
+                'route_template_id' => self::int() + ['description' => 'The route to move to. The form\'s own when left out.'],
+                'submission_ids' => ['type' => 'array', 'items' => self::int(), 'maxItems' => 100, 'description' => 'The responses to look at or move. Every open one when left out of a preview; required to move.'],
+                'apply' => self::bool() + ['description' => 'True moves them. False, the default, only shows what would happen.'],
+            ], []),
+            'FormRouteMoveItem' => self::object([
+                'submission_id' => self::int(),
+                'reference' => self::str(true),
+                'from' => self::str(true) + ['description' => 'The name of the route it is on.'],
+                'from_step' => self::str(true),
+                'to_step' => self::str(true) + ['description' => 'Where it starts on the new route.'],
+                'people' => self::int() + ['description' => 'How many people get it there.'],
+                'waits_for_sender' => self::bool() + ['description' => 'It was waiting for changes from the person who sent it, and still is.'],
+                'can_move' => self::bool() + ['description' => 'Or was moved, when applied.'],
+                'reason' => ['type' => 'string', 'nullable' => true, 'enum' => ['not_found', 'withdrawn', 'no_route', 'has_document', 'several_routes', 'finalising', 'finished', 'same_route', 'nobody', 'template'], 'description' => 'Why it stays.'],
+                'message' => self::str(true) + ['description' => 'What is wrong with the route, when that is why.'],
+            ], ['submission_id', 'reference', 'from', 'from_step', 'to_step', 'people', 'waits_for_sender', 'can_move', 'reason', 'message']),
+            'FormRouteMoveResponse' => self::dataEnvelope(self::object([
+                'applied' => self::bool(),
+                'route_template_id' => self::int(),
+                'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormRouteMoveItem')],
+                'left' => self::int() + ['description' => 'Open responses past the first 100, not looked at yet.'],
+            ], ['applied', 'route_template_id', 'items', 'left'])),
+            'FormGuidedRunResponse' => self::dataEnvelope(self::object([
+                'version' => ['type' => 'string', 'nullable' => true, 'enum' => ['guided', 'normal'], 'description' => 'The version to show; null when the form is not testing.'],
+            ], ['version'])),
+            'FormGuidedVersionResults' => self::object([
+                'opened' => self::int(),
+                'started' => self::int(),
+                'finished' => self::int(),
+                'finished_share' => ['type' => 'number', 'nullable' => true] + ['description' => 'Finished out of started, 0 to 1; null when nobody started.'],
+                'median_active_seconds' => self::int(true) + ['description' => 'Of those who finished: time the page was in use, leaving out breaks.'],
+                'median_elapsed_seconds' => self::int(true) + ['description' => 'Of those who finished: from first opening the form to sending it.'],
+                'switched' => self::int(),
+                'switched_share' => ['type' => 'number', 'nullable' => true],
+                'finished_in_other' => self::int() + ['description' => 'Finished in the version they were not given.'],
+                'stopped' => self::int() + ['description' => 'Started, never sent it, and quiet for a day.'],
+                'stopped_most_at' => ['nullable' => true] + self::object([
+                    'step' => self::int(),
+                    'review' => self::bool(),
+                    'title' => self::localizedText() + ['nullable' => true],
+                    'people' => self::int(),
+                ], ['step', 'review', 'people']),
+                'suggestions' => ['nullable' => true] + self::object([
+                    'forms' => self::int(),
+                    'kept' => self::int(),
+                    'changed' => self::int(),
+                    'kept_each' => ['type' => 'number'],
+                    'changed_each' => ['type' => 'number'],
+                ], ['forms', 'kept', 'changed', 'kept_each', 'changed_each']) + ['description' => 'Suggested answers kept and changed, over the forms sent with any (WHIT-1710). Null when none were.'],
+            ], ['opened', 'started', 'finished', 'switched', 'finished_in_other', 'stopped']),
+            'FormGuidedTestResponse' => self::dataEnvelope(self::object([
+                'mode' => ['type' => 'string', 'enum' => \Whity\Core\Form\GuidedMode::MODES],
+                'share' => self::int(),
+                'since' => self::str(true),
+                'normal' => SchemaBuilder::ref('FormGuidedVersionResults'),
+                'guided' => SchemaBuilder::ref('FormGuidedVersionResults'),
+                'not_counted' => self::object(['already_started' => self::int(), 'staff' => self::int()], ['already_started', 'staff']),
+                'enough' => self::int() + ['description' => 'Finished forms each version needs before the two are compared.'],
+                'conclusion' => ['type' => 'string', 'enum' => ['too_few', 'no_clear_difference', 'guided_faster', 'normal_faster']],
+            ], ['mode', 'share', 'normal', 'guided', 'not_counted', 'enough', 'conclusion'])),
             'FormDraft' => self::object([
                 'form_id' => self::int(),
                 'data' => ['type' => 'object', 'additionalProperties' => true],
+                'suggested' => self::suggestedMarks(),
                 'step' => self::int(true),
                 'updated_at' => self::str(),
+                'files' => [
+                    'type' => 'object',
+                    'description' => 'Each attached file still held, by its upload reference (WHIT-1684).',
+                    'additionalProperties' => self::object([
+                        'filename' => self::str(true),
+                        'byte_size' => self::int(),
+                    ], ['filename', 'byte_size']),
+                ],
             ], ['form_id', 'data', 'updated_at']),
             'FormDraftResponse' => self::dataEnvelope(SchemaBuilder::ref('FormDraft') + ['nullable' => true]),
             'FormDraftListResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
@@ -11244,6 +11602,7 @@ final class CoreApiSchemas
             'FormDraftSaveRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The answers so far, keyed by field key.'],
                 'step' => self::int(true) + ['description' => 'Which step the person is on.'],
+                'suggested' => self::suggestedMarks(),
             ], ['data']),
             'MemberForm' => self::object([
                 'id' => self::int(),
@@ -11263,6 +11622,9 @@ final class CoreApiSchemas
                 'prefill' => ['type' => 'object', 'additionalProperties' => true],
                 'unresolved_prefill' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
                 'accepts_submissions' => self::bool(),
+                'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
+                'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
+                'suggestions' => self::pageSuggestions(),
             ], ['form', 'fields', 'sections', 'accepts_submissions'])),
             'FormSubmission' => self::object([
                 'id' => self::int(),
@@ -11403,7 +11765,65 @@ final class CoreApiSchemas
                     ],
                 ]],
                 'people' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Display names by profile id, for the people on these routes.'],
-            ], ['subject', 'routes', 'people'])),
+                // WHIT-1712.
+                'my_opinions' => ['type' => 'array', 'items' => SchemaBuilder::ref('MyRouteOpinion'), 'description' => 'What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people.'],
+            ], ['subject', 'routes', 'people', 'my_opinions'])),
+            // WHIT-1712: opinions a coordinator asks for.
+            'MyRouteOpinion' => self::object([
+                'id' => self::int(),
+                'route_id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'answered']],
+                'requested_by' => self::str() + ['description' => 'The name of whoever asked.'],
+                'requested_at' => self::str(),
+                'message' => self::str(true),
+                'due_at' => self::str(),
+                'late' => self::bool(),
+                'answered_at' => self::str(true),
+                'text' => self::str(true),
+            ], ['id', 'route_id', 'status', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'answered_at', 'text']),
+            'RouteOpinionPerson' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
+            'RouteOpinion' => self::object([
+                'id' => self::int(),
+                'reviewer' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
+                'requested_by' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
+                'requested_at' => self::str(),
+                'message' => self::str(true),
+                'due_at' => self::str(),
+                'late' => self::bool(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'answered', 'cancelled', 'moved_on'], 'description' => '`moved_on`: the submission left the step before an answer came.'],
+                'answered_at' => self::str(true),
+                'subject_version' => self::int(true) + ['description' => 'The version of the submission the reviewer had read.'],
+                'used' => self::bool() + ['description' => 'It went into an earlier send-back, so its note no longer changes.'],
+                'can_cancel' => self::bool(),
+                'can_decide' => self::bool(),
+                'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed'], 'nullable' => true],
+                'text' => self::str(true) + ['description' => 'The note as it stands; null when removed or not answered.'],
+                'history' => ['type' => 'array', 'description' => 'The original first, then every choice made about it. Entries are only ever added.', 'items' => self::object([
+                    'kind' => ['type' => 'string', 'enum' => ['original', 'kept', 'edited', 'removed']],
+                    'text' => self::str(true),
+                    'by' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
+                    'at' => self::str(),
+                ], ['kind', 'text', 'by', 'at'])],
+            ], ['id', 'reviewer', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'status', 'answered_at', 'subject_version', 'used', 'can_cancel', 'can_decide', 'decision', 'text', 'history']),
+            'RouteOpinionsResponse' => self::dataEnvelope(self::object([
+                'can_ask' => self::bool(),
+                'default_days' => self::int(),
+                'reviewers' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteOpinionPerson'), 'description' => 'Who may be asked now.'],
+                'opinions' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteOpinion')],
+                'undecided' => self::int() + ['description' => 'Answered opinions nobody kept, edited or removed yet.'],
+                'note' => self::str() + ['description' => 'The kept notes joined, to start the note to the applicant from.'],
+            ], ['can_ask', 'default_days', 'reviewers', 'opinions', 'undecided', 'note'])),
+            'RouteOpinionAskRequest' => self::object([
+                'reviewers' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 20],
+                'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'description' => "Days to answer in. The step's own number when absent."],
+                'message' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true],
+            ], ['reviewers']),
+            'RouteOpinionAnswerRequest' => self::object(['text' => ['type' => 'string', 'maxLength' => 4000]], ['text']),
+            'RouteOpinionNoteRequest' => self::object([
+                'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed']],
+                'text' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true, 'description' => 'The new wording, with `edited`.'],
+            ], ['decision']),
+            'RouteOpinionDoneResponse' => self::dataEnvelope(self::object(['ok' => self::bool()], ['ok'])),
             // WHIT-921: what a route's finalise step did.
             'RouteFinalisation' => self::object([
                 'step_id' => self::int(),
@@ -13032,6 +13452,13 @@ final class CoreApiSchemas
                     'type' => 'array',
                     'items' => ['type' => 'object', 'additionalProperties' => true],
                 ],
+                // #2864: present ONLY for screen='blocks' — whether the screen
+                // offers "Print or save as PDF" (POST /api/screens/{id}/print)
+                // and on which paper.
+                'print' => self::object([
+                    'printable' => self::bool(),
+                    'orientation' => ['type' => 'string', 'enum' => ['portrait', 'landscape']],
+                ], ['printable', 'orientation']),
             ], ['id', 'plugin', 'label', 'icon', 'group', 'order', 'screen', 'resource', 'action', 'embed', 'requiredPermission', 'capabilities', 'capabilityReasons']),
             // #951: one denied capability, explained for both audiences at once.
             // `code` is the stable machine discriminant the renderer keys its
@@ -13440,6 +13867,36 @@ final class CoreApiSchemas
                 'failure_reason' => self::str(true),
                 'detail' => self::str(true),
             ], ['status', 'update_available', 'repository', 'current_version']),
+
+            // GET /api/platform/version/preflight (WHIT-587). `status` is
+            // `ready` when there is a forecast; the other two carry only the
+            // versions and, for no_target, the release verdict that explains it.
+            'PlatformUpdatePreflightPlugin' => self::object([
+                'name' => self::str(),
+                'version' => self::str(),
+                'core_constraint' => self::str(),
+                'currently_loaded' => self::bool(),
+                'verdict' => ['type' => 'string', 'enum' => ['quarantined', 'unaffected']],
+                // Why, as data: `core_constraint`, `unparseable` or `dependency`
+                // (then `depends_on` names the plugin). Null when unaffected.
+                'cause' => self::str(true),
+                'depends_on' => self::str(true),
+                'reason' => self::str(true),
+            ], ['name', 'version', 'core_constraint', 'currently_loaded', 'verdict', 'cause', 'depends_on', 'reason']),
+            'PlatformUpdatePreflightResponse' => self::object([
+                'status' => ['type' => 'string', 'enum' => ['ready', 'no_target', 'not_an_upgrade']],
+                'current_version' => self::str(),
+                'target_version' => self::str(),
+                'target_source' => ['type' => 'string', 'enum' => ['latest', 'requested']],
+                'release_status' => self::str(true),
+                'release_url' => self::str(true),
+                'published_at' => self::str(true),
+                'deployment' => ['type' => 'string', 'enum' => ['image', 'source', 'unknown']],
+                'plugins' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformUpdatePreflightPlugin']],
+                'quarantine_count' => self::int(),
+                'sdk_checked' => self::bool(),
+                'runbook' => self::str(),
+            ], ['status', 'current_version']),
 
             // GET /api/instance/status (WC-instance-first-run)
             'InstanceStatusResponse' => self::object([
@@ -13869,6 +14326,7 @@ final class CoreApiSchemas
                 'logoWideDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The wide logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
+                'productName' => ['type' => 'string', 'description' => 'The installation\'s product name (the instance\'s site_name, else Whity): what {product} reads in every string. Never a workspace\'s own name.'],
                 // WHIT-1597: what the phone and desktop apps need before sign-in.
                 // On GET /api/branding only.
                 'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],
@@ -14136,7 +14594,25 @@ final class CoreApiSchemas
                 'kind' => ['type' => 'string', 'enum' => ['member', 'customer'], 'description' => '`customer` when a customer invited a colleague (team invitations).'],
             ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at']),
             'InvitationListResponse' => self::listEnvelope('InvitationItem'),
-            'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationItem')),
+            // Create and resend: the row, and what became of its email.
+            'InvitationSentItem' => self::object([
+                'id' => self::int(),
+                'email' => self::str(),
+                'role_id' => self::int(),
+                'role_name' => self::str(),
+                'ou_id' => self::int(true),
+                'status' => [
+                    'type' => 'string',
+                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'expired'],
+                ],
+                'expires_at' => self::str(),
+                'created_at' => self::str(),
+                'invited_by' => self::int(true),
+                'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
+                'delivery' => ['type' => 'string', 'enum' => ['sent', 'off', 'failed'], 'description' => '`sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend.'],
+                'link' => self::str() + ['description' => 'The accept link, only when `delivery` is `off`, to pass on by hand. Shown once.'],
+            ], ['id', 'email', 'role_id', 'role_name', 'status', 'expires_at', 'created_at', 'delivery']),
+            'InvitationItemResponse' => self::dataEnvelope(SchemaBuilder::ref('InvitationSentItem')),
             'InvitationRevokedResponse' => self::dataEnvelope(self::object([
                 'id' => self::int(),
                 'status' => ['type' => 'string', 'enum' => ['revoked']],
@@ -14673,7 +15149,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -14874,6 +15350,27 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => ['description' => 'The package zip; its SHA-256 is the catalogue\'s', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
                     404 => self::errorResponse('No such release'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/settings/desktop-modules', 'settings:read', [
+                'summary' => 'Where each desktop module starts on people\'s computers',
+                'tags' => ['settings'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s desktop modules', 'DesktopModuleSettingsResponse'),
+                    404 => self::errorResponse('No workspace is open'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/settings/desktop-modules', 'settings:write', [
+                'summary' => 'Change where desktop modules start',
+                'description' => 'A starting point, not a permission: a person who chose on their own computer keeps their choice.',
+                'tags' => ['settings'],
+                'mcp' => ['expose' => false],
+                'request' => 'DesktopModuleSettingsRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s desktop modules', 'DesktopModuleSettingsResponse'),
+                    404 => self::errorResponse('No workspace is open'),
+                    422 => self::errorResponse('A value other than off, ask_first, allowed or null'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -19532,6 +20029,90 @@ final class CoreApiSchemas
                     ] + self::authErrors(),
                 ],
             ],
+            // WHIT-1712. Opinions on a form submission while it is on a step.
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/opinions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The opinions asked for on a route',
+                    'description' => 'For people who hold or held a step that collects opinions (`opinion_role_id`). '
+                        . 'Everybody else gets a 404, the person who sent the form and the reviewers included: '
+                        . 'a reviewer reads their own with the submission (`my_opinions` on GET /api/routes).',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('What was asked and answered', 'RouteOpinionsResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/opinions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Ask people for an opinion',
+                    'description' => 'By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionAskRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('What was asked and answered', 'RouteOpinionsResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        422 => self::errorResponse('Somebody who cannot be asked, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-opinions/{id:\d+}/cancel',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take a request for an opinion back',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Taken back', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        422 => self::errorResponse('It already ended, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-opinions/{id:\d+}/note',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Keep, edit or remove an opinion\'s note',
+                    'description' => 'The original stays. Each choice is added beside it with who made it and when, and the newest one counts.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionNoteRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Recorded', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        422 => self::errorResponse('Nothing answered yet, used already, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-opinions/{id:\d+}/answer',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Send your opinion',
+                    'description' => 'By the person who was asked, once. Only the people handling the submission read it.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionAnswerRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Sent', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not a request the caller was sent'),
+                        422 => self::errorResponse('No text, or it is no longer waiting for an opinion'),
+                    ] + self::authErrors(),
+                ],
+            ],
             [
                 'method' => 'GET',
                 'path' => '/api/routes/{routeId:\d+}/files/{fileId:\d+}',
@@ -21590,6 +22171,25 @@ final class CoreApiSchemas
                     422 => self::errorResponse('Invalid ref, overrides or kind'),
                 ] + self::authErrors(),
             ]),
+            // #2864: a blocks screen as a dated PDF snapshot. Any signed-in
+            // person; the screen is the gate (the handler looks it up in what
+            // /api/frontend/features serves this caller).
+            self::ungatedRoute('POST', '/api/screens/{featureId:[a-z0-9-]+}/print', [
+                'summary' => 'Print a blocks screen as a dated PDF snapshot',
+                'description' => 'What the screen shows now, with its selections, as a PDF headed with who made it and '
+                    . 'when (the session and the server clock, in the workspace time zone). The screen must be one '
+                    . 'GET /api/frontend/features serves the caller, of screen blocks, and not opted out with '
+                    . '`printable: false`. Nothing is stored. One render against the workspace render limits.',
+                'tags' => ['frontend'],
+                'request' => 'ScreenPrintRequest',
+                'responses' => [
+                    200 => ['description' => 'The PDF, named after the screen and the day', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    404 => self::errorResponse('No such screen for this caller'),
+                    422 => self::errorResponse('The screen opted out of printing, or the snapshot is not valid'),
+                    429 => self::errorResponse('The document render limit has been reached'),
+                    503 => self::errorResponse('PDFs are turned off, or the render service is unavailable'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('POST', '/api/document-themes/form-printout-preview', 'documents:themes', [
                 'summary' => 'Preview form printouts with unsaved theme options',
                 'description' => 'Design 3.4 (`TplFormPrintStyle`): the workspace’s latest form response (or `submissionId`) '
@@ -21794,7 +22394,7 @@ final class CoreApiSchemas
             'type' => 'array',
             'maxItems' => \Whity\Core\Document\Theme\FormPrintStyle::MAX_MARKS,
             'description' => 'Images printed at the end of the footer (ISO, accreditation), 8 mm tall, on every plan.',
-            'items' => [
+            'items' => $image = [
                 'type' => 'object',
                 'additionalProperties' => false,
                 'required' => ['src'],
@@ -21804,6 +22404,30 @@ final class CoreApiSchemas
                 ],
             ],
         ];
+        // WHIT-1708: what follows an organisation's own paper form.
+        $style = \Whity\Core\Document\Theme\FormPrintStyle::class;
+        foreach ($style::COLOURS as $key) {
+            $properties[$key] = ['type' => 'string', 'pattern' => '^#[0-9A-Fa-f]{6}$'];
+        }
+        foreach ($style::TEXTS as $key) {
+            $properties[$key] = [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'properties' => [
+                    'en' => ['type' => 'string', 'maxLength' => $style::MAX_TEXT_LENGTH],
+                    'ar' => ['type' => 'string', 'maxLength' => $style::MAX_TEXT_LENGTH],
+                ],
+            ];
+        }
+        $properties['control'] = [
+            'type' => 'array',
+            'maxItems' => $style::MAX_CONTROL_LINES,
+            'description' => 'Document control lines in the footer: the form code and revision, its reference, its date.',
+            'items' => ['type' => 'string', 'maxLength' => $style::MAX_CONTROL_LENGTH],
+        ];
+        foreach ($style::IMAGES as $key) {
+            $properties[$key] = ['nullable' => true] + $image;
+        }
 
         return [
             'type' => 'object',
@@ -22120,9 +22744,52 @@ final class CoreApiSchemas
         return [
             self::permissionRoute('GET', '/api/tasks/boards', 'tasks:read', [
                 'summary' => 'List the boards (Taskaat projects)',
+                'description' => 'Archived boards are left out unless `include_archived=true`. Bring one back with `PATCH /api/v1/tasks/boards/{board}` and `archived: false`.',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
+                'parameters' => [
+                    self::queryParam('include_archived', 'string', '`true` lists archived boards too, each with `archived_at`.'),
+                ],
                 'responses' => [200 => self::jsonResponse('The boards', 'TaskBoardsResponse')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/boards', 'tasks:write', [
+                'summary' => 'Create a board (a Taskaat project)',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskBoardCreateRequest',
+                'responses' => [201 => self::jsonResponse('Created', 'TaskBoardCreatedResponse'), 422 => self::errorResponse('A missing name, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/boards/{board}', 'tasks:write', [
+                'summary' => 'Rename a board, change its prefix, or archive it',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskBoardUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The board', 'TaskBoardResponse'), 404 => self::errorResponse('No such board'), 422 => self::errorResponse('Nothing to change, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/boards/{board}/sections', 'tasks:write', [
+                'summary' => 'Add a section to a board',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskSectionRequest',
+                'responses' => [201 => self::jsonResponse('The new section and the board', 'TaskSectionResponse'), 404 => self::errorResponse('No such board'), 422 => self::errorResponse('No name, a name the board already has (code `section_exists`), or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/boards/{board}/sections/{section}', 'tasks:write', [
+                'summary' => 'Rename a section of a board',
+                'description' => '`section` is the section\'s id from the board (`sections[].id`). Its tasks stay where they are.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskSectionRequest',
+                'responses' => [200 => self::jsonResponse('The section and the board', 'TaskSectionResponse'), 404 => self::errorResponse('No such section on the board'), 422 => self::errorResponse('No name, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/boards/{board}/sections/{section}', 'tasks:write', [
+                'summary' => 'Delete a section of a board',
+                'description' => 'A section that still has tasks is refused with 422 (code `section_not_empty`) unless `with_tasks=true`, which sends its tasks to Taskaat\'s Recycle Bin (restorable there for 7 days). The section itself cannot be restored.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'parameters' => [
+                    self::queryParam('with_tasks', 'string', '`true` deletes the section\'s tasks with it.'),
+                ],
+                'responses' => [200 => self::jsonResponse('The board', 'TaskBoardResponse'), 404 => self::errorResponse('No such section on the board'), 422 => self::errorResponse('The section still has tasks (code `section_not_empty`), or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/boards/{board}', 'tasks:read', [
                 'summary' => 'Read a board: its columns, sections, labels and tasks',
@@ -22144,10 +22811,11 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/tasks', 'tasks:write', [
                 'summary' => 'Create a task on a board',
+                'description' => 'Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task\'s short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created. When Taskaat makes the task but cannot save its labels or assignee, the answer is 502 with code `task_created_incomplete`: the task exists, so do not send it again.',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskCreateRequest',
-                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 422 => self::errorResponse('A missing title or board, or someone outside the workspace')] + $taskaat + self::authErrors(),
+                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/{task}', 'tasks:read', [
                 'summary' => 'Read a task with its check, evidence and review',
@@ -22162,6 +22830,57 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}', 'tasks:write', [
+                'summary' => 'Delete a task',
+                'description' => 'The task goes to Taskaat\'s Recycle Bin: it leaves every board and list at once, and can be restored in Taskaat for 7 days.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('Deleted', 'TaskDeletedResponse'), 404 => self::errorResponse('No such task'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
+                'summary' => 'Add a checklist item to a task',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistAddRequest',
+                'responses' => [201 => self::jsonResponse('The task, with its checklist in `milestones`', 'TaskDetailResponse'), 422 => self::errorResponse('No text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Rename, tick or untick a checklist item',
+                'description' => '`index` is the item\'s position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskChecklistUpdateRequest',
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item'), 422 => self::errorResponse('Nothing to change')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}/checklist/{index}', 'tasks:write', [
+                'summary' => 'Delete a checklist item',
+                'description' => 'Items after it move up one position.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 404 => self::errorResponse('No such item')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/tasks/{task}/comments', 'tasks:read', [
+                'summary' => 'List a task\'s comments and activity',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 404 => self::errorResponse('No such task')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/comments', 'tasks:write', [
+                'summary' => 'Add a comment to a task',
+                'description' => 'Comments cannot be edited or deleted afterwards. They are written under the signed-in person\'s name.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskCommentRequest',
+                'responses' => [201 => self::jsonResponse('The activity thread', 'TaskActivityResponse'), 422 => self::errorResponse('No comment text')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/{task}/move', 'tasks:write', [
+                'summary' => 'Move a task to another board of the workspace, and a column on it',
+                'description' => 'The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskMoveRequest',
                 'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/{task}/review', 'tasks:write', [
@@ -23197,6 +23916,26 @@ final class CoreApiSchemas
         return [
             'description' => $description,
             'content' => ['application/json' => ['schema' => SchemaBuilder::ref('Error')]],
+        ];
+    }
+
+    /** @return array<string, mixed> WHIT-1710 */
+    private static function pageSuggestions(): array
+    {
+        return [
+            'type' => 'object',
+            'additionalProperties' => SchemaBuilder::ref('FormPageSuggestions'),
+            'description' => 'Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710).',
+        ];
+    }
+
+    /** @return array<string, mixed> WHIT-1710 */
+    private static function suggestedMarks(): array
+    {
+        return [
+            'type' => 'object',
+            'additionalProperties' => ['type' => 'string', 'enum' => ['filled', 'kept', 'changed', 'own']],
+            'description' => 'By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person\'s own choice, `changed` by them, or their `own` from the start.',
         ];
     }
 

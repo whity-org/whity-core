@@ -35,6 +35,7 @@
 import { useCallback, useContext, useEffect } from 'react'
 
 import { LanguageContext } from './LanguageProvider'
+import { globalVars } from './productName'
 
 /**
  * Substitute `{name}` placeholders in a translated string.
@@ -71,6 +72,7 @@ export function useTranslation(domain: string): TranslateFn {
   const context = useContext(LanguageContext)
   const ensureDomain = context?.ensureDomain
   const getTranslation = context?.getTranslation
+  const productName = context?.productName
 
   // Declare the domain this component needs. Idempotent in the provider, so
   // twenty components sharing a domain still cause exactly one fetch.
@@ -81,8 +83,8 @@ export function useTranslation(domain: string): TranslateFn {
   return useCallback(
     (key: string, fallback?: string, vars?: Record<string, string | number>): string => {
       const resolved = getTranslation ? getTranslation(domain, key, fallback ?? key) : fallback ?? key
-      return interpolate(resolved, vars)
+      return interpolate(resolved, { ...globalVars(productName), ...vars })
     },
-    [getTranslation, domain]
+    [getTranslation, domain, productName]
   )
 }

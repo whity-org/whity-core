@@ -126,6 +126,35 @@ final class BlockContract
     ];
 
     /**
+     * The live facet of every data-bound DISPLAY block (SDK 1.223, #2862),
+     * merged like {@see UNIVERSAL_PROPS} into each LEAF whose `source` is
+     * required and which is not an input (has no `name`): `dataTable`,
+     * `dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`, and any
+     * such type added later.
+     *
+     * - `liveTopic`: one of the plugin's own live topics, written bare
+     *   (`results`). The host qualifies it with the plugin's namespace; the block
+     *   fetches its own `source` again, a moment later, when the topic changes.
+     * - `refreshSeconds`: at least {@see \Whity\Sdk\Live\LiveTopic::MIN_REFRESH_SECONDS},
+     *   how often the block fetches again while the live-updates line is not
+     *   open. While it is, it polls only rarely, as a safety net.
+     *
+     * DERIVED, NOT LISTED, for the reason #908 gave: a data-bound type added
+     * later gets the facet without anybody remembering to add it. An input's
+     * options (`selector`, `referenceSelect`) and an editor's rows
+     * (`fieldArray`, optional `source`) are left out: refetching those under a
+     * person's hands would move what they are choosing or typing. So is a
+     * data-bound CONTAINER (`dataRecord`): its children are often a form
+     * seeded from the record, and a new record would remount it mid-edit.
+     *
+     * @var array<string, PropRule>
+     */
+    public const LIVE_DATA_PROPS = [
+        'liveTopic'      => ['type' => 'string', 'required' => false],
+        'refreshSeconds' => ['type' => 'int',    'required' => false],
+    ];
+
+    /**
      * The child-list keys a type may carry, for the types that carry more than
      * the usual one.
      *
@@ -163,9 +192,35 @@ final class BlockContract
             // Declared props win: the merge ADDS the universal facet and can
             // never quietly redefine a prop a type states for itself.
             $rules[$type]['props'] = $rule['props'] + self::UNIVERSAL_PROPS;
+            if (self::isLiveDataRule($rule)) {
+                $rules[$type]['props'] += self::LIVE_DATA_PROPS;
+            }
         }
 
         return $rules;
+    }
+
+    /**
+     * Whether a type is a data-bound display block, which carries
+     * {@see LIVE_DATA_PROPS}.
+     */
+    public static function isLiveData(string $type): bool
+    {
+        $rule = self::declaredRules()[$type] ?? null;
+
+        return $rule !== null && self::isLiveDataRule($rule);
+    }
+
+    /** @param BlockRule $rule */
+    private static function isLiveDataRule(array $rule): bool
+    {
+        $source = $rule['props']['source'] ?? null;
+
+        return $source !== null
+            && !$rule['container']
+            && $source['required']
+            && \in_array($source['type'], ['apiPath', 'recordPath'], true)
+            && !isset($rule['props']['name']);
     }
 
     /**
@@ -410,6 +465,26 @@ final class BlockContract
                 'valueField'  => ['type' => 'string',     'required' => true],
                 'labelField'  => ['type' => 'string',     'required' => true],
                 'placeholder' => ['type' => 'string',     'required' => false],
+                // #2861: cascading selectors, a default and the URL.
+                // `params` narrows THIS selector's own `source` from another
+                // selector's value (term → faculty → programme), under exactly
+                // the data-bound rules above: the base `source` stays an owned,
+                // ownership-checked apiPath and only the whitelisted query
+                // params interpolate. Changing a parent clears the selections
+                // that depend on it. `defaultField` names a row field whose
+                // truthy value marks the option chosen before any click (the
+                // current term); `default` is a literal value instead — one or
+                // the other, never both. `syncToUrl` (default true where the
+                // host allows it, i.e. a feature screen) mirrors the value to a
+                // query param named after the selector, so a filtered screen can
+                // be bookmarked or linked to. `allowAll` adds an "All" option
+                // (the host's own words, in the reader's language) that clears
+                // the filter.
+                'params'       => ['type' => 'sourceParamList', 'required' => false],
+                'defaultField' => ['type' => 'string',          'required' => false],
+                'default'      => ['type' => 'string',          'required' => false],
+                'syncToUrl'    => ['type' => 'bool',            'required' => false],
+                'allowAll'     => ['type' => 'bool',            'required' => false],
             ]],
 
             // ---- workflow blocks (#868) ----

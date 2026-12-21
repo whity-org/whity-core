@@ -288,7 +288,7 @@ export function MakeTemplateFromForm({
         {t("builder.fromForm.action", "Make a template from this form")}
       </Button>
       <p className="text-xs text-muted-foreground">
-        {t("builder.fromForm.hint", "No template that fits? Whity can make one with every question already in place.")}
+        {t("builder.fromForm.hint", "No template that fits? {product} can make one with every question already in place.")}
       </p>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -297,7 +297,7 @@ export function MakeTemplateFromForm({
             <DialogDescription>
               {t(
                 "builder.fromForm.body",
-                "It will list every question people answer, in order. Whity publishes it and chooses it for this form's final document. You can change how it looks afterwards."
+                "It will list every question people answer, in order. {product} publishes it and chooses it for this form's final document. You can change how it looks afterwards."
               )}
             </DialogDescription>
           </DialogHeader>

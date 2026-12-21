@@ -37,6 +37,17 @@ final class LazyMailer implements Mailer, ThreadedMailer
         $this->factory = $factory;
     }
 
+    /**
+     * Whether a message sent now would leave this server. False when email is
+     * off (no transport, or an unfinished one) or only written to the log.
+     */
+    public function delivers(): bool
+    {
+        $mailer = ($this->factory)();
+
+        return !$mailer instanceof NullMailer && !$mailer instanceof LogMailer;
+    }
+
     public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
     {
         // WHIT-991: no mail from a proposal preview.

@@ -684,6 +684,18 @@
       "since": "0.2.32"
     },
     {
+      "path": "/admin/settings/desktop",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "desktop"
+      ],
+      "since": "0.2.39"
+    },
+    {
       "path": "/admin/settings/email",
       "kind": "page",
       "area": "protected",
@@ -1030,6 +1042,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.6"
+    },
+    {
+      "path": "/admin/x/:featureId/:recordId/:rest*",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.36"
     },
     {
       "path": "/admin/x/forms-builder",
@@ -1433,6 +1453,14 @@
       "nav_ids": [],
       "settings_ids": [],
       "since": "0.2.24"
+    },
+    {
+      "path": "/forms/responses/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.39"
     },
     {
       "path": "/goals",

@@ -635,7 +635,7 @@ function EmailSettingsForm({
                   <p className="text-xs text-muted-foreground">
                     {t(
                       'settings.email.oauth.help',
-                      'Both are stored encrypted and never shown again. Whity keeps the short-lived access token up to date by itself.'
+                      'Both are stored encrypted and never shown again. {product} keeps the short-lived access token up to date by itself.'
                     )}
                   </p>
                 </div>

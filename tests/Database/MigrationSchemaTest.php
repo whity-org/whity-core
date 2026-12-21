@@ -222,11 +222,33 @@ final class MigrationSchemaTest extends TestCase
             431 => 'reserved for WHIT-1585, unused',
             // Confirmed by the orchestrator (2026-12-14): no commit or branch has it.
             435 => 'reserved for WHIT-1593, which used only 434',
+            // Confirmed by the orchestrator (2026-12-20, WHIT-1674): each of these was a
+            // reservation made on 19-20 Dec 2026 that was never used. They are skipped for
+            // good. A new skip needs the orchestrator; do not add one on your own.
+            441 => 'reserved 19-20 Dec 2026 and never used',
+            449 => 'reserved 19-20 Dec 2026 and never used',
+            451 => 'reserved 19-20 Dec 2026 and never used',
+            452 => 'reserved 19-20 Dec 2026 and never used',
+            453 => 'reserved 19-20 Dec 2026 and never used',
+            // Confirmed by the orchestrator (2026-12-21): no branch, worktree or pull request has them.
+            455 => 'reserved 20 Dec 2026 and never used',
+            456 => 'reserved 20 Dec 2026 and never used',
+            457 => 'reserved 20 Dec 2026 and never used',
+            462 => 'reserved 19-20 Dec 2026 and never used',
+        ];
+
+        // Numbers an open pull request still holds after newer ones have landed past the
+        // window. NOT skipped for good: the pull request that adds the file removes its
+        // entry, and the check below fails until it does. The runner goes by name, so the
+        // late migration still runs on an install that already has the newer ones. An
+        // entry needs the orchestrator, as a permanent skip does.
+        $heldByOpenPullRequest = [
+            454 => 'held by #2884 (WHIT-1635); that pull request removes this line',
         ];
 
         $deleted = array_values(array_filter(
             $missing,
-            static fn (int $n): bool => $n <= $windowFloor && !isset($permanentlySkipped[$n])
+            static fn (int $n): bool => $n <= $windowFloor && !isset($permanentlySkipped[$n]) && !isset($heldByOpenPullRequest[$n])
         ));
 
         // The list is checked in both directions, so an entry cannot outlive its
@@ -237,6 +259,13 @@ final class MigrationSchemaTest extends TestCase
             $wronglyListed,
             'These numbers are listed as permanently skipped but a migration now uses them. '
             . 'Remove the entry: ' . implode(', ', $wronglyListed)
+        );
+        $landed = array_values(array_intersect(array_keys($heldByOpenPullRequest), $prefixes));
+        $this->assertSame(
+            [],
+            $landed,
+            'These numbers are listed as held by an open pull request, but their migration is here now. '
+            . 'Remove the entry from $heldByOpenPullRequest: ' . implode(', ', $landed)
         );
 
         $this->assertSame(

@@ -116,7 +116,7 @@ export function DealQuotes({ deal, links, onChanged }: { deal: CrmDeal; links: C
         <ul className="divide-y divide-border rounded-lg border border-border">
           {quotes.map((q) => (
             <li key={q.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2">
-              <Link href={`/sales/quotes/${q.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/sales/quotes/${q.id}`} className="text-link underline-offset-4 hover:underline">
                 <bdi dir="ltr" className="font-mono">
                   {q.number ?? t('sales.noNumber', 'Not sent yet')}
                   {q.revision > 1 ? ` r${q.revision}` : ''}
@@ -184,7 +184,7 @@ export function DealProposals({ deal }: { deal: CrmDeal }) {
         <ul className="divide-y divide-border rounded-lg border border-border">
           {rows.map((p) => (
             <li key={p.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2">
-              <Link href={`/sales/proposals/${p.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/sales/proposals/${p.id}`} className="text-link underline-offset-4 hover:underline">
                 <UserText>{p.title}</UserText>
                 {p.number && (
                   <bdi dir="ltr" className="ms-2 font-mono text-sm">
@@ -225,7 +225,7 @@ export function DealInvoices({ deal, links, onChanged }: { deal: CrmDeal; links:
         <ul className="divide-y divide-border rounded-lg border border-border">
           {invoices.map((i) => (
             <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2">
-              <Link href={`/money/invoices/${i.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/money/invoices/${i.id}`} className="text-link underline-offset-4 hover:underline">
                 <bdi dir="ltr" className="font-mono">
                   {i.number ?? t('deals.invoiceDraft', 'Draft invoice')}
                 </bdi>
@@ -350,7 +350,7 @@ export function DealOrders({ deal }: { deal: CrmDeal }) {
         <ul className="divide-y divide-border rounded-lg border border-border">
           {list.map((o) => (
             <li key={o.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2">
-              <Link href={`/sales/orders/${o.id}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/sales/orders/${o.id}`} className="text-link underline-offset-4 hover:underline">
                 <bdi dir="ltr" className="font-mono">
                   {o.number}
                 </bdi>

@@ -194,7 +194,7 @@ function FromTheCalendar({ hours }: { hours: Hours }) {
               <Link
                 // @date-display-ignore: a calendar day in a link's address, not a date shown to the reader
                 href={`/calendar?date=${closure.date}`}
-                className="text-sm text-primary underline-offset-4 hover:underline"
+                className="text-sm text-link underline-offset-4 hover:underline"
               >
                 {t('catalogue.hours.openInCalendar', 'Open in the calendar')}
               </Link>

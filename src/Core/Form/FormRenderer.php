@@ -48,6 +48,10 @@ final class FormRenderer
     public function __construct(
         private readonly FormFieldRepository $fields,
         private readonly PrefillResolver $prefill,
+        // WHIT-1688: whether the workspace offers the guided way. Null: it doesn't.
+        private readonly ?\Whity\Core\Settings\SettingsService $settings = null,
+        // WHIT-1710: suggested answers in the guided way. Null: none.
+        private readonly ?SuggestionResolver $suggestions = null,
     ) {
     }
 
@@ -62,7 +66,9 @@ final class FormRenderer
      *     sections: list<array{key: ?string, field_keys: list<string>, title: array<string, string>|null, description: array<string, string>|null}>,
      *     prefill: array<string, string>,
      *     unresolved_prefill: list<array{field_key: string, source: string, reason: string}>,
-     *     accepts_submissions: bool
+     *     accepts_submissions: bool,
+     *     guided_mode: bool,
+     *     guided_test: bool
      * }
      */
     public function render(int $tenantId, ?int $profileId, array $form): array
@@ -88,7 +94,26 @@ final class FormRenderer
             // (draw a submit button, or draw a notice), and making it dig for it
             // inside a nested object is how a client ends up not checking.
             'accepts_submissions' => FormStatus::acceptsSubmissions((string) ($form['status'] ?? '')),
-        ];
+            // WHIT-1688 (beta): offer the guided way beside the normal form, and
+            // whether this form is testing it (WHIT-1707).
+        ] + GuidedMode::forPage($this->settings, $form);
+    }
+
+    /**
+     * Suggested and quick answers for this person (WHIT-1710), by question key. Empty
+     * unless the form offers the guided way, which is the only place they are used.
+     *
+     * @param array<string, mixed> $form
+     * @param list<array<string, mixed>> $fields The questions they are asked, with `suggestions`.
+     * @return array<string, mixed>|\stdClass
+     */
+    public function suggestions(int $tenantId, ?int $profileId, array $form, array $fields): array|\stdClass
+    {
+        $found = $this->suggestions === null || GuidedMode::modeFor($this->settings, $form) === GuidedMode::OFF
+            ? []
+            : $this->suggestions->forFields($tenantId, $profileId, (int) $form['id'], $fields);
+
+        return $found === [] ? new \stdClass() : $found;
     }
 
     /**
@@ -151,6 +176,18 @@ final class FormRenderer
         }
 
         return $sections;
+    }
+
+    /**
+     * The questions without what their author set up behind them: a page is given the
+     * suggestions already worked out for its reader ({@see suggestions()}).
+     *
+     * @param list<array<string, mixed>> $fields
+     * @return list<array<string, mixed>>
+     */
+    public static function withoutSetup(array $fields): array
+    {
+        return array_map(static fn (array $field): array => array_diff_key($field, ['suggestions' => true]), $fields);
     }
 
     /**

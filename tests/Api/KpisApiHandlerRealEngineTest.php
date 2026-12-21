@@ -86,6 +86,8 @@ final class KpisApiHandlerRealEngineTest extends TestCase
             // WHIT-1512: every goal route needs only goals:read; who may change which goal is the service's to say.
             'GET /api/goals' => 'GOALS_READ', 'POST /api/goals' => 'GOALS_READ', 'GET /api/goals/choices' => 'GOALS_READ', 'GET /api/goals/{id:\d+}' => 'GOALS_READ',
             'PATCH /api/goals/{id:\d+}' => 'GOALS_READ', 'POST /api/goals/{id:\d+}/check-ins' => 'GOALS_READ', 'POST /api/goals/{id:\d+}/close' => 'GOALS_READ',
+            'GET /api/kpis/calendars' => 'GOALS_READ', 'POST /api/kpis/calendars' => 'GOALS_MANAGE',
+            'PUT /api/kpis/calendars/{id:\d+}' => 'GOALS_MANAGE', 'DELETE /api/kpis/calendars/{id:\d+}' => 'GOALS_MANAGE',
         ];
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         $seen = [];

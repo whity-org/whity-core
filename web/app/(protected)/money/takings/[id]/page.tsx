@@ -191,7 +191,7 @@ export default function TakingPage({ params }: { params: Promise<{ id: string }>
         )}
         {taking.contact_id !== null && (
           <Fact label={t('money.form.customer', 'Customer')}>
-            <Link href={`/contacts/${taking.contact_id}`} className="text-primary hover:underline">
+            <Link href={`/contacts/${taking.contact_id}`} className="text-link hover:underline">
               <UserText>{taking.customer}</UserText>
             </Link>
           </Fact>

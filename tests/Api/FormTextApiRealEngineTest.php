@@ -116,6 +116,22 @@ final class FormTextApiRealEngineTest extends TestCase
         self::assertSame(422, $this->addField('c', ['validation' => ['printGroup' => ['fr' => 'x']]])->getStatusCode());
     }
 
+    /** WHIT-1708: a question can print the paper form's own words, or not print at all. */
+    public function testAQuestionKeepsItsPrintedWordsAndTheyAreChecked(): void
+    {
+        $response = $this->addField('title', ['label' => ['en' => 'What is it called?'], 'validation' => [
+            'printLabel' => ['en' => '1.1 Project title:'], 'printHelp' => '', 'printOff' => true,
+        ]]);
+        self::assertSame(201, $response->getStatusCode(), $response->getBody());
+        $validation = self::data($response)['validation'];
+        self::assertSame(['en' => '1.1 Project title:'], $validation['printLabel']);
+        self::assertTrue($validation['printOff']);
+
+        foreach (['printLabel' => ['fr' => 'x'], 'printHelp' => ['en' => str_repeat('x', 6001)], 'printOff' => 'yes'] as $key => $bad) {
+            self::assertSame(422, $this->addField('bad', ['validation' => [$key => $bad]])->getStatusCode(), $key);
+        }
+    }
+
     public function testADescriptionWrittenAsPlainTextBeforeThisChangeReadsAsItDid(): void
     {
         $this->pdo->exec("UPDATE forms SET description = 'Tell us about your supplier.' WHERE id = " . $this->formId);

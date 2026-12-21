@@ -38,7 +38,7 @@ import { useStatusLabel } from "./forms-list-screen"
 import { QuestionPanel } from "./question-panel"
 import { ResponsesTab } from "./responses-tab"
 import { asMap, statusVariant } from "./text"
-import type { DocumentFit, DocumentFitNeed, FieldDraft, FieldKind, FinalTemplateOption, FormRow, FormSectionDef, FormsScreenEnv } from "./types"
+import type { DocumentFit, DocumentFitNeed, FieldDraft, FieldKind, FinalTemplateOption, FormRow, FormSectionDef, FormsScreenEnv, GuidedFillMode } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
 interface Loaded {
@@ -82,6 +82,7 @@ function settingsOf(
     reference_format: form.reference_format ?? "",
     reference_assign: form.reference_assign === "approval" ? "approval" : "submit",
     sections,
+    approved_email: asMap(form.approved_email ?? {}),
   }
 }
 
@@ -251,6 +252,8 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
           reference_format: settings.reference_format.trim() === "" ? null : settings.reference_format.trim(),
           reference_assign: settings.reference_assign,
           sections: settings.sections,
+          // Only to a server that keeps it (WHIT-1713).
+          ...(form.approved_email !== undefined ? { approved_email: hasText(settings.approved_email) ? settings.approved_email : null } : {}),
         },
         failed
       )
@@ -368,8 +371,8 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     }
   }, [api, t])
 
-  /** WHIT-921: the form's final document template, and whether the applicant gets the final document. */
-  async function setFinalDocument(changes: { final_template_id?: number | null; final_document_to_applicant?: boolean; document_left_out?: string[] }) {
+  /** WHIT-921: the form's final document template, whether the applicant gets it, and the send-back email. */
+  async function setFinalDocument(changes: { final_template_id?: number | null; final_document_to_applicant?: boolean; document_left_out?: string[]; sent_back_email?: boolean }) {
     if (loaded === null) return
     setPublicBusy(true)
     const result = await api.updateForm(formId, changes, t("builder.action.failed", "That did not work. Try again."))
@@ -460,6 +463,18 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     if (loaded === null) return
     setPublicBusy(true)
     const result = await api.updateForm(formId, { public_requires_sign_in: required }, t("builder.action.failed", "That did not work. Try again."))
+    setPublicBusy(false)
+    if (!result.ok) {
+      env.notify(result.message, "error")
+      return
+    }
+    setLoaded((current) => (current === null ? current : { ...current, form: { ...current.form, ...result.data } }))
+  }
+
+  /** WHIT-1707: the guided way on this form, and the share that starts in it during a test. */
+  async function setGuided(changes: { guided_fill?: GuidedFillMode | null; guided_share?: number }) {
+    setPublicBusy(true)
+    const result = await api.updateForm(formId, changes, t("builder.action.failed", "That did not work. Try again."))
     setPublicBusy(false)
     if (!result.ok) {
       env.notify(result.message, "error")
@@ -716,7 +731,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
         </TabsContent>
 
         <TabsContent value="responses" className="pt-4">
-          <ResponsesTab env={env} formId={form.id} />
+          <ResponsesTab env={env} formId={form.id} canManage={canManage} />
         </TabsContent>
 
         <TabsContent value="settings" className="pt-4">
@@ -731,9 +746,11 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
             onShortLink={setShortLink}
             onMemberAccess={(open) => void setMemberAccess(open)}
             onSignInRequired={(required) => void setSignInRequired(required)}
+            onGuided={(changes) => void setGuided(changes)}
             onUploadBanner={uploadBanner}
             finalTemplates={finalTemplates}
             onFinalDocument={(changes) => void setFinalDocument(changes)}
+            onSentBackEmail={(on) => void setFinalDocument({ sent_back_email: on })}
             documentFit={
               <>
                 {documentFit !== null && (

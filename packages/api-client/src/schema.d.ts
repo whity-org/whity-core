@@ -10721,6 +10721,26 @@ export interface paths {
         patch: operations["patch_api_v1_forms_id_fields_fieldid"];
         trace?: never;
     };
+    "/api/v1/forms/{id}/guided-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a form's test of the guided way shows so far
+         * @description Both versions side by side, by the version each person was given. `conclusion` names a faster one only with enough finished forms and a clear difference.
+         */
+        get: operations["get_api_v1_forms_id_guided_test"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/member-access": {
         parameters: {
             query?: never;
@@ -10869,6 +10889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forms/{id}/route-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move forms already sent to another route
+         * @description Shows what would move unless `apply` is true, and then moves only the responses it names. Each starts at the new route's first step; one waiting for changes from the person who sent it goes on waiting for them. The old route stays in the record. Nobody is notified or emailed. Finished, withdrawn and finalising responses never move. Needs forms:read as well.
+         */
+        post: operations["post_api_v1_forms_id_route_moves"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/short-link": {
         parameters: {
             query?: never;
@@ -10903,6 +10943,30 @@ export interface paths {
          * @description Answers arrive under `data`, keyed by field key; everything else in the body is ignored, because a body that could also set `submitted_by_profile_id` would let a caller sign a declaration in somebody else's name. On success the submission ALSO becomes a core DOCUMENT, so it inherits routing, approvals, the inbox, QR verification, artifacts and row-level visibility — and when the form names a route template, that document starts circulating in the same transaction. `meta.routed` says whether it did, so a client never tells somebody their request is on its way when nothing is moving. `meta.ignored_keys` names answers that matched no field (a stale client): they are dropped rather than refused, so a race nobody caused does not discard everything the person typed.
          */
         post: operations["post_api_v1_forms_id_submissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/forms/{id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The suggested answers of a form in the guided way
+         * @description By field key, as the PUT takes them, with a warning for each that would leave required questions unasked (WHIT-1710).
+         */
+        get: operations["get_api_v1_forms_id_suggestions"];
+        /**
+         * Set all the suggested answers of a form
+         * @description Replaces them for the whole form; a question left out has none. The questions, the form's version, drafts and submissions stay as they are.
+         */
+        put: operations["put_api_v1_forms_id_suggestions"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12462,6 +12526,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kpis/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List period calendars
+         * @description The workspace's own calendars, such as terms or fiscal years, each with its periods, earliest first. A KPI with the `period` cadence is counted for each period of one. `plugin` names the app that keeps a calendar in step with its own dates; only that app changes it.
+         */
+        get: operations["get_api_v1_kpis_calendars"];
+        put?: never;
+        /**
+         * Add a period calendar
+         * @description A name and its periods, each with a first and last day. Periods never overlap.
+         */
+        post: operations["post_api_v1_kpis_calendars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kpis/calendars/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a period calendar
+         * @description Renames it and replaces its periods with the list given: a period sent with its `id` keeps it, one left out is removed. Numbers already counted keep their days.
+         */
+        put: operations["put_api_v1_kpis_calendars_id"];
+        post?: never;
+        /**
+         * Remove a period calendar
+         * @description Refused while a KPI is counted by it, archived ones included, or when an app keeps it.
+         */
+        delete: operations["delete_api_v1_kpis_calendars_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kpis/choices": {
         parameters: {
             query?: never;
@@ -13883,7 +13995,7 @@ export interface paths {
         get: operations["get_api_v1_me_forms_id_draft"];
         /**
          * Save the caller's unsent answers
-         * @description Not validated, because half-finished answers are what a draft is. Staff questions, file answers and unknown keys are dropped. Sending the form deletes the draft.
+         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.
          */
         put: operations["put_api_v1_me_forms_id_draft"];
         post?: never;
@@ -13892,6 +14004,26 @@ export interface paths {
          * @description Idempotent, and works on a form that has since closed.
          */
         delete: operations["delete_api_v1_me_forms_id_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/forms/{id}/guided-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which version of a form the caller fills in, while it tests the guided way
+         * @description The first call gives the caller a version, which they keep on every device. Later calls say where they are and how long the page was in use; no answer is sent. Somebody with unsent answers from before keeps the normal form and is not counted.
+         */
+        post: operations["post_api_v1_me_forms_id_guided_test"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -16545,6 +16677,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/version/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only) */
+        get: operations["get_api_v1_platform_version_preflight"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plugin-frames/{feature}/token": {
         parameters: {
             query?: never;
@@ -18658,6 +18807,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/forms/{slug}/guided-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which version of a public form a visitor fills in, while it tests the guided way (PUBLIC, unauthenticated, rate-limited)
+         * @description As POST /api/v1/me/forms/{id}/guided-test, for somebody with no account: a random first-party cookie keeps their version on this device. Null when there is no test.
+         */
+        post: operations["post_api_v1_public_forms_slug_guided_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/forms/{slug}/submissions": {
         parameters: {
             query?: never;
@@ -19166,6 +19335,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote/desktop/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Store the hash of a pairing code (desktop)
+         * @description The lowercase hex SHA-256 of the one-time code the desktop shows in its QR; core never sees the code. Valid 120 seconds, used once, dead after five wrong tries; a new one replaces the device's earlier one.
+         */
+        post: operations["post_api_v1_remote_desktop_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This desktop's pairings (desktop)
+         * @description Pending and active, oldest first. Expired, revoked and cut pairings never appear.
+         */
+        get: operations["get_api_v1_remote_desktop_pairings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/pairings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a pairing (desktop) */
+        delete: operations["delete_api_v1_remote_desktop_pairings_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/pairings/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a phone at the desktop (desktop)
+         * @description Pending becomes active. Confirming an active pairing returns it as it is.
+         */
+        post: operations["post_api_v1_remote_desktop_pairings_id_confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/desktop/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wake the paired phones (desktop)
+         * @description A push to the phone of each active pairing saying only "<desktop name> needs you", with data {type: remote.wake, pairing}. At most one per pairing every 30 seconds; extra calls send nothing.
+         */
+        post: operations["post_api_v1_remote_desktop_push"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Frames waiting for the caller
+         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.
+         */
+        get: operations["get_api_v1_remote_frames"];
+        put?: never;
+        /**
+         * Send a frame to the other party of an active pairing
+         * @description Opaque ciphertext, at most 256 KiB decoded, kept five minutes. At most 120 a minute per pairing and direction.
+         */
+        post: operations["post_api_v1_remote_frames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/phone/pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pairings made from this sign-in (phone) */
+        get: operations["get_api_v1_remote_phone_pairings"];
+        put?: never;
+        /**
+         * Pair with a desktop by its code (phone)
+         * @description Only the person the desktop works as, an active member, with the desktop's live code. A desktop holds at most 10 pairings. The pairing waits for confirming at the desktop for 10 minutes.
+         */
+        post: operations["post_api_v1_remote_phone_pairings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/phone/pairings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a pairing (phone) */
+        delete: operations["delete_api_v1_remote_phone_pairings_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remote/subscribe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's private topic on the live hub
+         * @description A subscriber token for exactly the caller's topic, where core says {remote: frames, seq} as a frame arrives. 404 when the workspace has no hub: poll GET /remote/frames.
+         */
+        get: operations["get_api_v1_remote_subscribe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports": {
         parameters: {
             query?: never;
@@ -19383,6 +19731,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/route-opinions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send your opinion
+         * @description By the person who was asked, once. Only the people handling the submission read it.
+         */
+        post: operations["post_api_v1_route_opinions_id_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/route-opinions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a request for an opinion back */
+        post: operations["post_api_v1_route_opinions_id_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/route-opinions/{id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep, edit or remove an opinion's note
+         * @description The original stays. Each choice is added beside it with who made it and when, and the newest one counts.
+         */
+        post: operations["post_api_v1_route_opinions_id_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -19474,6 +19879,30 @@ export interface paths {
          * @description For a failed or waiting final document. The caller may read the route and either started it, or may route documents (a document) or manage forms (a form submission). The queue makes it.
          */
         post: operations["post_api_v1_routes_routeid_final_document_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/opinions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The opinions asked for on a route
+         * @description For people who hold or held a step that collects opinions (`opinion_role_id`). Everybody else gets a 404, the person who sent the form and the reviewers included: a reviewer reads their own with the submission (`my_opinions` on GET /api/routes).
+         */
+        get: operations["get_api_v1_routes_routeid_opinions"];
+        put?: never;
+        /**
+         * Ask people for an opinion
+         * @description By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.
+         */
+        post: operations["post_api_v1_routes_routeid_opinions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -19948,6 +20377,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/screens/{featureId}/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print a blocks screen as a dated PDF snapshot
+         * @description What the screen shows now, with its selections, as a PDF headed with who made it and when (the session and the server clock, in the workspace time zone). The screen must be one GET /api/frontend/features serves the caller, of screen blocks, and not opted out with `printable: false`. Nothing is stored. One render against the workspace render limits.
+         */
+        post: operations["post_api_v1_screens_featureid_print"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -20038,6 +20487,27 @@ export interface paths {
          * @description After the admin confirms (WHIT-1438, Q8): adds the screen's permission to the customer sign-up role and the roles of existing customers, only the workspace's own roles that no staff hold (the others are listed as skipped), and turns the screen on. Only what the caller holds can be given (403 otherwise).
          */
         post: operations["post_api_v1_settings_customer_area_screens_screen_grant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/desktop-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where each desktop module starts on people's computers */
+        get: operations["get_api_v1_settings_desktop_modules"];
+        /**
+         * Change where desktop modules start
+         * @description A starting point, not a permission: a person who chose on their own computer keeps their choice.
+         */
+        put: operations["put_api_v1_settings_desktop_modules"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -20412,7 +20882,10 @@ export interface paths {
         /** List tasks: mine, assigned by me, agents' or all */
         get: operations["get_api_v1_tasks"];
         put?: never;
-        /** Create a task on a board */
+        /**
+         * Create a task on a board
+         * @description Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task's short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created. When Taskaat makes the task but cannot save its labels or assignee, the answer is 502 with code `task_created_incomplete`: the task exists, so do not send it again.
+         */
         post: operations["post_api_v1_tasks"];
         delete?: never;
         options?: never;
@@ -20427,10 +20900,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the boards (Taskaat projects) */
+        /**
+         * List the boards (Taskaat projects)
+         * @description Archived boards are left out unless `include_archived=true`. Bring one back with `PATCH /api/v1/tasks/boards/{board}` and `archived: false`.
+         */
         get: operations["get_api_v1_tasks_boards"];
         put?: never;
-        post?: never;
+        /** Create a board (a Taskaat project) */
+        post: operations["post_api_v1_tasks_boards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20454,7 +20931,49 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** Rename a board, change its prefix, or archive it */
+        patch: operations["patch_api_v1_tasks_boards_board"];
+        trace?: never;
+    };
+    "/api/v1/tasks/boards/{board}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a section to a board */
+        post: operations["post_api_v1_tasks_boards_board_sections"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/boards/{board}/sections/{section}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a section of a board
+         * @description A section that still has tasks is refused with 422 (code `section_not_empty`) unless `with_tasks=true`, which sends its tasks to Taskaat's Recycle Bin (restorable there for 7 days). The section itself cannot be restored.
+         */
+        delete: operations["delete_api_v1_tasks_boards_board_sections_section"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a section of a board
+         * @description `section` is the section's id from the board (`sections[].id`). Its tasks stay where they are.
+         */
+        patch: operations["patch_api_v1_tasks_boards_board_sections_section"];
         trace?: never;
     };
     "/api/v1/tasks/{task}": {
@@ -20471,7 +20990,11 @@ export interface paths {
         get: operations["get_api_v1_tasks_task"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a task
+         * @description The task goes to Taskaat's Recycle Bin: it leaves every board and list at once, and can be restored in Taskaat for 7 days.
+         */
+        delete: operations["delete_api_v1_tasks_task"];
         options?: never;
         head?: never;
         /**
@@ -20479,6 +21002,88 @@ export interface paths {
          * @description Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified.
          */
         patch: operations["patch_api_v1_tasks_task"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a checklist item to a task */
+        post: operations["post_api_v1_tasks_task_checklist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/checklist/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a checklist item
+         * @description Items after it move up one position.
+         */
+        delete: operations["delete_api_v1_tasks_task_checklist_index"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename, tick or untick a checklist item
+         * @description `index` is the item's position from 0, as in `milestones[].index`. Renaming rewrites this item and the ones after it, so positions stay the same.
+         */
+        patch: operations["patch_api_v1_tasks_task_checklist_index"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a task's comments and activity */
+        get: operations["get_api_v1_tasks_task_comments"];
+        put?: never;
+        /**
+         * Add a comment to a task
+         * @description Comments cannot be edited or deleted afterwards. They are written under the signed-in person's name.
+         */
+        post: operations["post_api_v1_tasks_task_comments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a task to another board of the workspace, and a column on it
+         * @description The task gets a new short id on the destination board; the response carries it. Taskaat drops links to tasks on the old board.
+         */
+        post: operations["post_api_v1_tasks_task_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/tasks/{task}/review": {
@@ -21158,7 +21763,7 @@ export interface paths {
         };
         /**
          * List logged time
-         * @description Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all.
+         * @description Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all. With `taskaat_task_ref` the days are optional: left out, all of the task's time.
          */
         get: operations["get_api_v1_time_entries"];
         put?: never;
@@ -21212,6 +21817,26 @@ export interface paths {
         get: operations["get_api_v1_time_summary"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/time/task-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find or add the time code for a task
+         * @description The code already tied to `taskaat_task_ref` (200), or a new code for it (201), so time can be logged and timed against a Taskaat task. An open code is preferred over a closed one. Anyone who logs time may ask; renaming or closing it stays with the workspace's settings.
+         */
+        post: operations["post_api_v1_time_task_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -24846,6 +25471,8 @@ export interface components {
              * @enum {string}
              */
             logoWideSize?: "standard" | "large" | "larger";
+            /** @description The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name. */
+            productName?: string;
             /** @description The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only. */
             names?: {
                 [key: string]: string;
@@ -29479,9 +30106,37 @@ export interface components {
             /** @description The minisign signature over the installer, checked against the key built into the app */
             signature: string;
         };
+        DesktopModuleSettingsRequest: {
+            /** @description Plugin name => where it starts, or null for the app's own default. A module left out keeps its setting; a name that is not one of the workspace's desktop modules is ignored. */
+            modules: {
+                [key: string]: "off" | "ask_first" | "allowed" | null;
+            };
+        };
+        DesktopModuleSettingsResponse: {
+            data: {
+                modules: components["schemas"]["DesktopModuleStart"][];
+            };
+        };
+        DesktopModuleStart: {
+            name: string;
+            /** @description What people read, per language code; the plugin name when it declares none. */
+            label: {
+                [key: string]: string;
+            };
+            /**
+             * @description Null for the app's own default, Ask first.
+             * @enum {string|null}
+             */
+            start: "off" | "ask_first" | "allowed" | null;
+        };
         DesktopPluginCatalogueEntry: {
             name: string;
             latestVersion: string;
+            /**
+             * @description WHIT-1699: where the caller's workspace starts this module's own work on a computer, until the person there chooses. Null when the workspace never set one.
+             * @enum {string|null}
+             */
+            moduleDefault: "off" | "ask_first" | "allowed" | null;
             versions: components["schemas"]["DesktopPluginVersion"][];
         };
         DesktopPluginCatalogueResponse: {
@@ -30224,6 +30879,8 @@ export interface components {
             created_by?: number | null;
             template_id?: number | null;
             template_name?: string | null;
+            /** @description The route the office moved this one to. It decides nothing any more; its trail stays. */
+            superseded_by_route_id?: number | null;
             created_at: string;
             steps: components["schemas"]["DocumentRouteStep"][];
             edges: components["schemas"]["DocumentRouteEdge"][];
@@ -30284,6 +30941,9 @@ export interface components {
                 inputs?: components["schemas"]["RouteStepInput"][];
                 /** @description The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this step leaves out: not asked, not counted in the quorum, not printed among the approvals. */
                 exclude_named_in?: string[];
+                opinion_role_id?: number | null;
+                opinion_days?: number;
+                first_act_closes?: boolean;
                 /** @enum {string|null} */
                 kind?: "sign" | "stamp" | "finalise" | null;
                 /** @description On a stamp step: one of the company stamps of the workspace (GET /api/document-stamps). */
@@ -30360,6 +31020,9 @@ export interface components {
             stamp_id?: number | null;
             inputs?: components["schemas"]["RouteStepInput"][];
             exclude_named_in?: string[];
+            opinion_role_id?: number | null;
+            opinion_days?: number;
+            first_act_closes?: boolean;
             rejection_count: number;
         };
         DocumentSignature: {
@@ -30886,12 +31549,12 @@ export interface components {
                      * @description Standard: `letterhead`.
                      * @enum {string}
                      */
-                    header?: "letterhead" | "centred" | "bilingual";
+                    header?: "letterhead" | "centred" | "bilingual" | "official";
                     /**
                      * @description Standard: `decisionLine`.
                      * @enum {string}
                      */
-                    officeDetails?: "decisionLine" | "strip";
+                    officeDetails?: "decisionLine" | "strip" | "box";
                     /**
                      * @description Standard: `topAndEnd`.
                      * @enum {string}
@@ -30901,12 +31564,12 @@ export interface components {
                      * @description Standard: `mark`.
                      * @enum {string}
                      */
-                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                     /**
                      * @description Standard: `stacked`.
                      * @enum {string}
                      */
-                    questions?: "stacked" | "twoColumns";
+                    questions?: "stacked" | "twoColumns" | "paper";
                     /**
                      * @description Standard: `countAndContinued`.
                      * @enum {string}
@@ -30937,6 +31600,26 @@ export interface components {
                      * @enum {string}
                      */
                     approvals?: "list" | "cards";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    titleStyle?: "plain" | "boxed";
+                    /**
+                     * @description Standard: `sans`.
+                     * @enum {string}
+                     */
+                    font?: "sans" | "serif";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    answerStyle?: "plain" | "italic";
+                    /**
+                     * @description Standard: `pageOf`.
+                     * @enum {string}
+                     */
+                    pageNumbers?: "pageOf" | "short";
                     /** @description What the footer prints beside "Page x of y", which always prints. */
                     footer?: {
                         reference?: boolean;
@@ -30951,6 +31634,24 @@ export interface components {
                         src: string;
                         alt?: string;
                     }[];
+                    answerColor?: string;
+                    fillColor?: string;
+                    department?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                    control?: string[];
+                    stamp?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
+                    logo?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
                 };
             };
         };
@@ -31025,12 +31726,12 @@ export interface components {
                      * @description Standard: `letterhead`.
                      * @enum {string}
                      */
-                    header?: "letterhead" | "centred" | "bilingual";
+                    header?: "letterhead" | "centred" | "bilingual" | "official";
                     /**
                      * @description Standard: `decisionLine`.
                      * @enum {string}
                      */
-                    officeDetails?: "decisionLine" | "strip";
+                    officeDetails?: "decisionLine" | "strip" | "box";
                     /**
                      * @description Standard: `topAndEnd`.
                      * @enum {string}
@@ -31040,12 +31741,12 @@ export interface components {
                      * @description Standard: `mark`.
                      * @enum {string}
                      */
-                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                     /**
                      * @description Standard: `stacked`.
                      * @enum {string}
                      */
-                    questions?: "stacked" | "twoColumns";
+                    questions?: "stacked" | "twoColumns" | "paper";
                     /**
                      * @description Standard: `countAndContinued`.
                      * @enum {string}
@@ -31076,6 +31777,26 @@ export interface components {
                      * @enum {string}
                      */
                     approvals?: "list" | "cards";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    titleStyle?: "plain" | "boxed";
+                    /**
+                     * @description Standard: `sans`.
+                     * @enum {string}
+                     */
+                    font?: "sans" | "serif";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    answerStyle?: "plain" | "italic";
+                    /**
+                     * @description Standard: `pageOf`.
+                     * @enum {string}
+                     */
+                    pageNumbers?: "pageOf" | "short";
                     /** @description What the footer prints beside "Page x of y", which always prints. */
                     footer?: {
                         reference?: boolean;
@@ -31090,6 +31811,24 @@ export interface components {
                         src: string;
                         alt?: string;
                     }[];
+                    answerColor?: string;
+                    fillColor?: string;
+                    department?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                    control?: string[];
+                    stamp?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
+                    logo?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
                 };
             };
         };
@@ -31194,12 +31933,12 @@ export interface components {
                  * @description Standard: `letterhead`.
                  * @enum {string}
                  */
-                header?: "letterhead" | "centred" | "bilingual";
+                header?: "letterhead" | "centred" | "bilingual" | "official";
                 /**
                  * @description Standard: `decisionLine`.
                  * @enum {string}
                  */
-                officeDetails?: "decisionLine" | "strip";
+                officeDetails?: "decisionLine" | "strip" | "box";
                 /**
                  * @description Standard: `topAndEnd`.
                  * @enum {string}
@@ -31209,12 +31948,12 @@ export interface components {
                  * @description Standard: `mark`.
                  * @enum {string}
                  */
-                sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                 /**
                  * @description Standard: `stacked`.
                  * @enum {string}
                  */
-                questions?: "stacked" | "twoColumns";
+                questions?: "stacked" | "twoColumns" | "paper";
                 /**
                  * @description Standard: `countAndContinued`.
                  * @enum {string}
@@ -31245,6 +31984,26 @@ export interface components {
                  * @enum {string}
                  */
                 approvals?: "list" | "cards";
+                /**
+                 * @description Standard: `plain`.
+                 * @enum {string}
+                 */
+                titleStyle?: "plain" | "boxed";
+                /**
+                 * @description Standard: `sans`.
+                 * @enum {string}
+                 */
+                font?: "sans" | "serif";
+                /**
+                 * @description Standard: `plain`.
+                 * @enum {string}
+                 */
+                answerStyle?: "plain" | "italic";
+                /**
+                 * @description Standard: `pageOf`.
+                 * @enum {string}
+                 */
+                pageNumbers?: "pageOf" | "short";
                 /** @description What the footer prints beside "Page x of y", which always prints. */
                 footer?: {
                     reference?: boolean;
@@ -31259,6 +32018,24 @@ export interface components {
                     src: string;
                     alt?: string;
                 }[];
+                answerColor?: string;
+                fillColor?: string;
+                department?: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                control?: string[];
+                stamp?: {
+                    /** @description The image embedded as a data: URI, at most 300 KB. */
+                    src: string;
+                    alt?: string;
+                } | null;
+                logo?: {
+                    /** @description The image embedded as a data: URI, at most 300 KB. */
+                    src: string;
+                    alt?: string;
+                } | null;
             };
         };
         DocumentThemeUsage: {
@@ -31355,6 +32132,8 @@ export interface components {
                 challenge: string;
                 expires_in: number;
                 message: string;
+                /** @description From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account. */
+                outside_domains?: boolean;
             };
         };
         EmailCodeVerifyRequest: {
@@ -31488,7 +32267,15 @@ export interface components {
             public_requires_sign_in?: boolean;
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
+            sent_back_email?: boolean;
+            approved_email?: {
+                ar?: string;
+                en?: string;
+            } | null;
             document_left_out?: string[];
+            /** @enum {string|null} */
+            guided_fill?: "off" | "offered" | "test" | null;
+            guided_share?: number;
             public_slug?: string | null;
             public_alias?: string | null;
             public_url?: string | null;
@@ -31553,8 +32340,19 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+            /** @description By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start. */
+            suggested?: {
+                [key: string]: "filled" | "kept" | "changed" | "own";
+            };
             step?: number | null;
             updated_at: string;
+            /** @description Each attached file still held, by its upload reference (WHIT-1684). */
+            files?: {
+                [key: string]: {
+                    filename: string | null;
+                    byte_size: number;
+                };
+            };
         };
         FormDraftListResponse: {
             data: {
@@ -31577,6 +32375,10 @@ export interface components {
             };
             /** @description Which step the person is on. */
             step?: number | null;
+            /** @description By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start. */
+            suggested?: {
+                [key: string]: "filled" | "kept" | "changed" | "own";
+            };
         };
         FormField: {
             id: number;
@@ -31602,6 +32404,7 @@ export interface components {
             section_key?: string | null;
             position: number;
             visible_when?: components["schemas"]["FormFieldCondition"];
+            suggestions?: components["schemas"]["FormFieldSuggestions"];
             multi_valued?: boolean;
             created_at?: string;
             updated_at?: string;
@@ -31660,6 +32463,8 @@ export interface components {
             section_key?: string;
             /** @description Show this question only when another answer matches; null means always. */
             visible_when?: components["schemas"]["FormFieldCondition"];
+            /** @description Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off. */
+            suggestions?: components["schemas"]["FormFieldSuggestions"];
             /** @description Position in the form; omitted appends it at the end. */
             position?: number;
         };
@@ -31673,6 +32478,11 @@ export interface components {
                 ar?: string;
                 en?: string;
             };
+            /**
+             * @description The icon the guided way shows on this choice (WHIT-1688). Optional.
+             * @enum {string}
+             */
+            icon?: "check" | "close" | "minus" | "ban" | "help" | "star" | "flag" | "user" | "users" | "calendar" | "clock" | "money" | "document" | "mail" | "phone" | "world";
         };
         FormFieldResponse: {
             data: components["schemas"]["FormField"];
@@ -31680,6 +32490,14 @@ export interface components {
         FormFieldSetRequest: {
             /** @description Every field the form should have after this call. A stored field_key absent from this list is withdrawn; answers already given to it stay recorded and stop having a label. */
             fields: components["schemas"]["FormFieldCreateRequest"][];
+        };
+        /** @description What the guided way suggests for this question (WHIT-1710). */
+        FormFieldSuggestions: {
+            /** @description The first that applies and has something to say is filled in, marked as a suggestion. */
+            suggest?: components["schemas"]["FormSuggestedAnswer"][];
+            quick?: components["schemas"]["FormQuickAnswer"][];
+            /** @description The person must answer this themselves, so nothing may be suggested. Files, signatures and tick boxes always are. */
+            own_answer?: boolean;
         };
         FormFieldUpdateRequest: {
             /**
@@ -31706,6 +32524,8 @@ export interface components {
             section_key?: string;
             /** @description Show this question only when another answer matches; null means always. */
             visible_when?: components["schemas"]["FormFieldCondition"];
+            /** @description Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off. */
+            suggestions?: components["schemas"]["FormFieldSuggestions"];
             /** @description New position in the form. */
             position?: number;
         };
@@ -31726,9 +32546,101 @@ export interface components {
             maxWords?: number;
             /** @description Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164). */
             printGroup?: unknown;
+            /** @description The question as a printout words it, as text or {en, ar}, when an official form says it another way than the screen (WHIT-1708). */
+            printLabel?: unknown;
+            /** @description The guidance a printout shows instead of the help text, as text or {en, ar}. Empty prints none (WHIT-1708). */
+            printHelp?: unknown;
+            /** @description True leaves the question and its answer off the printout (WHIT-1708). */
+            printOff?: boolean;
+        };
+        FormGuidedRunReport: {
+            /**
+             * @description The version on screen once the person has switched. Left out on the first report, which asks for one.
+             * @enum {string}
+             */
+            version?: "guided" | "normal";
+            /** @description The section they are on, by key; null for questions in no section. */
+            section?: string | null;
+            /** @description They are on the last step, checking their answers. */
+            review?: boolean;
+            /** @description How long the page was in use since the last report. No more than the time that has passed is kept. */
+            active_seconds?: number;
+            /** @description They have answered something. */
+            started?: boolean;
+            /** @description They are changing something already sent, so they are not counted. */
+            editing?: boolean;
+            /** @description How many suggested answers they are sending as suggested (WHIT-1710). */
+            suggestions_kept?: number;
+            /** @description How many they changed or cleared. */
+            suggestions_changed?: number;
+        };
+        FormGuidedRunResponse: {
+            data: {
+                /**
+                 * @description The version to show; null when the form is not testing.
+                 * @enum {string|null}
+                 */
+                version: "guided" | "normal" | null;
+            };
+        };
+        FormGuidedTestResponse: {
+            data: {
+                /** @enum {string} */
+                mode: "off" | "offered" | "test";
+                share: number;
+                since?: string | null;
+                normal: components["schemas"]["FormGuidedVersionResults"];
+                guided: components["schemas"]["FormGuidedVersionResults"];
+                not_counted: {
+                    already_started: number;
+                    staff: number;
+                };
+                /** @description Finished forms each version needs before the two are compared. */
+                enough: number;
+                /** @enum {string} */
+                conclusion: "too_few" | "no_clear_difference" | "guided_faster" | "normal_faster";
+            };
+        };
+        FormGuidedVersionResults: {
+            opened: number;
+            started: number;
+            finished: number;
+            /** @description Finished out of started, 0 to 1; null when nobody started. */
+            finished_share?: number | null;
+            /** @description Of those who finished: time the page was in use, leaving out breaks. */
+            median_active_seconds?: number | null;
+            /** @description Of those who finished: from first opening the form to sending it. */
+            median_elapsed_seconds?: number | null;
+            switched: number;
+            switched_share?: number | null;
+            /** @description Finished in the version they were not given. */
+            finished_in_other: number;
+            /** @description Started, never sent it, and quiet for a day. */
+            stopped: number;
+            stopped_most_at?: {
+                step: number;
+                review: boolean;
+                title?: {
+                    ar?: string;
+                    en?: string;
+                } | null;
+                people: number;
+            } | null;
+            /** @description Suggested answers kept and changed, over the forms sent with any (WHIT-1710). Null when none were. */
+            suggestions?: {
+                forms: number;
+                kept: number;
+                changed: number;
+                kept_each: number;
+                changed_each: number;
+            } | null;
         };
         FormListResponse: {
             data: components["schemas"]["Form"][];
+        };
+        FormPageSuggestions: {
+            rules: components["schemas"]["FormSuggestedAnswer"][];
+            quick: components["schemas"]["FormQuickAnswer"][];
         };
         FormPrintoutPreviewRequest: {
             /** @description Unsaved `form` options (FormPrintoutStyle) to preview. */
@@ -31739,6 +32651,8 @@ export interface components {
             accent?: string;
             /** @description The response to print. Left out, the workspace’s latest. */
             submissionId?: number;
+            /** @description Print this form’s latest response instead of the workspace’s (WHIT-1708). */
+            formKey?: string;
             /**
              * @description The printout’s language. Left out, the language of the person who sent it.
              * @enum {string}
@@ -31757,6 +32671,19 @@ export interface components {
             /** @description Same format. A bare date closes at MIDNIGHT THAT MORNING, so "all of the 30th" is written as the 31st or as an explicit time. */
             closes_at?: string | null;
         };
+        /** @description A text or a date, with an optional short label. */
+        FormQuickAnswer: {
+            label?: {
+                ar?: string;
+                en?: string;
+            };
+            /** @description Put in by a tap. Three underscores in a row are a blank the person must fill in. */
+            text?: {
+                ar?: string;
+                en?: string;
+            };
+            date?: components["schemas"]["FormSuggestedDate"];
+        };
         FormRenderResponse: {
             data: {
                 form: components["schemas"]["Form"];
@@ -31771,6 +32698,14 @@ export interface components {
                     reason: string;
                 }[];
                 accepts_submissions: boolean;
+                /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
+                guided_mode?: boolean;
+                /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
+                guided_test?: boolean;
+                /** @description Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710). */
+                suggestions?: {
+                    [key: string]: components["schemas"]["FormPageSuggestions"];
+                };
             };
         };
         FormResponse: {
@@ -31807,6 +32742,45 @@ export interface components {
                         count: number;
                     }[];
                 }[];
+            };
+        };
+        FormRouteMoveItem: {
+            submission_id: number;
+            reference: string | null;
+            /** @description The name of the route it is on. */
+            from: string | null;
+            from_step: string | null;
+            /** @description Where it starts on the new route. */
+            to_step: string | null;
+            /** @description How many people get it there. */
+            people: number;
+            /** @description It was waiting for changes from the person who sent it, and still is. */
+            waits_for_sender: boolean;
+            /** @description Or was moved, when applied. */
+            can_move: boolean;
+            /**
+             * @description Why it stays.
+             * @enum {string|null}
+             */
+            reason: "not_found" | "withdrawn" | "no_route" | "has_document" | "several_routes" | "finalising" | "finished" | "same_route" | "nobody" | "template" | null;
+            /** @description What is wrong with the route, when that is why. */
+            message: string | null;
+        };
+        FormRouteMoveRequest: {
+            /** @description The route to move to. The form's own when left out. */
+            route_template_id?: number;
+            /** @description The responses to look at or move. Every open one when left out of a preview; required to move. */
+            submission_ids?: number[];
+            /** @description True moves them. False, the default, only shows what would happen. */
+            apply?: boolean;
+        };
+        FormRouteMoveResponse: {
+            data: {
+                applied: boolean;
+                route_template_id: number;
+                items: components["schemas"]["FormRouteMoveItem"][];
+                /** @description Open responses past the first 100, not looked at yet. */
+                left: number;
             };
         };
         FormSection: {
@@ -31945,6 +32919,55 @@ export interface components {
         FormSubmissionWithdrawnResponse: {
             data: components["schemas"]["FormSubmission"];
         };
+        /** @description Exactly one of value, date, account, answer and last_submission. */
+        FormSuggestedAnswer: {
+            /** @description This answer. */
+            value?: unknown;
+            date?: components["schemas"]["FormSuggestedDate"];
+            /**
+             * @description A detail from the person's account.
+             * @enum {string}
+             */
+            account?: "profile.display_name" | "profile.email" | "profile.ou" | "profile.ou_id";
+            /** @description The answer to another question, by its key. */
+            answer?: string;
+            /**
+             * @description What this person sent from this form last time.
+             * @enum {boolean}
+             */
+            last_submission?: true;
+            /** @description Only while all of these hold. */
+            when?: components["schemas"]["FormFieldCondition"][];
+        };
+        FormSuggestedDate: {
+            /** @description `today`, or the key of another date question, which this one then follows until the person changes it. */
+            from: string;
+            years?: number;
+            months?: number;
+            days?: number;
+        };
+        FormSuggestionsRequest: {
+            /** @description By field key. A question left out has none. */
+            fields: {
+                [key: string]: components["schemas"]["FormFieldSuggestions"];
+            };
+            /** @description True to be told what would be saved, and save nothing. */
+            check?: boolean;
+        };
+        FormSuggestionsResponse: {
+            data: {
+                fields: {
+                    [key: string]: components["schemas"]["FormFieldSuggestions"];
+                };
+                warnings: {
+                    field_key: string;
+                    /** @description The suggested answer, or null when it is known only once somebody fills the form in. */
+                    value?: unknown;
+                    /** @description Required questions it would leave unasked. */
+                    hides: string[];
+                }[];
+            };
+        };
         FormUpdateRequest: {
             /** @description New name as `{"en": ..., "ar": ...}`; a plain string is read as English. */
             name?: {
@@ -31982,8 +33005,22 @@ export interface components {
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
+            sent_back_email?: boolean;
+            /** @description The workspace's own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence. */
+            approved_email?: {
+                ar?: string;
+                en?: string;
+            } | null;
             /** @description Questions, by key, accepted as staying out of the final document. Emptied when the template changes. */
             document_left_out?: string[];
+            /**
+             * @description The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.
+             * @enum {string|null}
+             */
+            guided_fill?: "off" | "offered" | "test" | null;
+            /** @description In a test, how many of every 100 people start in the guided way. People already given a version keep it. */
+            guided_share?: number;
         };
         FormUploadResponse: {
             data: {
@@ -32043,6 +33080,11 @@ export interface components {
             blocks?: {
                 [key: string]: unknown;
             }[];
+            print?: {
+                printable: boolean;
+                /** @enum {string} */
+                orientation: "portrait" | "landscape";
+            };
         };
         FrontendFeatureListResponse: {
             data: components["schemas"]["FrontendFeature"][];
@@ -32581,7 +33623,7 @@ export interface components {
             scopes: string;
             domain?: string | null;
             enabled: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -32603,7 +33645,7 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -32629,7 +33671,7 @@ export interface components {
             scopes?: string;
             domain?: string | null;
             enabled?: boolean;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names?: {
                 [key: string]: string;
             };
@@ -33831,7 +34873,7 @@ export interface components {
             kind?: "member" | "customer";
         };
         InvitationItemResponse: {
-            data: components["schemas"]["InvitationItem"];
+            data: components["schemas"]["InvitationSentItem"];
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
@@ -33854,6 +34896,27 @@ export interface components {
                 /** @enum {string} */
                 status: "revoked";
             };
+        };
+        InvitationSentItem: {
+            id: number;
+            email: string;
+            role_id: number;
+            role_name: string;
+            ou_id?: number | null;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "revoked" | "superseded" | "expired";
+            expires_at: string;
+            created_at: string;
+            invited_by?: number | null;
+            /** @enum {string} */
+            kind?: "member" | "customer";
+            /**
+             * @description `sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend.
+             * @enum {string}
+             */
+            delivery: "sent" | "off" | "failed";
+            /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
+            link?: string;
         };
         Invoice: {
             id: number;
@@ -33961,9 +35024,23 @@ export interface components {
              */
             direction: "up" | "down";
             /** @enum {string} */
-            cadence: "week" | "month" | "quarter";
+            cadence: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: the calendar whose periods it is counted for. */
+            period_calendar: {
+                id: number | null;
+                name: string | null;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
             /** @description The branch or team it is about; its id is null once the branch was deleted. */
             branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted. */
+            ou: {
                 id: number | null;
                 name: string | null;
             } | null;
@@ -34012,8 +35089,10 @@ export interface components {
                  * @enum {string}
                  */
                 direction: "up" | "down";
-                cadences: ("week" | "month" | "quarter")[];
+                cadences: ("week" | "month" | "quarter" | "period")[];
                 by_branch: boolean;
+                /** @description It can be counted for a unit and every unit beneath it. */
+                by_ou: boolean;
                 counts_past: boolean;
             }[];
             people: {
@@ -34023,6 +35102,14 @@ export interface components {
             branches: {
                 id: number;
                 name: string;
+            }[];
+            calendars: {
+                id: number;
+                name: string;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
             }[];
             currency: string;
         };
@@ -34036,6 +35123,11 @@ export interface components {
             period_from: string;
             /** Format: date */
             period_to: string;
+            /** @description For the `period` cadence: the calendar period's name, such as 2026/27 Term 1. */
+            period_names: {
+                en?: string;
+                ar?: string;
+            } | null;
             /** @description The period isn't over, or wasn't when this was counted. */
             running: boolean;
             /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
@@ -34050,6 +35142,60 @@ export interface components {
             at: string | null;
             /** @description Currencies with amounts this number leaves out. */
             other_currencies: string[];
+        };
+        KpiPeriod: {
+            id: number;
+            /** @description The app's own name for it; null for one made in the settings. */
+            key: string | null;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+        };
+        KpiPeriodCalendar: {
+            id: number;
+            name: string;
+            names: {
+                en?: string;
+                ar?: string;
+            };
+            /** @description The app that keeps it in step with its own dates; null for one made in the settings. */
+            plugin: string | null;
+            /** @description KPIs counted by it, archived ones included. */
+            kpi_count: number;
+            periods: components["schemas"]["KpiPeriod"][];
+        };
+        KpiPeriodCalendarRequest: {
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Every period, none overlapping another. */
+            periods?: {
+                /** @description To keep a period already there. */
+                id?: number | null;
+                /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+                name: string | {
+                    en?: string;
+                    ar?: string;
+                };
+                /**
+                 * Format: date
+                 * @description Its first day.
+                 */
+                starts_on: string;
+                /**
+                 * Format: date
+                 * @description Its last day, included.
+                 */
+                ends_on: string;
+            }[];
         };
         KpiRecord: {
             id: number;
@@ -34079,9 +35225,23 @@ export interface components {
              */
             direction: "up" | "down";
             /** @enum {string} */
-            cadence: "week" | "month" | "quarter";
+            cadence: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: the calendar whose periods it is counted for. */
+            period_calendar: {
+                id: number | null;
+                name: string | null;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+            } | null;
             /** @description The branch or team it is about; its id is null once the branch was deleted. */
             branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted. */
+            ou: {
                 id: number | null;
                 name: string | null;
             } | null;
@@ -34141,12 +35301,16 @@ export interface components {
              */
             direction?: "up" | "down";
             /**
-             * @description How often there is a number: every `week`, `month` or `quarter`.
+             * @description How often there is a number: every `week`, `month` or `quarter`, or each `period` of a calendar.
              * @enum {string}
              */
-            cadence?: "week" | "month" | "quarter";
+            cadence?: "week" | "month" | "quarter" | "period";
+            /** @description For the `period` cadence: a calendar from GET /api/kpis/calendars. */
+            period_calendar_id?: number | null;
             /** @description The branch or team it is about; the whole workspace when null. */
             branch_id?: number | null;
+            /** @description A unit it is about, counted with every unit beneath it. Not with `branch_id`. */
+            ou_id?: number | null;
             /** @description You, unless given. */
             owner_profile_id?: number | null;
             /** @description Show the number to everyone who sees KPIs. False by default for a counted KPI. */
@@ -34199,6 +35363,11 @@ export interface components {
             period_from: string;
             /** Format: date */
             period_to: string;
+            /** @description For the `period` cadence: the calendar period's name, such as 2026/27 Term 1. */
+            period_names: {
+                en?: string;
+                ar?: string;
+            } | null;
             /** @description The period isn't over, or wasn't when this was counted. */
             running: boolean;
             /** @description A decimal number as text, such as "312.000" or "25.5"; null when you may not see it. */
@@ -34941,6 +36110,14 @@ export interface components {
                     [key: string]: unknown;
                 }[];
                 accepts_submissions: boolean;
+                /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
+                guided_mode?: boolean;
+                /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
+                guided_test?: boolean;
+                /** @description Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710). */
+                suggestions?: {
+                    [key: string]: components["schemas"]["FormPageSuggestions"];
+                };
             };
         };
         Membership: {
@@ -35316,6 +36493,20 @@ export interface components {
             joined_at: string;
             marketing: boolean;
             share: boolean;
+        };
+        MyRouteOpinion: {
+            id: number;
+            route_id: number;
+            /** @enum {string} */
+            status: "waiting" | "answered";
+            /** @description The name of whoever asked. */
+            requested_by: string;
+            requested_at: string;
+            message: string | null;
+            due_at: string;
+            late: boolean;
+            answered_at: string | null;
+            text: string | null;
         };
         NativePushDevice: {
             id: number;
@@ -36751,6 +37942,34 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             questions: components["schemas"]["PlatformField"][];
+        };
+        PlatformUpdatePreflightPlugin: {
+            name: string;
+            version: string;
+            core_constraint: string;
+            currently_loaded: boolean;
+            /** @enum {string} */
+            verdict: "quarantined" | "unaffected";
+            cause: string | null;
+            depends_on: string | null;
+            reason: string | null;
+        };
+        PlatformUpdatePreflightResponse: {
+            /** @enum {string} */
+            status: "ready" | "no_target" | "not_an_upgrade";
+            current_version: string;
+            target_version?: string;
+            /** @enum {string} */
+            target_source?: "latest" | "requested";
+            release_status?: string | null;
+            release_url?: string | null;
+            published_at?: string | null;
+            /** @enum {string} */
+            deployment?: "image" | "source" | "unknown";
+            plugins?: components["schemas"]["PlatformUpdatePreflightPlugin"][];
+            quarantine_count?: number;
+            sdk_checked?: boolean;
+            runbook?: string;
         };
         PlatformUpdateRequest: {
             /** @description The platform's name: text, or {en, ar}. */
@@ -39003,6 +40222,14 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
+                guided_mode?: boolean;
+                /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
+                guided_test?: boolean;
+                /** @description Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710). */
+                suggestions?: {
+                    [key: string]: components["schemas"]["FormPageSuggestions"];
+                };
                 /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
                 allowed_domains?: string[];
                 /** @description When true, the page signs people in with an email address and a six-digit code (WHIT-1617). */
@@ -39942,6 +41169,49 @@ export interface components {
         RelationshipTypeListResponse: {
             data: components["schemas"]["RelationshipType"][];
         };
+        RemoteCodeRequest: {
+            /** @description Lowercase hex SHA-256 of the one-time code. */
+            code_hash: string;
+        };
+        RemoteFrame: {
+            seq: number;
+            pairing: string;
+            /** @description Base64 ciphertext. */
+            frame: string;
+            /** Format: date-time */
+            at: string;
+        };
+        RemoteFrameRequest: {
+            pairing: string;
+            /** @description Base64 ciphertext, at most 256 KiB decoded. */
+            frame: string;
+        };
+        RemotePairRequest: {
+            device_id: number;
+            code: string;
+            /** @description This phone's name, 1 to 80 characters. */
+            name: string;
+            /** @description Base64, at most 4096 bytes decoded. */
+            public_key: string;
+        };
+        RemotePairing: {
+            id: string;
+            device_id: number;
+            device_name: string;
+            phone_name: string;
+            /** @description Base64, opaque to core. */
+            phone_public_key: string;
+            /** @enum {string} */
+            status: "pending" | "active";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            confirmed_at: string | null;
+            /** Format: date-time */
+            last_seen_at: string | null;
+            /** Format: date-time */
+            expires_at: string;
+        };
         RemoveWorkspaceTemplateExamplesResponse: {
             data: {
                 removed: number;
@@ -39994,12 +41264,12 @@ export interface components {
                      * @description Standard: `letterhead`.
                      * @enum {string}
                      */
-                    header?: "letterhead" | "centred" | "bilingual";
+                    header?: "letterhead" | "centred" | "bilingual" | "official";
                     /**
                      * @description Standard: `decisionLine`.
                      * @enum {string}
                      */
-                    officeDetails?: "decisionLine" | "strip";
+                    officeDetails?: "decisionLine" | "strip" | "box";
                     /**
                      * @description Standard: `topAndEnd`.
                      * @enum {string}
@@ -40009,12 +41279,12 @@ export interface components {
                      * @description Standard: `mark`.
                      * @enum {string}
                      */
-                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                     /**
                      * @description Standard: `stacked`.
                      * @enum {string}
                      */
-                    questions?: "stacked" | "twoColumns";
+                    questions?: "stacked" | "twoColumns" | "paper";
                     /**
                      * @description Standard: `countAndContinued`.
                      * @enum {string}
@@ -40045,6 +41315,26 @@ export interface components {
                      * @enum {string}
                      */
                     approvals?: "list" | "cards";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    titleStyle?: "plain" | "boxed";
+                    /**
+                     * @description Standard: `sans`.
+                     * @enum {string}
+                     */
+                    font?: "sans" | "serif";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    answerStyle?: "plain" | "italic";
+                    /**
+                     * @description Standard: `pageOf`.
+                     * @enum {string}
+                     */
+                    pageNumbers?: "pageOf" | "short";
                     /** @description What the footer prints beside "Page x of y", which always prints. */
                     footer?: {
                         reference?: boolean;
@@ -40059,6 +41349,24 @@ export interface components {
                         src: string;
                         alt?: string;
                     }[];
+                    answerColor?: string;
+                    fillColor?: string;
+                    department?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                    control?: string[];
+                    stamp?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
+                    logo?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
                 };
             };
             /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color` */
@@ -40241,6 +41549,76 @@ export interface components {
         RouteFinalisationResponse: {
             data: components["schemas"]["RouteFinalisation"];
         };
+        RouteOpinion: {
+            id: number;
+            reviewer: components["schemas"]["RouteOpinionPerson"];
+            requested_by: components["schemas"]["RouteOpinionPerson"];
+            requested_at: string;
+            message: string | null;
+            due_at: string;
+            late: boolean;
+            /**
+             * @description `moved_on`: the submission left the step before an answer came.
+             * @enum {string}
+             */
+            status: "waiting" | "answered" | "cancelled" | "moved_on";
+            answered_at: string | null;
+            /** @description The version of the submission the reviewer had read. */
+            subject_version: number | null;
+            /** @description It went into an earlier send-back, so its note no longer changes. */
+            used: boolean;
+            can_cancel: boolean;
+            can_decide: boolean;
+            /** @enum {string|null} */
+            decision: "kept" | "edited" | "removed" | null;
+            /** @description The note as it stands; null when removed or not answered. */
+            text: string | null;
+            /** @description The original first, then every choice made about it. Entries are only ever added. */
+            history: {
+                /** @enum {string} */
+                kind: "original" | "kept" | "edited" | "removed";
+                text: string | null;
+                by: components["schemas"]["RouteOpinionPerson"];
+                at: string;
+            }[];
+        };
+        RouteOpinionAnswerRequest: {
+            text: string;
+        };
+        RouteOpinionAskRequest: {
+            reviewers: number[];
+            /** @description Days to answer in. The step's own number when absent. */
+            days?: number;
+            message?: string | null;
+        };
+        RouteOpinionDoneResponse: {
+            data: {
+                ok: boolean;
+            };
+        };
+        RouteOpinionNoteRequest: {
+            /** @enum {string} */
+            decision: "kept" | "edited" | "removed";
+            /** @description The new wording, with `edited`. */
+            text?: string | null;
+        };
+        RouteOpinionPerson: {
+            profile_id: number;
+            name: string;
+        };
+        RouteOpinionsResponse: {
+            data: {
+                can_ask: boolean;
+                default_days: number;
+                /** @description Who may be asked now. */
+                reviewers: components["schemas"]["RouteOpinionPerson"][];
+                opinions: components["schemas"]["RouteOpinion"][];
+                /** @description Answered opinions nobody kept, edited or removed yet. */
+                undecided: number;
+                /** @description The kept notes joined, to start the note to the applicant from. */
+                note: string;
+            };
+        };
         RouteStepInput: {
             /** @description Small letters, digits and _, up to 40 characters. Templates print it as `route.value.<key>`. */
             key: string;
@@ -40349,6 +41727,9 @@ export interface components {
             inputs?: components["schemas"]["RouteStepInput"][];
             /** @description The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this stage leaves out: not asked, not counted in the quorum, not printed among the approvals. */
             exclude_named_in?: string[];
+            opinion_role_id?: number | null;
+            opinion_days?: number;
+            first_act_closes?: boolean;
             canvas_x?: number;
             canvas_y?: number;
         };
@@ -40391,6 +41772,8 @@ export interface components {
                 people: {
                     [key: string]: string;
                 };
+                /** @description What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people. */
+                my_opinions: components["schemas"]["MyRouteOpinion"][];
             };
         };
         RoutingRule: {
@@ -40959,6 +42342,22 @@ export interface components {
         SavedSignatureResponse: {
             data: components["schemas"]["SignatureAppearance"] | null;
         };
+        ScreenPrintRequest: {
+            /**
+             * @description The language the screen was shown in; Arabic prints right to left.
+             * @enum {string}
+             */
+            lang?: "en" | "ar";
+            /** @description The values the screen's selectors hold, printed under the header. */
+            selections?: {
+                label: string;
+                value: string;
+            }[];
+            /** @description What the screen showed, in order: parts of type heading, text, note, facts, table, list or chart (at most 300). */
+            content: {
+                [key: string]: unknown;
+            }[];
+        };
         SearchGroup: {
             type: string;
             label: components["schemas"]["SearchLabel"];
@@ -41485,7 +42884,7 @@ export interface components {
         SsoProvider: {
             provider_key: string;
             display_name: string;
-            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Nuqta", "ar": "نقطة"}. Empty when it has only display_name. */
+            /** @description WHIT-1595: the provider's name per language code, such as {"en": "Orbit", "ar": "مدار"}. Empty when it has only display_name. */
             display_names: {
                 [key: string]: string;
             };
@@ -41498,6 +42897,10 @@ export interface components {
             sign_up?: {
                 workspace: boolean;
                 join_slug: string | null;
+                /** @description The public list of email domains the sign-in page's workspace takes sign-ups from; empty when any address, or none, is taken. */
+                domains?: string[];
+                /** @description A newcomer's emailed code from the sign-in page creates their account in that workspace. */
+                email_code?: boolean;
             };
             /** @description Whether people may sign in with an emailed code (WHIT-1617). */
             email_code?: boolean;
@@ -41801,6 +43204,33 @@ export interface components {
         TagUpdateRequest: {
             name: string;
         };
+        TaskActivityEntry: {
+            id: string;
+            /** @description What kind of entry it is, like `progress`, `question` or `result`. A comment is `progress`. */
+            type: string;
+            body: string;
+            /** @description The name of whoever wrote it. */
+            actor: string | null;
+            /** @description false when the entry has no author of its own and `actor` is the one who opened its session. Absent when Taskaat answers without entry details. */
+            author_recorded?: boolean;
+            /** @description When it was written. null when this Taskaat does not say; `session_opened_at` is then the nearest time known. */
+            created_at: string | null;
+            session_id?: string;
+            session_opened_at?: string | null;
+            session_state?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        TaskActivityResponse: {
+            /** @description The task's activity thread, newest first. */
+            data: {
+                activity?: components["schemas"]["TaskActivityEntry"][];
+                /** @description Whether older entries were left out. The newest 100 are returned. */
+                has_more?: boolean;
+            } & {
+                [key: string]: unknown;
+            };
+        };
         TaskAssignee: {
             /** @enum {string} */
             kind: "person" | "agent";
@@ -41816,29 +43246,45 @@ export interface components {
             /** @description A person's profile id or an agent's id in this workspace. */
             id: number;
         } | null;
-        TaskBoardResponse: {
-            data: {
-                project: {
-                    id: string;
-                    slug: string;
-                    prefix?: string | null;
-                    name: string;
-                };
-                columns: {
-                    id: string;
-                    title: string;
-                }[];
-                sections?: {
-                    id: string;
-                    name: string;
-                }[];
-                labels?: {
-                    id: string;
-                    name: string;
-                    color?: string | null;
-                }[];
-                tasks: components["schemas"]["TaskRecord"][];
+        TaskBoard: {
+            project: {
+                id: string;
+                slug: string;
+                prefix?: string | null;
+                name: string;
+                /** @description When the board was archived. Only on an archived board. */
+                archived_at?: string;
             };
+            columns: {
+                id: string;
+                title: string;
+            }[];
+            sections?: {
+                id: string;
+                name: string;
+            }[];
+            labels?: {
+                id: string;
+                name: string;
+                color?: string | null;
+            }[];
+            tasks: components["schemas"]["TaskRecord"][];
+        };
+        TaskBoardCreateRequest: {
+            /** @description Up to 200 characters. */
+            name: string;
+            /** @description The short id prefix of the board's tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out. */
+            prefix?: string;
+        };
+        TaskBoardCreatedResponse: {
+            data: {
+                created: boolean;
+                /** @description The new board, or null when the list did not show it yet. */
+                board?: components["schemas"]["TaskBoardSummary"];
+            };
+        };
+        TaskBoardResponse: {
+            data: components["schemas"]["TaskBoard"];
         };
         TaskBoardSummary: {
             id: string;
@@ -41848,11 +43294,33 @@ export interface components {
             open_count?: number;
             done_count?: number;
             url: string;
+            /** @description When the board was archived. Only on an archived board. */
+            archived_at?: string;
+        };
+        TaskBoardUpdateRequest: {
+            /** @description Up to 200 characters. */
+            name?: string;
+            /** @description 2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids. */
+            prefix?: string;
+            /** @description true archives the board, false brings it back. A Taskaat that cannot archive boards yet answers 501. */
+            archived?: boolean;
         };
         TaskBoardsResponse: {
             data: {
+                /** @description Only when `include_archived=true` was asked for: whether archived boards are in the list. false when this Taskaat cannot list them yet. */
+                archived_included?: boolean;
                 boards: components["schemas"]["TaskBoardSummary"][];
             };
+        };
+        TaskChecklistAddRequest: {
+            text: string;
+        };
+        TaskChecklistUpdateRequest: {
+            text?: string;
+            done?: boolean;
+        };
+        TaskCommentRequest: {
+            body: string;
         };
         TaskCreateRequest: {
             /** @description The board: a Taskaat project prefix, slug or id. */
@@ -41864,10 +43332,19 @@ export interface components {
             /** @enum {string} */
             priority?: "rush" | "high" | "medium" | "low";
             assignee?: components["schemas"]["TaskAssigneeRequest"];
+            /** @description Label ids from the board (`labels[].id`). The new task carries them. A label the board does not have answers 422 with code `taskaat_unknown_label`, and a Taskaat that cannot set labels yet answers 501; neither creates the task. */
+            labels?: string[];
         };
         TaskCreatedResponse: {
             data: {
                 created: boolean;
+            };
+        };
+        TaskDeletedResponse: {
+            data: {
+                deleted: boolean;
+                /** @description The task as it was asked for. */
+                task: string;
             };
         };
         TaskDetailResponse: {
@@ -41923,6 +43400,14 @@ export interface components {
                 next_cursor?: string | null;
             };
         };
+        TaskMoveRequest: {
+            /** @description The destination board of this workspace: a Taskaat project prefix, slug or id. */
+            board: string;
+            /** @description A section id on the destination board. Without it the task lands with no section. */
+            section?: string;
+            /** @enum {string} */
+            column?: "todo" | "doing";
+        };
         TaskPerson: {
             ref: string;
             name: string;
@@ -41968,12 +43453,29 @@ export interface components {
             /** @description Required to send back: what to change. */
             note?: string;
         };
+        TaskSectionRequest: {
+            /** @description Up to 200 characters. */
+            name: string;
+        };
+        TaskSectionResponse: {
+            data: {
+                section: {
+                    id: string;
+                    name: string;
+                };
+                board: components["schemas"]["TaskBoard"];
+            };
+        };
         TaskUpdateRequest: {
             title?: string;
+            /** @description Replaces the task's description (up to 20000 characters). */
+            description?: string;
             due_date?: string;
             /** @enum {string} */
             priority?: "rush" | "high" | "medium" | "low";
             assignee?: components["schemas"]["TaskAssigneeRequest"];
+            /** @description Label ids from the board (`labels[].id`). Replaces the task's labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501. */
+            labels?: string[];
             /**
              * @description Awaiting review is reached by submitting evidence, never by moving the card.
              * @enum {string}
@@ -42410,6 +43912,7 @@ export interface components {
             /** @description Whether time against it is billable by default. */
             billable: boolean;
             proposal_item_id?: number | null;
+            /** @description The Taskaat task the code is for, if any. */
             taskaat_task_ref?: string | null;
             contact_id?: number | null;
             position: number;
@@ -42528,6 +44031,17 @@ export interface components {
                 /** @description The billable part. */
                 billable_minutes: number;
             }[];
+        };
+        TimeTaskCodeRequest: {
+            /** @description The Taskaat task, such as `ABC-12`. */
+            taskaat_task_ref: string;
+            /** @description Text, or {"en": …, "ar": …}. Text alone is English. */
+            name?: string | {
+                en?: string;
+                ar?: string;
+            };
+            /** @description Whether a new code's time is billable by default. False when left out. */
+            billable?: boolean;
         };
         TimeTimerRequest: {
             /** @description What the time is for: an open code. */
@@ -55998,6 +57512,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another request renewed this session first; retry once with the cookie now held (body has retry: true) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -98716,6 +100239,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Not found */
             404: {
                 headers: {
@@ -100517,6 +102049,73 @@ export interface operations {
             };
         };
     };
+    get_api_v1_forms_id_guided_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormGuidedTestResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_forms_id_member_access: {
         parameters: {
             query?: never;
@@ -101181,6 +102780,95 @@ export interface operations {
             };
         };
     };
+    post_api_v1_forms_id_route_moves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormRouteMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description What moved, or what would */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormRouteMoveResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No route chosen, or no response named to move */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     put_api_v1_forms_id_short_link: {
         parameters: {
             query?: never;
@@ -101349,6 +103037,171 @@ export interface operations {
                 };
             };
             /** @description The form is not accepting submissions, an answer failed validation, a reference names no record in this tenant, or the form's route template cannot be run as drawn */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_forms_id_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggestions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSuggestionsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_forms_id_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSuggestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description The suggestions as saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSuggestionsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The form is archived */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A key that is not on the form, or a suggestion its question would not take */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -102508,6 +104361,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Greeting"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Not found */
@@ -110285,6 +112147,354 @@ export interface operations {
             };
         };
     };
+    get_api_v1_kpis_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"][];
+                        can: {
+                            manage: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_kpis_calendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPeriodCalendarRequest"];
+            };
+        };
+        responses: {
+            /** @description The calendar */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace has as many calendars as it can */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_kpis_calendars_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KpiPeriodCalendarRequest"];
+            };
+        };
+        responses: {
+            /** @description The calendar */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KpiPeriodCalendar"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app keeps this calendar */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_kpis_calendars_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            deleted: boolean;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such calendar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A KPI is counted by it, or an app keeps it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_kpis_choices: {
         parameters: {
             query?: never;
@@ -117579,7 +119789,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Malformed, or larger than 256 KB */
+            /** @description Malformed, larger than 256 KB, or a file that is not the caller's unsent upload on this form */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -117646,6 +119856,95 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_forms_id_guided_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormGuidedRunReport"];
+            };
+        };
+        responses: {
+            /** @description The version to show, or null when there is no test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormGuidedRunResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not available to this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Malformed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -131802,6 +134101,83 @@ export interface operations {
             };
         };
     };
+    get_api_v1_platform_version_preflight: {
+        parameters: {
+            query?: {
+                /** @description The core version to forecast, like `0.3.0`. Omitted: the latest published release, which needs the release stream. */
+                target?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forecast, or `no_target` / `not_an_upgrade` when there is nothing to forecast */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformUpdatePreflightResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `target` is not a MAJOR.MINOR.PATCH version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_plugin_frames_feature_token: {
         parameters: {
             query?: never;
@@ -142389,6 +144765,104 @@ export interface operations {
             };
         };
     };
+    post_api_v1_public_forms_slug_guided_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormGuidedRunReport"];
+            };
+        };
+        responses: {
+            /** @description The version to show, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormGuidedRunResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This form asks people to sign in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No publicly-open form is served at this address */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Malformed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_public_forms_slug_submissions: {
         parameters: {
             query?: never;
@@ -144682,6 +147156,942 @@ export interface operations {
             };
         };
     };
+    post_api_v1_remote_desktop_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: date-time */
+                            expires_at: string;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a lowercase hex SHA-256 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_desktop_pairings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pairings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_remote_desktop_pairings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or already gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_desktop_pairings_id_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pairing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's live pairings */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_desktop_push: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many phones took it */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            sent: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_frames: {
+        parameters: {
+            query?: {
+                /** @description The last seq the caller has; 0 to start. */
+                after?: number;
+                /** @description Seconds to wait when nothing is waiting, 0 to 25. */
+                wait?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frames */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemoteFrame"][];
+                        next: number;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description after or wait is not a whole number */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_frames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteFrameRequest"];
+            };
+        };
+        responses: {
+            /** @description Stored */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            seq: number;
+                        };
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's live pairings */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The pairing is not confirmed yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Over 256 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a pairing id, or not base64 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many frames; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_phone_pairings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pairings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"][];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_remote_phone_pairings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemotePairRequest"];
+            };
+        };
+        responses: {
+            /** @description The pending pairing */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RemotePairing"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The desktop has 10 pairings already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A wrong, used or expired code, or a value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_remote_phone_pairings_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or already gone */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_remote_subscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The hub, topic and token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            hub: string;
+                            topic: string;
+                            token: string;
+                            expires_in: number;
+                        };
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other kind of caller, no live sign-in, or not an active member */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No live hub here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This computer is revoked or its sign-in has expired */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_reports: {
         parameters: {
             query?: never;
@@ -146122,6 +149532,260 @@ export interface operations {
             };
         };
     };
+    post_api_v1_route_opinions_id_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a request the caller was sent */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No text, or it is no longer waiting for an opinion */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_route_opinions_id_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It already ended, or the step is no longer theirs */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_route_opinions_id_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing answered yet, used already, or the step is no longer theirs */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_routes: {
         parameters: {
             query?: {
@@ -146501,6 +150165,162 @@ export interface operations {
             };
             /** @description There is no final document to try again */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_opinions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked and answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_opinions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionAskRequest"];
+            };
+        };
+        responses: {
+            /** @description What was asked and answered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody who cannot be asked, or the step is no longer theirs */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -149240,6 +153060,113 @@ export interface operations {
             };
         };
     };
+    post_api_v1_screens_featureid_print: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                featureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenPrintRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF, named after the screen and the day */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such screen for this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The screen opted out of printing, or the snapshot is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_search: {
         parameters: {
             query: {
@@ -149776,6 +153703,158 @@ export interface operations {
                 };
             };
             /** @description Not confirmed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_settings_desktop_modules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's desktop modules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopModuleSettingsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No workspace is open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_settings_desktop_modules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopModuleSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace's desktop modules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopModuleSettingsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No workspace is open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value other than off, ask_first, allowed or null */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -152387,7 +156466,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not found */
+            /** @description No such board */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -152405,7 +156484,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            /** @description The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -152414,7 +156493,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A missing title or board, or someone outside the workspace */
+            /** @description A missing title or board, someone outside the workspace, or Taskaat's reason */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -152454,7 +156533,10 @@ export interface operations {
     };
     get_api_v1_tasks_boards: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` lists archived boards too, each with `archived_at`. */
+                include_archived?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -152508,6 +156590,120 @@ export interface operations {
             };
             /** @description The workspace is not connected to Taskaat, or the connection lapsed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_boards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskBoardCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardCreatedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A missing name, a malformed prefix, or Taskaat's reason */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -152638,6 +156834,462 @@ export interface operations {
             };
         };
     };
+    patch_api_v1_tasks_boards_board: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskBoardUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such board */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing to change, a malformed prefix, or Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_boards_board_sections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskSectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The new section and the board */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSectionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such board */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No name, a name the board already has (code `section_exists`), or Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_tasks_boards_board_sections_section: {
+        parameters: {
+            query?: {
+                /** @description `true` deletes the section's tasks with it. */
+                with_tasks?: string;
+            };
+            header?: never;
+            path: {
+                board: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskBoardResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such section on the board */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The section still has tasks (code `section_not_empty`), or Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_tasks_boards_board_sections_section: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board: string;
+                section: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskSectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The section and the board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskSectionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such section on the board */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No name, or Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_tasks_task: {
         parameters: {
             query?: never;
@@ -152732,6 +157384,109 @@ export interface operations {
             };
         };
     };
+    delete_api_v1_tasks_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDeletedResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused, with Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     patch_api_v1_tasks_task: {
         parameters: {
             query?: never;
@@ -152744,6 +157499,660 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TaskUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused, with Taskaat's reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_task_checklist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChecklistAddRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, with its checklist in `milestones` */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_tasks_task_checklist_index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+                index: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_tasks_task_checklist_index: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+                index: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskChecklistUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such item */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing to change */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_tasks_task_comments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The activity thread */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskActivityResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_task_comments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The activity thread */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskActivityResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No comment text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tasks_task_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskMoveRequest"];
             };
         };
         responses: {
@@ -156433,6 +161842,8 @@ export interface operations {
             query?: {
                 /** @description `true` to include closed codes. */
                 closed?: string;
+                /** @description Only the codes tied to this Taskaat task, such as `ABC-12`. */
+                taskaat_task_ref?: string;
             };
             header?: never;
             path?: never;
@@ -156707,6 +162118,8 @@ export interface operations {
                 profile_id?: string;
                 /** @description Only time against this code. */
                 time_code_id?: number;
+                /** @description Only time against the codes tied to this Taskaat task, such as `ABC-12`. */
+                taskaat_task_ref?: string;
                 /** @description `true` or `false`: only billable, or only not billable, time. */
                 billable?: string;
             };
@@ -157189,6 +162602,106 @@ export interface operations {
                 };
             };
             /** @description Someone else's time needs time:read:all */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_time_task_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeTaskCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description The task's code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TimeCode"];
+                    };
+                };
+            };
+            /** @description The new code for the task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["TimeCode"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
             403: {
                 headers: {
                     [name: string]: unknown;

@@ -107,7 +107,7 @@ function AgentPanel({
         <div className="grid gap-2 rounded-card border border-dashed border-input p-3 text-sm">
           <p>{labels.agentNoneConnected}</p>
           {agents.connectHref && (
-            <a className="w-fit text-sm font-medium text-primary underline-offset-2 hover:underline" href={agents.connectHref}>
+            <a className="w-fit text-sm font-medium text-link underline-offset-2 hover:underline" href={agents.connectHref}>
               {labels.agentConnect}
             </a>
           )}

@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
-import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel } from '@/components/goals/kpi-bits';
+import { KpiAmount, KpiNumber, VerdictBadge, useCadenceLabel, usePeriodLabel, useScopeLabel } from '@/components/goals/kpi-bits';
 import { GoalsTabs } from '@/components/goals/goal-bits';
 import { NewKpiDialog } from '@/components/goals/kpi-dialogs';
 import { LoadProblem } from '@/components/load-problem';
@@ -80,7 +80,7 @@ export default function KpisPage() {
             title={t('goals.empty.title', 'No KPIs yet')}
             description={
               canCreate
-                ? t('goals.empty.manager', 'Start with one number that matters, such as what you invoiced each month. Whity can count it from your own records.')
+                ? t('goals.empty.manager', 'Start with one number that matters, such as what you invoiced each month. {product} can count it from your own records.')
                 : t('goals.empty.reader', 'The people who run this workspace add the numbers to watch. They appear here.')
             }
             action={canCreate ? add : undefined}
@@ -136,7 +136,7 @@ function PeriodLine({ kpi }: { kpi: Kpi }) {
   const period = usePeriodLabel();
   const cadence = useCadenceLabel();
   const value = kpi.last_complete ?? kpi.latest;
-  if (!value) return <span className="text-sm text-muted-foreground">{cadence(kpi.cadence)}</span>;
+  if (!value) return <span className="text-sm text-muted-foreground">{cadence(kpi.cadence, kpi.period_calendar)}</span>;
   const label = period(value, kpi.cadence);
   return <span className="text-sm text-muted-foreground">{value.running ? t('goals.soFar', '{period}, so far', { period: label }) : label}</span>;
 }
@@ -145,6 +145,7 @@ function KpiRow({ kpi, name, onOpen }: { kpi: Kpi; name: string; onOpen: () => v
   const t = useTranslation('admin');
   const dates = useDateDisplay();
   const cadence = useCadenceLabel();
+  const scope = useScopeLabel();
   const period = usePeriodLabel();
   const running = kpi.latest?.running ? kpi.latest : null;
 
@@ -155,11 +156,11 @@ function KpiRow({ kpi, name, onOpen }: { kpi: Kpi; name: string; onOpen: () => v
           <UserText>{name}</UserText>
         </Link>
         <span className="block text-muted-foreground">
-          {cadence(kpi.cadence)}
-          {kpi.branch && (
+          {cadence(kpi.cadence, kpi.period_calendar)}
+          {scope(kpi) !== null && (
             <>
               {' · '}
-              {kpi.branch.name ? <UserText>{kpi.branch.name}</UserText> : t('goals.branchGone', 'a branch that was deleted')}
+              <UserText>{scope(kpi)}</UserText>
             </>
           )}
           {kpi.count_failed && ` · ${t('goals.stale', 'the last count didn’t work')}`}

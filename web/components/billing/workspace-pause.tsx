@@ -170,7 +170,7 @@ export function WorkspacePausedPage({ pause }: { pause: WorkspacePause }) {
               </ul>
             </div>
           ) : (
-            <p>{t('billing.pause.member.noOwners', 'Ask the people who run this Whity who can pay for it.')}</p>
+            <p>{t('billing.pause.member.noOwners', 'Ask the people who run this {product} who can pay for it.')}</p>
           )}
           <p>
             {t(

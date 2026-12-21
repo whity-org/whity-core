@@ -141,7 +141,7 @@ export default function TenantsPage() {
         <button
           type="button"
           onClick={() => openRecord(tenant)}
-          className="text-start font-medium text-primary underline-offset-4 hover:underline"
+          className="text-start font-medium text-link underline-offset-4 hover:underline"
         >
           {/* #821: the reader's language, else the original name. */}
           {localizedText(tenant.names, currentLanguage, tenant.nameLanguage, tenant.name)}

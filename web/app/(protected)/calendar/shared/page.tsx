@@ -239,7 +239,7 @@ function UpcomingClosures({ reloadKey }: { reloadKey: number }) {
                 <Link
                   // @date-display-ignore: a calendar day in a link's address, not a date shown to the reader
                   href={`/calendar?date=${event.start_date}`}
-                  className="text-sm text-primary underline-offset-4 hover:underline"
+                  className="text-sm text-link underline-offset-4 hover:underline"
                 >
                   {t('sharedPage.open', 'Open in the calendar')}
                 </Link>

@@ -141,6 +141,14 @@ export interface RouteFlowStep {
    * answers this stage leaves out. Held for the same reason as {@link inputs}.
    */
   excludeNamedIn?: string[];
+  /**
+   * WHIT-1712: the role whose holders a person at this stage may ask for an
+   * opinion, how many days they get, and whether the first person to pass it on
+   * settles the stage for everybody. Held for the same reason as {@link inputs}.
+   */
+  opinionRoleId?: number | null;
+  opinionDays?: number;
+  firstActCloses?: boolean;
   canvasX: number;
   canvasY: number;
 }

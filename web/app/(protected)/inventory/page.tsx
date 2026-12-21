@@ -415,7 +415,7 @@ export default function InventoryPage() {
             {canSeePurchases && <TabsTrigger value="purchases">{t('inventory.tab.purchases', 'Purchases')}</TabsTrigger>}
           </TabsList>
         </Tabs>
-        <Link href="/inventory/adjustments" className="text-sm font-medium text-primary hover:underline" data-testid="inventory-waste-link">
+        <Link href="/inventory/adjustments" className="text-sm font-medium text-link hover:underline" data-testid="inventory-waste-link">
           {t('inventory.waste.link', 'Waste and adjustments')}
         </Link>
       </div>

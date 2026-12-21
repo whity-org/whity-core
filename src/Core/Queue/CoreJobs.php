@@ -279,6 +279,10 @@ final class CoreJobs
                     ]);
                 },
             ), false);
+            // WHIT-1712: opinions due soon or late, told once. Internal: the scheduler queues it every five minutes.
+            $registry->register(\Whity\Core\Document\Opinion\OpinionSweepJob::NAME, new \Whity\Core\Document\Opinion\OpinionSweepJob(
+                static fn (): \Whity\Core\Document\Opinion\RouteOpinions => \Whity\Core\Document\Opinion\OpinionServices::forWorker($pdo, $calendarSettings, $transports, $calendarQueue, $calendarLogger, $coreSender, \Whity\Core\Http\FrontendUrls::fromEnv()->base())
+            ), false);
             // WHIT-1502: looks at a link somebody sent in Chat. Internal: sending queues it.
             $chatLinks = static fn (): \Whity\Core\Chat\ChatLinks => new \Whity\Core\Chat\ChatLinks(
                 $pdo,

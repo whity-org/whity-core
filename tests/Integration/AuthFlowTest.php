@@ -234,10 +234,11 @@ class AuthFlowTest extends TestCase
         $this->assertSame('logged out', json_decode($response->getBody(), true)['status']);
         $this->assertTrue($this->isRevoked($refreshJti), 'Token should be revoked.');
 
-        // Step 5: the revoked refresh token now fails.
+        // Step 5: the revoked refresh token now fails. Seconds after its own
+        // rotation it is refused with a 409 retry (WHIT-1686); it still mints nothing.
         $_COOKIE['refresh_token'] = $refreshToken;
         $response = $handler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(409, $response->getStatusCode());
         $this->assertArrayHasKey('error', json_decode($response->getBody(), true));
     }
 

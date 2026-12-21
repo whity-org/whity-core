@@ -70,6 +70,12 @@ export interface RouteTemplateStepWire {
   inputs?: RouteTemplateStepInputWire[];
   /** WHIT-1018: the form's people questions whose answers this stage leaves out. None when absent. */
   exclude_named_in?: string[];
+  /** WHIT-1712: the role whose holders a person here may ask for an opinion; null asks nobody. */
+  opinion_role_id?: number | null;
+  /** WHIT-1712: days given to answer, unless a request says otherwise. 7 when absent. */
+  opinion_days?: number;
+  /** WHIT-1712: whether one person passing it on settles it for the others too. */
+  first_act_closes?: boolean;
   canvas_x: number;
   canvas_y: number;
 }
@@ -108,6 +114,9 @@ export interface RouteTemplateGraphWire extends RouteTemplateSummary {
   can_finalise?: boolean;
 }
 
+/** WHIT-1712: what the server gives a stage that says nothing. */
+export const DEFAULT_OPINION_DAYS = 7;
+
 /** The wire graph, as the kit editor holds it. */
 export function toFlowGraph(wire: RouteTemplateGraphWire): RouteFlowGraph {
   return {
@@ -142,6 +151,10 @@ export function toFlowGraph(wire: RouteTemplateGraphWire): RouteFlowGraph {
             : {}),
         })),
         excludeNamedIn: s.exclude_named_in ?? [],
+        // WHIT-1712: carried, so a save keeps who may be asked for an opinion.
+        opinionRoleId: s.opinion_role_id ?? null,
+        opinionDays: s.opinion_days ?? DEFAULT_OPINION_DAYS,
+        firstActCloses: s.first_act_closes === true,
         canvasX: s.canvas_x,
         canvasY: s.canvas_y,
       })
@@ -207,6 +220,10 @@ export function toGraphRequest(graph: RouteFlowGraph): {
             })),
       // WHIT-1018: always sent, so a save never stops leaving people out.
       exclude_named_in: s.kind === 'finalise' ? [] : (s.excludeNamedIn ?? []),
+      // WHIT-1712: always sent too, for the same reason.
+      opinion_role_id: s.kind === 'finalise' ? null : (s.opinionRoleId ?? null),
+      opinion_days: s.opinionDays ?? DEFAULT_OPINION_DAYS,
+      first_act_closes: s.kind !== 'finalise' && s.firstActCloses === true,
       canvas_x: s.canvasX,
       canvas_y: s.canvasY,
     })),

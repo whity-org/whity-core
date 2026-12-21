@@ -66,7 +66,7 @@ const kpi = (over: Record<string, unknown> = {}) => ({
 });
 
 const hidden = kpi({ id: 2, name: 'Overdue', names: { en: 'Overdue' }, number_visible: false, latest: value({ value: null }), last_complete: value({ value: null }), target: { by_date: '2026-12-31', value: null }, targets: [], verdict: 'missed', trend: [] });
-const choices = { currency: 'USD', people: [{ profile_id: 11, name: 'Amro Saleh' }], branches: [], metrics: [] };
+const choices = { currency: 'USD', people: [{ profile_id: 11, name: 'Amro Saleh' }], branches: [], calendars: [], metrics: [] };
 
 function respond(rows: unknown[], create = true) {
   GET.mockImplementation(async (path: string, options?: { params?: { path?: { id?: number } } }) => {
@@ -163,4 +163,30 @@ it('offers hidden KPIs on Home in one menu and draws an added one', async () => 
   expect(screen.queryByText('Walk-ins')).not.toBeInTheDocument();
   await userEvent.click(screen.getByTestId('home-add-kpi'));
   expect(await screen.findByRole('menuitem', { name: 'Walk-ins' })).toBeInTheDocument();
+});
+
+it('names a period by its calendar and a unit with the units in it (#2863)', async () => {
+  const term = (over: Record<string, unknown> = {}) =>
+    value({ period_from: '2026-01-10', period_to: '2026-06-15', value: '81.5', period_names: { en: '2025/26 Term 2', ar: 'الفصل الثاني 2025/26' }, ...over });
+  respond([
+    kpi({
+      id: 5,
+      name: 'Pass rate',
+      names: { en: 'Pass rate' },
+      unit: 'percent',
+      currency: null,
+      cadence: 'period',
+      period_calendar: { id: 3, name: 'Terms', names: { en: 'Terms', ar: 'الفصول' } },
+      ou: { id: 21, name: 'School' },
+      latest: term({ period_from: '2026-09-01', period_to: '2026-12-20', running: true, period_names: { en: '2026/27 Term 1' } }),
+      last_complete: term(),
+      trend: [term()],
+    }),
+  ]);
+  render(<GoalsPage />);
+  const row = within(await screen.findByTestId('kpi-row-5'));
+  expect(row.getByText('2025/26 Term 2')).toBeInTheDocument();
+  expect(row.getByText(/Each period of Terms/)).toBeInTheDocument();
+  expect(row.getByText('School and the units in it')).toBeInTheDocument();
+  expect(row.getAllByText('81.5%').length).toBeGreaterThan(0);
 });

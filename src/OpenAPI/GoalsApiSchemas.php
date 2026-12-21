@@ -91,6 +91,38 @@ final class GoalsApiSchemas
                 'mcp' => $refuse,
                 'responses' => [200 => self::json('The KPI', $kpi)] + $archived + $notFound + self::auth(),
             ]),
+            self::route('GET', '/api/kpis/calendars', 'goals:read', [
+                'summary' => 'List period calendars',
+                'description' => 'The workspace\'s own calendars, such as terms or fiscal years, each with its periods, earliest first. A KPI with the `period` cadence is counted for each period of one. `plugin` names the app that keeps a calendar in step with its own dates; only that app changes it.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The calendars', self::object([
+                    'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('KpiPeriodCalendar')],
+                    'can' => self::object(['manage' => self::bool()], ['manage']),
+                ], ['data', 'can']))] + self::auth(),
+            ]),
+            self::route('POST', '/api/kpis/calendars', 'goals:manage', [
+                'summary' => 'Add a period calendar',
+                'description' => 'A name and its periods, each with a first and last day. Periods never overlap.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'request' => 'KpiPeriodCalendarRequest',
+                'responses' => [201 => self::json('The calendar', self::data(SchemaBuilder::ref('KpiPeriodCalendar'))), 409 => self::error('The workspace has as many calendars as it can')] + $invalid + self::auth(),
+            ]),
+            self::route('PUT', '/api/kpis/calendars/{id:\d+}', 'goals:manage', [
+                'summary' => 'Change a period calendar',
+                'description' => 'Renames it and replaces its periods with the list given: a period sent with its `id` keeps it, one left out is removed. Numbers already counted keep their days.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'request' => 'KpiPeriodCalendarRequest',
+                'responses' => [200 => self::json('The calendar', self::data(SchemaBuilder::ref('KpiPeriodCalendar'))), 404 => self::error('No such calendar'), 409 => self::error('An app keeps this calendar')] + $invalid + self::auth(),
+            ]),
+            self::route('DELETE', '/api/kpis/calendars/{id:\d+}', 'goals:manage', [
+                'summary' => 'Remove a period calendar',
+                'description' => 'Refused while a KPI is counted by it, archived ones included, or when an app keeps it.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'responses' => [200 => self::json('Removed', self::data(self::object(['deleted' => self::bool()], ['deleted']))), 404 => self::error('No such calendar'), 409 => self::error('A KPI is counted by it, or an app keeps it')] + self::auth(),
+            ]),
             ...self::goalRoutes($tags, $refuse, $invalid),
         ];
     }
@@ -177,7 +209,16 @@ final class GoalsApiSchemas
         $name = ['description' => 'Text, or {"en": …, "ar": …}. Text alone is English.', 'oneOf' => [self::str(), $names]];
         $unit = ['type' => 'string', 'enum' => ['number', 'percent', 'money']];
         $direction = ['type' => 'string', 'enum' => ['up', 'down'], 'description' => 'Whether more (`up`) or less (`down`) is better.'];
-        $cadence = ['type' => 'string', 'enum' => ['week', 'month', 'quarter']];
+        $cadence = ['type' => 'string', 'enum' => ['week', 'month', 'quarter', 'period']];
+        $unitRef = ['nullable' => true, 'type' => 'object', 'properties' => ['id' => self::int(true), 'name' => self::str(true)], 'required' => ['id', 'name']];
+        $period = self::object([
+            'id' => self::int(),
+            'key' => self::str(true) + ['description' => 'The app\'s own name for it; null for one made in the settings.'],
+            'name' => self::str(),
+            'names' => $names,
+            'starts_on' => self::date(),
+            'ends_on' => self::date(),
+        ], ['id', 'key', 'name', 'names', 'starts_on', 'ends_on']);
         $source = ['type' => 'string', 'enum' => ['counted', 'typed', 'sent']];
         $amount = self::str(true) + ['description' => 'A decimal number as text, such as "312.000" or "25.5"; null when you may not see it.'];
         $value = self::nullableRef('KpiValue');
@@ -196,7 +237,9 @@ final class GoalsApiSchemas
             'currency' => self::str(true),
             'direction' => $direction,
             'cadence' => $cadence,
-            'branch' => ['nullable' => true, 'type' => 'object', 'description' => 'The branch or team it is about; its id is null once the branch was deleted.', 'properties' => ['id' => self::int(true), 'name' => self::str(true)], 'required' => ['id', 'name']],
+            'period_calendar' => ['nullable' => true, 'type' => 'object', 'description' => 'For the `period` cadence: the calendar whose periods it is counted for.', 'properties' => ['id' => self::int(true), 'name' => self::str(true), 'names' => $names], 'required' => ['id', 'name', 'names']],
+            'branch' => ['description' => 'The branch or team it is about; its id is null once the branch was deleted.'] + $unitRef,
+            'ou' => ['description' => 'The unit it is about, counted with every unit beneath it; its id is null once the unit was deleted.'] + $unitRef,
             'owner' => ['nullable' => true, 'type' => 'object', 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
             'shown_to_all' => self::bool(),
             'archived' => self::bool(),
@@ -213,6 +256,7 @@ final class GoalsApiSchemas
         $valueFields = [
             'period_from' => self::date(),
             'period_to' => self::date(),
+            'period_names' => ['nullable' => true, 'description' => 'For the `period` cadence: the calendar period\'s name, such as 2026/27 Term 1.'] + $names,
             'running' => self::bool() + ['description' => 'The period isn\'t over, or wasn\'t when this was counted.'],
             'value' => $amount,
             'source' => $source,
@@ -235,12 +279,32 @@ final class GoalsApiSchemas
             'KpiChoices' => self::object([
                 'metrics' => ['type' => 'array', 'items' => self::object([
                     'key' => self::str(), 'label' => $names, 'description' => $names, 'unit' => $unit, 'direction' => $direction,
-                    'cadences' => ['type' => 'array', 'items' => $cadence], 'by_branch' => self::bool(), 'counts_past' => self::bool(),
-                ], ['key', 'label', 'description', 'unit', 'direction', 'cadences', 'by_branch', 'counts_past'])],
+                    'cadences' => ['type' => 'array', 'items' => $cadence], 'by_branch' => self::bool(),
+                    'by_ou' => self::bool() + ['description' => 'It can be counted for a unit and every unit beneath it.'], 'counts_past' => self::bool(),
+                ], ['key', 'label', 'description', 'unit', 'direction', 'cadences', 'by_branch', 'by_ou', 'counts_past'])],
                 'people' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
                 'branches' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'calendars' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str(), 'names' => $names], ['id', 'name', 'names'])],
                 'currency' => self::str(),
-            ], ['metrics', 'people', 'branches', 'currency']),
+            ], ['metrics', 'people', 'branches', 'calendars', 'currency']),
+            'KpiPeriod' => $period,
+            'KpiPeriodCalendar' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'names' => $names,
+                'plugin' => self::str(true) + ['description' => 'The app that keeps it in step with its own dates; null for one made in the settings.'],
+                'kpi_count' => self::int() + ['description' => 'KPIs counted by it, archived ones included.'],
+                'periods' => ['type' => 'array', 'items' => SchemaBuilder::ref('KpiPeriod')],
+            ], ['id', 'name', 'names', 'plugin', 'kpi_count', 'periods']),
+            'KpiPeriodCalendarRequest' => self::object([
+                'name' => $name,
+                'periods' => ['type' => 'array', 'maxItems' => 500, 'description' => 'Every period, none overlapping another.', 'items' => self::object([
+                    'id' => self::int(true) + ['description' => 'To keep a period already there.'],
+                    'name' => $name,
+                    'starts_on' => self::date() + ['description' => 'Its first day.'],
+                    'ends_on' => self::date() + ['description' => 'Its last day, included.'],
+                ], ['name', 'starts_on', 'ends_on'])],
+            ], ['name']),
             'KpiRequest' => self::object([
                 'name' => $name,
                 'description' => self::str() + ['description' => 'A sentence on what the number shows.'],
@@ -249,8 +313,10 @@ final class GoalsApiSchemas
                 'unit' => $unit + ['description' => 'For a typed or sent KPI.'],
                 'currency' => self::str() + ['description' => 'For money: three letters; the workspace\'s by default.'],
                 'direction' => $direction,
-                'cadence' => $cadence + ['description' => 'How often there is a number: every `week`, `month` or `quarter`.'],
+                'cadence' => $cadence + ['description' => 'How often there is a number: every `week`, `month` or `quarter`, or each `period` of a calendar.'],
+                'period_calendar_id' => self::int(true) + ['description' => 'For the `period` cadence: a calendar from GET /api/kpis/calendars.'],
                 'branch_id' => self::int(true) + ['description' => 'The branch or team it is about; the whole workspace when null.'],
+                'ou_id' => self::int(true) + ['description' => 'A unit it is about, counted with every unit beneath it. Not with `branch_id`.'],
                 'owner_profile_id' => self::int(true) + ['description' => 'You, unless given.'],
                 'shown_to_all' => self::bool() + ['description' => 'Show the number to everyone who sees KPIs. False by default for a counted KPI.'],
                 'targets' => $targetRequest + ['description' => 'Numbers to reach, each by a date.'],

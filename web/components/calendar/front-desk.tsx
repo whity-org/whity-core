@@ -405,7 +405,7 @@ export function FrontDesk() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <Link href="/calendar/waitlist" className="text-sm font-medium text-primary hover:underline">
+                  <Link href="/calendar/waitlist" className="text-sm font-medium text-link hover:underline">
                     {t('desk.openWaitlist', 'Open the waitlist')}
                   </Link>
                 </CardContent>

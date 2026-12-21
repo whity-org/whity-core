@@ -2,7 +2,7 @@ import React from 'react';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 
 /**
- * 2026-11-22: an EXPIRED workspace (Almolakhas Org. on app.whity.dev) could not
+ * 2026-11-22: an EXPIRED workspace (Sunrise Org. on app.whity.dev) could not
  * be opened: the switch answered 402, the page jumped to Billing and the
  * switcher said nothing. Now an owner gets it read-only with Billing, people
  * who can't pay get a plain paused page naming the owners, and a refused
@@ -38,8 +38,11 @@ jest.mock('next/navigation', () => ({
 }));
 
 jest.mock('@whity/features/i18n', () => ({
-  useTranslation: () => (_key: string, fallback: string, params?: Record<string, string | number>) =>
-    params ? fallback.replace(/\{(\w+)\}/g, (m, k: string) => (params[k] === undefined ? m : String(params[k]))) : fallback,
+  // `{product}` is a global placeholder (PI.1); with no installation name it reads Whity.
+  useTranslation: () => (_key: string, fallback: string, params?: Record<string, string | number>) => {
+    const vars: Record<string, string | number> = { product: 'Whity', ...params };
+    return fallback.replace(/\{(\w+)\}/g, (m, k: string) => (vars[k] === undefined ? m : String(vars[k])));
+  },
 }));
 
 import {

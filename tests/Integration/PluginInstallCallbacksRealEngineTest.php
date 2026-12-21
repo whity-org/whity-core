@@ -34,7 +34,7 @@ final class PluginInstallCallbacksRealEngineTest extends TestCase
 
                 public function getName(): string
                 {
-                    return 'KeyHub';
+                    return 'Northwind';
                 }
 
                 public function getVersion(): string
@@ -74,7 +74,7 @@ final class PluginInstallCallbacksRealEngineTest extends TestCase
 
             public function getName(): string
             {
-                return 'KeyHub';
+                return 'Northwind';
             }
 
             public function getVersion(): string

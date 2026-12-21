@@ -38,6 +38,8 @@ final class FrontendUrls
     public const SSO_LOGIN = 'SSO_LOGIN_URL';
     public const PUBLIC_FORM = 'PUBLIC_FORM_URL';
     public const DOCUMENT_VERIFY = 'DOCUMENT_VERIFY_URL';
+    /** WHIT-1708: one form response, for the people who may read it; its id follows as a path segment. */
+    public const FORM_RESPONSE = 'FORM_RESPONSE_URL';
     public const ERROR_DETAILS = 'ERROR_DETAILS_URL';
     public const SIGNUP_CONFIRM = 'SIGNUP_CONFIRM_URL';
     /** WHIT-1003: where Whity ID returns an operator who connected this installation to a store. */
@@ -68,6 +70,7 @@ final class FrontendUrls
         self::SSO_LOGIN => '/login',
         self::PUBLIC_FORM => '/f',
         self::DOCUMENT_VERIFY => '/verify',
+        self::FORM_RESPONSE => '/forms/responses',
         self::ERROR_DETAILS => '/admin/errors',
         self::SIGNUP_CONFIRM => '/join/confirm',
         self::STORE_CONNECT => '/admin/plugins/store/connect',

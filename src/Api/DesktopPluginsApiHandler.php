@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use PDO;
+use Whity\Core\DesktopPlugins\DesktopModuleDefaults;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Tenant\TenantContext;
 
 /**
  * Desktop Plugins API Handler (WC-desktop-plugins).
@@ -60,7 +62,9 @@ class DesktopPluginsApiHandler
 
     public function __construct(
         private readonly string $storageDir,
-        private readonly PDO $pdo
+        private readonly PDO $pdo,
+        // WHIT-1699: where the caller's workspace starts each module.
+        private readonly ?DesktopModuleDefaults $moduleDefaults = null,
     ) {
     }
 
@@ -69,7 +73,9 @@ class DesktopPluginsApiHandler
      *
      * Rows are grouped by plugin_name; each group's `latestVersion` is its most
      * recently released version (the query orders released_at DESC within each
-     * plugin, so the first row seen per group is the latest).
+     * plugin, so the first row seen per group is the latest). `moduleDefault` is
+     * where the caller's workspace starts the module until the person on that
+     * computer chooses (WHIT-1699); null when the workspace never set one.
      *
      * @param Request $request The incoming request.
      * @param array<string, string> $params Route parameters (unused).
@@ -95,6 +101,9 @@ class DesktopPluginsApiHandler
             /** @var array<int, array<string, mixed>> $rows */
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+            $tenantId = TenantContext::getTenantId();
+            $starts = $tenantId !== null ? ($this->moduleDefaults?->of($tenantId) ?? []) : [];
+
             $byPlugin = [];
             foreach ($rows as $row) {
                 $name = (string) $row['plugin_name'];
@@ -110,6 +119,7 @@ class DesktopPluginsApiHandler
                     $byPlugin[$name] = [
                         'name' => $name,
                         'latestVersion' => $version['version'],
+                        'moduleDefault' => $starts[$name] ?? null,
                         'versions' => [],
                     ];
                 }

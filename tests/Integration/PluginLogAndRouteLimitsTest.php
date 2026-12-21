@@ -64,7 +64,7 @@ final class PluginLogAndRouteLimitsTest extends TestCase
             }
         };
 
-        return new HostPluginLog('KeyHub', $logger, $tracker, static fn (): ?int => $workspace);
+        return new HostPluginLog('Northwind', $logger, $tracker, static fn (): ?int => $workspace);
     }
 
     public function testRecordsAreScrubbedAndTaggedByTheHost(): void
@@ -81,7 +81,7 @@ final class PluginLogAndRouteLimitsTest extends TestCase
         self::assertCount(1, $this->records);
         $record = $this->record(0);
         self::assertSame('warning', $record['level']);
-        self::assertStringStartsWith('[plugin:KeyHub] ', $record['message']);
+        self::assertStringStartsWith('[plugin:Northwind] ', $record['message']);
         self::assertStringNotContainsString('amro@example.com', $record['message']);
         self::assertStringNotContainsString('abc123', $record['message']);
         self::assertSame('[redacted]', $record['context']['api_key']);
@@ -89,7 +89,7 @@ final class PluginLogAndRouteLimitsTest extends TestCase
         self::assertSame('[redacted]', $record['context']['nested']['password']);
         self::assertStringNotContainsString('ahmad@example.com', $record['context']['nested']['note']);
         self::assertSame('[object]', $record['context']['obj']);
-        self::assertSame('KeyHub', $record['context']['plugin']);
+        self::assertSame('Northwind', $record['context']['plugin']);
         self::assertSame(4, $record['context']['tenant_id']);
     }
 
@@ -108,7 +108,7 @@ final class PluginLogAndRouteLimitsTest extends TestCase
 
         self::assertCount(1, $tracker->captured);
         self::assertSame('bad answer', $tracker->captured[0][0]->getMessage());
-        self::assertSame(['provider' => 'polar', 'secret' => '[redacted]', 'plugin' => 'KeyHub', 'tenant_id' => 4], $tracker->captured[0][1]);
+        self::assertSame(['provider' => 'polar', 'secret' => '[redacted]', 'plugin' => 'Northwind', 'tenant_id' => 4], $tracker->captured[0][1]);
         self::assertCount(0, $this->records);
     }
 
@@ -144,12 +144,12 @@ final class PluginLogAndRouteLimitsTest extends TestCase
     {
         $ok = static fn (): Response => Response::json(['ok' => true], 200);
         $router = new Router();
-        $router->register('POST', '/api/keyhub/sync/{id}', $ok, null, 'KeyHub\\', 'keyhub:write');
-        $router->register('GET', '/api/keyhub/orders', $ok, null, 'KeyHub\\', 'keyhub:read');
+        $router->register('POST', '/api/northwind/sync/{id}', $ok, null, 'Northwind\\', 'northwind:write');
+        $router->register('GET', '/api/northwind/orders', $ok, null, 'Northwind\\', 'northwind:read');
         $router->register('GET', '/api/other/x', $ok, null, 'Other\\');
-        PluginRouteLimits::add('KeyHub\\', 'POST', '/api/v1/keyhub/sync/{id}', 2);
+        PluginRouteLimits::add('Northwind\\', 'POST', '/api/v1/northwind/sync/{id}', 2);
         // Someone else's entry on another plugin's path is never applied.
-        PluginRouteLimits::add('KeyHub\\', 'GET', '/api/v1/other/x', 1);
+        PluginRouteLimits::add('Northwind\\', 'GET', '/api/v1/other/x', 1);
 
         $limiter = new RateLimitMiddleware(
             new SharedStoreRateLimitStore(new ArraySharedStore()),
@@ -160,25 +160,25 @@ final class PluginLogAndRouteLimitsTest extends TestCase
         };
 
         AuditContext::set(10, '203.0.113.5');
-        self::assertSame(200, $send('POST', '/api/v1/keyhub/sync/1')->getStatusCode());
-        self::assertSame(200, $send('POST', '/api/v1/keyhub/sync/2')->getStatusCode());
-        $third = $send('POST', '/api/v1/keyhub/sync/3');
+        self::assertSame(200, $send('POST', '/api/v1/northwind/sync/1')->getStatusCode());
+        self::assertSame(200, $send('POST', '/api/v1/northwind/sync/2')->getStatusCode());
+        $third = $send('POST', '/api/v1/northwind/sync/3');
         self::assertSame(429, $third->getStatusCode());
         self::assertArrayHasKey('retry-after', array_change_key_case($third->getHeaders()));
 
         // Another route of the plugin, and another plugin's route, are untouched.
         for ($i = 0; $i < 5; $i++) {
-            self::assertSame(200, $send('GET', '/api/v1/keyhub/orders')->getStatusCode());
+            self::assertSame(200, $send('GET', '/api/v1/northwind/orders')->getStatusCode());
             self::assertSame(200, $send('GET', '/api/v1/other/x')->getStatusCode());
         }
 
         // Another person has their own budget.
         AuditContext::set(11, '203.0.113.5');
-        self::assertSame(200, $send('POST', '/api/v1/keyhub/sync/1')->getStatusCode());
+        self::assertSame(200, $send('POST', '/api/v1/northwind/sync/1')->getStatusCode());
 
         // Removed with the plugin.
-        PluginRouteLimits::removeOwner('KeyHub\\');
+        PluginRouteLimits::removeOwner('Northwind\\');
         AuditContext::set(10, '203.0.113.5');
-        self::assertSame(200, $send('POST', '/api/v1/keyhub/sync/9')->getStatusCode());
+        self::assertSame(200, $send('POST', '/api/v1/northwind/sync/9')->getStatusCode());
     }
 }

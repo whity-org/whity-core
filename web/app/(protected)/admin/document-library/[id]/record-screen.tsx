@@ -689,7 +689,7 @@ export function DocumentRecordScreen({ documentId, onBack }: DocumentRecordScree
             {/* WHIT-922: every act and signature, and whether the trail is intact. */}
             <Link
               href={`/admin/document-library/${documentId}/audit`}
-              className="inline-block text-sm text-primary underline-offset-4 hover:underline"
+              className="inline-block text-sm text-link underline-offset-4 hover:underline"
               data-testid="document-record-audit-link"
             >
               {t('record.audit.link', 'Audit trail and signatures')}
@@ -916,7 +916,7 @@ function legacyNotice(record: DocumentRecord, t: Translate) {
           {' '}
           <Link
             href={`/admin/document-sources/${converted}`}
-            className="font-medium text-primary underline-offset-4 hover:underline"
+            className="font-medium text-link underline-offset-4 hover:underline"
           >
             {t('record.legacy.open', 'Open its converted template')}
           </Link>

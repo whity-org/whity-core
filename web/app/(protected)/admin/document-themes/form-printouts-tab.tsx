@@ -1,6 +1,7 @@
 'use client';
 
-import type * as React from 'react';
+import * as React from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
@@ -10,8 +11,9 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Icon } from '@whity/ui/icon';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useTranslation } from '@whity/features/i18n';
-import type { ApiClient, Trial } from './api';
+import { loadPrintTargets, type ApiClient, type PrintTarget, type Trial } from './api';
 import { MarksUploader } from './marks-uploader';
+import { PaperFormCard } from './paper-form-card';
 import { PreviewPanel } from './preview-panel';
 import { SectionHeadingPicker } from './section-headings';
 import {
@@ -29,10 +31,11 @@ import {
 
 /** The option cards, in the card's order (`TplFormPrintStyle`). */
 const GROUPS: { id: string; options: string[] }[] = [
-  { id: 'page', options: ['header', 'officeDetails', 'decision'] },
+  { id: 'page', options: ['header', 'titleStyle', 'officeDetails', 'decision'] },
   { id: 'sections', options: ['sectionStyle', 'questions', 'longAnswers'] },
   { id: 'answers', options: ['choices', 'yesNo', 'empty'] },
   { id: 'people', options: ['signatures', 'approvals'] },
+  { id: 'type', options: ['font', 'answerStyle', 'pageNumbers'] },
 ];
 
 /**
@@ -72,18 +75,33 @@ export function FormPrintoutsTab({
 }) {
   const t = useTranslation('documents');
   const locked = schema.allowed === false;
+  const [targets, setTargets] = useState<{ forms: PrintTarget[]; templates: PrintTarget[] }>({ forms: [], templates: [] });
+  const [chosen, setChosen] = useState('');
+  const hasOwn = schema.prints !== undefined;
+  useEffect(() => {
+    if (!hasOwn || locked) return;
+    let live = true;
+    void loadPrintTargets(apiClient).then((list) => {
+      if (live) setTargets(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [apiClient, hasOwn, locked]);
   const disabled = readOnly || locked;
   const byKey = new Map(schema.options.map((o) => [formKey(o.key), o]));
   const label = (o: { label: string; labelAr: string }) => (ar ? o.labelAr : o.label);
   const hints: Record<string, string> = {
     questions: t('themes.form.questionsHint', 'A template can change this per section.'),
-    choices: t('themes.form.choicesHint', 'Lists longer than 8 always print the chosen only.'),
+    header: t('themes.form.headerHint', 'Official form prints your names, your logo and the department on every page, with room for a stamp in the footer. The approval certificate, your documents and screen prints take the same page.'),
+    choices: t('themes.form.choicesHint', 'Lists longer than 8 always print the chosen only, except on a paper form.'),
   };
   const titles: Record<string, string> = {
     page: t('themes.form.page', 'Page and header'),
     sections: t('themes.form.sections', 'Sections and questions'),
     answers: t('themes.form.answers', 'Answers'),
     people: t('themes.form.people', 'People and approvals'),
+    type: t('themes.form.type', 'Type and page numbers'),
   };
   const paid = locked ? (
     <CardAction>
@@ -188,6 +206,20 @@ export function FormPrintoutsTab({
               onChange={(marks) => onChange(withMarks(tokens, marks))}
             />
           </OptionCard>
+          {hasOwn && (
+            <OptionCard title={t('themes.paper.title', 'Official form')} action={paid}>
+              <PaperFormCard
+                schema={schema}
+                tokens={tokens}
+                disabled={disabled}
+                ar={ar}
+                targets={targets}
+                chosen={chosen}
+                onChoose={setChosen}
+                onChange={onChange}
+              />
+            </OptionCard>
+          )}
         </div>
         <PreviewPanel
           apiClient={apiClient}
@@ -197,6 +229,7 @@ export function FormPrintoutsTab({
           accent={accent}
           workspaceName={workspaceName}
           lang={ar ? 'ar' : 'en'}
+          formKey={chosen.startsWith('form:') ? chosen.slice(5) : ''}
         />
       </div>
     </div>

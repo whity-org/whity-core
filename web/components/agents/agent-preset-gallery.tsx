@@ -90,7 +90,7 @@ export function AgentPresetGallery({ open, onOpenChange }: { open: boolean; onOp
                 )}
                 <p className="text-sm text-muted-foreground">
                   {preset.needs === null
-                    ? t('agents.new.alone', 'Works with Whity alone')
+                    ? t('agents.new.alone', 'Works with {product} alone')
                     : t('agents.new.needs', 'Needs {name}', { name: toolsetLabel(preset.needs) })}
                 </p>
                 <Button variant="outline" disabled={busy !== null} loading={busy === preset.key} onClick={() => void use(preset)}>

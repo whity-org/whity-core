@@ -19,7 +19,9 @@ use Whity\Http\JsonBody;
 use Whity\Mcp\Auth\McpCallerScope;
 
 /**
- * KPIs (WHIT-1511, design section 48 §4, §10), under `/api/kpis`.
+ * KPIs (WHIT-1511, design section 48 §4, §10), under `/api/kpis`, and the
+ * workspace's period calendars they can be counted by (#2863), under
+ * `/api/kpis/calendars`.
  *
  * Every route is gated in the router: `goals:read` to see, `goals:manage` to
  * make and change, `kpis:enter` to type or send a number. On top of that the
@@ -119,6 +121,44 @@ final class KpisApiHandler
 
             // `count_failed` says when it could not be counted; the last number stays.
             return Response::json(['data' => $this->kpis->get($tenantId, $id, $viewer)]);
+        });
+    }
+
+    /** The workspace's period calendars with their periods (#2863). */
+    public function calendars(Request $request): Response
+    {
+        return $this->run($request, fn (int $tenantId, KpiViewer $viewer): Response => Response::json([
+            'data' => $this->kpis->calendars()->list($tenantId),
+            'can' => ['manage' => $viewer->manages()],
+        ]));
+    }
+
+    public function createCalendar(Request $request): Response
+    {
+        return $this->run($request, function (int $tenantId) use ($request): Response {
+            $id = $this->kpis->calendars()->create($tenantId, JsonBody::parsed($request));
+
+            return Response::json(['data' => $this->kpis->calendars()->get($tenantId, $id)], 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function updateCalendar(Request $request, array $params): Response
+    {
+        return $this->run($request, function (int $tenantId) use ($request, $params): Response {
+            $this->kpis->calendars()->update($tenantId, (int) $params['id'], JsonBody::parsed($request));
+
+            return Response::json(['data' => $this->kpis->calendars()->get($tenantId, (int) $params['id'])]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function deleteCalendar(Request $request, array $params): Response
+    {
+        return $this->run($request, function (int $tenantId) use ($params): Response {
+            $this->kpis->calendars()->delete($tenantId, (int) $params['id']);
+
+            return Response::json(['data' => ['deleted' => true]]);
         });
     }
 

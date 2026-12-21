@@ -42,7 +42,7 @@ final class ProviderBrand
             return [];
         }
         if (!is_array($value) || array_is_list($value)) {
-            return 'display_names must be an object of language code to name, such as {"en": "Nuqta", "ar": "نقطة"}';
+            return 'display_names must be an object of language code to name, such as {"en": "Orbit", "ar": "مدار"}';
         }
         $out = [];
         foreach ($value as $code => $name) {
@@ -72,7 +72,7 @@ final class ProviderBrand
 
     /**
      * The icon address an administrator sent: an https address, or a path on
-     * this site (`/brand/nuqta.svg`). Null or blank clears it.
+     * this site (`/brand/orbit.svg`). Null or blank clears it.
      *
      * @return array{0: ?string}|string the address in a one-item list, or why it was refused
      */

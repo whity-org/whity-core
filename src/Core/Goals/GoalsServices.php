@@ -68,6 +68,6 @@ final class GoalsServices
             static fn (string $url, array $headers = []): ?array => $http()->getJson($url, $headers),
             static fn (string $url, array $params): ?array => $http()->postForm($url, $params),
             static fn (string $url, array $payload): ?array => $http()->postJson($url, $payload),
-        ), static fn (string $url, array $payload, array $headers): ?array => $http(30)->postJson($url, $payload, $headers));
+        ), static fn (string $url, array $payload, array $headers): ?array => $http(TaskaatClient::TIMEOUT_SECONDS)->postJson($url, $payload, $headers));
     }
 }

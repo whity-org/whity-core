@@ -1,0 +1,76 @@
+/*
+ * The `barChart` block (#2864, src/flow/chart.js): a chart on paper is grey,
+ * the one bar that matters is ink, every bar carries its value, and there is
+ * no legend (decision register, section 6, "Charts on paper"). Only the
+ * stylesheet's own ink and grid greys are used: 6.3 keeps the tenant colour
+ * on the title. Logical properties throughout, so an Arabic chart mirrors.
+ */
+
+.flow-bar-chart {
+  margin: 0 0 5mm;
+  break-inside: avoid;
+}
+
+.flow-chart-title {
+  margin: 0 0 1mm;
+  font-weight: 600;
+}
+
+.flow-chart-axis,
+.flow-chart-note {
+  font-size: 8.5pt; /* the label size (6.5) */
+  color: var(--flow-muted);
+}
+
+.flow-chart-axis {
+  margin: 0 0 2mm;
+}
+
+.flow-chart-note {
+  margin: 2mm 0 0;
+}
+
+.flow-bar-rows {
+  display: grid;
+  grid-template-columns: minmax(20mm, 32%) 1fr;
+  row-gap: 1.5mm;
+  column-gap: 3mm;
+  align-items: center;
+}
+
+.flow-bar-row {
+  display: contents;
+}
+
+.flow-bar-label {
+  overflow-wrap: anywhere;
+}
+
+.flow-bar-track {
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  min-inline-size: 0;
+}
+
+.flow-bar {
+  display: block;
+  block-size: 4.5mm;
+  flex: none;
+  background: var(--flow-grid);
+  /* Backgrounds are left out of a print by default; a bar is the content. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.flow-bar-ink {
+  background: var(--flow-ink);
+}
+
+.flow-bar-value {
+  flex: none;
+  font-family: var(--flow-mono);
+  font-size: 9pt;
+  color: var(--flow-ink);
+  white-space: nowrap;
+}

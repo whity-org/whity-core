@@ -106,9 +106,9 @@ export function WebhookSheet({
           </SheetTitle>
           <SheetDescription>
             {made !== null
-              ? t('webhooks.made.description', 'Put this secret in the program, so it can check that what it gets really comes from Whity.')
+              ? t('webhooks.made.description', 'Put this secret in the program, so it can check that what it gets really comes from {product}.')
               : webhook === null
-                ? t('webhooks.new.description', 'Whity tells the program at this address as soon as something you choose happens.')
+                ? t('webhooks.new.description', '{product} tells the program at this address as soon as something you choose happens.')
                 : t('webhooks.edit.description', 'If you change more than the name, the webhook works as you from then on: it sends what you can see.')}
           </SheetDescription>
         </SheetHeader>
@@ -211,7 +211,7 @@ export function WebhookSheet({
                 <span>
                   {t('webhooks.sends.full', 'The whole record too')}
                   <span className="block text-sm text-muted-foreground">
-                    {t('webhooks.sends.fullHint', 'Names, amounts and everything else you can see in it leave Whity. Choose it only for a program you trust.')}
+                    {t('webhooks.sends.fullHint', 'Names, amounts and everything else you can see in it leave {product}. Choose it only for a program you trust.')}
                   </span>
                 </span>
               </label>

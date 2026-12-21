@@ -148,7 +148,7 @@ export function ChatLayoutSetting() {
           <span className="grid gap-0.5">
             <span className="font-medium">{t('active.setting', 'Show when I am active')}</span>
             <span className="text-sm text-muted-foreground">
-              {t('active.settingHint', 'Your team sees a green dot on your picture while you have Whity open.')}
+              {t('active.settingHint', 'Your team sees a green dot on your picture while you have {product} open.')}
             </span>
           </span>
           <Switch checked={shows ?? false} disabled={shows === null} onCheckedChange={(next) => void chooseShows(next)} />

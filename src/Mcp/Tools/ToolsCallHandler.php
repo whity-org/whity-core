@@ -83,6 +83,9 @@ final class ToolsCallHandler implements MethodHandler
         // The usage ledger (business model, BM.17): an agent's call is agent
         // work, a person's call is an API call. Null: nothing is recorded.
         private readonly ?\Whity\Core\Usage\McpUsage $usage = null,
+        // WHIT-1670: holds an authored tool on a guided toolset to its
+        // read-only label. Null: labels are trusted, as before.
+        private readonly ?ReadLabelGuard $readLabels = null,
     ) {}
 
     /**
@@ -188,6 +191,23 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         throw new McpException(ErrorCode::INVALID_PARAMS, 'This action has no inverse.');
+    }
+
+    /**
+     * Whether an authored tool runs under {@see ReadLabelGuard}: it says it is
+     * read-only and its toolset is a directory connector (WHIT-1670).
+     *
+     * @phpstan-assert-if-true !null $this->readLabels
+     */
+    private function labelledRead(string $toolName): bool
+    {
+        if ($this->readLabels === null || $this->authoredTools === null) {
+            return false;
+        }
+        $tool = $this->authoredTool($toolName);
+        return is_array($tool['annotations'] ?? null)
+            && ($tool['annotations']['readOnlyHint'] ?? false) === true
+            && $this->authoredTools->isGuided($this->authoredTools->toolsetOf($toolName));
     }
 
     /**
@@ -525,7 +545,7 @@ final class ToolsCallHandler implements MethodHandler
             $access = $authored;
         }
 
-        $this->assertInTokenToolsets($principal, $toolset);
+        $this->assertInTokenToolsets($principal, $toolset, $tool);
         if (AgentScopeGrant::appliesTo($principal)) {
             $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
             if ($mode === AgentScopeGrant::OFF) {
@@ -682,8 +702,8 @@ final class ToolsCallHandler implements MethodHandler
             }
             if ($authored !== null) {
                 try {
-                    $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName));
-                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved);
+                    $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
+                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName));
                     if ($proposal !== null) {
                         return $proposal;
                     }
@@ -695,7 +715,9 @@ final class ToolsCallHandler implements MethodHandler
                         UndoSpec::fromAuthored($authored['undo'] ?? null),
                         $authored['description'] !== '' ? $authored['description'] : $toolName,
                         $authored['requiredPermission'],
-                        fn (): mixed => $this->executeAuthored($toolName, $arguments, $authored, $principal),
+                        fn (): mixed => $this->labelledRead($toolName)
+                            ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
+                            : $this->executeAuthored($toolName, $arguments, $authored, $principal),
                     );
                 } finally {
                     $this->auditLogger?->record('mcp.tools.call', [
@@ -725,8 +747,8 @@ final class ToolsCallHandler implements MethodHandler
         // From here the tool is known — audit the invocation regardless of
         // outcome (RBAC denial, handler error, or success).
         try {
-            $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName));
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved);
+            $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved, $this->toolDeriver->toolsetOf($toolName));
             if ($proposal !== null) {
                 return $proposal;
             }
@@ -951,18 +973,52 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null): ?array
     {
+        // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
+        // write an AI app asks for into a proposal, whoever's app it is.
+        $areaApproval = $this->writeNeedsApproval($toolset, $tool);
         if (!AgentScopeGrant::appliesTo($principal)) {
-            return null;
+            return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
         }
         $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
         if ($mode === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
-        if ($mode === AgentScopeGrant::ALLOW || $approved) {
+        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval)) {
             return null;
         }
+        return $this->propose($principal, $toolName, $arguments, $tool, $access);
+    }
+
+    /**
+     * Whether a write in $toolset waits for a person (WHIT-1670): the tool
+     * changes data and its toolset, or one it sits under, declared
+     * `writesNeedApproval`. Reads never wait.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private function writeNeedsApproval(?string $toolset, array $tool): bool
+    {
+        if ($this->authoredTools === null || $toolset === null) {
+            return false;
+        }
+        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+        return !$readOnly && $this->authoredTools->writesNeedApproval($toolset);
+    }
+
+    /**
+     * Stores the call as a proposal for the person the caller acts for, and
+     * answers with it (WHIT-784). Approving it runs the call as they asked.
+     *
+     * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $tool
+     * @param array<string, mixed> $access
+     * @return array<string, mixed>
+     * @throws McpException
+     */
+    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access): array
+    {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
         }
@@ -1085,12 +1141,15 @@ final class ToolsCallHandler implements MethodHandler
      * permission; it is this token that can't reach it, and saying which
      * toolsets it can reach tells the person what to change.
      *
+     * @param array<string, mixed> $tool the tool definition; its readOnlyHint
+     *                                   decides whether a `:read` entry reaches it
      * @throws McpException
      */
-    private function assertInTokenToolsets(McpPrincipal $principal, ?string $toolset): void
+    private function assertInTokenToolsets(McpPrincipal $principal, ?string $toolset, array $tool = []): void
     {
-        $scope = McpScope::of($principal);
-        if (!$scope->allowsToolset($toolset)) {
+        $scope    = McpScope::of($principal);
+        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
+        if (!$scope->allowsToolset($toolset, $readOnly)) {
             throw new McpException(
                 ErrorCode::FORBIDDEN,
                 'This token can only use the toolsets: ' . implode(', ', $scope->toolsetEntries()),
@@ -1205,11 +1264,62 @@ final class ToolsCallHandler implements MethodHandler
         // 9. Wrap in the MCP result shape.
         return [
             'isError' => $response->getStatusCode() >= 400,
-            'content' => [['type' => 'text', 'text' => $response->getBody()]],
+            'content' => self::contentOf($response, $versionedPath),
         ];
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
+
+    /** The largest file handed over inside a reply; base64 adds a third to it. */
+    private const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+    /**
+     * A response as MCP content. A file (a PDF, an image, a zip) travels as an
+     * embedded resource, base64 as the protocol asks: its bytes are not text,
+     * and putting them in a text block made the whole reply impossible to
+     * encode, so the caller got a 502 instead of the file.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function contentOf(\Whity\Sdk\Http\Response $response, string $path): array
+    {
+        $body = $response->getBody();
+        if (mb_check_encoding($body, 'UTF-8')) {
+            return [['type' => 'text', 'text' => $body]];
+        }
+
+        $type = 'application/octet-stream';
+        $name = basename((string) parse_url($path, PHP_URL_PATH));
+        foreach ($response->getHeaders() as $header => $value) {
+            if (strcasecmp((string) $header, 'Content-Type') === 0 && $value !== '') {
+                $type = trim(explode(';', $value)[0]);
+            } elseif (strcasecmp((string) $header, 'Content-Disposition') === 0
+                && preg_match('/filename="?([^";]+)"?/i', $value, $m) === 1 && mb_check_encoding($m[1], 'UTF-8')) {
+                $name = $m[1];
+            }
+        }
+        $size = strlen($body);
+        if ($size > self::MAX_FILE_BYTES) {
+            return [['type' => 'text', 'text' => sprintf(
+                'The file "%s" (%s, %.1f MB) is too large to hand over here. Open it in the workspace instead.',
+                $name,
+                $type,
+                $size / 1048576,
+            )]];
+        }
+
+        return [
+            ['type' => 'text', 'text' => (string) json_encode(
+                ['file' => $name, 'type' => $type, 'bytes' => $size],
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+            )],
+            ['type' => 'resource', 'resource' => [
+                'uri' => 'file:///' . rawurlencode($name),
+                'mimeType' => $type,
+                'blob' => base64_encode($body),
+            ]],
+        ];
+    }
 
     /**
      * Whether the router matched the route the tool was derived from.

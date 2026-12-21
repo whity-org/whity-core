@@ -341,6 +341,10 @@ final class DocumentOrganizerApiRealEngineTest extends TestCase
         // the trail entry it was made on, and no signature can exist where no
         // route event ever did. `route_step_values` (migration 267) is the
         // fifth: a value entered at a step names the trail entry it came with.
+        // `route_opinions` (migration 465) is the sixth, with its notes: an opinion
+        // names the send-back it was used in.
+        $this->pdo->exec('DROP TABLE route_opinion_notes');
+        $this->pdo->exec('DROP TABLE route_opinions');
         $this->pdo->exec('DROP TABLE meeting_decisions');
         $this->pdo->exec('DROP TABLE route_step_values');
         $this->pdo->exec('DROP TABLE route_signatures');

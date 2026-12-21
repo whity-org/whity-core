@@ -78,6 +78,7 @@ import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { InboxNotices } from '@/components/inbox/inbox-notices';
 import type { AgentProposal } from '@/components/agents/proposals';
 import {
+  opinionInboxHref,
   routingMeta,
   routingHref,
   type InboxItem,
@@ -254,6 +255,8 @@ function WaitingForMe() {
                     ? t('inbox.source.webhooks', 'Paused webhooks')
                     : source.key === 'payments'
                       ? t('inbox.source.payments', 'Payments to look at')
+                    : source.key === 'opinions'
+                      ? t('inbox.source.opinions', 'Opinions asked of you')
                     : source.key === 'platforms'
                       ? t('inbox.source.platforms', 'Selling on platforms')
                       : source.label;
@@ -265,6 +268,11 @@ function WaitingForMe() {
    * is English with no key to translate, so it is not shown.
    */
   const stateOf = (row: InboxItem): { label: string; done: boolean } | null => {
+    if (row.resource_type === 'opinion') {
+      return row.meta?.answered === true
+        ? { label: t('inbox.state.opinionSent', 'You sent your opinion'), done: true }
+        : { label: t('inbox.state.opinion', 'Your opinion'), done: false };
+    }
     const meta = routingMeta(row);
     if (meta === null) return null;
     if (meta.document_withdrawn) return { label: t('inbox.state.withdrawn', 'Withdrawn'), done: true };
@@ -475,6 +483,12 @@ function WaitingForMe() {
             // C3: an agent's line held for you opens its chat, where you decide it.
             if (row.resource_type === 'chat' && row.resource_id) {
               router.push(`/chat?c=${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // An opinion somebody asked for is given on the submission itself (WHIT-1712).
+            const opinionPage = opinionInboxHref(row);
+            if (opinionPage !== null) {
+              router.push(opinionPage);
               return;
             }
             const meta = routingMeta(row);

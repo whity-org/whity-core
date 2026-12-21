@@ -197,6 +197,10 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             ))
         );
 
+        // #2862: plugins' live-updates topics, as public/index.php registers it.
+        // No hub here, so a nudge from a command is not sent (a courtesy).
+        \Whity\register_service(\Whity\Core\Realtime\PluginLiveTopics::class, new \Whity\Core\Realtime\PluginLiveTopics());
+
         // #1074: the narrowing check for plugin resource types, as public/index.php
         // registers it, over the same delegation-aware checker registered above.
         \Whity\register_service(
@@ -308,6 +312,11 @@ abstract class BaseCommand implements CliCommand, CommandHelp
                     new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo())
                 )
             )
+        );
+        // WHIT-1712: opinions the person was asked for.
+        $inboxSourceRegistry->registerCoreSource(
+            \Whity\Core\Document\Opinion\OpinionsInboxSource::KEY,
+            new \Whity\Core\Document\Opinion\OpinionsInboxSource(new \Whity\Core\Document\Opinion\RouteOpinionRepository($db->getPdo()))
         );
         // Messages (ADR 0016): open conversations assigned to the person.
         $inboxSourceRegistry->registerCoreSource(

@@ -33,7 +33,10 @@ final class TimeLogApiSchemas
                 'summary' => 'List time codes',
                 'description' => 'What time can be logged against, in order: the workspace\'s own codes (Client work, Internal, Sales, Training to start with) and one per accepted proposal option. Open ones only unless `closed=true`.',
                 'tags' => $tags,
-                'parameters' => [self::param('closed', 'string', '`true` to include closed codes.')],
+                'parameters' => [
+                    self::param('closed', 'string', '`true` to include closed codes.'),
+                    self::param('taskaat_task_ref', 'string', 'Only the codes tied to this Taskaat task, such as `ABC-12`.'),
+                ],
                 'responses' => [200 => self::json('The codes', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('TimeCode')]], ['data']))] + self::auth(),
             ]),
             self::route('POST', '/api/time/codes', 'settings:write', [
@@ -50,12 +53,22 @@ final class TimeLogApiSchemas
                 'request' => 'TimeCodeUpdateRequest',
                 'responses' => [200 => self::json('The code', $code)] + $refused + $notFound + self::auth(),
             ]),
+            self::route('POST', '/api/time/task-code', 'time:log', [
+                'summary' => 'Find or add the time code for a task',
+                'description' => 'The code already tied to `taskaat_task_ref` (200), or a new code for it (201), so time can be logged and timed against a Taskaat task. '
+                    . 'An open code is preferred over a closed one. Anyone who logs time may ask; renaming or closing it stays with the workspace\'s settings.',
+                'tags' => $tags,
+                'request' => 'TimeTaskCodeRequest',
+                'responses' => [200 => self::json('The task\'s code', $code), 201 => self::json('The new code for the task', $code)] + [422 => self::error('A value that doesn\'t look right')] + self::auth(),
+            ]),
             self::route('GET', '/api/time/entries', 'time:log', [
                 'summary' => 'List logged time',
-                'description' => 'Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all.',
+                'description' => 'Entries between two days (at most 93), newest first, with the total and billable minutes. Your own unless you hold time:read:all. '
+                    . 'With `taskaat_task_ref` the days are optional: left out, all of the task\'s time.',
                 'tags' => $tags,
                 'parameters' => array_merge($range, [
                     self::param('time_code_id', 'integer', 'Only time against this code.'),
+                    self::param('taskaat_task_ref', 'string', 'Only time against the codes tied to this Taskaat task, such as `ABC-12`.'),
                     self::param('billable', 'string', '`true` or `false`: only billable, or only not billable, time.'),
                 ]),
                 'responses' => [200 => self::json('The entries', self::object([
@@ -138,7 +151,9 @@ final class TimeLogApiSchemas
                 'name' => self::str(), 'names' => $names,
                 'kind' => self::str() + ['description' => '`general`, or `proposal_item` for an accepted proposal option.'],
                 'billable' => self::bool() + ['description' => 'Whether time against it is billable by default.'],
-                'proposal_item_id' => self::int(true), 'taskaat_task_ref' => self::str(true), 'contact_id' => self::int(true),
+                'proposal_item_id' => self::int(true),
+                'taskaat_task_ref' => self::str(true) + ['description' => 'The Taskaat task the code is for, if any.'],
+                'contact_id' => self::int(true),
                 'position' => self::int(),
                 'closed_at' => self::str(true) + ['description' => 'When it was closed; a closed code takes no new time.'],
             ], ['id', 'code', 'name', 'names', 'kind', 'billable', 'position', 'closed_at']),
@@ -148,6 +163,11 @@ final class TimeLogApiSchemas
                 'billable' => self::bool() + ['description' => 'Whether time against it is billable by default. False when left out.'],
                 'contact_id' => self::int(true) + ['description' => 'The customer it is for, if any.'],
             ], ['code', 'name']),
+            'TimeTaskCodeRequest' => self::object([
+                'taskaat_task_ref' => self::str() + ['maxLength' => 128, 'description' => 'The Taskaat task, such as `ABC-12`.'],
+                'name' => $name + ['description' => 'The name for a new code; the task ref when left out. Text, or {"en": …, "ar": …}.'],
+                'billable' => self::bool() + ['description' => 'Whether a new code\'s time is billable by default. False when left out.'],
+            ], ['taskaat_task_ref']),
             'TimeCodeUpdateRequest' => self::object([
                 'name' => $name,
                 'billable' => self::bool() + ['description' => 'The default for new entries; entries already logged keep theirs.'],

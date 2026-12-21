@@ -537,7 +537,7 @@ function TimelineItem({ item, canWrite, onChanged, showDeal }: { item: Item; can
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
           {href ? (
-            <Link href={href} className="font-medium text-primary underline-offset-4 hover:underline">
+            <Link href={href} className="font-medium text-link underline-offset-4 hover:underline">
               {title}
             </Link>
           ) : (

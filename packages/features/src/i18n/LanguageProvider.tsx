@@ -40,6 +40,7 @@
  *   const t = useTranslation('common')
  */
 
+import { DEFAULT_PRODUCT_NAME } from './productName'
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, ReactNode } from 'react'
 
 import type { Language, LanguageContextValue, CachedTranslations, Direction } from './types'
@@ -75,6 +76,12 @@ export interface LanguageProviderProps {
    * can supply their own notion of identity.
    */
   identityKey?: string | number | null
+  /**
+   * The installation's product name (register PI.1): every string's
+   * `{product}` placeholder reads it, so copy that means "the app" says the
+   * product's own name. Defaults to Whity.
+   */
+  productName?: string
 }
 
 /** The direction assumed before any language has resolved. */
@@ -84,6 +91,7 @@ export function LanguageProvider({
   children,
   defaultLanguage = 'en',
   identityKey = null,
+  productName = DEFAULT_PRODUCT_NAME,
 }: LanguageProviderProps) {
   const [currentLanguage, setCurrentLanguage] = useState<string | null>(null)
   const [availableLanguages, setAvailableLanguages] = useState<Language[]>([])
@@ -360,8 +368,10 @@ export function LanguageProvider({
       setLanguage,
       getTranslation,
       ensureDomain,
+      productName,
     }),
     [
+      productName,
       currentLanguage,
       availableLanguages,
       direction,

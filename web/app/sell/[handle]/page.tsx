@@ -114,7 +114,7 @@ export default function SellPage({ params }: { params: Promise<{ handle: string 
                 {!user && !isLoading && (
                   <p className="text-sm text-muted-foreground">
                     {t('sell.noAccount', 'No workspace yet?')}{' '}
-                    <Link href="/register" className="text-primary underline-offset-4 hover:underline">
+                    <Link href="/register" className="text-link underline-offset-4 hover:underline">
                       {t('sell.register', 'Make one')}
                     </Link>
                     {t('sell.registerThen', ', then open this page again.')}

@@ -75,7 +75,7 @@ export function ChatChannelsCard() {
           <span className="grid gap-0.5">
             <span className="font-medium">{t('settings.linkPreviews', 'Show what web links are about')}</span>
             <span className="text-sm text-muted-foreground">
-              {t('settings.linkPreviewsHint', 'A link shows its page’s title and picture. Whity opens the page once; nobody’s own device does.')}
+              {t('settings.linkPreviewsHint', 'A link shows its page’s title and picture. {product} opens the page once; nobody’s own device does.')}
             </span>
           </span>
           <Switch checked={chosen.link_previews} onCheckedChange={(next) => void choose('link_previews', next)} />
