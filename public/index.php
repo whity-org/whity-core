@@ -9116,7 +9116,7 @@ $taskaatConnection = new \Whity\Core\Taskaat\TaskaatConnection(
 );
 $taskaatClient = new \Whity\Core\Taskaat\TaskaatClient(
     $taskaatConnection,
-    static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: 30, maxBytes: 4194304))->postJson($url, $payload, $headers),
+    static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: \Whity\Core\Taskaat\TaskaatClient::TIMEOUT_SECONDS, maxBytes: 4194304))->postJson($url, $payload, $headers),
 );
 $taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient);
 // WHIT-1486: the work after a customer accepts a proposal's phase (design section 44 §11): its Taskaat
