@@ -1226,7 +1226,9 @@ final class SsoAuthHandler
         $passwordSignIn = \Whity\Core\Identity\PasswordSignIn::allowed($this->settings);
         // What "New here?" may point to: workspace sign-up only when it is
         // open, or the one workspace's join link.
-        $signUp = $this->signUpHint?->forSignInPage() ?? ['workspace' => true, 'join_slug' => null];
+        $signUp = $this->signUpHint?->forSignInPage(
+            $this->hostResolver->resolveTenantIdByHost(\Whity\Core\Http\RequestHost::fromRequest($request))
+        ) ?? ['workspace' => true, 'join_slug' => null, 'domains' => [], 'email_code' => false];
         $rest = [
             'password_sign_in' => $passwordSignIn,
             'sign_up' => $signUp,

@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Document\Opinion;
+
+use Whity\Sdk\Inbox\InboxItem;
+use Whity\Sdk\Inbox\InboxSource;
+
+/**
+ * Opinions somebody asked you for, in the Inbox (WHIT-1712).
+ *
+ * `meta.text` names the sentence so the app writes it in the reader's language;
+ * the English here is what an older client shows.
+ */
+final class OpinionsInboxSource implements InboxSource
+{
+    public const KEY = 'opinions';
+
+    public function __construct(private readonly RouteOpinionRepository $opinions)
+    {
+    }
+
+    public function label(): string
+    {
+        return 'Opinions asked of you';
+    }
+
+    /** @return list<InboxItem> */
+    public function list(int $tenantId, int $profileId, bool $openOnly, int $limit, int $offset): array
+    {
+        return array_map(static function (array $row): InboxItem {
+            $asker = (string) ($row['asked_by'] ?? '');
+
+            return new InboxItem(
+                id: (string) $row['id'],
+                title: $row['route_title'],
+                subtitle: 'Your opinion is asked for',
+                timestamp: (string) $row['requested_at'],
+                status: $row['closed_at'] === null ? 'Waiting' : 'Done',
+                resourceType: 'opinion',
+                resourceId: (string) $row['subject_id'],
+                meta: [
+                    'text' => 'opinion_requested',
+                    'subject_type' => $row['subject_type'],
+                    'subject_id' => $row['subject_id'],
+                    'due_at' => $row['due_at'],
+                    'answered' => $row['answered_at'] !== null,
+                ],
+                sender: $asker !== '' && $row['requested_by'] !== null
+                    ? ['kind' => 'person', 'profile_id' => (int) $row['requested_by'], 'name' => $asker]
+                    : null,
+            );
+        }, $this->opinions->inbox($tenantId, $profileId, $openOnly, $limit, $offset));
+    }
+
+    public function count(int $tenantId, int $profileId, bool $openOnly): int
+    {
+        return $this->opinions->inboxCount($tenantId, $profileId, $openOnly);
+    }
+}

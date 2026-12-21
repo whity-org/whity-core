@@ -198,7 +198,7 @@ The printed copies are documents issued through the existing issuing service wit
 
 ### 4.4 Contacts
 
-Suppliers and customers are core contacts (`is_supplier`, `is_customer`). Inventory adds to the contact page: "Supplies" (supplier items and prices), "Purchase orders" and "Sales orders" tabs, as tabs on the contact record page. No second address book. Archiving a contact with open orders asks first. KeyHub's component suppliers (already contacts, WHIT-1209) can link to items with no changes.
+Suppliers and customers are core contacts (`is_supplier`, `is_customer`). Inventory adds to the contact page: "Supplies" (supplier items and prices), "Purchase orders" and "Sales orders" tabs, as tabs on the contact record page. No second address book. Archiving a contact with open orders asks first. Northwind's component suppliers (already contacts, WHIT-1209) can link to items with no changes.
 
 ### 4.5 Whity Pay
 

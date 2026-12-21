@@ -89,7 +89,7 @@ export function RateCard({ catalog }: { catalog: ProposalCatalog }) {
       {rates.data?.proposed && has(PROPOSALS_RATES) && has(ACCOUNTING_READ) && (
         <p className="rounded-md border border-dashed border-input p-3 text-sm" data-testid="rate-suggested">
           {t('proposals.rate.suggestedHere', 'A new rate is suggested from the latest costs and hours.')}{' '}
-          <Link href={`/sales/settings/rates/${catalog.id}`} className="font-medium text-primary hover:underline">
+          <Link href={`/sales/settings/rates/${catalog.id}`} className="font-medium text-link hover:underline">
             {t('proposals.rate.lookAtIt', 'Look at it')}
           </Link>
         </p>

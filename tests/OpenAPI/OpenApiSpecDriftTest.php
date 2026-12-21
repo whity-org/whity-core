@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Plugin\PluginPublicRoutes;
 use Whity\Core\PluginLoader;
 use Whity\Core\Router;
 use Whity\OpenAPI\CoreApiSchemas;
@@ -164,6 +165,51 @@ final class OpenApiSpecDriftTest extends TestCase
         $this->assertFalse(
             self::committedJson() === $regenerated,
             'A spec/router divergence MUST make the committed spec differ from regeneration — the gate has no teeth otherwise'
+        );
+    }
+
+    /**
+     * WHIT-1629: every reference-plugin route that needs a signed-in session is
+     * published with a security requirement.
+     *
+     * A plugin route is open without a session only when the loader registered
+     * it public (its SDK declaration said `'public' => …` and the loader
+     * accepted it). Every other plugin route, with or without a permission, is
+     * refused without one at runtime, so the committed document must say so or
+     * a generated client calls it without a token. Read from the COMMITTED file,
+     * so a hand-edit or a stale regeneration fails here too.
+     */
+    public function testEveryPluginRouteThatNeedsASessionDeclaresSecurity(): void
+    {
+        $router = new Router('/v1');
+        self::regenerate($router);
+        $paths = json_decode(self::committedJson(), true)['paths'] ?? [];
+
+        $checked = 0;
+        $missing = [];
+        foreach ($router->getRoutes() as $route) {
+            if (($route['namespacePrefix'] ?? null) === null) {
+                continue; // a core route
+            }
+            if (PluginPublicRoutes::allows($route['method'], $route['path'])) {
+                continue; // registered public: no session needed
+            }
+            $specPath = (string) preg_replace('#\{([a-zA-Z_][a-zA-Z0-9_]*)(?:[^{}]|\{\d+(?:,\d*)?\})*\}#', '{$1}', $route['path']);
+            $operation = $paths[$specPath][strtolower($route['method'])] ?? null;
+            $checked++;
+            if (!is_array($operation) || ($operation['security'] ?? null) !== [['bearerAuth' => []]]) {
+                $missing[] = $route['method'] . ' ' . $specPath;
+            }
+        }
+
+        // An empty scan proves nothing: the reference plugins register routes,
+        // so finding none means this test stopped seeing them.
+        $this->assertGreaterThan(0, $checked, 'No plugin routes were found; the scan is not looking at the reference plugins');
+        $this->assertSame(
+            [],
+            $missing,
+            'These plugin routes need a signed-in session but public/openapi.json shows no security; '
+            . 'regenerate the spec (`php public/index.php generate:openapi`) in a clean checkout'
         );
     }
 

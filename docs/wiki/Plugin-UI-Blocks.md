@@ -133,6 +133,111 @@ an empty collection / missing metric → **empty**.
 registered, then versions it. A plugin cannot bind a block to another plugin's or a core
 endpoint (fail-closed); the route's own RBAC + tenant isolation still apply at request time.
 
+### Selectors and cascading filters (WC-532 A7, #2861)
+
+A `selector` is a dropdown filled from its own owned `source`. Its chosen `valueField` is
+published under its `name`, and every data-bound block reads it through `params`:
+`[{ "param": "term", "from": "term" }]` appends `?term=<value>` to that block's `source`
+(URL-encoded). Only these whitelisted query params interpolate; the base `source` is still
+ownership-checked and versioned like any other.
+
+| prop | meaning |
+|---|---|
+| `name`, `label`, `source`, `valueField`, `labelField`, `placeholder?` | as before |
+| `params?` | the same `{param, from}` list the data-bound blocks take, so a selector can be filtered by another (term → faculty → programme). A selector may not read its own `name`. |
+| `defaultField?` | a row field whose truthy value (`true`, `1`, `"1"`, `"true"`) marks the option chosen before any click, e.g. `is_current` |
+| `default?` | a fixed default value instead; applied only when the options include it. Not with `defaultField`. |
+| `syncToUrl?` | default `true` on feature screens: keep the value in a query param named after the selector |
+| `allowAll?` | add an "All" option (the host's words, in the reader's language) that clears the filter |
+
+```json
+[
+  { "type": "selector", "name": "term", "label": "Term", "source": "/api/x/terms",
+    "valueField": "id", "labelField": "name", "defaultField": "is_current" },
+  { "type": "selector", "name": "faculty", "label": "Faculty", "source": "/api/x/faculties",
+    "valueField": "id", "labelField": "name", "allowAll": true,
+    "params": [{ "param": "term", "from": "term" }] },
+  { "type": "dataTable", "source": "/api/x/courses", "columns": [{ "key": "title", "label": "Course" }],
+    "params": [{ "param": "faculty", "from": "faculty" }] }
+]
+```
+
+**Cascade.** When a person picks a different value in a selector, every selector whose
+`params` read it, directly or through another selector, is cleared, so its default can apply
+again to the new options. A default or a value read from the URL does not clear anything.
+
+**Defaults.** A default applies once the options for the selector's *current* source have
+loaded and nothing has been chosen yet. "All" counts as a choice.
+
+**The URL.** On `/admin/x/{screen}` and its record pages, each selector with `syncToUrl` not
+`false` mirrors its value to `?{name}=<value>` (with `history.replaceState`, so filters do not
+fill Back), and the screen reads those params on load: `/admin/x/{screen}?term=2026-1&faculty=12`
+opens already filtered, and the first fetches carry the values. An empty param (`?faculty=`)
+means "All"; an absent one means nothing chosen. Other query params are left alone. A row
+action's `href` can therefore open another screen pre-filtered:
+`{ "label": "Courses", "href": "/admin/x/courses?faculty={id}" }`. Dashboard widgets and setup
+steps never touch the URL.
+
+### Live data: `liveTopic`, `refreshSeconds` and how old the data is (SDK 1.223, #2862)
+
+A screen left open all day (an exam board during the exam period, an intake desk) should not
+show numbers that went stale without saying so. Every data-bound **display** block (`dataTable`,
+`dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`) accepts two optional props
+(`BlockContract::LIVE_DATA_PROPS`, derived: any later leaf with a required `source` and no
+`name` gets them too):
+
+| prop | value | effect |
+|---|---|---|
+| `liveTopic` | one of **your own** topics, written bare: `results` | when that topic changes, the block fetches its own `source` again, a moment later (nudges arriving together are one fetch) |
+| `refreshSeconds` | 60 to 86400 | how often the block fetches again while the live-updates line is **not** open (no hub, a proxy that buffers, a network that dropped it) |
+
+Declare each topic with the permission a person needs to hear it, and say it changed after
+the change is saved:
+
+```php
+final class ExamBoard implements PluginInterface, Contribute\PluginLiveTopicsInterface
+{
+    public function getLiveTopics(): array
+    {
+        return ['results' => 'exam_board:read'];   // the permission of the route the blocks fetch
+    }
+}
+
+// in the route, job or listener that changed the results:
+\Whity\app(PluginContext::class)->for($this)->liveUpdates()->changed('results', $examId);
+```
+
+```php
+['type' => 'dataStat', 'source' => '/api/exam-board/summary', 'label' => 'Passed',
+ 'valueField' => 'passed', 'liveTopic' => 'results', 'refreshSeconds' => 300]
+```
+
+- **What travels.** The browser hears `{plugin, topic, scope?}` and nothing else. The block then
+  fetches its own owned route with the person's session, so the route's permission check and
+  workspace isolation decide what they see, exactly as on first load. A `scope` is an id
+  (letters, digits, `_ . : -`, up to 64), never words a person wrote.
+- **Who hears it.** The hub delivers a nudge only to listening tokens that name its topic. A
+  person's token (renewed every five minutes, `GET /api/chat/live`) names a plugin topic only
+  when they hold its permission **in the workspace their session is in**, and only where the
+  plugin is on. Topics carry the workspace, so a nudge in one workspace never reaches another.
+- **Bound to your plugin.** The host serves `liveTopic` qualified with your namespace
+  (`exam_board:results`); a block that writes a qualified name itself drops the screen, like a
+  foreign `source`. A topic with a bad name or a permission that is neither yours nor core's is
+  left out at load with a logged reason; `changed()` on a topic you did not declare throws.
+- **A courtesy, never a duty.** Where there is no hub (the queue worker, the command line, a web
+  server without Mercure) nothing is sent and blocks find the change on their next refresh.
+  While the line is open, a block that follows a topic polls only every ten minutes as a safety
+  net; one with `refreshSeconds` and no topic keeps polling at its own pace.
+- **Quiet refetch.** A nudge or a poll keeps the numbers on screen until the new ones arrive; if
+  that fetch fails the old numbers stay and keep their age. Only the person's own Refresh button
+  shows loading.
+- **How old it is.** Every data-bound display block shows "Updated 5 minutes ago" (Arabic: "آخر
+  تحديث قبل 5 دقائق", Western digits) next to Refresh once its data is older than three
+  minutes, whether or not it follows a topic.
+- **Not on inputs or editors.** `selector`, `referenceSelect`, `fieldArray` and the container
+  `dataRecord` carry neither prop: refetching them under a person's hands would move what they
+  are choosing or typing, or remount a form seeded from the record.
+
 ## Interactive blocks (SP3) — forms + mutations
 
 A `form` provides state keyed by each descendant input's `name`; a `submitButton` triggers
@@ -317,6 +422,62 @@ or zoom.
 **Preview is not view.** The designer previews an unsaved template. This views a persisted
 artifact, and its only input is a document id — nothing accepts raw bytes or a template, so
 the record chrome can never wrap something that was never issued.
+
+## Print or save as PDF
+
+Every blocks screen in the web app has **Print or save as PDF** in its header
+(#2864, SDK 1.232). It makes a dated snapshot of what the person sees, the
+"what the board looked like on 18 December" for minutes and audits, through
+[Whity Render](Document-Render-Service.md#screen-snapshots), and opens it in a
+new tab where the browser prints or saves it.
+
+**What it contains.** A title (the screen's label), *Made by {name} on
+{date} at {time} ({time zone})* and a line saying it is a snapshot, the values
+the screen's `selector`s hold, then each block on screen in order:
+
+| On screen | On paper |
+|---|---|
+| `section` / `card` title, `heading`, open `tab` label | a heading |
+| `text`, `markdown`, `code`, `badge` | a paragraph (bound text as shown) |
+| `alert` | an italic note |
+| `stat`, `dataStat`, `keyValue`, `recordFields` | key facts |
+| `table`, `dataTable` (every fetched row, not only the page shown), `timeline` | a table (up to 1,000 rows; a line says how many more) |
+| `list`, `dataList` | a list |
+| `chart` | one grey bar chart per series, values on the bars, the largest bar (bar and pie) or the latest point (line and area) in ink; over 40 points, a table |
+| a data block that failed or is empty | one plain line saying so |
+
+Forms and inputs, buttons, modals and drawers, `inbox`, `flow` and
+`documentViewer` do not print: a snapshot records what the screen showed, not
+what it lets a person do. A hidden block (`visibleWhen`, an access gate's other
+branch, a closed tab) prints nothing, because it is not on screen. While any
+block is still loading the button asks the person to try again in a moment.
+
+**Whose permissions.** The web app sends what it already shows; every value
+came from the person's own session, through routes that check their own
+permissions, so the PDF never shows more than they can see. The server checks
+the screen is one `GET /api/frontend/features` serves this person (else 404),
+that it is a blocks screen not opted out, and that the content is in the print
+vocabulary within its limits (`ScreenSnapshotPrinter`, else 422 naming the
+part). Who made it and when come from the session and the server clock, in the
+workspace time zone, never from the request. Each print is one render against
+the workspace's render limits; nothing is stored.
+
+**Opting out and the paper.** Two optional descriptor keys:
+
+```php
+[
+    'id' => 'orders-board', 'label' => 'Orders board', 'screen' => 'blocks',
+    'requiredPermission' => 'orders:read', 'blocks' => [/* ... */],
+    'printable' => false,              // no button, and the host refuses to print it
+    'printOrientation' => 'landscape', // or 'portrait', the default
+]
+```
+
+A mistyped value drops the descriptor like any other invalid field. The
+features endpoint serves them to the app as `print: {printable, orientation}`.
+
+**Not yet:** scheduled snapshots e-mailed to a list of people, and a print
+view of the dashboard (its cards are core components, not blocks).
 
 ## Writing a new renderer (web / mobile / desktop)
 

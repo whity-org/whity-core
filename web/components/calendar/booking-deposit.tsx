@@ -109,7 +109,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
         </p>
       )}
       {deposit.payment_id != null && has(PAYMENTS_READ) && (
-        <Link href={`/money/takings/${deposit.payment_id}`} className="inline-flex min-h-10 items-center text-sm text-primary hover:underline" data-testid="deposit-payment">
+        <Link href={`/money/takings/${deposit.payment_id}`} className="inline-flex min-h-10 items-center text-sm text-link hover:underline" data-testid="deposit-payment">
           {t('deposit.openPayment', 'Open the payment')}
         </Link>
       )}
@@ -131,7 +131,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
         open={askingOutside}
         onOpenChange={setAskingOutside}
         title={t('deposit.outsideTitle', 'Refund it in your payment provider')}
-        description={t('deposit.outsideBody', 'Your payment provider can’t refund from Whity. Refund {amount} in its own dashboard, then mark it refunded here.', { amount })}
+        description={t('deposit.outsideBody', 'Your payment provider can’t refund from {product}. Refund {amount} in its own dashboard, then mark it refunded here.', { amount })}
         confirmLabel={t('deposit.markRefunded', 'Mark as refunded')}
         cancelLabel={t('action.cancel', 'Cancel')}
         onConfirm={() => refund(true)}

@@ -111,7 +111,7 @@ final class RouteRepository
     public function findById(int $id, int $tenantId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT id, tenant_id, document_id, subject_type, subject_id, title, created_by, template_id, template_name, created_at
+            'SELECT id, tenant_id, document_id, subject_type, subject_id, title, created_by, template_id, template_name, superseded_by_route_id, created_at
                FROM document_routes
               WHERE id = :id AND tenant_id = :tenant_id'
         );
@@ -135,7 +135,7 @@ final class RouteRepository
     public function listForDocument(int $documentId, int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT id, tenant_id, document_id, subject_type, subject_id, title, created_by, template_id, template_name, created_at
+            'SELECT id, tenant_id, document_id, subject_type, subject_id, title, created_by, template_id, template_name, superseded_by_route_id, created_at
                FROM document_routes
               WHERE tenant_id = :tenant_id AND document_id = :document_id
               ORDER BY id DESC'
@@ -157,7 +157,7 @@ final class RouteRepository
     public function listForSubject(string $subjectType, int $subjectId, int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT id, tenant_id, document_id, subject_type, subject_id, title, created_by, template_id, template_name, created_at
+            'SELECT id, tenant_id, document_id, subject_type, subject_id, title, created_by, template_id, template_name, superseded_by_route_id, created_at
                FROM document_routes
               WHERE tenant_id = :tenant_id AND subject_type = :subject_type AND subject_id = :subject_id
               ORDER BY id DESC'
@@ -168,6 +168,21 @@ final class RouteRepository
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         return array_map(self::normalize(...), $rows);
+    }
+
+    /**
+     * Say which route took over from this one (WHIT-1714). The one thing that is
+     * ever written on a route after it was issued, and only once.
+     */
+    public function supersede(int $tenantId, int $routeId, int $byRouteId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE document_routes SET superseded_by_route_id = :by
+              WHERE id = :id AND tenant_id = :tenant_id AND superseded_by_route_id IS NULL'
+        );
+        $stmt->execute([':by' => $byRouteId, ':id' => $routeId, ':tenant_id' => $tenantId]);
+
+        return $stmt->rowCount() === 1;
     }
 
     /**
@@ -188,6 +203,8 @@ final class RouteRepository
             'subject_type' => isset($row['subject_type']) ? (string) $row['subject_type'] : DocumentRouteSubject::TYPE,
             'subject_id' => isset($row['subject_id']) ? (int) $row['subject_id'] : (int) $row['document_id'],
             'title' => (string) $row['title'],
+            // WHIT-1714. The route that took over, or null.
+            'superseded_by_route_id' => isset($row['superseded_by_route_id']) ? (int) $row['superseded_by_route_id'] : null,
             'created_by' => $row['created_by'] !== null ? (int) $row['created_by'] : null,
             // #1031. Null when the route was composed by hand, and null on
             // `template_id` alone once the design has been deleted — the name

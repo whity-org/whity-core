@@ -375,7 +375,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
                         {r.id === quote.id ? (
                           <span className="font-semibold">{t('sales.revisionThis', 'Revision {n} (this one)', { n: r.revision })}</span>
                         ) : (
-                          <Link href={`/sales/quotes/${r.id}`} className="text-primary hover:underline">
+                          <Link href={`/sales/quotes/${r.id}`} className="text-link hover:underline">
                             {t('sales.revisionN', 'Revision {n}', { n: r.revision })}
                           </Link>
                         )}

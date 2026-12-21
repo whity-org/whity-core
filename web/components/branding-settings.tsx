@@ -517,7 +517,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                       value={host}
                       disabled={!canWrite}
                       onChange={(e) => setHostDraft(e.target.value)}
-                      helperText={t('branding.host.help', 'Point a CNAME record at your Whity host.')}
+                      helperText={t('branding.host.help', 'Point a CNAME record at your {product} host.')}
                       data-testid="branding-custom-host-input"
                     />
                   ) : (
@@ -532,11 +532,11 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                         hostInfo?.included_in_plan === false
                           ? t(
                               'branding.host.notInPlan',
-                              'Your plan doesn’t include your own web address. The person who runs this Whity sets it up.'
+                              'Your plan doesn’t include your own web address. The person who runs this {product} sets it up.'
                             )
                           : t(
                               'branding.host.tenantNote',
-                              'Your own web address is set up by the person who runs this Whity.'
+                              'Your own web address is set up by the person who runs this {product}.'
                             )
                       }
                       data-testid="branding-domain-readonly"

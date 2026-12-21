@@ -29,7 +29,7 @@ use Whity\Sdk\PluginRolesInterface;
  * until an operator approves, per role and per workspace, and an approval
  * grants exactly what was asked.
  *
- * The plugin here is a leave plugin (KeyHub-like): its `hr` role asks for
+ * The plugin here is a leave plugin (Northwind-like): its `hr` role asks for
  * `calendar:write` and `calendar:manage`, its `technician` for
  * `calendar:write`, and it slips in `acme_leave:read` (its own, not core) and
  * `users:write` for `hr` it does not get to ask about elsewhere.

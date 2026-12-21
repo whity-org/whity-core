@@ -870,7 +870,7 @@ export default function PluginsPage() {
                   <p className="font-medium text-foreground">{entry.name}</p>
                   <p className="text-muted-foreground">
                     {entry.purge_failed
-                      ? t('plugins.removed.purgeFailed', 'Its data could not be removed. Whity will keep trying.')
+                      ? t('plugins.removed.purgeFailed', 'Its data could not be removed. {product} will keep trying.')
                       : dates.date(entry.purge_after)
                         ? t('plugins.removed.until', 'Removed by {person}. Its data goes on {date}.', {
                             person: entry.removed_by ?? t('plugins.removed.someone', 'someone'),

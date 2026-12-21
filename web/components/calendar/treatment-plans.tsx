@@ -65,7 +65,7 @@ export function BookingPlanSection({ booking, canChange }: { booking: CalendarBo
           <NextVisit planId={data.plan_id} staffName={booking.staff_name ?? ''} onBooked={refetch} />
         )}
         {typeof booking.contact_id === 'number' && (
-          <Link href={`/contacts/${booking.contact_id}`} className="inline-block text-sm text-primary hover:underline">
+          <Link href={`/contacts/${booking.contact_id}`} className="inline-block text-sm text-link hover:underline">
             {t('plans.openCustomer', 'See the whole plan')}
           </Link>
         )}

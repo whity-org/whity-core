@@ -98,6 +98,8 @@ final class RoutingPresenter
             'created_by' => $route['created_by'],
             'template_id' => $route['template_id'] ?? null,
             'template_name' => $route['template_name'] ?? null,
+            // WHIT-1714: the route the office moved this one to, or null.
+            'superseded_by_route_id' => $route['superseded_by_route_id'] ?? null,
             'created_at' => (string) $route['created_at'],
             'steps' => array_map(
                 static fn (array $step): array => self::step(
@@ -216,7 +218,8 @@ final class RoutingPresenter
             'inputs' => RouteStepInputs::decode($step['inputs'] ?? null),
             // WHIT-1018: the subject's people questions whose answers are left out here.
             'exclude_named_in' => RouteStepExclusions::decode($step['exclude_named_in'] ?? null),
-        ];
+            // WHIT-1712: whose opinion may be asked here, and whether one act settles it for all.
+        ] + RouteStepOpinions::of($step);
     }
 
     /**

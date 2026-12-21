@@ -169,7 +169,7 @@ function codeText(t: TranslateFn, details: Record<string, unknown>): string | nu
     case 'workspace_slug_missing':
       return t(
         'settings.customerSignup.error.noSlug',
-        'This workspace has no web address yet, so nobody could open its sign-up page. Ask the person who runs this Whity to give it one, then turn sign-up on.'
+        'This workspace has no web address yet, so nobody could open its sign-up page. Ask the person who runs this {product} to give it one, then turn sign-up on.'
       );
     case 'membership_conflict':
       return t(
@@ -355,7 +355,7 @@ export default function CustomerSignupSettingsPage() {
               <AlertDescription>
                 {t(
                   'settings.customerSignup.error.noSlug',
-                  'This workspace has no web address yet, so nobody could open its sign-up page. Ask the person who runs this Whity to give it one, then turn sign-up on.'
+                  'This workspace has no web address yet, so nobody could open its sign-up page. Ask the person who runs this {product} to give it one, then turn sign-up on.'
                 )}
               </AlertDescription>
             </Alert>
@@ -389,7 +389,7 @@ export default function CustomerSignupSettingsPage() {
                       )
                     : t(
                         'settings.customerSignup.noBotCheck.description',
-                        'Until then, your sign-up page tells visitors this workspace isn’t taking sign-ups yet. The person who runs this Whity sets it up in Settings, Public forms.'
+                        'Until then, your sign-up page tells visitors this workspace isn’t taking sign-ups yet. The person who runs this {product} sets it up in Settings, Public forms.'
                       )}
                 </span>
                 <a href="/admin/settings/public-forms" className="block font-medium underline" data-testid="customer-signup-bot-check-link">

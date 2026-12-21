@@ -197,7 +197,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
       {contact.kind !== 'company' && contact.company_id ? (
         <p className="text-sm">
           {t('contacts.worksAt', 'Works at')}{' '}
-          <Link href={`/contacts/${contact.company_id}`} className="text-primary underline-offset-4 hover:underline" data-testid="contact-company-link">
+          <Link href={`/contacts/${contact.company_id}`} className="text-link underline-offset-4 hover:underline" data-testid="contact-company-link">
             {contact.company_name ?? ''}
           </Link>
         </p>
@@ -312,7 +312,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           {contact.profile && (
             <p className="flex items-center gap-2 pt-2 text-sm">
               <Avatar name={contact.profile.display_name ?? ''} pattern={String(contact.profile.id ?? '')} size={24} />
-              {t('contacts.linked', 'Linked to {name} in Whity', { name: contact.profile.display_name ?? '' })}
+              {t('contacts.linked', 'Linked to {name} in {product}', { name: contact.profile.display_name ?? '' })}
             </p>
           )}
           {contact.notes !== '' && <p className="whitespace-pre-wrap pt-2 text-sm">{contact.notes}</p>}
@@ -338,7 +338,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
             </dl>
           )}
           {canManageFields && (
-            <Link href="/admin/settings/fields" className="inline-block text-sm text-primary hover:underline">
+            <Link href="/admin/settings/fields" className="inline-block text-sm text-link hover:underline">
               {t('contacts.yourFields.add', 'Add a field to all contacts')}
             </Link>
           )}

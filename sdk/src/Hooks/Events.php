@@ -237,7 +237,7 @@ final class Events
      * Someone became an owner of a workspace: they accepted an offer to take it
      * over or to co-own it.
      *
-     * over or to co-own it, or (since 1.225) the only owner's Whity ID was
+     * over or to co-own it, or (since 1.233) the only owner's Whity ID was
      * deleted and they were the longest-serving admin.
      *
      * Payload: `tenant_id`, `profile_id`, `added_by` (the owner who offered;
@@ -251,7 +251,7 @@ final class Events
      * Payload: `tenant_id`, `profile_id`, `removed_by` (who caused it: the new
      * owner on a hand-over, another owner, or themselves; null when their
      * Whity ID was deleted), `via` (`transfer`, `removed`, `left`, or
-     * `account_deleted` since 1.225).
+     * `account_deleted` since 1.233).
      */
     public const WORKSPACE_OWNER_REMOVED = 'workspace.owner_removed';
 
@@ -266,7 +266,7 @@ final class Events
     public const WORKSPACE_OWNERSHIP_TRANSFERRED = 'workspace.ownership_transferred';
 
     /**
-     * A person closed their Whity ID (since 1.225). They can't sign in and are
+     * A person closed their Whity ID (since 1.233). They can't sign in and are
      * signed out here; it is deleted 30 days later unless they reopen it.
      * Global: runs with no workspace. Payload: `profile_id`, `tenant_ids` (the
      * workspaces they are a member of).
@@ -274,7 +274,7 @@ final class Events
     public const IDENTITY_ACCOUNT_CLOSED = 'identity.account_closed';
 
     /**
-     * A person's Whity ID was deleted (since 1.225). Their profile here is now
+     * A person's Whity ID was deleted (since 1.233). Their profile here is now
      * "Deleted person" with no email or phone; their memberships stay. Stop
      * anything that would still reach or charge them as a person, such as
      * their own subscriptions renewing. Global: runs with no workspace.
@@ -457,6 +457,16 @@ final class Events
     public const MCP_CONNECTION_GRANT_CHANGED = 'mcp.connection.grant_changed';
     /** Also `by`: `owner`, `admin`, or `agent_removed` (the person stopped using the agent). */
     public const MCP_CONNECTION_REVOKED = 'mcp.connection.revoked';
+
+    // An AI app used a token in a workspace for the first time, or again after
+    // its access was removed (SDK 1.228, WHIT-1670), and a person removed an
+    // app's access. Fired after the change, the return value ignored. Payload:
+    // `tenant_id`, `app_id` (the connected-app row), `profile_id` (whose app),
+    // `name` (what the app calls itself, such as "Claude"), `kind` (`oauth`,
+    // `user` or `ai-agent`). Revoked also has `actor_profile_id` and `by`
+    // (`owner` or `admin`). Never a token or its id.
+    public const MCP_APP_CONNECTED = 'mcp.app.connected';
+    public const MCP_APP_REVOKED = 'mcp.app.revoked';
 
     // A plugin setting changed (SDK 1.88). Fired after the change, the return
     // value ignored. Payload: `tenant_id` (null when the deployment's own value

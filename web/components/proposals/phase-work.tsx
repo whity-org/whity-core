@@ -102,7 +102,7 @@ export function PhaseWork({ proposal, contract, work, canWrite }: { proposal: Pr
                 {invoices.map((invoice) => (
                   <li key={invoice.id} className="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2" data-testid={`phase-invoice-${invoice.id}`}>
                     <span className="flex flex-wrap items-center gap-2">
-                      <Link href={`/money/invoices/${invoice.id}`} className="text-primary underline-offset-4 hover:underline">
+                      <Link href={`/money/invoices/${invoice.id}`} className="text-link underline-offset-4 hover:underline">
                         {invoice.number ? (
                           <bdi dir="ltr" className="font-mono">
                             {invoice.number}
@@ -180,7 +180,7 @@ export function TaskaatState({ proposalId, work, canWrite }: { proposalId: numbe
     return (
       <p className="text-sm text-muted-foreground" data-testid="taskaat-state">
         {t('proposals.taskaat.connect', 'Connect Taskaat and each accepted option gets its own task.')}{' '}
-        <Link href="/tasks" className="text-primary underline-offset-4 hover:underline">
+        <Link href="/tasks" className="text-link underline-offset-4 hover:underline">
           {t('proposals.taskaat.openTasks', 'Open Tasks')}
         </Link>
       </p>

@@ -53,7 +53,7 @@ final class NotificationEmailTransport implements NotificationTransport
             : $this->sender->language($message->tenantId);
         $subject = trim($message->subject) !== '' ? trim($message->subject) : ($language === 'ar' ? 'إشعار' : 'Notification');
         $paragraphs = array_values(array_filter(
-            array_map('trim', preg_split('/\R+/', $message->body) ?: []),
+            array_map('trim', preg_split('/\R+/u', $message->body) ?: [$message->body]),
             static fn (string $p): bool => $p !== '',
         ));
 

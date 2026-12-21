@@ -89,7 +89,7 @@ final class ApnsSender implements NativePushSender
         if ($push['url'] !== '') {
             $body['url'] = $push['url'];
         }
-        foreach (['type', 'id', 'event'] as $key) {
+        foreach (['type', 'id', 'event', 'pairing'] as $key) {
             if (($push[$key] ?? '') !== '') {
                 $body[$key] = (string) $push[$key];
             }

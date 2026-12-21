@@ -8,7 +8,7 @@
 
 import { use, useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import { FormHeader, type FormBannerValue } from '@whity/features/forms';
+import type { FormBannerValue } from '@whity/features/forms';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useDirection } from '@/lib/direction-context';
 import { api } from '@/lib/api/client';
@@ -16,6 +16,8 @@ import { useTranslation } from '@whity/features/i18n';
 import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { type Answer, type LocalizedText, type ReferenceOption } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
+import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
+import { FormHeading } from '@/components/forms/form-heading';
 import { ContentDirection } from '@whity/ui/content-direction';
 import type { RefusalBody } from '@/components/forms/form-refusals';
 import { localizedText } from '@whity/ui/localized-text';
@@ -35,6 +37,10 @@ interface PreviewForm {
   };
   fields: FillableField[];
   sections: FormSectionSpec[];
+  /** WHIT-1688: the workspace offers the guided way (beta), so the preview does too. */
+  guided_mode?: boolean;
+  /** WHIT-1710: suggested answers, worked out for whoever is looking. */
+  suggestions?: Suggestions;
 }
 
 export default function PreviewFormPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,7 +51,10 @@ export default function PreviewFormPage({ params }: { params: Promise<{ id: stri
 
   const [rendered, setRendered] = useState<PreviewForm | null>(null);
   const [failed, setFailed] = useState(false);
+  // The title and description show in full at the form's start only.
+  const [atStart, setAtStart] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [marks, setMarks] = useState<SuggestedMarks>({});
   const [unitRows, setUnitRows] = useState<UnitRow[]>([]);
   const localizedUnits = useLocalizedUnits(unitRows);
   const units = useMemo<ReferenceOption[]>(
@@ -123,15 +132,21 @@ export default function PreviewFormPage({ params }: { params: Promise<{ id: stri
           {t('preview.banner', 'Preview: this is how the saved form looks to the person filling it in. Nothing you enter here is sent.')}
         </AlertDescription>
       </Alert>
-      <Card>
-        <FormHeader title={title} description={description} banner={rendered.form.banner} content={content} />
+      {/* Clipped, not hidden: a hidden edge would stop the form's bars from sticking. */}
+      <Card className="overflow-clip">
+        <FormHeading atStart={atStart} title={title} description={description} banner={rendered.form.banner} content={content} />
         <CardContent>
           <ContentDirection content={content}>
             <FormFill
               fields={rendered.fields}
               sections={rendered.sections ?? []}
               answers={answers}
-              onAnswersChange={setAnswers}
+              onAnswersChange={(next, nextMarks) => {
+                setAnswers(next);
+                setMarks(nextMarks);
+              }}
+              suggestions={rendered.suggestions}
+              suggestedMarks={marks}
               preferArabic={preferArabic}
               references={{ ou_ref: units }}
               upload={async () => {
@@ -139,6 +154,8 @@ export default function PreviewFormPage({ params }: { params: Promise<{ id: stri
               }}
               submitLabel={submitLabel}
               submit={nothingIsSent}
+              onAtStart={setAtStart}
+              guidedAvailable={rendered.guided_mode === true}
             />
           </ContentDirection>
         </CardContent>

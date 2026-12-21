@@ -2,6 +2,7 @@
 
 import { LanguageProvider } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
+import { useBranding } from '@/lib/branding-context';
 
 /**
  * Binds the shared LanguageProvider to THIS app's notion of "who is signed in".
@@ -15,9 +16,17 @@ import { useAuth } from '@/lib/auth-context';
  * a user whose profile says Arabic would land on an English, left-to-right
  * dashboard until they happened to reload the page. The layout cannot do this
  * itself; it is a server component and cannot read auth state.
+ *
+ * It also hands over the installation's product name (PI.1), so `{product}`
+ * in any string reads the name this installation goes by.
  */
 export function AppLanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const { productName } = useBranding();
 
-  return <LanguageProvider identityKey={user?.id ?? null}>{children}</LanguageProvider>;
+  return (
+    <LanguageProvider identityKey={user?.id ?? null} productName={productName}>
+      {children}
+    </LanguageProvider>
+  );
 }

@@ -185,7 +185,7 @@ export default function PromotionsPage() {
           title={t('promotions.denied.title', 'You don’t have access to promotions')}
           description={t(
             'promotions.denied.description',
-            'Promotions are managed by the people who run this Whity installation. Ask them if you need an offer set up.'
+            'Promotions are managed by the people who run this {product} installation. Ask them if you need an offer set up.'
           )}
         />
       ) : error ? (

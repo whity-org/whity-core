@@ -47,6 +47,22 @@ final class BrandingServiceResolutionTest extends TestCase
         self::assertSame('/api/v1/branding/asset/1/logo_wide-bbb.png', $b->logoWideUrl);
     }
 
+    /** PI.1: {product} is the installation's name, never a workspace's own. */
+    public function testProductNameIsTheInstallationsSiteName(): void
+    {
+        $pdo = SchemaFromMigrations::make(true);
+        $pdo->exec("INSERT INTO tenants (id, name) VALUES (1, 't1')");
+        $settings = new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo));
+        self::assertSame('Whity', (new BrandingService($settings))->effective(1)->productName);
+
+        $settings->setGlobal('site_name', 'Platform');
+        $settings->setTenant(1, 'site_name', 'Acme');
+        $b = (new BrandingService($settings))->effective(1);
+        self::assertSame('Acme', $b->siteName);
+        self::assertSame('Platform', $b->productName);
+        self::assertSame('Platform', $b->toArray()['productName']);
+    }
+
     public function testFaviconFallsBackToSquareLogo(): void
     {
         $pdo = SchemaFromMigrations::make(true);
@@ -78,7 +94,7 @@ final class BrandingServiceResolutionTest extends TestCase
         $settings = new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo));
         $settings->setTenant(1, 'support_email', 'secret@acme.com');
         $arr = (new BrandingService($settings))->effective(1)->toArray();
-        self::assertSame(['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable', 'builtOnWhity', 'currency', 'themeHigh', 'homePath', 'backToProduct', 'credit', 'logoWideDarkUrl', 'logoSquareDarkUrl', 'logoWideSize'], array_keys($arr));
+        self::assertSame(['siteName', 'logoWideUrl', 'logoSquareUrl', 'faviconUrl', 'mainColor', 'theme', 'installable', 'builtOnWhity', 'currency', 'themeHigh', 'homePath', 'backToProduct', 'credit', 'logoWideDarkUrl', 'logoSquareDarkUrl', 'logoWideSize', 'productName'], array_keys($arr));
         self::assertStringNotContainsString('secret@acme.com', (string) json_encode($arr));
     }
 

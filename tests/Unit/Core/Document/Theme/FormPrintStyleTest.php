@@ -80,7 +80,7 @@ final class FormPrintStyleTest extends TestCase
     public static function invalid(): iterable
     {
         yield 'a list' => [['mark'], 'form'];
-        yield 'an unknown option' => [['font' => 'serif'], 'form.font'];
+        yield 'an unknown option' => [['typeface' => 'serif'], 'form.typeface'];
         yield 'an unknown value' => [['sectionStyle' => 'G'], 'form.sectionStyle'];
         yield 'a footer part that is not a boolean' => [['footer' => ['marks' => 'yes']], 'form.footer.marks'];
         yield 'turning page x of y off' => [['footer' => ['pageCount' => false]], 'form.footer.pageCount'];

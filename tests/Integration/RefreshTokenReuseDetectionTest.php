@@ -141,7 +141,8 @@ class RefreshTokenReuseDetectionTest extends TestCase
         $_COOKIE['refresh_token'] = $refreshToken;
         $response = $authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
 
-        $this->assertSame(401, $response->getStatusCode(), 'Second use of refresh token should fail with 401');
+        // Straight after its rotation it is two tabs racing: refused with a 409 that asks for a retry.
+        $this->assertSame(409, $response->getStatusCode(), 'Second use of refresh token should be refused');
         $responseData = json_decode($response->getBody(), true);
         $this->assertIsArray($responseData);
         $this->assertArrayHasKey('error', $responseData);
@@ -183,7 +184,7 @@ class RefreshTokenReuseDetectionTest extends TestCase
         $_COOKIE['refresh_token'] = $refreshToken;
         $response = $authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
 
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(409, $response->getStatusCode(), 'within the grace, refused with a retry');
 
         // Verify that a security event was logged
         $auditEntries = $this->getAuditLogEntries('auth.refresh_token_reuse_detected');
@@ -270,15 +271,15 @@ class RefreshTokenReuseDetectionTest extends TestCase
         $response = $authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
         $this->assertSame(200, $response->getStatusCode());
 
-        // Step 2: Second attempt fails
+        // Step 2: Second attempt fails (within the grace: a 409 retry, never a renewal)
         $_COOKIE['refresh_token'] = $refreshToken;
         $response = $authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(409, $response->getStatusCode());
 
         // Step 3: Third attempt also fails
         $_COOKIE['refresh_token'] = $refreshToken;
         $response = $authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
-        $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(409, $response->getStatusCode());
 
         // All attempts after the first should be in the audit log
         $this->clearAuditLog();

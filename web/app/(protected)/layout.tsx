@@ -4,6 +4,7 @@ import { AuthGate } from '@/components/auth-gate';
 import { Sidebar } from '@/components/sidebar';
 import { TopBar } from '@/components/shell/top-bar';
 import { AppCommandPalette } from '@/components/shell/app-command-palette';
+import { WebExtensionOverlays } from '@/lib/plugin-web-extensions';
 import { MaintenanceNotice } from '@/components/shell/maintenance-notice';
 import { PlanLimitBanner } from '@/components/billing/plan-limit-banner';
 import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banner';
@@ -61,14 +62,20 @@ export default function ProtectedLayout({
  */
 function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
+    <div data-shell-root="" className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
       {/* Sidebar - responsive widths handled in component */}
-      <Sidebar />
+      {/* Shell chrome hides for printing and on a screen in focus mode
+          (a plugin's <ScreenLayout focus />): see globals.css. */}
+      <div data-shell-chrome="" className="contents">
+        <Sidebar />
+      </div>
 
       {/* Main Content */}
       <WorkspacePauseProvider>
-      <main className="min-w-0 flex-1 overflow-auto">
+      {/* --shell-top is the top bar's height, for whatever sticks below it. */}
+      <main className="min-w-0 flex-1 overflow-auto [--shell-top:4.25rem]">
         {/* WHIT-147: the top bar holds search (⌘K); the palette mounts once per shell. */}
+        <div data-shell-chrome="" className="contents">
         <TopBar />
         <MaintenanceNotice />
         {/* TplPlanLimit (BM.11): past a plan limit, for people who can change the plan. */}
@@ -79,11 +86,12 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
         <WorkspacePauseBanner />
         {/* WC-525: a two-step rule's grace period, with the date and the way to set it up. */}
         <TwoStepReminderBanner />
+        </div>
         {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
             A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
-        <div className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
+        <div data-shell-content="" className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
           {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered. */}
-          <PushOffer className="mb-6" />
+          <PushOffer className="mb-6 print:hidden" />
           {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
           <DataTableLabels>
             <WorkspacePauseGate>{children}</WorkspacePauseGate>
@@ -92,6 +100,8 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       </main>
       </WorkspacePauseProvider>
       <AppCommandPalette />
+      {/* Plugin overlays over every page, such as a tour's step card (beside the page, never in place of it). */}
+      <WebExtensionOverlays />
       <PhoneNav />
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
       <AppSwitchSheet />

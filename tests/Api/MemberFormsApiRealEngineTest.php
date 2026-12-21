@@ -239,6 +239,22 @@ final class MemberFormsApiRealEngineTest extends TestCase
         self::assertNotNull($drafts->find(self::TENANT, self::AUTHOR, $formId));
     }
 
+    /** WHIT-1707: sending the form is what finishes a person's part in its test. */
+    public function testSendingAFormFinishesThatPersonsTestRun(): void
+    {
+        $formId = $this->publishedForm();
+        $this->open($formId);
+        $this->forms->update(self::TENANT, $formId, ['guided_fill' => 'test']);
+        $runs = new \Whity\Core\Form\GuidedRuns($this->pdo);
+        $given = $runs->open($this->forms->find(self::TENANT, $formId) ?? [], self::MEMBER, null, null)['assigned'];
+
+        self::assertSame(201, $this->submitAs(self::MEMBER, $formId)->getStatusCode());
+
+        $run = $runs->find(self::TENANT, $formId, self::MEMBER, null) ?? [];
+        self::assertNotNull($run['submitted_at']);
+        self::assertSame($given, $run['submitted_in']);
+    }
+
     public function testARefusedSubmissionKeepsTheDraft(): void
     {
         $formId = $this->publishedForm();
@@ -354,6 +370,28 @@ final class MemberFormsApiRealEngineTest extends TestCase
         $body = json_encode(['data' => ['supplier' => 'Example Mill', 'manager' => 41]], JSON_THROW_ON_ERROR);
         $response = $this->members->submit($this->asCaller(self::MEMBER, self::TENANT, $body), ['id' => (string) $formId]);
         self::assertSame(201, $response->getStatusCode());
+    }
+
+    public function testATableKeepsItsRowsWithoutItsOptionalPersonColumn(): void
+    {
+        $formId = $this->publishedForm();
+        $this->open($formId);
+        $this->fields->create(self::TENANT, $formId, 'helpers', 'repeating', ['en' => 'Other people'], null, false, [], ['columns' => [
+            ['key' => 'name', 'type' => 'text', 'label' => ['en' => 'Name'], 'required' => false, 'options' => []],
+            ['key' => 'account', 'type' => 'profile_ref', 'label' => ['en' => 'Account, if any'], 'required' => false, 'options' => []],
+        ]], null, null, 2);
+
+        $rendered = self::data($this->members->render($this->asCaller(self::MEMBER), ['id' => (string) $formId]));
+        self::assertSame(['supplier', 'helpers'], array_column($rendered['fields'], 'field_key'));
+        self::assertSame(['name'], array_column($rendered['fields'][1]['validation']['columns'], 'key'));
+
+        // Whether 41 or the member's own id is sent, the answer is the same.
+        foreach ([41, self::MEMBER] as $account) {
+            $body = json_encode(['data' => ['supplier' => 'Example Mill', 'helpers' => [['name' => 'Nadia', 'account' => $account]]]], JSON_THROW_ON_ERROR);
+            $response = $this->members->submit($this->asCaller(self::MEMBER, self::TENANT, $body), ['id' => (string) $formId]);
+            self::assertSame(201, $response->getStatusCode());
+            self::assertSame([['name' => 'Nadia']], self::data($response)['data']['helpers']);
+        }
     }
 
     public function testAMemberCannotUploadToAFormThatIsNotOpen(): void

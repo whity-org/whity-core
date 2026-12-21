@@ -10,7 +10,7 @@ use Whity\Database\Database;
  * WC-b-device-tokens: registered-device registry for native/desktop clients.
  *
  * Creates the `devices` table, which tracks long-lived per-device credentials
- * issued to non-browser clients (e.g. the KeyHub KiCad companion). Each row is
+ * issued to non-browser clients (e.g. the Northwind KiCad companion). Each row is
  * one enrolled device; the credential is an HS256 JWT with type='device' and
  * aud='device' whose jti is recorded here. Per-device revocation inserts that
  * jti into the existing `revoked_tokens` table — the same jti keyspace as

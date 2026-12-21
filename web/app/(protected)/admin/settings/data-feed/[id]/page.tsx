@@ -79,7 +79,7 @@ export default function FeedKeyPage({ params }: { params: Promise<{ id: string }
 
   const data = key.data;
   const breadcrumb = (
-    <Link href="/admin/settings/data-feed" className="text-sm text-primary hover:underline">
+    <Link href="/admin/settings/data-feed" className="text-sm text-link hover:underline">
       {t('dataFeed.title', 'Connect a tool')}
     </Link>
   );

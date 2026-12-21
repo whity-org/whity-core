@@ -207,7 +207,7 @@ export default function DocumentTemplatesPage() {
               {nameOf(row)}
             </Link>
             {row.starter_key !== null && (
-              <Badge variant="outline">{t('documentTemplates.badge.starter', 'Whity starter')}</Badge>
+              <Badge variant="outline">{t('documentTemplates.badge.starter', '{product} starter')}</Badge>
             )}
             {row.legacy_template_id !== null && (
               <Badge variant="outline">{t('documentTemplates.badge.converted', 'Converted')}</Badge>

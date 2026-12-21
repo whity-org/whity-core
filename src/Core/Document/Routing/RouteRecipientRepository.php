@@ -8,6 +8,7 @@ use PDO;
 use PDOException;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Delegation\AwayService;
+use Whity\Core\Document\Opinion\RouteOpinionRepository;
 
 /**
  * Data-access for `document_route_recipients` (#947 item 3) — THE INBOX.
@@ -390,8 +391,11 @@ final class RouteRecipientRepository
                 AND closed_by_event_id IS NULL'
         );
         $stmt->execute([':event_id' => $eventId, ':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $closed = $stmt->rowCount();
+        // WHIT-1712: nobody holds the step, so nobody is waiting for an opinion on it.
+        (new RouteOpinionRepository($this->db))->closeOvertaken($tenantId, $routeId, $eventId);
 
-        return $stmt->rowCount();
+        return $closed;
     }
 
     /**

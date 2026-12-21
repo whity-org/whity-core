@@ -156,13 +156,13 @@ export default function ForgotPasswordPage() {
               </Button>
 
               <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-primary hover:underline">
+                <Link href="/login" className="font-medium text-link hover:underline">
                   {t('forgotPassword.backToSignIn', 'Back to sign in')}
                 </Link>
               </p>
               <p className="text-sm text-center text-muted-foreground">
                 {t('forgotPassword.recovery.prompt', 'Lost your authenticator too?')}{' '}
-                <Link href="/account-recovery" className="font-medium text-primary hover:underline">
+                <Link href="/account-recovery" className="font-medium text-link hover:underline">
                   {t('forgotPassword.recovery.link', 'Recover your account')}
                 </Link>
               </p>

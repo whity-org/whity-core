@@ -211,6 +211,11 @@ export interface RouteStep {
   inputs?: RouteStepInput[];
   /** WHIT-1018: the subject's people questions whose answers this step leaves out. */
   exclude_named_in?: string[];
+  /** WHIT-1712: the role whose holders whoever holds this step may ask for an opinion. */
+  opinion_role_id?: number | null;
+  opinion_days?: number;
+  /** WHIT-1712: whether the first person to pass it on settles it for the others. */
+  first_act_closes?: boolean;
 }
 
 /** WHIT-1016: one value a step asks for. */
@@ -267,6 +272,8 @@ export interface DocumentRoute {
   id: number;
   /** Null on a route whose subject has no document yet (WHIT-920). */
   document_id: number | null;
+  /** WHIT-1714: the route that took over from this one. Absent from an older server. */
+  superseded_by_route_id?: number | null;
   title: string;
   /** Profile id of whoever raised it; null once that person is deleted. */
   created_by: number | null;
@@ -314,6 +321,8 @@ export interface RouteRecipient {
   route_id: number;
   step_id: number;
   profile_id: number;
+  /** `author` for the item a send-back opened for whoever sent it. */
+  role?: 'step' | 'author';
   ou_id: number | null;
   parent_recipient_id: number | null;
   created_by_event_id: number;
@@ -662,6 +671,15 @@ export function routingMeta(item: InboxItem): RoutingItemMeta | null {
  * Where a routing inbox item opens (WHIT-920): a document's routing tab, or the
  * review page of a subject that has no document yet, such as a form submission.
  */
+/** WHIT-1712: where an opinion somebody asked you for is given, or null for any other item. */
+export function opinionInboxHref(item: InboxItem): string | null {
+  const type = item.meta?.subject_type;
+  const id = item.meta?.subject_id;
+  return item.resource_type === 'opinion' && typeof type === 'string' && typeof id === 'number'
+    ? `/admin/routes/${encodeURIComponent(type)}/${id}`
+    : null;
+}
+
 export function routingHref(meta: RoutingItemMeta): string {
   if (meta.subject_type === 'document' && meta.document_id !== null) {
     return `/admin/document-library/${meta.document_id}?tab=routing`;

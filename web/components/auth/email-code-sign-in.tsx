@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { api } from '@/lib/api/client';
 import { useThemeMode } from '@/lib/theme-mode-context';
+import { domainList, suggestEmail } from '@/lib/email-domain-hint';
 
 /** What a right code led to. */
 export type EmailCodeResult =
@@ -43,6 +44,7 @@ export function EmailCodeSignIn({
   initialEmail = '',
   onEmailChange,
   wide = false,
+  domains = [],
 }: {
   /** The public slug of the form they came from; its workspace takes them in. */
   form?: string;
@@ -55,6 +57,11 @@ export function EmailCodeSignIn({
   onEmailChange?: (email: string) => void;
   /** The narrow sign-in page: buttons fill the width, and typing starts here. */
   wide?: boolean;
+  /**
+   * WHIT-1686: the public list of domains the workspace takes sign-ups from,
+   * for "Did you mean …?". Without `describedBy` it is also named under the box.
+   */
+  domains?: readonly string[];
 }) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
@@ -66,6 +73,13 @@ export function EmailCodeSignIn({
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // WHIT-1686: held in refs as well, set before any await, so a second
+  // Enter, Continue or filled box can't send again in the same tick, and a
+  // right code keeps everything shut until the page moves on.
+  const busyRef = useRef(false);
+  const doneRef = useRef(false);
+  const [done, setDone] = useState(false);
+  const [outside, setOutside] = useState(false);
   const [wait, setWait] = useState(0);
   const [botToken, setBotToken] = useState<string | null>(null);
   const [resetKey, setResetKey] = useState(0);
@@ -83,7 +97,7 @@ export function EmailCodeSignIn({
   }, [askName]);
 
   async function send() {
-    if (busy) return;
+    if (busyRef.current || doneRef.current) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setError(t('emailCode.email.invalid', 'Enter your email address, like name@example.com.'));
       return;
@@ -92,6 +106,7 @@ export function EmailCodeSignIn({
       setError(t('emailCode.botPending', 'Wait for the check below to finish, then try again.'));
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -107,8 +122,10 @@ export function EmailCodeSignIn({
         setBotToken(null);
         setResetKey((key) => key + 1);
       }
-      const sent = (data as { data?: { challenge?: string } } | undefined)?.data?.challenge;
+      const answer = (data as { data?: { challenge?: string; outside_domains?: boolean } } | undefined)?.data;
+      const sent = answer?.challenge;
       if (response.ok && typeof sent === 'string') {
+        setOutside(answer?.outside_domains === true);
         setChallenge(sent);
         setCode('');
         setAskName(false);
@@ -128,16 +145,26 @@ export function EmailCodeSignIn({
     } catch {
       setError(t('emailCode.sendFailed', 'We could not send the code. Try again in a few minutes.'));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
+  /** A right code: nothing more is sent from here, and the page moves on. */
+  async function finish(result: EmailCodeResult) {
+    // Waiting for approval leaves them here, so the form stays usable.
+    doneRef.current = result.kind !== 'pending';
+    setDone(doneRef.current);
+    await onDone(result);
+  }
+
   async function verify(entered: string) {
-    if (busy || challenge === null || entered.length !== 6) return;
+    if (busyRef.current || doneRef.current || challenge === null || entered.length !== 6) return;
     if (askName && name.trim() === '') {
       setError(t('emailCode.name.required', 'Enter your name.'));
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -152,16 +179,16 @@ export function EmailCodeSignIn({
         memberships?: unknown[];
       };
       if (response.status === 202) {
-        await onDone(
+        await finish(
           body.requires_2fa_enrollment ? { kind: 'enrol', token: body.enrollment_token ?? null } : { kind: 'two-step' }
         );
         return;
       }
       if (response.ok) {
-        if (body.data?.status === 'pending_approval') await onDone({ kind: 'pending' });
+        if (body.data?.status === 'pending_approval') await finish({ kind: 'pending' });
         else if (body.requires_tenant_selection && Array.isArray(body.memberships)) {
-          await onDone({ kind: 'choose', memberships: body.memberships });
-        } else await onDone({ kind: 'signed-in' });
+          await finish({ kind: 'choose', memberships: body.memberships });
+        } else await finish({ kind: 'signed-in' });
         return;
       }
       const details = ((refused ?? {}) as Refusal).details ?? {};
@@ -179,9 +206,15 @@ export function EmailCodeSignIn({
         setError(t('emailCode.failed', 'Something went wrong on our side. Try again in a few minutes.'));
       }
     } catch {
+      doneRef.current = false;
+      setDone(false);
       setError(t('emailCode.failed', 'Something went wrong on our side. Try again in a few minutes.'));
     } finally {
-      setBusy(false);
+      // After a right code the form stays shut until the page leaves.
+      if (!doneRef.current) {
+        busyRef.current = false;
+        setBusy(false);
+      }
     }
   }
 
@@ -200,6 +233,9 @@ export function EmailCodeSignIn({
       <AlertDescription>{error}</AlertDescription>
     </Alert>
   );
+
+  const suggestion = suggestEmail(email, domains);
+  const showDomains = domains.length > 0 && describedBy === undefined;
 
   if (challenge === null) {
     return (
@@ -225,13 +261,34 @@ export function EmailCodeSignIn({
             className="text-start"
             autoFocus={wide}
             value={email}
-            aria-describedby={describedBy}
+            aria-describedby={describedBy ?? (showDomains ? 'email-code-domains' : undefined)}
             onChange={(event) => {
               setEmail(event.target.value);
               onEmailChange?.(event.target.value);
               setError(null);
             }}
           />
+          {showDomains && (
+            <p id="email-code-domains" className="text-sm text-muted-foreground" data-testid="email-code-domains">
+              {t('emailCode.domains.hint', 'Use your {domains} address.', { domains: domainList(domains) })}
+            </p>
+          )}
+          {suggestion !== null && (
+            <p className="text-sm" role="status" data-testid="email-code-suggestion">
+              <span dir="auto">{t('emailCode.suggestion', 'Did you mean {email}?', { email: suggestion })}</span>{' '}
+              <button
+                type="button"
+                className="font-medium text-link underline hover:text-link/80"
+                onClick={() => {
+                  setEmail(suggestion);
+                  onEmailChange?.(suggestion);
+                  setError(null);
+                }}
+              >
+                {t('emailCode.suggestion.use', 'Use this address')}
+              </button>
+            </p>
+          )}
         </div>
         {bot}
         <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy}>
@@ -256,6 +313,22 @@ export function EmailCodeSignIn({
           email: email.trim(),
         })}
       </p>
+      {outside && domains.length > 0 && (
+        <Alert variant="info" data-testid="email-code-outside">
+          <AlertDescription>
+            {t(
+              'emailCode.outsideDomains',
+              'New accounts here use a {domains} address. If you already have an account with {email}, the code is on its way.',
+              { domains: domainList(domains), email: email.trim() }
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {done && (
+        <p className="text-sm text-muted-foreground" role="status" data-testid="email-code-done">
+          {t('emailCode.signingIn', 'Signing you in…')}
+        </p>
+      )}
       {alert}
       {askName ? (
         <div className="space-y-2">
@@ -287,16 +360,16 @@ export function EmailCodeSignIn({
             if (value !== '') setError(null);
           }}
           onComplete={(value) => void verify(value)}
-          disabled={busy}
+          disabled={busy || done}
           autoFocus
         />
       )}
       {bot}
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <Button type="submit" disabled={busy || code.length !== 6}>
+        <Button type="submit" disabled={busy || done || code.length !== 6}>
           {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
         </Button>
-        <Button type="button" variant="outline" disabled={busy || wait > 0} onClick={() => void send()}>
+        <Button type="button" variant="outline" disabled={busy || done || wait > 0} onClick={() => void send()}>
           {wait > 0
             ? t('emailCode.resendIn', 'Send a new code in {seconds}s', { seconds: wait })
             : t('emailCode.resend', 'Send a new code')}
@@ -304,7 +377,7 @@ export function EmailCodeSignIn({
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
+          disabled={busy || done}
           onClick={() => {
             setChallenge(null);
             setCode('');

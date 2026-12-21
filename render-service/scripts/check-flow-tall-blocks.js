@@ -139,6 +139,52 @@ function assertResult(result, direction, failures) {
   });
 }
 
+/**
+ * A closing line sent with `onlyIfFits` never makes a page (WHIT-1717). The
+ * last question is grown a little at a time, so the page goes from roomy,
+ * through exactly full, to spilling over: at every size the paper must have the
+ * page count it has with no closing line at all, and the line must print when
+ * there is room for it.
+ */
+async function checkClosingLine(browser, failures) {
+  const seen = { printed: 0, leftOut: 0 };
+  const render = async (space, end) => {
+    const doc = normaliseFlowDocument({
+      direction: 'ltr',
+      page: { preset: 'a4', margin: { topMm: 30, rightMm: 16, bottomMm: 20, leftMm: 16 } },
+      content: [
+        { type: 'question', number: '1', text: 'First' },
+        { type: 'spacer', heightMm: 100 },
+        { type: 'spacer', heightMm: space },
+        { type: 'question', number: '2', text: 'Last', answer: { kind: 'lines', lines: 4 } },
+        ...(end ? [{ type: 'divider', text: 'End of questions', onlyIfFits: true }] : []),
+      ],
+    });
+    const page = await browser.newPage();
+    try {
+      await page.setContent(buildFlowHtml(doc), { waitUntil: 'load', timeout: 60000 });
+      await page.waitForFunction('window.__FLOW_READY__ === true', { timeout: 60000 });
+      const result = await page.evaluate(measure);
+      return { pages: result.pageCount, printed: result.pages.some((p) => p.text.includes('End of questions')) };
+    } finally {
+      await page.close();
+    }
+  };
+  for (let space = 60; space <= 110; space += 1) {
+    const without = await render(space, false);
+    const withLine = await render(space, true);
+    if (withLine.pages !== without.pages) {
+      failures.push(`[closing line] ${space}mm: ${withLine.pages} pages with it, ${without.pages} without`);
+    }
+    if (withLine.printed) seen.printed += 1;
+    else seen.leftOut += 1;
+  }
+  if (seen.printed === 0 || seen.leftOut === 0) {
+    failures.push(`[closing line] the sweep never met both cases: ${JSON.stringify(seen)}`);
+  }
+  return seen;
+}
+
 async function main() {
   const puppeteer = await loadPuppeteer();
   const browser = await puppeteer.launch({
@@ -167,6 +213,7 @@ async function main() {
       if (process.env.TALL_DEBUG) console.log(JSON.stringify(result.pages.map((p) => p.units), null, 1));
       await page.close();
     }
+    summary.closingLine = await checkClosingLine(browser, failures);
   } finally {
     await browser.close();
   }

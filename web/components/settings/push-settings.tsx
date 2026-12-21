@@ -119,6 +119,17 @@ export function PushSettings() {
       label: t('settings.push.kind.delivered', 'Documents sent to you'),
     },
     {
+      id: 'documents-opinions',
+      types: [
+        'document.opinion.requested',
+        'document.opinion.reminder',
+        'document.opinion.cancelled',
+        'document.opinion.answered',
+        'document.opinion.late',
+      ],
+      label: t('settings.push.kind.opinions', 'Opinions you are asked for or waiting for'),
+    },
+    {
       id: 'mentions',
       types: ['document.comment.mention'],
       label: t('settings.push.kind.mention', 'Mentions in comments'),
@@ -166,7 +177,7 @@ export function PushSettings() {
   } else if (push.support === 'needs-install') {
     thisDeviceHelp = t('settings.push.needsInstall', 'On iPhone and iPad, add the app to your Home Screen first (Share, then Add to Home Screen). Then turn this on from the app.');
   } else if (push.support === 'unsupported') {
-    thisDeviceHelp = t('settings.push.unsupported', "This browser can't show notifications from Whity.");
+    thisDeviceHelp = t('settings.push.unsupported', "This browser can't show notifications from {product}.");
   } else if (push.support === 'denied' || push.error === 'denied') {
     thisDeviceHelp = t('settings.push.denied', 'Notifications are blocked for this site. Allow them in your browser settings, then turn this on.');
   } else if (push.error === 'failed') {

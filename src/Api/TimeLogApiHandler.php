@@ -36,15 +36,31 @@ final class TimeLogApiHandler
     public function codes(Request $request): Response
     {
         return $this->run($request, 'codes', function (int $tenantId) use ($request): Response {
-            $closed = (self::query($request)['closed'] ?? '') === 'true';
+            $q = self::query($request);
+            $closed = ($q['closed'] ?? '') === 'true';
+            $task = isset($q['taskaat_task_ref']) && $q['taskaat_task_ref'] !== '' ? $q['taskaat_task_ref'] : null;
 
-            return Response::json(['data' => $this->log->codes($tenantId, $closed)]);
+            return Response::json(['data' => $this->log->codes($tenantId, $closed, $task)]);
         });
     }
 
     public function createCode(Request $request): Response
     {
         return $this->run($request, 'codes', fn (int $tenantId, int $actor): Response => Response::json(['data' => $this->log->createCode($tenantId, JsonBody::parsed($request), $actor)], 201));
+    }
+
+    /**
+     * The code for a Taskaat task (WHIT-1677): the one already tied to
+     * `taskaat_task_ref` (200), or a new one for it (201). Gated by
+     * `time:log`, so anyone who logs time can time a task.
+     */
+    public function taskCode(Request $request): Response
+    {
+        return $this->run($request, 'codes', function (int $tenantId, int $actor) use ($request): Response {
+            $result = $this->log->codeForTask($tenantId, JsonBody::parsed($request), $actor);
+
+            return Response::json(['data' => $result['code']], $result['created'] ? 201 : 200);
+        });
     }
 
     /** @param array<string, string> $params */
@@ -57,8 +73,8 @@ final class TimeLogApiHandler
 
     /**
      * Entries between `from` and `to` (at most 93 days): the caller's own, or
-     * `profile_id` (an id, or `all`) with `time:read:all`. Also `time_code_id`
-     * and `billable`.
+     * `profile_id` (an id, or `all`) with `time:read:all`. Also `time_code_id`,
+     * `billable`, and `taskaat_task_ref` (WHIT-1677; the days are then optional).
      */
     public function entries(Request $request): Response
     {
@@ -67,6 +83,14 @@ final class TimeLogApiHandler
             $filter = ['from' => $q['from'] ?? null, 'to' => $q['to'] ?? null, 'profile_id' => self::person($q['profile_id'] ?? null)];
             if (isset($q['time_code_id'])) {
                 $filter['time_code_id'] = self::intParam($q['time_code_id'], 'time_code_id');
+            }
+            if (isset($q['taskaat_task_ref']) && $q['taskaat_task_ref'] !== '') {
+                $filter['taskaat_task_ref'] = $q['taskaat_task_ref'];
+                foreach (['from', 'to'] as $day) {
+                    if (($q[$day] ?? '') === '') {
+                        unset($filter[$day]);
+                    }
+                }
             }
             if (isset($q['billable'])) {
                 $filter['billable'] = match ($q['billable']) {

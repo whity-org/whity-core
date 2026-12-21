@@ -16,7 +16,9 @@
  * answers end up in the same table, would be a difference nobody could see.
  */
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Button } from '@whity/ui/button';
+import { Icon } from '@whity/ui/icon';
 import { Input } from '@whity/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -63,6 +65,92 @@ function ChoiceSelect({
       </SelectContent>
     </Select>
   );
+}
+
+/** A single choice with this many options or fewer is drawn as buttons, not a dropdown. */
+export const CHOICE_BUTTONS_MAX = 3;
+/** Past this many characters an option label would crowd the row, so it stays a dropdown. */
+const CHOICE_BUTTON_LABEL_MAX = 24;
+
+/**
+ * A short single choice (Yes · No · N/A) as one row of buttons: one tap to answer,
+ * nothing covering the page. A radio group for assistive technology, and arrow keys
+ * move and choose as they do in one. Long checklists are mostly these questions.
+ */
+function ChoiceButtons({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (next: string) => void;
+}) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const chosen = options.findIndex((option) => option.value === value);
+  // The chosen button, or the first, is the one Tab reaches.
+  const tabStop = chosen >= 0 ? chosen : 0;
+
+  function move(from: number, step: number) {
+    const to = (from + step + options.length) % options.length;
+    buttons.current[to]?.focus();
+    onChange(options[to].value);
+  }
+
+  return (
+    // The id is on the group, not a button: a label pointing at a button would choose
+    // that option whenever somebody clicked the question's text.
+    <div id={id} role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option, index) => {
+        const on = index === chosen;
+
+        return (
+          <button
+            key={option.value}
+            ref={(element) => {
+              buttons.current[index] = element;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={index === tabStop ? 0 : -1}
+            data-state={on ? 'on' : 'off'}
+            onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+              const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+              if (!forward && !back) return;
+              event.preventDefault();
+              const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+              const horizontal = event.key === 'ArrowRight' || event.key === 'ArrowLeft';
+              move(index, (forward ? 1 : -1) * (rtl && horizontal ? -1 : 1));
+            }}
+            className="inline-flex h-10 min-w-20 items-center justify-center rounded-control border border-input bg-card px-4 text-sm font-medium text-foreground outline-none select-none hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[state=on]:border-primary data-[state=on]:bg-primary-tint data-[state=on]:text-primary-tint-foreground"
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Whether a single choice is short enough to draw as {@link ChoiceButtons}. */
+export function drawsAsButtons(options: Array<{ label: string }>): boolean {
+  return (
+    options.length > 0 &&
+    options.length <= CHOICE_BUTTONS_MAX &&
+    options.every((option) => option.label.length <= CHOICE_BUTTON_LABEL_MAX)
+  );
+}
+
+/** What was typed decides its direction, so a phone number on an Arabic page isn't shown back to front. */
+function typedDirection(value: unknown): 'auto' | undefined {
+  return typeof value === 'string' && value !== '' ? 'auto' : undefined;
 }
 
 export interface LocalizedText {
@@ -152,6 +240,9 @@ export interface UploadedFileRef {
  */
 export type FileUploader = (file: File) => Promise<UploadedFileRef>;
 
+/** What is known about files already attached, by reference: a draft's, or this visit's. */
+export type KnownFiles = Partial<Record<string, { filename: string | null; byte_size: number }>>;
+
 /**
  * The kinds the server accepts, as an `accept` attribute.
  *
@@ -165,6 +256,23 @@ const ACCEPTED_FILE_TYPES =
 
 /** Mirrors the server's ceiling, for a form that sets no limit of its own. */
 const ROWS_MAX = 200;
+
+/** The file already on a submission somebody is changing, which stays unless they replace it. */
+function KeptFile({ onReplace }: { onReplace: () => void }) {
+  const t = useTranslation('forms');
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="inline-flex items-center gap-1.5 text-sm">
+        <Icon name="check" size={16} className="text-primary" aria-hidden />
+        {t('field.fileKept', 'Attached earlier. It stays as it is.')}
+      </span>
+      <Button type="button" variant="outline" size="sm" onClick={onReplace}>
+        {t('field.fileReplace', 'Attach another instead')}
+      </Button>
+    </div>
+  );
+}
 
 /**
  * A `file` field: a file input that UPLOADS, then holds the reference it got
@@ -192,12 +300,14 @@ function FileField({
   required,
   value,
   upload,
+  known,
   onChange,
 }: {
   id: string;
   required: boolean;
   value: string | undefined;
   upload: FileUploader | undefined;
+  known?: KnownFiles;
   onChange: (value: Answer) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -256,14 +366,19 @@ function FileField({
 
       {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
 
-      {!busy && attached !== null && (
-        <p className="text-xs text-muted-foreground">
-          {t('field.attached', 'Attached: {name} ({size})', {
-            name: attached.name,
-            size: humanSize(attached.size),
-          })}
-        </p>
-      )}
+      {!busy && (attached !== null || value !== undefined) && (() => {
+        // This visit's upload, or one a draft brought back (WHIT-1684). A file that
+        // is attached always says so, even when its name isn't known here.
+        const file = attached ?? (value !== undefined && known?.[value] !== undefined ? { name: known[value]?.filename ?? '', size: known[value]?.byte_size ?? 0 } : null);
+
+        return (
+          <p className="text-xs text-muted-foreground" data-testid={`${id}-attached`}>
+            {file !== null && file.name !== ''
+              ? t('field.attached', 'Attached: {name} ({size})', { name: file.name, size: humanSize(file.size) })
+              : t('review.attached', 'Attached')}
+          </p>
+        );
+      })()}
 
       {error !== null && (
         <p className="text-xs text-destructive" role="alert">
@@ -281,6 +396,8 @@ export function FormField({
   onChange,
   references,
   upload,
+  knownFiles,
+  labelShown = true,
 }: {
   field: FormFieldSpec;
   value: Answer | undefined;
@@ -305,6 +422,10 @@ export function FormField({
    * nothing about the organisation, so it is not the oracle they are.
    */
   upload?: FileUploader;
+  /** Names and sizes of files already attached, so a draft's files show what they are. */
+  knownFiles?: KnownFiles;
+  /** False when the page already shows the question and its help; the label is then only read out. */
+  labelShown?: boolean;
 }) {
   const t = useTranslation('forms');
   const label = localizedText(field.label, preferArabic ? 'ar' : 'en') || field.field_key;
@@ -316,7 +437,7 @@ export function FormField({
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className={labelShown ? 'text-sm font-medium' : 'sr-only'}>
         {label}
         {field.is_required && (
           <span className="ms-1 text-destructive" aria-hidden>
@@ -325,7 +446,7 @@ export function FormField({
         )}
       </label>
 
-      {help !== null && help !== '' && <p className="text-xs text-muted-foreground">{help}</p>}
+      {labelShown && help !== null && help !== '' && <p className="text-xs text-muted-foreground">{help}</p>}
 
       {field.field_type === 'repeating' ? (
         <RepeatingField
@@ -363,6 +484,9 @@ export function FormField({
           drawing={typeof value === 'object' && value !== null && 'drawing' in value ? (value.drawing as SignatureAppearance | null) : null}
           onChange={(name, drawing) => onChange(drawing !== null && drawing.strokes.length > 0 ? { name, drawing } : { name })}
         />
+      ) : field.field_type === 'file' && value === true && upload !== undefined ? (
+        // Already on the submission they are changing (WHIT-920).
+        <KeptFile onReplace={() => onChange('')} />
       ) : field.field_type === 'file' && (field.validation?.maxFiles ?? 1) > 1 ? (
         <SeveralFilesField
           id={id}
@@ -370,6 +494,7 @@ export function FormField({
           max={field.validation?.maxFiles ?? 1}
           value={Array.isArray(value) ? (value as string[]) : []}
           upload={upload}
+          known={knownFiles}
           onChange={onChange}
         />
       ) : field.field_type === 'file' ? (
@@ -382,6 +507,7 @@ export function FormField({
           required={field.is_required}
           value={typeof value === 'string' && value !== '' ? value : undefined}
           upload={upload}
+          known={knownFiles}
           onChange={onChange}
         />
       ) : field.field_type === 'textarea' ? (
@@ -389,6 +515,7 @@ export function FormField({
           id={id}
           rows={4}
           required={field.is_required}
+          dir={typedDirection(value)}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
         />
@@ -462,15 +589,18 @@ export function FormField({
             .map((option) => ({ value: option.value, label: option.label }))}
         />
       ) : field.field_type === 'select' ? (
-        <ChoiceSelect
-          id={id}
-          value={typeof value === 'string' ? value : ''}
-          onChange={onChange}
-          options={field.options.map((option) => ({
+        (() => {
+          const choices = field.options.map((option) => ({
             value: optionValue(option),
             label: optionLabel(option, preferArabic),
-          }))}
-        />
+          }));
+
+          return drawsAsButtons(choices) ? (
+            <ChoiceButtons id={id} label={label} value={typeof value === 'string' ? value : ''} onChange={onChange} options={choices} />
+          ) : (
+            <ChoiceSelect id={id} value={typeof value === 'string' ? value : ''} onChange={onChange} options={choices} />
+          );
+        })()
       ) : field.field_type === 'date' ? (
         // A PLAIN native date input, not the shared one.
         //
@@ -499,6 +629,7 @@ export function FormField({
           // Not `required`: Input draws its own star for that, and the label above
           // already has one.
           aria-required={field.is_required}
+          dir={typedDirection(value)}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
         />

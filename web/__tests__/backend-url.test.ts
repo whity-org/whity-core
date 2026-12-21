@@ -28,10 +28,10 @@ describe('backendUrl', () => {
   });
 
   it('prefers the runtime WHITY_BACKEND_URL over everything', () => {
-    process.env.WHITY_BACKEND_URL = 'http://keyhub-backend:80';
+    process.env.WHITY_BACKEND_URL = 'http://northwind-backend:80';
     process.env.NEXT_PUBLIC_API_URL = 'http://build-time-value:1';
 
-    expect(backendUrl()).toBe('http://keyhub-backend:80');
+    expect(backendUrl()).toBe('http://northwind-backend:80');
   });
 
   it('falls back to NEXT_PUBLIC_API_URL when no runtime override is set', () => {

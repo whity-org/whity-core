@@ -11,6 +11,8 @@ import { useDateDisplay } from "../datetime"
 import { useTranslation } from "../i18n"
 import { useCurrentLanguage } from "./language"
 import { createFormsApi } from "./api"
+import { GuidedTestResultsCard } from "./guided-test-results"
+import { MoveRouteDialog } from "./move-route-dialog"
 import { ResponsesSummaryCards } from "./responses-summary"
 import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
@@ -69,7 +71,7 @@ export function answerText(field: Pick<FieldDraft, "field_type" | "options" | "v
 }
 
 /** The Responses tab: every response to this form, and each one's answers. */
-export function ResponsesTab({ env, formId }: { env: FormsScreenEnv; formId: number }) {
+export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScreenEnv; formId: number; canManage?: boolean }) {
   const t = useTranslation("forms")
   const { currentLanguage } = useCurrentLanguage()
   const { dateTime } = useDateDisplay()
@@ -78,6 +80,7 @@ export function ResponsesTab({ env, formId }: { env: FormsScreenEnv; formId: num
   const [rows, setRows] = useState<SubmissionRow[] | null>(null)
   const [failure, setFailure] = useState<{ denied: boolean; message: string } | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
+  const [moving, setMoving] = useState(false)
   const [summary, setSummary] = useState<ResponsesSummary | null>(null)
 
   const load = useCallback(async () => {
@@ -108,22 +111,31 @@ export function ResponsesTab({ env, formId }: { env: FormsScreenEnv; formId: num
   if (rows === null) return <LoadingRows headers={headers} label={t("responses.loading", "Loading responses")} />
   if (rows.length === 0) {
     return (
-      <EmptyFirstTime
-        title={t("responses.empty.title", "No responses yet")}
-        description={t("responses.empty.body", "Responses appear here as soon as somebody sends the form.")}
-      />
+      <div className="space-y-6">
+        <GuidedTestResultsCard env={env} formId={formId} />
+        <EmptyFirstTime
+          title={t("responses.empty.title", "No responses yet")}
+          description={t("responses.empty.body", "Responses appear here as soon as somebody sends the form.")}
+        />
+      </div>
     )
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        {canManage && rows.some((row) => row.state === "in progress" || row.state === "sent back") && (
+          <Button variant="outline" onClick={() => setMoving(true)}>
+            {t("moveRoute.title", "Move to another route")}
+          </Button>
+        )}
         <Button asChild variant="outline">
           <a href={`/api/v1/forms/${formId}/responses/export?language=${currentLanguage === "ar" ? "ar" : "en"}`} download>
             {t("responses.export", "Export responses")}
           </a>
         </Button>
       </div>
+      <GuidedTestResultsCard env={env} formId={formId} />
       {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}
@@ -137,6 +149,17 @@ export function ResponsesTab({ env, formId }: { env: FormsScreenEnv; formId: num
           { id: "routing", header: headers[2], cell: (row) => <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge> },
         ]}
       />
+      {moving && (
+        <MoveRouteDialog
+          env={env}
+          formId={formId}
+          onClose={() => setMoving(false)}
+          onMoved={() => {
+            setMoving(false)
+            void load()
+          }}
+        />
+      )}
       {openId !== null && <ResponseDialog env={env} submissionId={openId} onClose={() => setOpenId(null)} />}
     </div>
   )

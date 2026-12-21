@@ -34,7 +34,7 @@ final class SettingsRegistryTest extends TestCase
              'auth.self_2fa_recovery_enabled',
              'auth.sso_enabled', 'auth.sso_self_provision_workspace',
              'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'handles.reserved',
-             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'auth.password_sign_in', 'auth.email_code_sign_in',
+             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in',
              'auth.desktop_login_max_hours',
              'storage.driver', 'storage.s3.endpoint', 'storage.s3.region', 'storage.s3.bucket',
              'storage.s3.access_key', 'storage.s3.path_style', 'storage.s3.public_base_url',
@@ -101,6 +101,8 @@ final class SettingsRegistryTest extends TestCase
              'documents.qr_enabled', 'documents.qr_public_detail',
              // WHIT-920: whether applicants see who reviewed their form.
              'forms.show_reviewer_names',
+             // WHIT-1688: whether people are offered the guided way (beta). Off.
+             'forms.guided_mode',
              // #1730: whether the public check names who signed. Off.
              'documents.qr_public_signer_names',
              // #999: how many people a USER GROUP preview SHOWS beside its
@@ -193,6 +195,7 @@ final class SettingsRegistryTest extends TestCase
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar',
              // WHIT-1438: plugin customer screens turned off.
              'customer_area.hidden_screens',
+             'desktop.module_defaults',
              // WHIT-1607: whether phone pushes say what they are about.
              'notifications.push_show_content'],
             SettingsRegistry::keys()
@@ -373,7 +376,8 @@ final class SettingsRegistryTest extends TestCase
         // 71 since WHIT-1447: Approve their online bookings and its threshold.
         // 72 since WHIT-1553: branding_logo_wide_size.
         // 73 since WHIT-1607: notifications.push_show_content.
-        self::assertCount(73, SettingsRegistry::tenantTextKeys());
+        // 74 since WHIT-1688: forms.guided_mode.
+        self::assertCount(74, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -576,7 +580,10 @@ final class SettingsRegistryTest extends TestCase
         // 197 since WHIT-1553: the two dark logos and the wide logo's size.
         // 198 since WHIT-1607: notifications.push_show_content.
         // 199 since WHIT-1611: signup.unlisted_domains.
-        self::assertCount(200, $describe);
+        // 201: workspaces.first_trial.
+        // 202 since WHIT-1688: forms.guided_mode.
+        // 203 since WHIT-1699: desktop.module_defaults.
+        self::assertCount(203, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

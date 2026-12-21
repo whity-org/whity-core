@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Api;
+
+use Whity\Core\Document\Opinion\RouteOpinions;
+use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Http\JsonBody;
+
+/**
+ * Opinions on a form submission while it is on a step (WHIT-1712).
+ *
+ *   GET  /api/v1/routes/{routeId}/opinions       what was asked and answered
+ *   POST /api/v1/routes/{routeId}/opinions       ask people
+ *   POST /api/v1/route-opinions/{id}/cancel      take a request back
+ *   POST /api/v1/route-opinions/{id}/note        keep, edit or remove a note
+ *   POST /api/v1/route-opinions/{id}/answer      the reviewer's opinion
+ *
+ * Session-gated with no permission, like the routes themselves: holding the step
+ * is what lets a person ask, and being asked is what lets a person answer.
+ * Everybody else gets the 404 of a request that does not exist, whatever
+ * permissions they hold. A reviewer reads their own request with the submission
+ * ({@see RoutesApiHandler::bySubject()}).
+ */
+final class RouteOpinionsApiHandler
+{
+    public function __construct(private readonly RouteOpinions $opinions)
+    {
+    }
+
+    /** @param array<string, string> $params */
+    public function list(Request $request, array $params): Response
+    {
+        return $this->with($request, fn (int $tenantId, int $callerId): Response => $this->shown($tenantId, $callerId, (int) ($params['routeId'] ?? 0), 200));
+    }
+
+    /** @param array<string, string> $params */
+    public function ask(Request $request, array $params): Response
+    {
+        return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
+            $routeId = (int) ($params['routeId'] ?? 0);
+            if ($this->opinions->forCoordinator($tenantId, $callerId, $routeId) === null) {
+                return Response::error('Not found', 404);
+            }
+            $body = JsonBody::parsed($request);
+            $reviewers = $body['reviewers'] ?? null;
+            if (!is_array($reviewers) || !array_is_list($reviewers) || array_filter($reviewers, static fn (mixed $id): bool => !is_int($id)) !== []) {
+                return Response::error("'reviewers' must be a list of people", 422);
+            }
+            $days = $body['days'] ?? null;
+            if ($days !== null && !is_int($days)) {
+                return Response::error("'days' must be a whole number", 422);
+            }
+            $message = $body['message'] ?? null;
+            if ($message !== null && !is_string($message)) {
+                return Response::error("'message' must be text", 422);
+            }
+            $this->opinions->ask($tenantId, $callerId, $routeId, $reviewers, $days, $message);
+
+            return $this->shown($tenantId, $callerId, $routeId, 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function cancel(Request $request, array $params): Response
+    {
+        return $this->with($request, fn (int $tenantId, int $callerId): Response => self::done(
+            $this->opinions->cancel($tenantId, $callerId, (int) ($params['id'] ?? 0))
+        ));
+    }
+
+    /** @param array<string, string> $params */
+    public function note(Request $request, array $params): Response
+    {
+        return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            $decision = $body['decision'] ?? null;
+            $text = $body['text'] ?? null;
+            if (!is_string($decision) || ($text !== null && !is_string($text))) {
+                return Response::error("'decision' is required, and 'text' must be text", 422);
+            }
+
+            return self::done($this->opinions->decide($tenantId, $callerId, (int) ($params['id'] ?? 0), $decision, $text));
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function answer(Request $request, array $params): Response
+    {
+        return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
+            $text = JsonBody::parsed($request)['text'] ?? null;
+            if ($text !== null && !is_string($text)) {
+                return Response::error("'text' must be text", 422);
+            }
+
+            return self::done($this->opinions->answer($tenantId, $callerId, (int) ($params['id'] ?? 0), $text));
+        });
+    }
+
+    private function shown(int $tenantId, int $callerId, int $routeId, int $status): Response
+    {
+        $data = $this->opinions->forCoordinator($tenantId, $callerId, $routeId);
+
+        return $data === null ? Response::error('Not found', 404) : Response::json(['data' => $data], $status);
+    }
+
+    private static function done(bool $found): Response
+    {
+        return $found ? Response::json(['data' => ['ok' => true]]) : Response::error('Not found', 404);
+    }
+
+    /** @param \Closure(int, int): Response $answer */
+    private function with(Request $request, \Closure $answer): Response
+    {
+        $tenantId = TenantContext::getTenantId();
+        if ($tenantId === null) {
+            return Response::error('Tenant context is required', 400);
+        }
+        $actor = $request->user;
+        if (!is_object($actor) || !isset($actor->profile_id) || !is_int($actor->profile_id)) {
+            return Response::error('Authentication required', 401);
+        }
+        try {
+            return $answer($tenantId, $actor->profile_id);
+        } catch (RoutingRejectedException $e) {
+            return Response::error($e->clientMessage, 422);
+        }
+    }
+}

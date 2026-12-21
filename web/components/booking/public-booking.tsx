@@ -832,7 +832,7 @@ function BookingForm({
               </p>
               {prefilled && (
                 <p className="text-sm text-muted-foreground" data-testid="book-prefilled">
-                  {t('field.prefilled', 'Filled in from your Whity account. You can change it.')}
+                  {t('field.prefilled', 'Filled in from your {product} account. You can change it.')}
                 </p>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -1073,7 +1073,7 @@ function BookedView({ page, result }: { page: PublicBookingPage; result: BookedR
             <ul className="m-0 grid gap-2 p-0">
               {(result.intakeForms ?? []).map((form) => (
                 <li key={form.url} className="list-none">
-                  <a href={form.url} className="inline-flex min-h-12 items-center font-medium text-primary hover:underline">
+                  <a href={form.url} className="inline-flex min-h-12 items-center font-medium text-link hover:underline">
                     {form.name}
                   </a>
                 </li>

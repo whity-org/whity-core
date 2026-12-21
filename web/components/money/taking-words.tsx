@@ -111,7 +111,7 @@ export function useTakingWords() {
       gateway_failed: t('takings.error.gatewayFailed', 'The provider didn’t do it. Try again in a moment, or look at the payment there.'),
       not_ready: t('takings.error.notReady', 'Set it up in its plugin first.'),
       nothing_left: t('takings.error.nothingLeft', 'All of it was refunded already.'),
-      refund_outside: t('takings.error.refundOutside', 'This provider can’t refund from Whity. Refund it there, then record it here.'),
+      refund_outside: t('takings.error.refundOutside', 'This provider can’t refund from {product}. Refund it there, then record it here.'),
       refund_failed: t('takings.error.refundFailed', 'The provider refused the refund, so nothing was refunded. Try again, or refund it there and record it here.'),
       refund_unknown: t('takings.error.refundUnknown', 'It is too long ago to ask the provider again. Look there, then say here whether it happened.'),
     };

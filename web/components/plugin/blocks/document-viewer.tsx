@@ -773,7 +773,7 @@ function ViewerFailureState({
       case 'render_refused':
         return t(
           'blocks.documentViewer.pending.renderRefused',
-          'Whity could not lay out the PDF. Try again; if it happens again, tell your workspace administrator.'
+          '{product} could not lay out the PDF. Try again; if it happens again, tell your workspace administrator.'
         );
       case 'final_waiting':
         return t('blocks.documentViewer.pending.finalWaiting', 'The PDF is being made. Check back in a minute.');

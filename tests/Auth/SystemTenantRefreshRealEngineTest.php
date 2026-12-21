@@ -113,7 +113,8 @@ final class SystemTenantRefreshRealEngineTest extends TestCase
 
         $_COOKIE['refresh_token'] = $old;
         $second = $this->authHandler->handleRefresh(new Request('POST', '/api/auth/refresh', []));
-        $this->assertSame(401, $second->getStatusCode(), 'A reused system-tenant refresh token must be refused.');
+        // Straight after its rotation: refused with a 409 that asks the browser to retry (WHIT-1686).
+        $this->assertSame(409, $second->getStatusCode(), 'A reused system-tenant refresh token must be refused.');
 
         $stmt = $this->pdo->prepare('SELECT 1 FROM revoked_tokens WHERE jti = ? LIMIT 1');
         $stmt->execute([$oldJti]);

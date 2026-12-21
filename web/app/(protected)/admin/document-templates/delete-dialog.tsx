@@ -89,7 +89,7 @@ export function DeleteDialog({
 
         {row.starter_key !== null && (
           <Alert variant="warning">
-            <AlertTitle>{t('documentTemplates.delete.whityStarterTitle', 'This is a Whity starter')}</AlertTitle>
+            <AlertTitle>{t('documentTemplates.delete.whityStarterTitle', 'This is a {product} starter')}</AlertTitle>
             <AlertDescription>
               {t(
                 'documentTemplates.delete.whityStarterBody',

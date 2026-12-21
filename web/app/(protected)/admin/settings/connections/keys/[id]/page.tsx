@@ -100,7 +100,7 @@ export default function ApiKeyPage({ params }: { params: Promise<{ id: string }>
       <AdminHeader
         title={data?.name ?? t('connections.key.title', 'Key')}
         breadcrumb={
-          <Link href="/admin/settings/connections" className="text-sm text-primary hover:underline max-sm:hidden">
+          <Link href="/admin/settings/connections" className="text-sm text-link hover:underline max-sm:hidden">
             {t('connections.title', 'Connections')}
           </Link>
         }

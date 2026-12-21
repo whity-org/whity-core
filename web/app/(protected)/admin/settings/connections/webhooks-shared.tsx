@@ -118,7 +118,7 @@ export async function webhookRefusal(response: Response, fallback: string, t: Tr
     case 'url':
       return t(
         'webhooks.refused.url',
-        'Whity can’t send to that address. Give it in full, starting with https://, on the public internet, without a password or a # part.'
+        '{product} can’t send to that address. Give it in full, starting with https://, on the public internet, without a password or a # part.'
       );
     case 'events':
       return response.status === 403

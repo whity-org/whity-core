@@ -199,7 +199,7 @@ function PluginDetail() {
               </TabsContent>
               <TabsContent value="support" className="pt-4 text-sm">
                 {plugin.support_url ? (
-                  <a href={plugin.support_url} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">
+                  <a href={plugin.support_url} target="_blank" rel="noopener noreferrer" className="break-all text-link underline">
                     {plugin.support_url}
                   </a>
                 ) : (

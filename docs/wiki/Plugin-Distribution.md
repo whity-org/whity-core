@@ -55,7 +55,8 @@ whity-plugin-announcements/
   (`stubs/whity-host.stub.php`). The package's test suite runs against the SDK
   alone; that is the proof of independence.
 - **Versioning:** semver; declare `getSdkConstraint()` (e.g. `'^1.2'`) and,
-  optionally, `getCoreConstraint()` (e.g. `'^0.1'`, SDK 1.4) to pin the host
+  optionally, `getCoreConstraint()` (e.g. `'>=0.2 <1.0'`, SDK 1.4; not `'^0.2'`,
+  which refuses the next minor) to pin the host
   CORE version too. The host's version gate refuses incompatible plugins at
   load (quarantine) on either axis, so a plugin never half-loads against the
   wrong contract.

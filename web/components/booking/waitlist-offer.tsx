@@ -172,7 +172,7 @@ export function WaitlistOfferScreen({ token }: { token: string }) {
             </Button>
           )}
           {state === 'booked' && outcome?.kind === 'booked' && outcome.manageToken && (
-            <Link href={`/booking/${outcome.manageToken}`} className="inline-flex min-h-12 items-center font-medium text-primary hover:underline" data-testid="offer-manage">
+            <Link href={`/booking/${outcome.manageToken}`} className="inline-flex min-h-12 items-center font-medium text-link hover:underline" data-testid="offer-manage">
               {t('offer.seeBooking', 'See your booking')}
             </Link>
           )}

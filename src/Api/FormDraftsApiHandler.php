@@ -9,9 +9,9 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormDraftRepository;
 use Whity\Core\Form\FormFieldRepository;
+use Whity\Core\Form\FormFillAccess;
 use Whity\Core\Form\FormRepository;
-use Whity\Core\Form\FormStatus;
-use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -27,21 +27,38 @@ use Whity\Http\JsonBody;
  * including an administrator, because nobody has declared it yet.
  *
  * NOT VALIDATED, on purpose: half-finished answers are what a draft is. Only the shape
- * is bounded. Staff questions and `file` answers are dropped, because the first was
- * never asked of this person and an upload reference is single-use and expires.
+ * is bounded, and staff questions are dropped because they were never asked of this
+ * person.
+ *
+ * FILES ARE KEPT (WHIT-1684). A `file` answer is an upload reference, and a draft holds
+ * one only if it is this person's own upload on this form that nobody has submitted yet:
+ * anything else is refused with the same `bad_file_reference` for every reason. Reading
+ * the draft drops a reference whose upload has gone and sends each file's name and size,
+ * so the page can show what is attached. While the draft names an upload, the daily
+ * sweep keeps it ({@see \Whity\Core\Form\FormUploadRepository::sweepUnclaimed()}).
  */
 final class FormDraftsApiHandler
 {
     /** A draft is one form's typed answers, and text answers are capped per question. */
     private const MAX_BYTES = 256 * 1024;
 
+    /**
+     * What became of a suggested answer (WHIT-1710): still as suggested, chosen by the
+     * person all the same, changed or cleared by them, or theirs from the start.
+     */
+    private const SUGGESTED = ['filled', 'kept', 'changed', 'own'];
+
+    private readonly FormFillAccess $access;
+
     public function __construct(
-        private readonly PDO $db,
-        private readonly FormRepository $forms,
+        PDO $db,
+        FormRepository $forms,
         private readonly FormFieldRepository $fields,
         private readonly FormDraftRepository $drafts,
-        private readonly RoleChecker $roles,
+        RoleChecker $roles,
+        private readonly FormUploadRepository $uploads,
     ) {
+        $this->access = new FormFillAccess($db, $forms, $roles);
     }
 
     /**
@@ -56,8 +73,8 @@ final class FormDraftsApiHandler
                 return Response::json(['data' => []]);
             }
 
-            $mayFillAny = $this->roles->hasPermissionForProfile($profileId, CorePermissions::FORMS_SUBMIT, $tenantId);
-            $member = $this->isActiveMember($tenantId, $profileId);
+            $mayFillAny = $this->access->mayFillAny($tenantId, $profileId);
+            $member = $this->access->isActiveMember($tenantId, $profileId);
 
             $rows = array_values(array_filter(
                 $this->drafts->listForProfile($tenantId, $profileId),
@@ -90,7 +107,7 @@ final class FormDraftsApiHandler
             }
             [$tenantId, $profileId, $formId] = $context;
 
-            return Response::json(['data' => $this->drafts->find($tenantId, $profileId, $formId)]);
+            return Response::json(['data' => $this->withFiles($tenantId, $profileId, $formId)]);
         } catch (\Exception $e) {
             error_log('[FormDraftsApiHandler] show failed: ' . $e->getMessage());
 
@@ -122,11 +139,44 @@ final class FormDraftsApiHandler
                 return Response::error('step must be a whole number or null', 422);
             }
 
+            $suggested = $body['suggested'] ?? [];
+            if (!is_array($suggested)) {
+                return Response::error('suggested must be an object keyed by field key', 422);
+            }
+
             $kept = [];
+            $marks = [];
+            /** @var array<string, list<string>> $fileAnswers */
+            $fileAnswers = [];
             foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
                 $key = (string) $field['field_key'];
-                if (array_key_exists($key, $data) && $field['field_type'] !== FieldType::FILE) {
-                    $kept[$key] = $data[$key];
+                if (in_array($suggested[$key] ?? null, self::SUGGESTED, true)) {
+                    $marks[$key] = $suggested[$key];
+                }
+                if (!array_key_exists($key, $data)) {
+                    continue;
+                }
+                if ($field['field_type'] === FieldType::FILE) {
+                    $references = self::references($data[$key]);
+                    if ($references === null) {
+                        return self::badFile($key);
+                    }
+                    if ($references === []) {
+                        continue;
+                    }
+                    $fileAnswers[$key] = $references;
+                }
+                $kept[$key] = $data[$key];
+            }
+
+            if ($fileAnswers !== []) {
+                $own = $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, array_merge(...array_values($fileAnswers)));
+                foreach ($fileAnswers as $key => $references) {
+                    foreach ($references as $reference) {
+                        if (!isset($own[$reference])) {
+                            return self::badFile($key);
+                        }
+                    }
                 }
             }
 
@@ -134,9 +184,9 @@ final class FormDraftsApiHandler
                 return Response::error('This draft is too large to save', 422, ['reason' => 'draft_too_large']);
             }
 
-            $this->drafts->save($tenantId, $profileId, $formId, $kept, $step);
+            $this->drafts->save($tenantId, $profileId, $formId, $kept, $step, $marks);
 
-            return Response::json(['data' => $this->drafts->find($tenantId, $profileId, $formId)]);
+            return Response::json(['data' => $this->withFiles($tenantId, $profileId, $formId)]);
         } catch (\Exception $e) {
             error_log('[FormDraftsApiHandler] save failed: ' . $e->getMessage());
 
@@ -185,27 +235,94 @@ final class FormDraftsApiHandler
         }
 
         $formId = (int) ($params['id'] ?? 0);
-        $form = $this->forms->find($tenantId, $formId);
-        if ($form === null || !FormStatus::acceptsSubmissions((string) ($form['status'] ?? ''))) {
+
+        return $this->access->form($tenantId, $profileId, $formId) === null ? null : [$tenantId, $profileId, $formId];
+    }
+
+    /**
+     * The draft with every `file` answer checked again: a reference whose upload has
+     * gone (sent, swept) is dropped, and `files` carries each kept file's name and size.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function withFiles(int $tenantId, int $profileId, int $formId): ?array
+    {
+        $draft = $this->drafts->find($tenantId, $profileId, $formId);
+        if ($draft === null) {
             return null;
         }
 
-        $mayFill = $this->roles->hasPermissionForProfile($profileId, CorePermissions::FORMS_SUBMIT, $tenantId)
-            || (MemberFormsApiHandler::openToSignedIn($form) && $this->isActiveMember($tenantId, $profileId));
+        $data = is_array($draft['data']) ? $draft['data'] : [];
+        $fileKeys = [];
+        foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
+            if ($field['field_type'] === FieldType::FILE && array_key_exists((string) $field['field_key'], $data)) {
+                $fileKeys[] = (string) $field['field_key'];
+            }
+        }
 
-        return $mayFill ? [$tenantId, $profileId, $formId] : null;
+        $wanted = [];
+        foreach ($fileKeys as $key) {
+            $wanted = array_merge($wanted, self::references($data[$key]) ?? []);
+        }
+        $own = $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, $wanted);
+
+        $files = [];
+        foreach ($fileKeys as $key) {
+            $value = $data[$key];
+            $kept = array_values(array_filter(self::references($value) ?? [], static fn (string $ref): bool => isset($own[$ref])));
+            foreach ($kept as $reference) {
+                $files[$reference] = ['filename' => $own[$reference]['filename'], 'byte_size' => $own[$reference]['byte_size']];
+            }
+            if ($kept === []) {
+                unset($data[$key]);
+            } else {
+                $data[$key] = is_array($value) ? $kept : $kept[0];
+            }
+        }
+
+        $draft['data'] = $data === [] ? new \stdClass() : $data;
+        $draft['files'] = $files === [] ? new \stdClass() : $files;
+
+        return $draft;
     }
 
-    private function isActiveMember(int $tenantId, int $profileId): bool
+    /**
+     * A `file` answer's references: one string, or a list of them. Empty means no
+     * file; null means the answer isn't shaped like one.
+     *
+     * @return list<string>|null
+     */
+    private static function references(mixed $value): ?array
     {
-        $stmt = $this->db->prepare(
-            'SELECT 1 FROM memberships
-              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = :status
-              LIMIT 1'
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId, ':status' => 'active']);
+        if ($value === null || $value === '') {
+            return [];
+        }
+        if (is_string($value)) {
+            return [$value];
+        }
+        if (!is_array($value) || !array_is_list($value)) {
+            return null;
+        }
+        $out = [];
+        foreach ($value as $item) {
+            if (!is_string($item)) {
+                return null;
+            }
+            if ($item !== '') {
+                $out[] = $item;
+            }
+        }
 
-        return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+        return $out;
+    }
+
+    private static function badFile(string $fieldKey): Response
+    {
+        return Response::error(
+            'A file in this draft is not one you attached to this form',
+            422,
+            ['reason' => 'bad_file_reference', 'field_key' => $fieldKey],
+        );
     }
 
     private static function actorProfileId(Request $request): ?int

@@ -26,6 +26,7 @@ use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Form\FieldType;
+use Whity\Core\Form\FormDraftRepository;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRenderer;
 use Whity\Core\Form\FormRepository;
@@ -797,6 +798,101 @@ final class FormUploadsApiRealEngineTest extends TestCase
 
         self::assertSame(0, $result['swept']);
         self::assertTrue($this->storage->exists($reference));
+    }
+
+    // ── files held by a draft (WHIT-1684) ────────────────────────────────────
+
+    /** @param array<string, mixed> $answers */
+    private function keepDraft(int $formId, array $answers, int $profileId = self::APPLICANT): void
+    {
+        (new FormDraftRepository($this->pdo))->save(self::TENANT, $profileId, $formId, $answers, 0);
+    }
+
+    /** @return array{swept: int, unreachable: int} */
+    private function sweepOld(): array
+    {
+        $this->backdateUploads(7200);
+
+        return (new FormUploadSweeper($this->uploadRows, $this->storage))->sweep(3600);
+    }
+
+    public function testTheSweepKeepsAnUploadALiveDraftHolds(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $held = $this->upload($formId, self::PAPER);
+        $orphan = $this->upload($formId, self::PAPER . 'replaced');
+        $this->keepDraft($formId, ['title' => 'Half done', 'paper' => $held]);
+
+        $result = $this->sweepOld();
+
+        self::assertSame(1, $result['swept']);
+        self::assertTrue($this->storage->exists($held), 'the file the draft names must survive');
+        self::assertFalse($this->storage->exists($orphan), 'a file the draft no longer names goes');
+    }
+
+    public function testTheSweepRemovesADraftsFilesOnceTheDraftIsDeleted(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $held = $this->upload($formId, self::PAPER);
+        $this->keepDraft($formId, ['paper' => [$held]]);
+        (new FormDraftRepository($this->pdo))->delete(self::TENANT, self::APPLICANT, $formId);
+
+        self::assertSame(1, $this->sweepOld()['swept']);
+        self::assertFalse($this->storage->exists($held));
+    }
+
+    public function testTheSweepRemovesTheFilesOfADraftNobodyCameBackTo(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $held = $this->upload($formId, self::PAPER);
+        $this->keepDraft($formId, ['paper' => $held]);
+        $this->pdo->prepare('UPDATE form_drafts SET updated_at = :when')
+            ->execute([':when' => date('Y-m-d H:i:s', time() - FormUploadSweeper::DRAFT_TTL_SECONDS - 60)]);
+
+        self::assertSame(1, $this->sweepOld()['swept']);
+        self::assertFalse($this->storage->exists($held));
+    }
+
+    public function testAnotherPersonsDraftDoesNotHoldMyUpload(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $mine = $this->upload($formId, self::PAPER);
+        // Somebody else's draft quoting my key must not keep it alive.
+        $this->keepDraft($formId, ['paper' => $mine], 11);
+
+        self::assertSame(1, $this->sweepOld()['swept']);
+        self::assertFalse($this->storage->exists($mine));
+    }
+
+    public function testAFileKeptInADraftIsSentAndTheDraftGoes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $held = $this->upload($formId, self::PAPER);
+        $this->keepDraft($formId, ['title' => 'Kept', 'paper' => $held]);
+        $this->backdateUploads(7200);
+
+        $response = $this->submit($formId, ['title' => 'Kept', 'paper' => $held]);
+
+        self::assertSame(201, $response->getStatusCode(), (string) $response->getBody());
+        self::assertSame(1, $this->claimedUploads());
+        self::assertNull((new FormDraftRepository($this->pdo))->find(self::TENANT, self::APPLICANT, $formId));
+        self::assertSame(0, (new FormUploadSweeper($this->uploadRows, $this->storage))->sweep(3600)['swept']);
+        self::assertTrue($this->storage->exists($held));
+    }
+
+    /**
+     * A long checklist (20 questions, several files each) fits in one sitting:
+     * the old limit of 20 an hour refused the 21st file halfway through a step.
+     */
+    public function testAPersonCanAttachMoreThanTwentyFilesInAnHour(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+
+        for ($i = 0; $i < 25; $i++) {
+            $this->upload($formId, self::PAPER . $i);
+        }
+
+        self::assertSame(25, $this->countRows('form_uploads', self::TENANT));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────

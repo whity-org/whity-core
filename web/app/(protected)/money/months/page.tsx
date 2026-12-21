@@ -165,7 +165,7 @@ export default function MonthsPage() {
                   <>
                     <Badge variant="outline">{t('money.years.closed', 'Closed')}</Badge>
                     {y.closing_entry_id && (
-                      <Link href={`/money/journal/${y.closing_entry_id}`} className="text-sm text-primary hover:underline">
+                      <Link href={`/money/journal/${y.closing_entry_id}`} className="text-sm text-link hover:underline">
                         {t('money.years.closingEntry', 'Closing entry')}
                       </Link>
                     )}

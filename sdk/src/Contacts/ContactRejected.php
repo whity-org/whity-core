@@ -8,7 +8,7 @@ namespace Whity\Sdk\Contacts;
  * A contact call the caller can fix (SDK 1.119): the words, a status like the
  * matching route's (403 not allowed, 404 not found, 409 conflict, 422 not
  * valid) and, when one field is at fault, its name (`email`,
- * `fields.keyhub.supplier_code`).
+ * `fields.northwind.supplier_code`).
  */
 final class ContactRejected extends \RuntimeException implements \Whity\Sdk\SdkException
 {

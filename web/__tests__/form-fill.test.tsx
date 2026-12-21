@@ -4,11 +4,13 @@
  */
 
 import React, { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Answer } from '@/components/forms/form-fields';
 import { FormFill, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import type { RefusalBody } from '@/components/forms/form-refusals';
+
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
 
 function field(key: string, overrides: Partial<FillableField> = {}): FillableField {
   return {
@@ -234,25 +236,35 @@ describe('FormFill', () => {
       render(<Harness submit={jest.fn()} fields={many} sections={manySections} />);
 
       expect(screen.getByText('Step 1 of 11')).toBeTruthy();
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('Step 1 of 11');
       expect(screen.getByRole('heading', { name: 'Part title 1' })).toBeTruthy();
       expect(screen.queryByText('Part title 2')).toBeNull();
       expect(screen.queryByRole('list')).toBeNull();
     });
 
-    it('opens a section already reached from the menu, and not one ahead of it', async () => {
-      render(<Harness submit={jest.fn()} fields={many} sections={manySections} />);
-
-      await userEvent.type(box('q0'), 'Example Mill');
-      await userEvent.click(button('Continue'));
-      await userEvent.click(button('Continue'));
-      expect(screen.getByText('Step 3 of 11')).toBeTruthy();
+    it('opens any section or question from All sections, keeping the answers, and Send still finds what is missing', async () => {
+      const submit = jest.fn();
+      render(<Harness submit={submit} fields={many} sections={manySections} />);
 
       await userEvent.click(button('All sections'));
-      expect(screen.getByRole('menuitem', { name: /Part title 5/ })).toHaveAttribute('aria-disabled', 'true');
-      await userEvent.click(screen.getByRole('menuitem', { name: /Part title 1(?!0)/ }));
+      const finder = screen.getByTestId('form-finder');
+      await userEvent.click(within(finder).getByRole('button', { name: /Part title 5/ }));
+      expect(await screen.findByText('Step 5 of 11')).toBeTruthy();
+      await userEvent.type(box('q4'), 'Example Mill');
 
-      expect(screen.getByText('Step 1 of 11')).toBeTruthy();
-      expect((box('q0') as HTMLInputElement).value).toBe('Example Mill');
+      await userEvent.click(button('All sections'));
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Find a question' }), '9.');
+      expect(within(screen.getByTestId('form-finder')).getAllByRole('listitem')).toHaveLength(1);
+      expect(screen.getByText(/Not answered yet/)).toBeTruthy();
+      await userEvent.keyboard('{Enter}');
+      expect(await screen.findByText('Step 9 of 11')).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(box('q8')));
+
+      await userEvent.click(button('All sections'));
+      await userEvent.click(within(screen.getByTestId('form-finder')).getByRole('button', { name: /Review/ }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Send request' }));
+      expect(await screen.findByText('Step 1 of 11')).toBeTruthy();
+      expect(submit).not.toHaveBeenCalled();
     });
   });
 
@@ -265,5 +277,159 @@ describe('FormFill', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'Change' })[0]);
 
     expect(box('supplier')).toBeTruthy();
+  });
+});
+
+/** A long checklist step: Yes · No · N/A questions, one of them required (WHIT-1683, WHIT-1685). */
+describe('FormFill on a long checklist step', () => {
+  const choices = [
+    { value: 'yes', label: { en: 'Yes' } },
+    { value: 'no', label: { en: 'No' } },
+    { value: 'n_a', label: { en: 'N/A' } },
+  ];
+  const CHECKLIST: FillableField[] = Array.from({ length: 7 }, (_, index) =>
+    field(`doc_${index + 1}`, {
+      field_type: 'select',
+      label: { en: `Document ${index + 1}` },
+      options: choices,
+      position: index + 1,
+      is_required: index === 1 || index === 4,
+    })
+  );
+  const ONE_STEP: FormSectionSpec[] = [{ key: null, field_keys: CHECKLIST.map((f) => f.field_key) }];
+
+  it('draws a short single choice as one-tap buttons, and a long one as a dropdown', async () => {
+    const submit = jest.fn().mockResolvedValue(null);
+    render(
+      <Harness
+        submit={submit}
+        fields={[
+          CHECKLIST[0],
+          field('region', {
+            field_type: 'select',
+            position: 9,
+            options: ['North', 'South', 'East', 'West'],
+          }),
+        ]}
+        sections={[{ key: null, field_keys: ['doc_1', 'region'] }]}
+      />
+    );
+
+    const group = screen.getByRole('radiogroup', { name: 'Document 1' });
+    expect(group).toBeTruthy();
+    await userEvent.click(screen.getByRole('radio', { name: 'No' }));
+    expect(screen.getByRole('radio', { name: 'No' }).getAttribute('aria-checked')).toBe('true');
+    // Four options stay a dropdown.
+    expect(screen.queryByRole('radiogroup', { name: 'region' })).toBeNull();
+    expect(screen.getByRole('combobox')).toBeTruthy();
+
+    await userEvent.click(button('Send request'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ doc_1: 'no' }));
+  });
+
+  it('says how many questions on the step are answered', async () => {
+    render(<Harness submit={jest.fn()} fields={CHECKLIST} sections={ONE_STEP} />);
+
+    expect(screen.getByTestId('answered-count').textContent).toBe('0 of 7 answered');
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Document 3' })).getByRole('radio', { name: 'Yes' }));
+    expect(screen.getByTestId('answered-count').textContent).toBe('1 of 7 answered');
+  });
+
+  it('lists what blocks sending, by the button, and moves to the first one', async () => {
+    const submit = jest.fn();
+    render(<Harness submit={submit} fields={CHECKLIST} sections={ONE_STEP} />);
+
+    await userEvent.click(button('Send request'));
+
+    const summary = screen.getByTestId('missing-summary');
+    expect(summary.textContent).toContain('2 questions need an answer');
+    expect(within(summary).getByRole('button', { name: 'Document 2' })).toBeTruthy();
+    expect(within(summary).getByRole('button', { name: 'Document 5' })).toBeTruthy();
+    await waitFor(() =>
+      expect(document.getElementById('question-doc_2')?.contains(document.activeElement)).toBe(true)
+    );
+    expect(submit).not.toHaveBeenCalled();
+
+    await userEvent.click(within(summary).getByRole('button', { name: 'Document 5' }));
+    expect(document.getElementById('question-doc_5')?.contains(document.activeElement)).toBe(true);
+
+    // Answering shrinks the list, and it goes once nothing is missing.
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Document 2' })).getByRole('radio', { name: 'No' }));
+    expect(screen.getByTestId('missing-summary').textContent).toContain('1 question needs an answer');
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Document 5' })).getByRole('radio', { name: 'No' }));
+    expect(screen.queryByTestId('missing-summary')).toBeNull();
+  });
+
+  it('marks only the unanswered questions Not applicable, and can take it back', async () => {
+    const submit = jest.fn().mockResolvedValue(null);
+    render(<Harness submit={submit} fields={CHECKLIST} sections={ONE_STEP} />);
+
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Document 1' })).getByRole('radio', { name: 'Yes' }));
+    await userEvent.click(button('Mark the rest as Not applicable (6)'));
+
+    expect(screen.getByTestId('answered-count').textContent).toBe('7 of 7 answered');
+    expect(
+      within(screen.getByRole('radiogroup', { name: 'Document 1' })).getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked')
+    ).toBe('true');
+
+    await userEvent.click(button('Undo'));
+    expect(screen.getByTestId('answered-count').textContent).toBe('1 of 7 answered');
+
+    await userEvent.click(button('Mark the rest as Not applicable (6)'));
+    await userEvent.click(button('Send request'));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith({
+        doc_1: 'yes', doc_2: 'n_a', doc_3: 'n_a', doc_4: 'n_a', doc_5: 'n_a', doc_6: 'n_a', doc_7: 'n_a',
+      })
+    );
+  });
+
+  it('offers no Not applicable action when no option means it', () => {
+    const plain = CHECKLIST.map((f) => ({ ...f, options: choices.slice(0, 2) }));
+    render(<Harness submit={jest.fn()} fields={plain} sections={ONE_STEP} />);
+
+    expect(screen.queryByRole('button', { name: /Not applicable/ })).toBeNull();
+  });
+});
+
+describe('FormFill with a table of rows', () => {
+  const ACTIVITY = field('activity', {
+    field_type: 'repeating',
+    label: { en: 'Activity' },
+    position: 1,
+    validation: {
+      columns: [
+        { key: 'what', type: 'text', label: { en: 'What' }, required: true },
+        { key: 'kind', type: 'select', label: { en: 'Kind' }, required: true, options: ['Visit', 'Call', 'Meeting', 'Other'] },
+      ],
+    },
+  });
+
+  function TableHarness({ submit }: { submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null> }) {
+    const [answers, setAnswers] = useState<Record<string, Answer>>({ activity: [{ what: 'Northwind visit' }] });
+
+    return (
+      <FormFill
+        fields={[ACTIVITY]}
+        sections={[{ key: null, field_keys: ['activity'] }]}
+        answers={answers}
+        onAnswersChange={setAnswers}
+        preferArabic={false}
+        submitLabel="Send request"
+        submit={submit}
+      />
+    );
+  }
+
+  it('blocks a started row with an empty required cell, says which, and lands on it', async () => {
+    const submit = jest.fn();
+    render(<TableHarness submit={submit} />);
+
+    await userEvent.click(button('Send request'));
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe('Activity, row 1: Kind is required.');
+    expect(within(screen.getByTestId('missing-summary')).getByRole('button', { name: 'Activity' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.id).toBe('field-activity-0-kind'));
   });
 });

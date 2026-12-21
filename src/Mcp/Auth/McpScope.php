@@ -40,6 +40,11 @@ use Whity\Mcp\Tools\ToolSurface;
  * only tools in those toolsets, in tools/list, in search and in tools/call. A
  * token naming none keeps every toolset. Like permissions, toolsets narrow and
  * never widen, and the `toolset:` prefix is reserved.
+ *
+ * A toolset entry may carry a level: `toolset:<id>:read` reaches only that
+ * toolset's read-only tools (readOnlyHint), so a consent screen can offer
+ * Read and Read and edit per area without naming permissions. The bare
+ * `toolset:<id>` reaches all of the toolset. RBAC still applies on top.
  */
 final class McpScope
 {
@@ -78,6 +83,9 @@ final class McpScope
     ];
 
     public const TOOLSET_PREFIX = 'toolset:';
+
+    /** Suffix of a toolset entry that reaches only the toolset's read-only tools. */
+    public const READ_LEVEL = ':read';
 
     /** @var list<string> */
     private readonly array $scope;
@@ -134,8 +142,10 @@ final class McpScope
     /**
      * Whether the token's toolset narrowing lets it reach a tool in $toolset
      * (WHIT-749). A tool with no toolset is out of reach for a narrowed token.
+     * $readOnly says whether the tool only reads: a `toolset:<id>:read` entry
+     * reaches only those.
      */
-    public function allowsToolset(?string $toolset): bool
+    public function allowsToolset(?string $toolset, bool $readOnly = false): bool
     {
         $narrowing = $this->toolsetEntries();
         if ($narrowing === []) {
@@ -146,6 +156,12 @@ final class McpScope
         }
 
         foreach ($narrowing as $entry) {
+            if (str_ends_with($entry, self::READ_LEVEL)) {
+                if (!$readOnly) {
+                    continue;
+                }
+                $entry = substr($entry, 0, -strlen(self::READ_LEVEL));
+            }
             if ($entry === $toolset) {
                 return true;
             }
@@ -228,7 +244,8 @@ final class McpScope
      */
     private static function toolsetError(string $toolset): ?string
     {
-        $id = str_ends_with($toolset, '.*') ? substr($toolset, 0, -2) : $toolset;
+        $id = str_ends_with($toolset, self::READ_LEVEL) ? substr($toolset, 0, -strlen(self::READ_LEVEL)) : $toolset;
+        $id = str_ends_with($id, '.*') ? substr($id, 0, -2) : $id;
         if (!ToolSurface::isToolsetId($id)) {
             return "malformed toolset: toolset:{$toolset}";
         }

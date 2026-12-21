@@ -7,6 +7,7 @@ namespace Whity\Core\Document\RouteTemplate;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Document\Routing\RouteSatisfaction;
 use Whity\Core\Document\Routing\RouteStepKind;
+use Whity\Core\Document\Routing\RouteStepOpinions;
 use Whity\Core\Document\Routing\RouteVerdict;
 
 /**
@@ -238,7 +239,8 @@ final class RouteTemplateInstantiation
                 'inputs' => is_array($step['inputs'] ?? null) ? $step['inputs'] : [],
                 // WHIT-1018: carried the same way.
                 'exclude_named_in' => is_array($step['exclude_named_in'] ?? null) ? $step['exclude_named_in'] : [],
-            ];
+                // WHIT-1712: carried the same way.
+            ] + RouteStepOpinions::of($step);
             if (($step['kind'] ?? null) === RouteStepKind::FINALISE) {
                 // WHIT-921: carried like everything else. The router checks it
                 // is last and fills in the subject's default template.

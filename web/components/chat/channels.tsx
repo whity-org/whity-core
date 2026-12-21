@@ -278,7 +278,7 @@ export function ChannelAbout({ info, onEdit, onNews, onPrograms }: { info: ChatC
             {t('channel.manage', 'Channel settings')}
           </Button>
           <Button variant="outline" size="sm" icon="activity" onClick={onNews}>
-            {t('news.title', 'What Whity posts here')}
+            {t('news.title', 'What {product} posts here')}
           </Button>
           <Button variant="outline" size="sm" icon="trigger" onClick={onPrograms}>
             {t('hooks.title', 'Programs that post here')}

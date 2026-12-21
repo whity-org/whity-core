@@ -39,9 +39,11 @@
  */
 
 import { useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { usePluginFeatures } from '@/lib/plugin-features-context';
-import { resolvePluginScreen } from '@/lib/plugin-ui-registry';
+import { resolvePluginScreen, type PluginScreenComponent } from '@/lib/plugin-ui-registry';
+import { isWebExtensionScreen } from '@/lib/plugin-web-extensions';
+import type { PluginFeature } from '@/lib/plugin-features';
 import { featureHref } from '@/lib/plugin-record-route';
 import { CrudRecordScreen } from '@/components/plugin/crud-record-screen';
 import { BlockRenderer } from '@/components/plugin/blocks/block-renderer';
@@ -51,6 +53,14 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { IconArrowLeft, IconPuzzle } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
+
+/**
+ * Renders a plugin web extension's screen. Module level and fed the component
+ * through props, as on the feature page, for react-hooks/static-components.
+ */
+function ExtensionScreen({ screen: Screen, feature }: { screen: PluginScreenComponent; feature: PluginFeature }) {
+  return <Screen feature={feature} />;
+}
 
 export default function PluginRecordPage() {
   // Client pages read dynamic segments via useParams (Next 16 app router). A
@@ -64,6 +74,8 @@ export default function PluginRecordPage() {
   // key may be a slug, a uuid, or anything else its resource uses) and every
   // consumer wants the value, not its transport form.
   const recordId = decodeURIComponent(rawRecordId ?? '');
+  // #2861: the record screen's selectors keep their values in the URL too.
+  const urlQuery = useSearchParams()?.toString() ?? '';
 
   const router = useRouter();
   // The `plugin` domain, not `admin`: this is the host every plugin feature
@@ -150,7 +162,12 @@ export default function PluginRecordPage() {
 
   // A registered bespoke screen owns the whole feature, including whatever it
   // considers a record — the host cannot render half of somebody else's screen.
+  // A plugin web extension says so: it owns every address under its feature
+  // and reads this segment from `useWhityHost().path`, so it renders here.
   const override = resolvePluginScreen(feature.id);
+  if (override !== undefined && isWebExtensionScreen(feature.id)) {
+    return <ExtensionScreen screen={override} feature={feature} />;
+  }
   if (override !== undefined) {
     return noRecordPage(
       t('record.customScreen.title', 'This feature provides its own screen'),
@@ -189,7 +206,7 @@ export default function PluginRecordPage() {
             the SDK's reserved `{record}` name, so a `dataRecord` declaring
             `source: '/api/x/things/{record}'` resolves it — and every sibling
             block reading that record's fields follows, with no new vocabulary. */}
-        <BlockRenderer blocks={feature.blocks ?? []} record={recordId} />
+        <BlockRenderer blocks={feature.blocks ?? []} record={recordId} urlQuery={urlQuery} />
       </div>
     );
   }

@@ -21,12 +21,12 @@ final class FormDraftRepository
     }
 
     /**
-     * @return array{form_id: int, data: array<string, mixed>|\stdClass, step: int|null, updated_at: string}|null
+     * @return array{form_id: int, data: array<string, mixed>|\stdClass, suggested: array<string, mixed>|\stdClass, step: int|null, updated_at: string}|null
      */
     public function find(int $tenantId, int $profileId, int $formId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT form_id, data, step, updated_at
+            'SELECT form_id, data, suggested, step, updated_at
                FROM form_drafts
               WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id
               LIMIT 1'
@@ -71,22 +71,24 @@ final class FormDraftRepository
 
     /**
      * @param array<string, mixed> $data
+     * @param array<string, string> $suggested What became of each suggested answer (WHIT-1710).
      */
-    public function save(int $tenantId, int $profileId, int $formId, array $data, ?int $step): void
+    public function save(int $tenantId, int $profileId, int $formId, array $data, ?int $step, array $suggested = []): void
     {
         $json = json_encode($data === [] ? new \stdClass() : $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $stmt = $this->db->prepare(
-            'INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, step, updated_at)
-             VALUES (:tenant_id, :form_id, :profile_id, :data, :step, NOW())
+            'INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, suggested, step, updated_at)
+             VALUES (:tenant_id, :form_id, :profile_id, :data, :suggested, :step, NOW())
              ON CONFLICT (form_id, profile_id)
-             DO UPDATE SET data = excluded.data, step = excluded.step, updated_at = NOW()'
+             DO UPDATE SET data = excluded.data, suggested = excluded.suggested, step = excluded.step, updated_at = NOW()'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId,
             ':form_id' => $formId,
             ':profile_id' => $profileId,
             ':data' => $json === false ? '{}' : $json,
+            ':suggested' => $suggested === [] ? null : (string) json_encode($suggested),
             ':step' => $step,
         ]);
     }
@@ -101,15 +103,17 @@ final class FormDraftRepository
 
     /**
      * @param array<string, mixed> $row
-     * @return array{form_id: int, data: array<string, mixed>|\stdClass, step: int|null, updated_at: string}
+     * @return array{form_id: int, data: array<string, mixed>|\stdClass, suggested: array<string, mixed>|\stdClass, step: int|null, updated_at: string}
      */
     private static function normalize(array $row): array
     {
         $decoded = json_decode((string) ($row['data'] ?? '{}'), true);
+        $suggested = json_decode((string) ($row['suggested'] ?? ''), true);
 
         return [
             'form_id' => (int) $row['form_id'],
             'data' => is_array($decoded) && $decoded !== [] ? $decoded : new \stdClass(),
+            'suggested' => is_array($suggested) && $suggested !== [] ? $suggested : new \stdClass(),
             'step' => $row['step'] === null ? null : (int) $row['step'],
             'updated_at' => (string) $row['updated_at'],
         ];

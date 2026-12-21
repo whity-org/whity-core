@@ -6,9 +6,8 @@
  * A form with one section is one page. A form with several shows one section at a
  * time, with Back and Continue at the foot and Review as the last step, so a long form
  * is never one long page. Up to {@link STEPPER_STEPS_MAX} steps are drawn with the
- * Stepper; a longer form (an ethics application has ten sections) gets a compact "Step
- * 3 of 11" with a progress bar and a menu of its sections instead, because a Stepper
- * that long is a list of every section stacked above the questions (WHIT-943). Which questions are asked comes from {@link fieldVisibility}: a
+ * Stepper; a longer form gets one compact row instead ({@link FillHeader}), because a
+ * Stepper that long is a list of every section stacked above the questions (WHIT-943). Which questions are asked comes from {@link fieldVisibility}: a
  * hidden question is not drawn, not checked and not sent.
  *
  * The server decides what is acceptable. Continue only checks that required questions
@@ -17,25 +16,46 @@
  * one question takes the reader to it.
  */
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Stepper } from '@whity/ui/stepper';
-import { Icon } from '@whity/ui/icon';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@whity/ui/dropdown-menu';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
-  FormField, type Answer, type FileUploader, type FormFieldSpec, type LocalizedText, type ReferenceOption
+  FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
+import { cellId, focusQuestion, hasText, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { contentLanguage, localizedText, localizedTextLanguage, type ContentLanguage } from '@whity/ui/localized-text';
+import { GuidedFill } from '@/components/forms/guided-fill';
+import { SuggestedNote } from '@/components/forms/suggested-answer';
+import {
+  countSuggestions, localToday, settle, touched, type SuggestedMarks, type Suggestions
+} from '@/components/forms/suggestions';
+import { FillHeader, type FillSection, type FindableQuestion, type LeaveForm } from '@/components/forms/fill-header';
+import type { FormVersion } from '@/components/forms/use-guided-test';
+
+/** This browser's choice of the guided way, kept so the next form opens the same way. */
+const GUIDED_CHOICE_KEY = 'whity:forms:guided';
+
+function rememberedGuided(): boolean {
+  try {
+    return window.localStorage.getItem(GUIDED_CHOICE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberGuided(on: boolean) {
+  try {
+    if (on) window.localStorage.setItem(GUIDED_CHOICE_KEY, '1');
+    else window.localStorage.removeItem(GUIDED_CHOICE_KEY);
+  } catch {
+    // A browser that keeps nothing still switches; it just won't remember.
+  }
+}
 
 export interface FormSectionSpec {
   key: string | null;
@@ -69,70 +89,157 @@ export function formContentLanguage(
 /** The Stepper is for 3 to 6 steps (register, 2.6); a longer form gets the compact indicator. */
 const STEPPER_STEPS_MAX = 6;
 
-function hasText(value: unknown): boolean {
-  if (typeof value === 'string') return value.trim() !== '';
+/** The guided way offers to mark the rest of a section Not applicable from this many. */
+const GUIDED_NOT_APPLICABLE_MIN = 3;
 
-  return value !== undefined && value !== null && value !== false;
+/** A step with at least this many questions says how many are answered. */
+export const ANSWERED_COUNT_MIN = 6;
+
+/**
+ * Option values that mean "not applicable", for Mark the rest as Not applicable and
+ * the guided way's icons. `n_a` is the declared one; the rest are what the builder
+ * makes from a choice written "N/A" or "Not applicable", the same words a printout
+ * already treats as not applicable (FormPrintout::NA_WORDS).
+ */
+const NOT_APPLICABLE_VALUES = new Set(['n_a', 'not_applicable', 'na', 'n/a', 'n.a.', 'not applicable', 'لا ينطبق']);
+
+/** Whether an option's value means "not applicable". */
+export function meansNotApplicable(value: string): boolean {
+  return NOT_APPLICABLE_VALUES.has(value.trim().toLowerCase());
 }
 
-function isUnanswered(field: FillableField, value: Answer | undefined): boolean {
-  if (field.field_type === 'checkbox') return value !== true;
-  if (value === undefined) return true;
-  if (typeof value === 'string') return value.trim() === '';
-  // A row with nothing typed in it is dropped by the server, so it can't answer.
-  if (field.field_type === 'repeating') {
-    return !Array.isArray(value) || !(value as TableRow[]).some((row) => Object.values(row).some(hasText));
-  }
-  if (field.field_type === 'signature') {
-    return typeof value !== 'object' || !('name' in value) || !hasText(value.name);
+/** The value of a single choice's "not applicable" option, or null when it has none. */
+export function notApplicableValue(field: FillableField): string | null {
+  if (field.field_type !== 'select' || field.multi_valued) return null;
+  for (const option of field.options) {
+    const value = typeof option === 'string' ? option : String(option.value ?? '');
+    if (meansNotApplicable(value)) return value;
   }
 
-  return Array.isArray(value) && value.length === 0;
+  return null;
+}
+
+const NO_MARKS: SuggestedMarks = {};
+
+/** An answer taken back: an empty list for several choices, or nothing typed. */
+export function clearedAnswer(field: FillableField): Answer {
+  return field.field_type === 'multiselect' || field.multi_valued ? [] : '';
+}
+
+/** A box in focus is never under the bars that stay in place at the top and bottom. */
+export const CLEAR_OF_THE_BARS = '[&_:is(input,textarea,button)]:scroll-mt-24 [&_:is(input,textarea,button)]:scroll-mb-24';
+
+/**
+ * Tells the page's frame that a form is being filled in, so its own bars give way
+ * (globals.css): search has nothing for somebody answering questions. With the row that
+ * holds Finish later, a phone's bottom bar goes too.
+ */
+export function fillingMark(leave: LeaveForm | undefined, headed: boolean) {
+  return leave === undefined ? {} : { 'data-form-filling': headed ? 'full' : 'bar' };
 }
 
 export function FormFill({
   fields,
   sections,
-  answers,
+  answers: given,
   onAnswersChange,
+  suggestions,
+  suggestedMarks = NO_MARKS,
   preferArabic,
   references,
   upload,
+  knownFiles,
   submitLabel,
   submit,
   initialStep = 0,
   onStepChange,
   footer,
+  guidedAvailable = false,
+  version,
+  onVersionChange,
+  onPlaceChange,
+  resuming = false,
+  leave,
+  onAtStart,
 }: {
   fields: FillableField[];
   sections: FormSectionSpec[];
   answers: Record<string, Answer>;
-  onAnswersChange: (answers: Record<string, Answer>) => void;
+  /**
+   * The answers and, where the form suggests any, what became of each suggestion.
+   * `byPerson` is false when they only switched version, with suggestions filled in.
+   */
+  onAnswersChange: (answers: Record<string, Answer>, marks: SuggestedMarks, byPerson: boolean) => void;
+  /** Suggested and quick answers in the guided way (WHIT-1710). */
+  suggestions?: Suggestions;
+  suggestedMarks?: SuggestedMarks;
   preferArabic: boolean;
   references?: Partial<Record<string, ReferenceOption[]>>;
   upload?: FileUploader;
+  /** Names and sizes of attached files, by reference, such as a draft's (WHIT-1684). */
+  knownFiles?: KnownFiles;
   submitLabel: string;
   /** Sends the answers. Resolves with a refusal, or null once the server has them. */
-  submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null>;
+  submit: (answers: Record<string, Answer>, suggested?: { kept: number; changed: number }) => Promise<RefusalBody | null>;
   /** The step to open on, when somebody is carrying on from a draft. */
   initialStep?: number;
   onStepChange?: (step: number) => void;
   /** Beside the buttons: "Draft saved at 10:42". */
   footer?: React.ReactNode;
+  /** The guided way is offered beside the normal form (WHIT-1688). */
+  guidedAvailable?: boolean;
+  /**
+   * The version to open in, when the server decided (WHIT-1707): a test, or what this
+   * person last switched to. Without it, this browser's own choice.
+   */
+  version?: FormVersion | null;
+  onVersionChange?: (version: FormVersion) => void;
+  /** Where they are, in either version: the section's key, or the last step. Keep it stable. */
+  onPlaceChange?: (section: string | null, review: boolean) => void;
+  /** They are carrying on, so the guided way opens at the first question left to answer. */
+  resuming?: boolean;
+  /** Where "Finish later" goes. With it, the page's own bars make room for the form. */
+  leave?: LeaveForm;
+  /** Whether they are at the form's start, where its title and description show. Keep it stable. */
+  onAtStart?: (atStart: boolean) => void;
 }) {
   const t = useTranslation('forms');
   const refusalMessage = useRefusalMessage();
+  // The answers as they are now: an upload that finishes late mustn't put back the
+  // answers from when it started.
+  const latest = useRef({ answers: given, marks: suggestedMarks });
   const top = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const [stepIndex, setStepIndex] = useState(initialStep);
-  // The furthest step reached, so the sections menu can go back to any of them.
-  const [reached, setReached] = useState(initialStep);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Where in a question to land: the empty cell of a table row, by question.
+  const errorTargets = useRef<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Set when Continue or Send was blocked, so the summary lists what is missing.
+  const [blocked, setBlocked] = useState(false);
+  // The questions the last Mark the rest as Not applicable filled, for Undo.
+  const [markedNotApplicable, setMarkedNotApplicable] = useState<string[]>([]);
+  // The guided way (WHIT-1688): the same answers drawn one question at a time.
+  const [guided, setGuided] = useState(() => guidedAvailable && (version != null ? version === 'guided' : rememberedGuided()));
+  const [switchedHere, setSwitchedHere] = useState(false);
+  // A form with one section has no review step of its own, but the guided way does.
+  const [guidedReview, setGuidedReview] = useState(false);
 
   const ordered = useMemo(() => fields.slice().sort((a, b) => a.position - b.position), [fields]);
+  // Suggestions are worked out as the form is drawn: an untouched one follows the answers
+  // it depends on, and opening a form changes nothing the person would have to save.
+  const [today] = useState(() => localToday());
+  const guiding = guidedAvailable && guided;
+  const settled = useMemo(
+    () => settle(ordered, suggestions, given, suggestedMarks, { today, starting: guiding }),
+    [ordered, suggestions, given, suggestedMarks, today, guiding]
+  );
+  const { answers, marks } = settled;
+  useLayoutEffect(() => {
+    latest.current = settled;
+  }, [settled]);
   const asked = useMemo(() => {
     const visibility = fieldVisibility(ordered, answers);
 
@@ -164,54 +271,111 @@ export function FormFill({
   const current = Math.min(stepIndex, stepped ? reviewIndex : 0);
   const onReview = stepped && current === reviewIndex;
 
+  // A long form's sections, or the choice of version, take the one row at the top.
+  const compact = stepped && steps.length + 1 > STEPPER_STEPS_MAX;
+  const headed = compact || guidedAvailable;
+
+  useLayoutEffect(() => {
+    if (!guided) onAtStart?.(current === 0);
+  }, [guided, current, onAtStart]);
+
+  const placeKey = steps[stepped ? current : 0]?.section.key ?? null;
+  const placeReview = onReview || (guided && guidedReview);
+  useEffect(() => {
+    onPlaceChange?.(placeKey, placeReview);
+  }, [onPlaceChange, placeKey, placeReview]);
+
+  /** Hands the page new answers, with every untouched suggestion worked out from them. */
+  function change(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson = true) {
+    latest.current = settle(ordered, suggestions, next, nextMarks, { today, starting: guiding });
+    onAnswersChange(latest.current.answers, latest.current.marks, byPerson);
+  }
+
+  function answerQuestion(fieldKey: string, value: Answer) {
+    change({ ...latest.current.answers, [fieldKey]: value }, touched(suggestions, latest.current, fieldKey, value));
+    if (fieldErrors[fieldKey] !== undefined) {
+      setFieldErrors((errors) => {
+        const rest = { ...errors };
+        delete rest[fieldKey];
+
+        return rest;
+      });
+    }
+  }
+
+  function switchVersion(to: FormVersion) {
+    // What was suggested goes with them to the normal form, still marked as suggested.
+    if (to === 'normal' && Object.values(marks).includes('filled')) change(answers, marks, false);
+    rememberGuided(to === 'guided');
+    onVersionChange?.(to);
+    setSwitchedHere(true);
+    setGuidedReview(false);
+    setGuided(to === 'guided');
+  }
+
+  /** The question the guided way opens on: the first unanswered one of this step, or null for the last screen. */
+  function openingQuestion(): string | null {
+    if (onReview) return null;
+    const here = stepped ? (steps[current]?.fields ?? []) : asked;
+    const unanswered = resuming || switchedHere ? here.find((field) => isUnanswered(field, answers[field.field_key])) : undefined;
+
+    return (unanswered ?? here[0])?.field_key ?? null;
+  }
+
   function labelOf(fieldKey: string): string {
     const field = ordered.find((candidate) => candidate.field_key === fieldKey);
 
     return (field !== undefined ? localizedText(field.label, preferArabic ? 'ar' : 'en') : '') || fieldKey;
   }
 
+  const check = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en', suggestions);
+
   function stepTitle(section: FormSectionSpec, index: number): string {
     return localizedText(section.title, preferArabic ? 'ar' : 'en') || t('step.untitled', 'Part {number}', { number: index + 1 });
   }
 
-  function goTo(index: number) {
+  /** Opens a step. With `focusKey`, that question takes focus instead of the heading. */
+  function goTo(index: number, focusKey?: string) {
     setStepIndex(index);
-    setReached((was) => Math.max(was, index));
     onStepChange?.(index);
     setFormError(null);
-    top.current?.scrollIntoView?.({ block: 'start' });
-    // The new step's heading takes focus, so a screen reader starts at its title.
-    requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
+    setMarkedNotApplicable([]);
+    if (focusKey !== undefined) {
+      requestAnimationFrame(() => focusQuestion(focusKey, errorTargets.current[focusKey]));
+
+      return;
+    }
+    setBlocked(false);
+    requestAnimationFrame(() => {
+      top.current?.scrollIntoView?.({ block: 'start' });
+      // The new step's heading takes focus, so a screen reader starts at its title.
+      heading.current?.focus({ preventScroll: true });
+    });
   }
 
-  /** From the sections menu: back freely, forward only past a complete step. */
-  function jumpTo(index: number) {
-    if (index > current) {
-      const errors = requiredErrors(steps[current]?.fields ?? []);
-      setFieldErrors(errors);
-      if (Object.keys(errors).length > 0) return;
-    }
-    goTo(index);
+  /** Blocked on this step: the summary appears and the first missing question takes focus. */
+  function showBlocked(toCheck: FillableField[], errors: Record<string, string>) {
+    setBlocked(true);
+    const first = toCheck.find((field) => errors[field.field_key] !== undefined);
+    if (first !== undefined) requestAnimationFrame(() => focusQuestion(first.field_key, errorTargets.current[first.field_key]));
   }
 
   function requiredErrors(toCheck: FillableField[]): Record<string, string> {
-    const errors: Record<string, string> = {};
-    for (const field of toCheck) {
-      if (field.is_required && isUnanswered(field, answers[field.field_key])) {
-        errors[field.field_key] =
-          field.field_type === 'checkbox'
-            ? t('refusal.mustBeTicked', '{label} must be ticked.', { label: labelOf(field.field_key) })
-            : t('refusal.required', '{label} is required.', { label: labelOf(field.field_key) });
-      }
-    }
+    const { errors, targets } = check(toCheck, answers);
+    errorTargets.current = targets;
 
     return errors;
   }
 
   function handleContinue() {
-    const errors = requiredErrors(steps[current]?.fields ?? []);
+    const toCheck = steps[current]?.fields ?? [];
+    const errors = requiredErrors(toCheck);
     setFieldErrors(errors);
-    if (Object.keys(errors).length === 0) goTo(current + 1);
+    if (Object.keys(errors).length === 0) {
+      goTo(current + 1);
+    } else {
+      showBlocked(toCheck, errors);
+    }
   }
 
   async function handleSubmit() {
@@ -219,25 +383,34 @@ export function FormFill({
 
     const errors = requiredErrors(asked);
     setFieldErrors(errors);
-    const firstMissing = steps.findIndex((step) => step.fields.some((field) => errors[field.field_key] !== undefined));
-    if (firstMissing >= 0) {
-      goTo(firstMissing);
+    if (!stepped) {
+      if (Object.keys(errors).length > 0) {
+        showBlocked(asked, errors);
 
-      return;
+        return;
+      }
+    } else {
+      const firstMissing = steps.findIndex((step) => step.fields.some((field) => errors[field.field_key] !== undefined));
+      if (firstMissing >= 0) {
+        const firstKey = steps[firstMissing].fields.find((field) => errors[field.field_key] !== undefined)?.field_key;
+        setBlocked(true);
+        goTo(firstMissing, firstKey);
+
+        return;
+      }
     }
 
     setSubmitting(true);
+    setBlocked(false);
     setFormError(null);
     try {
       // Only what was asked: the server would drop the rest, but an answer somebody
       // typed before changing their mind should not leave this browser.
-      const refusal = await submit(
-        Object.fromEntries(
-          asked.flatMap((field) =>
-            answers[field.field_key] === undefined ? [] : [[field.field_key, answers[field.field_key]]]
-          )
-        )
+      const toSend = Object.fromEntries(
+        asked.flatMap((field) => (answers[field.field_key] === undefined ? [] : [[field.field_key, answers[field.field_key]]]))
       );
+      const suggested = countSuggestions(asked, marks);
+      const refusal = await (suggested === undefined ? submit(toSend) : submit(toSend, suggested));
       if (refusal === null) return;
 
       const message = refusalMessage(
@@ -248,8 +421,28 @@ export function FormFill({
       const refusedKey = refusal.details?.field_key;
       const refusedStep = refusedKey === undefined ? -1 : steps.findIndex((step) => step.fields.some((field) => field.field_key === refusedKey));
       if (refusedKey !== undefined && refusedStep >= 0) {
-        setFieldErrors({ [refusedKey]: message });
-        goTo(refusedStep);
+        // A refusal about one cell of a table row lands on that cell.
+        const params = refusal.details?.params;
+        const inRow = typeof params?.row === 'number' && typeof params.column === 'string';
+        errorTargets.current = inRow ? { [refusedKey]: cellId(refusedKey, Number(params.row) - 1, String(params.column)) } : {};
+        const column = inRow
+          ? (byKey.get(refusedKey)?.validation?.columns ?? []).find((candidate) => candidate.key === params.column)
+          : undefined;
+        setFieldErrors({
+          [refusedKey]:
+            inRow && refusal.details?.reason === 'required'
+              ? t('fill.rowCellRequired', '{label}, row {row}: {column} is required.', {
+                  label: labelOf(refusedKey),
+                  row: Number(params.row),
+                  column: (column !== undefined ? localizedText(column.label, preferArabic ? 'ar' : 'en') : '') || String(params.column),
+                })
+              : message,
+        });
+        if (stepped) {
+          goTo(refusedStep, refusedKey);
+        } else {
+          requestAnimationFrame(() => focusQuestion(refusedKey, errorTargets.current[refusedKey]));
+        }
       } else {
         setFormError(message);
       }
@@ -260,14 +453,140 @@ export function FormFill({
     }
   }
 
+  /** What All sections lists, and what Find a question looks through. */
+  const find = {
+    sections: steps.map(
+      (step, index): FillSection => ({
+        title: stepTitle(step.section, index),
+        done:
+          step.fields.some((field) => !isUnanswered(field, answers[field.field_key])) &&
+          step.fields.every((field) => !field.is_required || !isUnanswered(field, answers[field.field_key])),
+      })
+    ),
+    questions: steps.flatMap((step, index) =>
+      step.fields.map(
+        (field): FindableQuestion => ({
+          key: field.field_key,
+          label: labelOf(field.field_key),
+          section: index,
+          answered: !isUnanswered(field, answers[field.field_key]),
+        })
+      )
+    ),
+  };
+
   const visibleFields = stepped ? (steps[current]?.fields ?? []) : asked;
   const section = stepped ? steps[current]?.section : undefined;
   const sectionDescription = localizedText(section?.description, preferArabic ? 'ar' : 'en');
 
+  // What is missing on this step, in the order it is asked.
+  const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
+  const showSummary = blocked && missingHere.length > 0;
+  const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
+  // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
+  const notApplicableHere = onReview
+    ? []
+    : visibleFields.flatMap((field) => {
+        const value = notApplicableValue(field);
+
+        return value !== null && isUnanswered(field, answers[field.field_key]) ? [{ key: field.field_key, value }] : [];
+      });
+
+  function markRestNotApplicable() {
+    if (notApplicableHere.length === 0) return;
+    const next = { ...answers };
+    let nextMarks = marks;
+    for (const entry of notApplicableHere) {
+      next[entry.key] = entry.value;
+      nextMarks = touched(suggestions, { answers, marks: nextMarks }, entry.key, entry.value);
+    }
+    change(next, nextMarks);
+    setMarkedNotApplicable(notApplicableHere.map((entry) => entry.key));
+    setFieldErrors((errors) => {
+      const rest = { ...errors };
+      for (const entry of notApplicableHere) delete rest[entry.key];
+
+      return rest;
+    });
+  }
+
+  /** Takes back only what the action filled and nobody has changed since. */
+  function undoNotApplicable() {
+    const next = { ...answers };
+    for (const key of markedNotApplicable) {
+      const field = byKey.get(key);
+      if (field !== undefined && answers[key] === notApplicableValue(field)) delete next[key];
+    }
+    change(next, marks);
+    setMarkedNotApplicable([]);
+  }
+
+  /** Mark the rest as Not applicable, or Undo once it is done. */
+  const notApplicableTools =
+    markedNotApplicable.length > 0 ? (
+      <p className="flex flex-wrap items-center gap-2 text-sm" role="status">
+        <span className="text-muted-foreground">
+          {t('fill.markedNotApplicable', '{count} marked Not applicable.', { count: markedNotApplicable.length })}
+        </span>
+        <Button type="button" variant="ghost" size="sm" onClick={undoNotApplicable}>
+          {t('fill.undo', 'Undo')}
+        </Button>
+      </p>
+    ) : notApplicableHere.length > 0 ? (
+      <Button type="button" variant="outline" size="sm" onClick={markRestNotApplicable}>
+        {t('fill.markRestNotApplicable', 'Mark the rest as Not applicable ({count})', { count: notApplicableHere.length })}
+      </Button>
+    ) : null;
+
+  if (guidedAvailable && guided) {
+    return (
+      <GuidedFill
+        fields={fields}
+        sections={sections}
+        steps={steps}
+        find={find}
+        leave={leave}
+        onAtStart={onAtStart}
+        answers={answers}
+        onAnswer={answerQuestion}
+        suggestions={suggestions}
+        marks={marks}
+        today={today}
+        preferArabic={preferArabic}
+        references={references}
+        upload={upload}
+        knownFiles={knownFiles}
+        notApplicableTools={notApplicableHere.length >= GUIDED_NOT_APPLICABLE_MIN || markedNotApplicable.length > 0 ? notApplicableTools : null}
+        submitLabel={submitLabel}
+        submit={submit}
+        initialFieldKey={openingQuestion()}
+        focusOnOpen={switchedHere}
+        footer={footer}
+        onPlaceChange={(sectionKey, review) => {
+          setGuidedReview(review);
+          const at = review ? reviewIndex : steps.findIndex((step) => step.section.key === sectionKey);
+          if (stepped && at >= 0 && at !== current) {
+            setStepIndex(at);
+            setMarkedNotApplicable([]);
+            onStepChange?.(at);
+          }
+        }}
+        onExit={(fieldKey) => {
+          switchVersion('normal');
+          setFieldErrors({});
+          setBlocked(false);
+          const at = fieldKey === null ? reviewIndex : steps.findIndex((step) => step.fields.some((f) => f.field_key === fieldKey));
+          goTo(stepped ? (at >= 0 ? at : 0) : 0, fieldKey ?? undefined);
+        }}
+      />
+    );
+  }
+
   return (
     <form
       noValidate
-      className="space-y-6"
+      {...fillingMark(leave, headed)}
+      className={`space-y-6 ${CLEAR_OF_THE_BARS}`}
       onSubmit={(event) => {
         event.preventDefault();
         if (stepped && !onReview) {
@@ -277,14 +596,23 @@ export function FormFill({
         }
       }}
     >
-      <div ref={top} />
+      {/* Clear of the page's own bar, which stays at the top while the form scrolls. */}
+      <div ref={top} className="mb-0 scroll-mt-(--shell-top,0px)" />
 
-      {stepped && steps.length + 1 > STEPPER_STEPS_MAX && (
-        <StepProgress
+      {headed && (
+        <FillHeader
+          words={compact ? t('step.of', 'Step {number} of {total}', { number: current + 1, total: steps.length + 1 }) : ''}
+          shortWords={t('step.ofShort', '{number} of {total}', { number: current + 1, total: steps.length + 1 })}
+          at={current}
+          total={stepped ? steps.length + 1 : 1}
+          sections={stepped ? [...find.sections, { title: t('step.review', 'Review'), done: false }] : []}
           current={current}
-          reached={reached}
-          labels={[...steps.map((step, index) => stepTitle(step.section, index)), t('step.review', 'Review')]}
-          onJump={jumpTo}
+          questions={find.questions}
+          onSection={(index) => goTo(index)}
+          onQuestion={(key) => goTo(stepped ? steps.findIndex((step) => step.fields.some((field) => field.field_key === key)) : 0, key)}
+          leave={leave}
+          version={guidedAvailable ? 'normal' : undefined}
+          onSwitch={() => switchVersion('guided')}
         />
       )}
 
@@ -326,7 +654,10 @@ export function FormFill({
                   <div key={field.field_key}>
                     <dt className="text-sm text-muted-foreground">{labelOf(field.field_key)}</dt>
                     <dd className="text-sm">
-                      <ReviewAnswer field={field} value={answers[field.field_key]} preferArabic={preferArabic} references={references} />
+                      <ReviewAnswer field={field} value={answers[field.field_key]} preferArabic={preferArabic} references={references} knownFiles={knownFiles} />
+                      {marks[field.field_key] === 'filled' && (
+                        <span className="block text-muted-foreground">{t('suggest.note', 'Suggested, change it if needed')}</span>
+                      )}
                     </dd>
                   </div>
                 ))}
@@ -337,26 +668,39 @@ export function FormFill({
       ) : (
         <>
           {stepped && sectionDescription !== '' && <p className="text-sm text-muted-foreground">{sectionDescription}</p>}
+          {(visibleFields.length >= ANSWERED_COUNT_MIN || notApplicableHere.length > 0 || markedNotApplicable.length > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              {visibleFields.length >= ANSWERED_COUNT_MIN ? (
+                <p className="text-sm text-muted-foreground" aria-live="polite" data-testid="answered-count">
+                  {t('fill.answeredCount', '{answered} of {total} answered', { answered: answeredHere, total: visibleFields.length })}
+                </p>
+              ) : (
+                <span />
+              )}
+              {notApplicableTools}
+            </div>
+          )}
           {visibleFields.map((field) => (
-            <div key={field.field_key} className="space-y-1.5">
+            <div key={field.field_key} id={`question-${field.field_key}`} tabIndex={-1} className="space-y-1.5 outline-none">
               <FormField
                 field={field}
                 value={answers[field.field_key]}
                 preferArabic={preferArabic}
                 references={references}
                 upload={upload}
-                onChange={(value) => {
-                  onAnswersChange({ ...answers, [field.field_key]: value });
-                  if (fieldErrors[field.field_key] !== undefined) {
-                    setFieldErrors((errors) => {
-                      const rest = { ...errors };
-                      delete rest[field.field_key];
-
-                      return rest;
-                    });
-                  }
-                }}
+                knownFiles={knownFiles}
+                onChange={(value) => answerQuestion(field.field_key, value)}
               />
+              {/* Only on what the guided way filled in before they switched here. */}
+              {marks[field.field_key] === 'filled' && (
+                <SuggestedNote
+                  label={labelOf(field.field_key)}
+                  onClear={() => {
+                    answerQuestion(field.field_key, clearedAnswer(field));
+                    requestAnimationFrame(() => focusQuestion(field.field_key));
+                  }}
+                />
+              )}
               {fieldErrors[field.field_key] !== undefined && (
                 <p className="text-sm text-destructive" role="alert">
                   {fieldErrors[field.field_key]}
@@ -365,6 +709,34 @@ export function FormFill({
             </div>
           ))}
         </>
+      )}
+
+      {showSummary && (
+        // Not an alert itself: focus moves to the first missing question, whose own
+        // message is the alert, so a screen reader hears it once.
+        <div
+          className="space-y-2 rounded-xl border border-destructive/40 bg-card p-3 text-sm shadow-2xs"
+          data-testid="missing-summary"
+        >
+          <p className="font-medium text-destructive">
+            {missingHere.length === 1
+              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
+              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+          </p>
+          <ul className="space-y-1">
+            {missingHere.map((field) => (
+              <li key={field.field_key}>
+                <button
+                  type="button"
+                  className="text-start text-sm underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  onClick={() => focusQuestion(field.field_key, errorTargets.current[field.field_key])}
+                >
+                  {labelOf(field.field_key)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {formError !== null && (
@@ -392,83 +764,29 @@ export function FormFill({
   );
 }
 
-/**
- * Where somebody is in a long form: "Step 3 of 11", a bar, and a menu of every
- * section. Sections already reached can be opened again from the menu; the rest wait
- * until Continue gets there.
- */
-function StepProgress({
-  current,
-  reached,
-  labels,
-  onJump,
-}: {
-  current: number;
-  reached: number;
-  labels: string[];
-  onJump: (index: number) => void;
-}) {
-  const t = useTranslation('forms');
-  const total = labels.length;
-
-  return (
-    <nav aria-label={t('step.label', 'Steps of this form')} className="grid gap-2" data-testid="step-progress">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <p className="text-sm text-muted-foreground">
-          {t('step.of', 'Step {number} of {total}', { number: current + 1, total })}
-        </p>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="outline" size="sm">
-              {t('step.all', 'All sections')}
-              <Icon name="chevron-down" size={16} aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-[min(28rem,70dvh)] overflow-y-auto">
-            {labels.map((label, index) => (
-              <DropdownMenuItem
-                key={`${index}-${label}`}
-                disabled={index > reached}
-                aria-current={index === current ? 'step' : undefined}
-                className={index === current ? 'font-semibold' : undefined}
-                onSelect={() => {
-                  if (index !== current) onJump(index);
-                }}
-              >
-                <span className="w-6 flex-none tabular-nums text-muted-foreground">{index + 1}</span>
-                <span className="min-w-0 flex-1">{label}</span>
-                {index < reached && index !== current && (
-                  <>
-                    <Icon name="check" size={16} className="text-primary" aria-hidden />
-                    <span className="sr-only">{t('step.done', 'Done')}</span>
-                  </>
-                )}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${((current + 1) / total) * 100}%` }} />
-      </div>
-    </nav>
-  );
-}
-
-function ReviewAnswer({
+export function ReviewAnswer({
   field,
   value,
   preferArabic,
   references,
+  knownFiles,
 }: {
   field: FillableField;
   value: Answer | undefined;
   preferArabic: boolean;
   references?: Partial<Record<string, ReferenceOption[]>>;
+  knownFiles?: KnownFiles;
 }) {
   const t = useTranslation('forms');
   const { date } = useDateDisplay();
   const nothing = <span className="text-muted-foreground">{t('review.noAnswer', 'No answer')}</span>;
+
+  /** A stored choice as the person picked it, never the value kept for it. */
+  function choiceLabel(options: FillableField['options'], one: string): string {
+    const chosen = options.find((option) => typeof option !== 'string' && option.value === one);
+
+    return (chosen !== undefined && typeof chosen !== 'string' ? localizedText(chosen.label, preferArabic ? 'ar' : 'en') : '') || one;
+  }
 
   if (field.field_type === 'checkbox') {
     return <>{value === true ? t('field.yes', 'Yes') : t('review.no', 'No')}</>;
@@ -477,8 +795,13 @@ function ReviewAnswer({
   if (field.field_type === 'date' && typeof value === 'string' && value.trim() !== '') {
     return <>{date(value) ?? '—'}</>;
   }
-  // The answer is an opaque reference, and the question itself shows the file's name.
   if (field.field_type === 'file') {
+    // The answer is an opaque reference, so the files are named when they are known here.
+    const names = (Array.isArray(value) ? (value as string[]) : [String(value)]).flatMap((one) => knownFiles?.[one]?.filename ?? []);
+    if (names.length > 0 && names.length === (Array.isArray(value) ? value.length : 1)) {
+      return <bdi className="break-words">{names.join(', ')}</bdi>;
+    }
+
     return Array.isArray(value)
       ? <>{t('review.attachedCount', '{count} attached', { count: value.length })}</>
       : <>{t('review.attached', 'Attached')}</>;
@@ -506,7 +829,7 @@ function ReviewAnswer({
                     ? (date(cell) ?? '—')
                     : column.type === 'profile_ref'
                       ? (references?.profile_ref?.find((option) => option.value === String(cell))?.label ?? String(cell))
-                      : String(cell);
+                      : choiceLabel(column.options ?? [], String(cell));
 
                 return `${label}: ${cell === true ? t('field.yes', 'Yes') : shown}`;
               })
@@ -517,17 +840,8 @@ function ReviewAnswer({
     );
   }
 
-  const optionText = (one: string): string => {
-    for (const option of field.options) {
-      if (typeof option === 'string') {
-        if (option === one) return option;
-      } else if (option.value === one) {
-        return localizedText(option.label, preferArabic ? 'ar' : 'en') || one;
-      }
-    }
-
-    return references?.[field.field_type]?.find((option) => option.value === one)?.label ?? one;
-  };
+  const optionText = (one: string): string =>
+    references?.[field.field_type]?.find((option) => option.value === one)?.label ?? choiceLabel(field.options, one);
 
   if (Array.isArray(value)) return <>{(value as string[]).map(optionText).join(', ')}</>;
 

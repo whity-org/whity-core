@@ -146,6 +146,7 @@ final class WorkerDocumentParts
                     new LetterheadLogo($this->settings, $storage),
                     new DocumentThemeRepository($this->pdo),
                     new WorkspaceName($this->pdo),
+                    new EntitlementService(new TenantEntitlementRepository($this->pdo)),
                 ),
                 new DocumentSourceVersionRepository($this->pdo),
                 $this->issuer(),
