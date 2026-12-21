@@ -7470,6 +7470,11 @@ final class CoreApiSchemas
                 'inputs' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteStepInput')],
                 // WHIT-1018: the subject's people questions whose answers this step leaves out.
                 'exclude_named_in' => ['type' => 'array', 'items' => ['type' => 'string']],
+                // WHIT-1712: whose opinion a person holding this may ask, how long it is
+                // given, and whether the first person to act settles it for everybody.
+                'opinion_role_id' => self::int(true),
+                'opinion_days' => ['type' => 'integer'],
+                'first_act_closes' => self::bool(),
                 // #1037. HOW MANY TIMES A REJECTION HAS SENT THE DOCUMENT BACK
                 // FROM HERE. A backwards reject edge - "to the author, to fix" -
                 // is the most common approval design there is, and nothing
@@ -7618,6 +7623,11 @@ final class CoreApiSchemas
                         'inputs' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteStepInput'), 'maxItems' => 5],
                         // WHIT-1018.
                         'exclude_named_in' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 10, 'description' => "The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this step leaves out: not asked, not counted in the quorum, not printed among the approvals."],
+                        // WHIT-1712: whose opinion a person holding this may ask, how long it is
+                        // given, and whether the first person to act settles it for everybody.
+                        'opinion_role_id' => self::int(true),
+                        'opinion_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
+                        'first_act_closes' => self::bool(),
                         // WHIT-922: `sign` makes the step a signing step, answered
                         // by signing or declining. Its quorum is `all` (the
                         // default) or `any`; it takes no edges.
@@ -9479,6 +9489,11 @@ final class CoreApiSchemas
                 'inputs' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteStepInput'), 'maxItems' => 5],
                 // WHIT-1018: people named in these questions are left out at this stage.
                 'exclude_named_in' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 10, 'description' => "The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this stage leaves out: not asked, not counted in the quorum, not printed among the approvals."],
+                // WHIT-1712: whose opinion a person holding this may ask, how long it is
+                // given, and whether the first person to act settles it for everybody.
+                'opinion_role_id' => self::int(true),
+                'opinion_days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
+                'first_act_closes' => self::bool(),
                 'canvas_x' => self::int(),
                 'canvas_y' => self::int(),
                 // NOT in the required list, unlike `DocumentRouteStep` above.
@@ -11707,7 +11722,65 @@ final class CoreApiSchemas
                     ],
                 ]],
                 'people' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Display names by profile id, for the people on these routes.'],
-            ], ['subject', 'routes', 'people'])),
+                // WHIT-1712.
+                'my_opinions' => ['type' => 'array', 'items' => SchemaBuilder::ref('MyRouteOpinion'), 'description' => 'What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people.'],
+            ], ['subject', 'routes', 'people', 'my_opinions'])),
+            // WHIT-1712: opinions a coordinator asks for.
+            'MyRouteOpinion' => self::object([
+                'id' => self::int(),
+                'route_id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'answered']],
+                'requested_by' => self::str() + ['description' => 'The name of whoever asked.'],
+                'requested_at' => self::str(),
+                'message' => self::str(true),
+                'due_at' => self::str(),
+                'late' => self::bool(),
+                'answered_at' => self::str(true),
+                'text' => self::str(true),
+            ], ['id', 'route_id', 'status', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'answered_at', 'text']),
+            'RouteOpinionPerson' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
+            'RouteOpinion' => self::object([
+                'id' => self::int(),
+                'reviewer' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
+                'requested_by' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
+                'requested_at' => self::str(),
+                'message' => self::str(true),
+                'due_at' => self::str(),
+                'late' => self::bool(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'answered', 'cancelled', 'moved_on'], 'description' => '`moved_on`: the submission left the step before an answer came.'],
+                'answered_at' => self::str(true),
+                'subject_version' => self::int(true) + ['description' => 'The version of the submission the reviewer had read.'],
+                'used' => self::bool() + ['description' => 'It went into an earlier send-back, so its note no longer changes.'],
+                'can_cancel' => self::bool(),
+                'can_decide' => self::bool(),
+                'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed'], 'nullable' => true],
+                'text' => self::str(true) + ['description' => 'The note as it stands; null when removed or not answered.'],
+                'history' => ['type' => 'array', 'description' => 'The original first, then every choice made about it. Entries are only ever added.', 'items' => self::object([
+                    'kind' => ['type' => 'string', 'enum' => ['original', 'kept', 'edited', 'removed']],
+                    'text' => self::str(true),
+                    'by' => SchemaBuilder::ref('RouteOpinionPerson') + ['nullable' => true],
+                    'at' => self::str(),
+                ], ['kind', 'text', 'by', 'at'])],
+            ], ['id', 'reviewer', 'requested_by', 'requested_at', 'message', 'due_at', 'late', 'status', 'answered_at', 'subject_version', 'used', 'can_cancel', 'can_decide', 'decision', 'text', 'history']),
+            'RouteOpinionsResponse' => self::dataEnvelope(self::object([
+                'can_ask' => self::bool(),
+                'default_days' => self::int(),
+                'reviewers' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteOpinionPerson'), 'description' => 'Who may be asked now.'],
+                'opinions' => ['type' => 'array', 'items' => SchemaBuilder::ref('RouteOpinion')],
+                'undecided' => self::int() + ['description' => 'Answered opinions nobody kept, edited or removed yet.'],
+                'note' => self::str() + ['description' => 'The kept notes joined, to start the note to the applicant from.'],
+            ], ['can_ask', 'default_days', 'reviewers', 'opinions', 'undecided', 'note'])),
+            'RouteOpinionAskRequest' => self::object([
+                'reviewers' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 20],
+                'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90, 'description' => "Days to answer in. The step's own number when absent."],
+                'message' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true],
+            ], ['reviewers']),
+            'RouteOpinionAnswerRequest' => self::object(['text' => ['type' => 'string', 'maxLength' => 4000]], ['text']),
+            'RouteOpinionNoteRequest' => self::object([
+                'decision' => ['type' => 'string', 'enum' => ['kept', 'edited', 'removed']],
+                'text' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true, 'description' => 'The new wording, with `edited`.'],
+            ], ['decision']),
+            'RouteOpinionDoneResponse' => self::dataEnvelope(self::object(['ok' => self::bool()], ['ok'])),
             // WHIT-921: what a route's finalise step did.
             'RouteFinalisation' => self::object([
                 'step_id' => self::int(),
@@ -19892,6 +19965,90 @@ final class CoreApiSchemas
                         201 => self::jsonResponse('The appended trail event', 'DocumentRouteActionResponse'),
                         404 => self::errorResponse('Route not found, or not visible to the caller'),
                         422 => self::errorResponse('The act is not available to the caller on this route'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-1712. Opinions on a form submission while it is on a step.
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/opinions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The opinions asked for on a route',
+                    'description' => 'For people who hold or held a step that collects opinions (`opinion_role_id`). '
+                        . 'Everybody else gets a 404, the person who sent the form and the reviewers included: '
+                        . 'a reviewer reads their own with the submission (`my_opinions` on GET /api/routes).',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('What was asked and answered', 'RouteOpinionsResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/opinions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Ask people for an opinion',
+                    'description' => 'By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionAskRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('What was asked and answered', 'RouteOpinionsResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        422 => self::errorResponse('Somebody who cannot be asked, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-opinions/{id:\d+}/cancel',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take a request for an opinion back',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Taken back', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        422 => self::errorResponse('It already ended, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-opinions/{id:\d+}/note',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Keep, edit or remove an opinion\'s note',
+                    'description' => 'The original stays. Each choice is added beside it with who made it and when, and the newest one counts.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionNoteRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Recorded', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not for the caller'),
+                        422 => self::errorResponse('Nothing answered yet, used already, or the step is no longer theirs'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-opinions/{id:\d+}/answer',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Send your opinion',
+                    'description' => 'By the person who was asked, once. Only the people handling the submission read it.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteOpinionAnswerRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Sent', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not a request the caller was sent'),
+                        422 => self::errorResponse('No text, or it is no longer waiting for an opinion'),
                     ] + self::authErrors(),
                 ],
             ],

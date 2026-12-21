@@ -51,6 +51,14 @@ final class FormPrintoutsApiHandler
          * @var (\Closure(Request, int): bool)|null
          */
         private readonly ?\Closure $mayReadResponses = null,
+        /**
+         * WHIT-1712: whether the caller reads a response only because they were
+         * asked for an opinion. Its printout carries what the office recorded,
+         * which is not for them.
+         *
+         * @var (\Closure(Request, int, int): bool)|null
+         */
+        private readonly ?\Closure $isOnlyReviewer = null,
     ) {
     }
 
@@ -60,6 +68,9 @@ final class FormPrintoutsApiHandler
         $tenantId = TenantContext::getTenantId();
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 403);
+        }
+        if ($this->isOnlyReviewer !== null && ($this->isOnlyReviewer)($request, $tenantId, (int) ($params['id'] ?? 0))) {
+            return Response::error('Submission not found', 404);
         }
         $lang = self::query($request)['lang'] ?? null;
         $payload = $this->printouts->payload($tenantId, (int) ($params['id'] ?? 0), [

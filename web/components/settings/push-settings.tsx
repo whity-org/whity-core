@@ -119,6 +119,17 @@ export function PushSettings() {
       label: t('settings.push.kind.delivered', 'Documents sent to you'),
     },
     {
+      id: 'documents-opinions',
+      types: [
+        'document.opinion.requested',
+        'document.opinion.reminder',
+        'document.opinion.cancelled',
+        'document.opinion.answered',
+        'document.opinion.late',
+      ],
+      label: t('settings.push.kind.opinions', 'Opinions you are asked for or waiting for'),
+    },
+    {
       id: 'mentions',
       types: ['document.comment.mention'],
       label: t('settings.push.kind.mention', 'Mentions in comments'),

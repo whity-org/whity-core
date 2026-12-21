@@ -11,6 +11,7 @@ use Whity\Core\Document\Routing\RouteSatisfaction;
 use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepInputs;
 use Whity\Core\Document\Routing\RouteStepKind;
+use Whity\Core\Document\Routing\RouteStepOpinions;
 
 /**
  * Data-access for the three route-TEMPLATE tables (#1027, migration 120).
@@ -190,7 +191,7 @@ final class RouteTemplateRepository
         $stmt = $this->db->prepare(
             'SELECT id, tenant_id, template_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, allow_send_back, kind, final_template_id,
-                    inputs, exclude_named_in, canvas_x, canvas_y
+                    inputs, exclude_named_in, opinion_role_id, opinion_days, first_act_closes, canvas_x, canvas_y
                FROM document_route_template_steps
               WHERE tenant_id = :tenant_id AND template_id = :template_id
               ORDER BY position ASC'
@@ -317,7 +318,7 @@ final class RouteTemplateRepository
      * refused BEFORE this is reached — {@see RouteTemplateGraph::validate()} is
      * where that happens, so the transaction here cannot half-apply a graph.
      *
-     * @param list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs?: list<array<string, mixed>>, exclude_named_in?: list<string>, canvas_x: int, canvas_y: int}> $steps
+     * @param list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs?: list<array<string, mixed>>, exclude_named_in?: list<string>, opinion_role_id?: ?int, opinion_days?: int, first_act_closes?: bool, canvas_x: int, canvas_y: int}> $steps
      * @param list<array{from: int, to: int, verdict: string}> $edges
      */
     public function replaceGraph(int $templateId, int $tenantId, array $steps, array $edges): void
@@ -340,10 +341,12 @@ final class RouteTemplateRepository
                 'INSERT INTO document_route_template_steps
                      (tenant_id, template_id, position, rule_kind, rule_config, label,
                       decision, decision_quorum, satisfied_by, allow_send_back, kind, final_template_id,
-                      inputs, exclude_named_in, canvas_x, canvas_y, created_at)
+                      inputs, exclude_named_in, opinion_role_id, opinion_days, first_act_closes,
+                      canvas_x, canvas_y, created_at)
                  VALUES (:tenant_id, :template_id, :position, :rule_kind, :rule_config, :label,
                          :decision, :decision_quorum, :satisfied_by, :allow_send_back, :kind, :final_template_id,
-                         :inputs, :exclude_named_in, :canvas_x, :canvas_y, NOW())'
+                         :inputs, :exclude_named_in, :opinion_role_id, :opinion_days, :first_act_closes,
+                         :canvas_x, :canvas_y, NOW())'
             );
 
             /** @var array<int, int> $idByPosition */
@@ -383,7 +386,7 @@ final class RouteTemplateRepository
                     ':exclude_named_in' => RouteStepExclusions::encode($step['exclude_named_in'] ?? []),
                     ':canvas_x' => $step['canvas_x'],
                     ':canvas_y' => $step['canvas_y'],
-                ]);
+                ] + RouteStepOpinions::bind($step));
                 $idByPosition[$step['position']] = (int) $this->db->lastInsertId();
             }
 
@@ -493,7 +496,8 @@ final class RouteTemplateRepository
             'exclude_named_in' => RouteStepExclusions::decode($row['exclude_named_in'] ?? null),
             'canvas_x' => (int) $row['canvas_x'],
             'canvas_y' => (int) $row['canvas_y'],
-        ];
+            // WHIT-1712: whose opinion may be asked here, and whether one act settles it for all.
+        ] + RouteStepOpinions::of($row);
     }
 
     /**

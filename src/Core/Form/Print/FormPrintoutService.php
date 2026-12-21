@@ -279,7 +279,7 @@ final class FormPrintoutService
         $labels = $this->stepInputs($tenantId, $routeId);
         $stages = [];
         foreach ((new RouteStepRepository($this->db))->listForRoute($routeId, $tenantId) as $step) {
-            $stages[(int) $step['id']] = ['label' => trim((string) ($step['label'] ?? '')), 'position' => (int) $step['position']];
+            $stages[(int) $step['id']] = ['label' => trim((string) ($step['label'] ?? '')), 'position' => (int) $step['position'], 'named' => $step['opinion_role_id'] === null];
         }
         $out = [];
         foreach ((new RouteStepValueRepository($this->db))->currentForRoute($tenantId, $routeId) as $key => $entry) {
@@ -296,7 +296,8 @@ final class FormPrintoutService
             $out[] = [
                 'label' => array_filter(['en' => (string) ($input['label'] ?? $key), 'ar' => (string) ($input['label_ar'] ?? '')], static fn (string $l): bool => $l !== ''),
                 'value' => $value,
-                'by' => $entry['entered_by'] !== null ? $this->name($tenantId, 'profile', $entry['entered_by']) : null,
+                // WHIT-1712: who prepared the decision stays in the trail, off the paper.
+                'by' => $entry['entered_by'] !== null && ($stages[$entry['step_id']]['named'] ?? true) ? $this->name($tenantId, 'profile', $entry['entered_by']) : null,
                 'at' => $entry['entered_at'],
                 'stage' => $stages[$entry['step_id']]['label'] ?? '',
                 'position' => $stages[$entry['step_id']]['position'] ?? 0,
@@ -333,7 +334,7 @@ final class FormPrintoutService
                 // The latest entry of a value may be a later stage's.
                 $value = $entry !== null && $entry['step_id'] === (int) $step['id'] ? trim($entry['value']) : '';
                 if ($value !== '') {
-                    $by = $entry['entered_by'] !== null ? $this->name($tenantId, 'profile', $entry['entered_by']) : $by;
+                    $by = $entry['entered_by'] !== null && $step['opinion_role_id'] === null ? $this->name($tenantId, 'profile', $entry['entered_by']) : $by;
                     $at = $entry['entered_at'];
                 }
                 $options = [];
