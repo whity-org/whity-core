@@ -601,13 +601,16 @@ final class TasksApiRealEngineTest extends TestCase
 
     public function testATaskaatThatCannotSetLabelsYetSaysItNeedsAnUpdate(): void
     {
-        $this->text('update_task', 'Error: Unknown argument(s) provided: labels. Allowed arguments are: task_id, text.', true);
+        // Taskaat says "Error: " once or, as Taskaat main does today, twice.
+        foreach (['Error: ', 'Error: Error: '] as $prefix) {
+            $this->text('update_task', $prefix . 'Unknown argument(s) provided: labels. Allowed arguments are: task_id, text.', true);
 
-        $response = $this->api->update($this->request('PATCH', '/x', ['labels' => [self::LABEL], 'title' => 'Count']), ['task' => 'BAKE-3']);
+            $response = $this->api->update($this->request('PATCH', '/x', ['labels' => [self::LABEL], 'title' => 'Count']), ['task' => 'BAKE-3']);
 
-        self::assertSame(501, $response->getStatusCode());
-        self::assertStringContainsString('before labels can be set', self::body($response)['error']);
-        self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+            self::assertSame(501, $response->getStatusCode(), $prefix);
+            self::assertStringContainsString('before labels can be set', self::body($response)['error']);
+            self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+        }
     }
 
     public function testDeletingATaskSendsItToTaskaatsRecycleBin(): void
@@ -640,10 +643,12 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame(200, $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => true]), ['board' => 'BAKE'])->getStatusCode());
         self::assertSame(['project_id' => 'BAKE', 'archived' => true], $this->call('update_project')['arguments']);
 
-        $this->text('update_project', 'Error: Unknown argument(s) provided: archived. Allowed arguments are: project_id, name.', true);
-        $response = $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => false]), ['board' => 'BAKE']);
-        self::assertSame(501, $response->getStatusCode());
-        self::assertStringContainsString('before boards can be archived', self::body($response)['error']);
+        foreach (['Error: ', 'Error: Error: '] as $prefix) {
+            $this->text('update_project', $prefix . 'Unknown argument(s) provided: archived. Allowed arguments are: project_id, name.', true);
+            $response = $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => false]), ['board' => 'BAKE']);
+            self::assertSame(501, $response->getStatusCode(), $prefix);
+            self::assertStringContainsString('before boards can be archived', self::body($response)['error']);
+        }
 
         $this->calls = [];
         self::assertSame(422, $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => 'yes']), ['board' => 'BAKE'])->getStatusCode());

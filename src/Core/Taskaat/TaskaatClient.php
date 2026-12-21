@@ -133,10 +133,10 @@ final class TaskaatClient
         throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422);
     }
 
-    /** Taskaat prefixes its refusals with "Error: "; the person doesn't need that. */
+    /** Taskaat prefixes its refusals with "Error: ", sometimes twice; the person doesn't need that. */
     private static function plain(string $text): string
     {
-        $text = trim((string) preg_replace('/^Error:\s*/', '', $text));
+        $text = trim((string) preg_replace('/^(Error:\s*)+/', '', $text));
 
         return mb_strlen($text) > 500 ? mb_substr($text, 0, 500) . '…' : $text;
     }

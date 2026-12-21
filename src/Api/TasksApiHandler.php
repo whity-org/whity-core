@@ -782,6 +782,7 @@ final class TasksApiHandler
 
     /**
      * A write through Taskaat; Taskaat's refusal (a gate, a dependency) reaches the person as written.
+     * Taskaat can prefix a refusal with "Error: " twice; both go.
      *
      * A Taskaat that does not know the tool, or an argument of it, answers 501 with
      * $updateNeeded (or the general words) so the screens can say Taskaat needs an update.
@@ -793,7 +794,7 @@ final class TasksApiHandler
     {
         $result = $this->client->callTool($tenantId, $tool, $arguments);
         if ($result['isError']) {
-            $text = trim((string) preg_replace('/^(Taskaat: )?Error:\s*/', '', $result['text']));
+            $text = trim((string) preg_replace('/^(Taskaat: )?(Error:\s*)+/', '', $result['text']));
             if (preg_match('/^Unknown (tool|argument)/i', $text) === 1) {
                 \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] ' . $tool . ' unavailable: ' . mb_substr($text, 0, 300));
                 throw new TaskaatException($updateNeeded ?? 'Taskaat needs an update before this can be changed here. Change it in Taskaat meanwhile.', 501, TaskaatException::UPDATE_NEEDED);
@@ -813,7 +814,7 @@ final class TasksApiHandler
         if (stripos($text, 'not found') !== false) {
             return Response::error($missing, 404);
         }
-        $text = trim((string) preg_replace('/^Error:\s*/', '', $text));
+        $text = trim((string) preg_replace('/^(Error:\s*)+/', '', $text));
 
         return Response::error($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
     }
