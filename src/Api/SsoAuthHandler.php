@@ -148,6 +148,14 @@ final class SsoAuthHandler
          * accepts only some email domains can take them. Null ignores the claim.
          */
         private readonly ?\Whity\Core\Identity\WhityIdEmails $whityIdEmails = null,
+        /**
+         * `auth.sso_email_domain_join`: the workspace email-domain policy for a
+         * verified address an operator provider signs in with. Null, or the
+         * setting off, leaves it to email verification and tenant providers.
+         */
+        private readonly ?\Whity\Core\Identity\TenantEmailDomainPolicyService $domainPolicy = null,
+        /** Reads `auth.sso_email_domain_join`; null means off. */
+        private readonly ?\Closure $domainJoinEnabled = null,
     ) {
     }
 
@@ -848,6 +856,29 @@ final class SsoAuthHandler
                     $this->whityIdEmails->sync($profileId, $others, $identity->normalizedEmail());
                 } catch (\Throwable $e) {
                     \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] whity_emails', $e);
+                }
+            }
+        }
+
+        // `auth.sso_email_domain_join`: an operator sign-in with a verified
+        // address gets the email-domain policy an email verification would:
+        // an explicit invitation to it is accepted, and a workspace that
+        // proved it owns the domain (DNS) with auto-join takes them in, within
+        // its seat limit. Only the address the provider itself verified, and
+        // never through a workspace's own provider. A failure never blocks
+        // sign-in: they land where they would have without it.
+        if ($this->domainPolicy !== null
+            && $ctx->isGlobalTrust()
+            && $identity->hasVerifiedEmail()
+            && $this->domainJoinEnabled !== null
+            && ($this->domainJoinEnabled)() === true
+        ) {
+            $verified = $identity->normalizedEmail();
+            if ($verified !== null) {
+                try {
+                    $this->domainPolicy->applyToVerifiedEmail($verified, $profileId);
+                } catch (\Throwable $e) {
+                    \Whity\Core\Log\ScrubbedErrorLog::failure('[SsoAuthHandler] email-domain join', $e);
                 }
             }
         }

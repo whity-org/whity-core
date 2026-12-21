@@ -154,6 +154,19 @@ final class SettingsRegistry
     // Default 'false': a sovereign instance is operator-provisioned.
     public const SSO_SELF_PROVISION_WORKSPACE = 'auth.sso_self_provision_workspace';
 
+    // Email-domain joining on an operator sign-in. Global/operator-level.
+    // When 'true', a person the OPERATOR's identity provider signs in, with an
+    // address that provider says is verified, is given the same workspace
+    // email-domain policy an email verification applies
+    // (TenantEmailDomainPolicyService): an explicit invitation to them is
+    // accepted, and a workspace that PROVED it owns their domain (DNS check)
+    // with auto-join on takes them in with that claim's role, within its seat
+    // limit. So staff of an organisation join it by signing in with their
+    // work address, and an approved list is a list of invitations. Default
+    // 'false': domain claims onboard only through a workspace's own provider
+    // and email verification, as before.
+    public const SSO_EMAIL_DOMAIN_JOIN = 'auth.sso_email_domain_join';
+
     // Creating more workspaces while signed in (WHIT-1169). Global/operator-level.
     // When 'true', any signed-in person may create another workspace from the
     // workspace switcher or Ctrl+K and becomes its owner; it starts on the
@@ -1277,6 +1290,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
+        self::SSO_EMAIL_DOMAIN_JOIN,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::WORKSPACES_MAX_OWNED_PER_PERSON,
         self::HANDLES_RESERVED,
@@ -1384,6 +1398,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
+        self::SSO_EMAIL_DOMAIN_JOIN,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
         self::EMAIL_CODE_SIGN_IN,
@@ -1472,6 +1487,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED,
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
+        self::SSO_EMAIL_DOMAIN_JOIN,
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PLUGINS_STORE_ENABLED,
         self::DOCUMENTS_RENDER_ENABLED,
@@ -1568,6 +1584,7 @@ final class SettingsRegistry
         self::SELF_2FA_RECOVERY_ENABLED => 'true',
         self::SSO_ENABLED => 'true',
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
+        self::SSO_EMAIL_DOMAIN_JOIN => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
         self::HANDLES_RESERVED => '',
@@ -2206,6 +2223,7 @@ final class SettingsRegistry
             self::SELF_2FA_RECOVERY_ENABLED => self::validateBoolean($value, self::SELF_2FA_RECOVERY_ENABLED),
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
+            self::SSO_EMAIL_DOMAIN_JOIN => self::validateBoolean($value, self::SSO_EMAIL_DOMAIN_JOIN),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
             self::WORKSPACES_MAX_OWNED_PER_PERSON => self::validateWholeNumberBetween($value, self::WORKSPACES_MAX_OWNED_PER_PERSON, 0, 1000),
             self::HANDLES_RESERVED => self::validateReservedHandles($value),

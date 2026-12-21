@@ -427,6 +427,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Give a person who signs in through an operator identity provider, and belongs to no workspace, a new workspace of their own.'
       ),
     },
+    'auth.sso_email_domain_join': {
+      label: t('settings.meta.auth.sso_email_domain_join.label', 'Join by work email on single sign-on'),
+      help: t(
+        'settings.meta.auth.sso_email_domain_join.help',
+        'When someone signs in through the identity provider with a verified address, accept their invitations and add them to any workspace that proved it owns their email domain and lets that domain join. Seat limits still apply.'
+      ),
+    },
     'workspaces.self_create_enabled': {
       label: t('settings.meta.workspaces.self_create_enabled.label', 'People create their own workspaces'),
       help: t(
