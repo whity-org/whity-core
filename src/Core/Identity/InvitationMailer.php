@@ -37,6 +37,13 @@ use Whity\Core\Settings\SettingsRegistry;
  */
 final class InvitationMailer
 {
+    /** The mail server took it. Not proof that it reached the inbox. */
+    public const SENT = 'sent';
+    /** This instance sends no invitation email: no transport, or switched off. */
+    public const OFF = 'off';
+    /** Email is on, but the mail server could not be reached or refused it. */
+    public const FAILED = 'failed';
+
     public function __construct(
         private readonly BrandedEmailSender $sender,
         private readonly string $acceptUrlBase,
@@ -52,11 +59,14 @@ final class InvitationMailer
      *        and embedded in the link; nothing else about it is transmitted.
      * @param int    $ttlDays    How long the link stays usable — stated in the
      *        mail so "it stopped working" is an expectation, not a support ticket.
+     *
+     * @return self::SENT|self::OFF
+     * @throws \Throwable when the mail server refuses it; the caller reports {@see FAILED}
      */
-    public function sendInvitation(string $email, string $tenantName, string $rawToken, int $ttlDays): void
+    public function sendInvitation(string $email, string $tenantName, string $rawToken, int $ttlDays): string
     {
-        if (!$this->eventEnabled()) {
-            return;
+        if (!$this->eventEnabled() || !$this->sender->canDeliver()) {
+            return self::OFF;
         }
 
         $branding = $this->sender->branding(0);
@@ -82,6 +92,8 @@ final class InvitationMailer
             ),
             new EmailOptions(branding: new EmailBranding($workspace, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),
         );
+
+        return self::SENT;
     }
 
     private function eventEnabled(): bool
@@ -89,7 +101,11 @@ final class InvitationMailer
         return $this->sender->gate()->instanceEvent(SettingsRegistry::MAIL_EVENT_INVITATION);
     }
 
-    private function buildLink(string $token): string
+    /**
+     * The accept link itself. For the inviting administrator only when
+     * {@see sendInvitation()} answered {@see OFF}: see InvitationsApiHandler.
+     */
+    public function buildLink(string $token): string
     {
         $base = rtrim($this->acceptUrlBase, '?&');
         $separator = str_contains($base, '?') ? '&' : '?';
