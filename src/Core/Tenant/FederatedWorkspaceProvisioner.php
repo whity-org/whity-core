@@ -112,6 +112,17 @@ final class FederatedWorkspaceProvisioner
     }
 
     /**
+     * Whether a workspace made here waits for the operator's approval
+     * (`auth.sso_self_provision_approval_required`). Its owner is then
+     * 'invited', it appears in the system workspace's pending registrations,
+     * and the person sees the "waiting" state until it is approved.
+     */
+    public function approvalRequired(): bool
+    {
+        return $this->globalFlag(SettingsRegistry::SSO_SELF_PROVISION_APPROVAL_REQUIRED, 'false');
+    }
+
+    /**
      * Which "no workspace yet" screen this person gets after a sign-in that
      * found no active membership (WHIT-994). The same gates
      * {@see provisionFor()} applies, read WITHOUT a lock: it chooses a screen
@@ -206,6 +217,7 @@ final class FederatedWorkspaceProvisioner
             throw new \LogicException('FederatedWorkspaceProvisioner must own its transaction; it was called inside one.');
         }
         $paymentRequired = $this->globalFlag(SettingsRegistry::REGISTRATION_PAYMENT_REQUIRED, 'false');
+        $approvalRequired = $this->approvalRequired();
 
         $this->db->beginTransaction();
         try {
@@ -230,7 +242,13 @@ final class FederatedWorkspaceProvisioner
             // its own plan row, so the founder must not also write the gate.
             $additional = new AdditionalWorkspacePlan($this->db, $this->settings);
             $paidPlan = $additional->forOwnedCount(0);
-            $founded = $founder->found($profileId, $name ?? $profile['display_name'], $roleId, $paymentRequired && $paidPlan === null);
+            $founded = $founder->found(
+                $profileId,
+                $name ?? $profile['display_name'],
+                $roleId,
+                $paymentRequired && $paidPlan === null,
+                $approvalRequired,
+            );
             if ($paidPlan !== null) {
                 $additional->start($founded['tenant_id'], $paidPlan, $profileId);
             }

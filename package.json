@@ -30,7 +30,8 @@
     },
     "test-exclude": {
       "minimatch": "^11.0.10"
-    }
+    },
+    "parse5": "^8.1.1"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0"

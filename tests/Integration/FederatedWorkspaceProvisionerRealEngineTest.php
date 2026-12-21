@@ -133,6 +133,39 @@ final class FederatedWorkspaceProvisionerRealEngineTest extends TestCase
         self::assertSame(['status' => 'expired', 'enforcement_mode' => 'block_all'], $stmt->fetch(PDO::FETCH_ASSOC));
     }
 
+    public function testApprovalRequiredLeavesTheOwnerInvitedAndTheWorkspaceWaiting(): void
+    {
+        self::assertFalse($this->provisioner->approvalRequired());
+        $this->settings->setGlobal(SettingsRegistry::SSO_SELF_PROVISION_APPROVAL_REQUIRED, 'true');
+        self::assertTrue($this->provisioner->approvalRequired());
+        $pid = $this->profile('Waiting Owner', 'waiting@example.test');
+
+        $tenantId = $this->provisioner->provisionFor($pid, 'waiting@example.test', self::global());
+
+        self::assertNotNull($tenantId);
+        $stmt = $this->pdo->prepare('SELECT status FROM memberships WHERE tenant_id = :t AND profile_id = :p');
+        $stmt->execute([':t' => $tenantId, ':p' => $pid]);
+        self::assertSame('invited', $stmt->fetchColumn());
+        // A tenant whose only member is invited is a pending registration (WC-235).
+        $active = $this->pdo->prepare("SELECT COUNT(*) FROM memberships WHERE tenant_id = :t AND status = 'active'");
+        $active->execute([':t' => $tenantId]);
+        self::assertSame(0, (int) $active->fetchColumn());
+        // The person now waits instead of being offered another workspace.
+        self::assertSame(FederatedWorkspaceProvisioner::STATE_WAITING, $this->provisioner->stateFor($pid, self::global()));
+        self::assertNull($this->provisioner->provisionFor($pid, 'waiting@example.test', self::global()));
+    }
+
+    public function testWithoutApprovalTheOwnerIsActive(): void
+    {
+        $pid = $this->profile('Open Owner', 'open@example.test');
+
+        $tenantId = $this->provisioner->provisionFor($pid, 'open@example.test', self::global());
+
+        $stmt = $this->pdo->prepare('SELECT status FROM memberships WHERE tenant_id = :t AND profile_id = :p');
+        $stmt->execute([':t' => $tenantId, ':p' => $pid]);
+        self::assertSame('active', $stmt->fetchColumn());
+    }
+
     public function testNoPaymentGateWritesNoPlanRow(): void
     {
         $pid = $this->profile('Free', 'free@example.test');
