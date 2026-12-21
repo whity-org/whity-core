@@ -845,6 +845,57 @@ final class TasksApiRealEngineTest extends TestCase
         }
     }
 
+    public function testCreateOnATaskaatThatRefusesLabelsSaysSoAndIsNotSentAgain(): void
+    {
+        foreach (['Error: ', 'Error: Error: '] as $prefix) {
+            $this->calls = [];
+            $this->text('create_task', $prefix . 'Unknown argument(s) provided: labels. Allowed arguments are: project_id, text.', true);
+
+            $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour', 'labels' => [self::LABEL]]));
+
+            self::assertSame(501, $response->getStatusCode(), $prefix);
+            self::assertStringContainsString('before labels can be set', self::body($response)['error']);
+            self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+            // Never retried without the labels: that would drop them silently.
+            self::assertCount(1, $this->calls);
+        }
+    }
+
+    public function testALabelTheBoardDoesNotHaveIsRefusedInPlainWords(): void
+    {
+        $refusal = 'Error: "' . self::LABEL . '" is not a label on this board. Its labels: Urgent (0d9c7f4e-0000-4000-8000-000000000001).';
+        $this->text('create_task', $refusal, true);
+        $this->text('update_task', $refusal, true);
+
+        foreach ([
+            $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour', 'labels' => [self::LABEL]])),
+            $this->api->update($this->request('PATCH', '/x', ['labels' => [self::LABEL]]), ['task' => 'BAKE-3']),
+        ] as $response) {
+            self::assertSame(422, $response->getStatusCode());
+            self::assertSame(['code' => 'taskaat_unknown_label'], self::body($response)['details']);
+            self::assertStringContainsString('choose the labels again', self::body($response)['error']);
+            self::assertStringNotContainsString(self::LABEL, self::body($response)['error']);
+        }
+        self::assertCount(2, $this->calls);
+    }
+
+    public function testATaskMadeWithoutItsLabelsOrAssigneeSaysTheTaskExists(): void
+    {
+        foreach (['labels' => 'labels were not saved', 'assignee' => 'not given to the person'] as $part => $words) {
+            $this->calls = [];
+            $this->text('create_task', 'Error: Error: task created (7930051b-f631-4a2a-a2bd-422a5d3e1c33) but its ' . $part . ($part === 'labels' ? ' were' : ' was') . ' not saved: permission denied', true);
+
+            $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour', 'labels' => [self::LABEL]]));
+
+            self::assertSame(502, $response->getStatusCode());
+            self::assertSame(['code' => 'task_created_incomplete'], self::body($response)['details']);
+            self::assertStringContainsString('The task was created', self::body($response)['error']);
+            self::assertStringContainsString($words, self::body($response)['error']);
+            self::assertStringNotContainsString('7930051b', self::body($response)['error']);
+            self::assertCount(1, $this->calls);
+        }
+    }
+
     public function testDeletingATaskSendsItToTaskaatsRecycleBin(): void
     {
         $this->text('delete_task', 'Deleted "Count the flour".');
