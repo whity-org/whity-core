@@ -100,8 +100,14 @@ final class GoalsApiHandler
     {
         $query = [];
         parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
+        $named = [];
+        foreach ($query + $_GET as $key => $value) {
+            if (is_string($key)) {
+                $named[$key] = $value;
+            }
+        }
 
-        return $query + $_GET;
+        return $named;
     }
 
     /** @param callable(int, KpiViewer): Response $work */

@@ -1473,6 +1473,26 @@
       "since": "0.2.35"
     },
     {
+      "path": "/goals/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.39"
+    },
+    {
+      "path": "/goals/kpis",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.39"
+    },
+    {
       "path": "/goals/kpis/:id",
       "kind": "page",
       "area": "protected",
@@ -1481,6 +1501,16 @@
       ],
       "settings_ids": [],
       "since": "0.2.35"
+    },
+    {
+      "path": "/goals/list",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "goals"
+      ],
+      "settings_ids": [],
+      "since": "0.2.39"
     },
     {
       "path": "/inventory",

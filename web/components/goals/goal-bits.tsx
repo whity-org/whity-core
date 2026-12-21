@@ -121,7 +121,7 @@ export function GoalProgressBar({ goal }: { goal: Pick<Goal, 'progress' | 'progr
 /** "1 Dec – 31 Dec 2026" with Western digits. */
 export function usePeriodText(): (goal: Pick<Goal, 'period_from' | 'period_to'>) => string {
   const dates = useDateDisplay();
-  return (goal) => `${dates.date(goal.period_from) ?? goal.period_from} – ${dates.date(goal.period_to) ?? goal.period_to}`;
+  return (goal) => `${dates.date(goal.period_from) ?? '—'} – ${dates.date(goal.period_to) ?? '—'}`;
 }
 
 /** Overview, Goals and KPIs, under the Goals header. */

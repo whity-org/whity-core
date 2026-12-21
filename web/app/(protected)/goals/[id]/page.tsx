@@ -264,7 +264,7 @@ function UpdateRow({ update, goal }: { update: GoalUpdate; goal: GoalRecord }) {
     }[update.field ?? 'period_to'] ?? update.field ?? '';
     const shown = (value: string | null | undefined) => {
       if (!value) return t('goals.hidden', 'Number hidden');
-      if (update.field === 'period_from' || update.field === 'period_to') return dates.date(value) ?? value;
+      if (update.field === 'period_from' || update.field === 'period_to') return dates.date(value) ?? '—';
       return goal.kpi ? <KpiNumber value={value} kpi={goal.kpi} /> : value;
     };
     return (
