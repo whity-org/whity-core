@@ -438,7 +438,7 @@ final class DocumentRouter
             ]);
 
             if ($replaces?->waitsForAuthor !== null) {
-                $this->waitForAuthor($tenantId, $documentId, $routeId, $stepIds[0], $replaces, $version);
+                $this->waitForAuthor($tenantId, $documentId, $routeId, $stepIds[0], $replaces->movedBy, $replaces->waitsForAuthor, $version);
                 $outcome = ['resolved' => 0, 'delivered' => 0, 'recipients' => []];
             } else {
                 $outcome = $this->openChain(
@@ -541,12 +541,12 @@ final class DocumentRouter
      *
      * @param array{version: ?int, content_hash: ?string} $version
      */
-    private function waitForAuthor(int $tenantId, ?int $documentId, int $routeId, int $stepId, RouteReplacement $replaces, array $version): void
+    private function waitForAuthor(int $tenantId, ?int $documentId, int $routeId, int $stepId, int $movedBy, int $authorId, array $version): void
     {
         $eventId = $this->events->append($tenantId, $documentId, [
             'route_id' => $routeId,
             'step_id' => $stepId,
-            'actor_profile_id' => $replaces->movedBy,
+            'actor_profile_id' => $movedBy,
             'action' => RouteAction::SENT_BACK,
             'from_ou_id' => null,
             'to_ou_id' => null,
@@ -562,7 +562,7 @@ final class DocumentRouter
             'document_id' => $documentId,
             'route_id' => $routeId,
             'step_id' => $stepId,
-            'profile_id' => $replaces->waitsForAuthor,
+            'profile_id' => $authorId,
             'ou_id' => null,
             'parent_recipient_id' => null,
             'created_by_event_id' => $eventId,

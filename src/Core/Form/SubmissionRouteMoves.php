@@ -102,7 +102,7 @@ final class SubmissionRouteMoves
         );
         $stmt->execute([':tenant_id' => $tenantId, ':form_id' => $formId]);
 
-        return array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /**
