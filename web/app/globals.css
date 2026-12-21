@@ -7,8 +7,11 @@
 /* The shared feature screens (the document editor screen, its issuing bar, record pages) render here too. */
 @source "../../packages/features/src";
 /* Plugin web extensions (@whity/plugin-sdk/web) are compiled into this app, so
-   their class names must be scanned too, or a class only a plugin uses is never built. */
-@source "../../plugins/*/web";
+   their class names must be scanned too, or a class only a plugin uses is never built.
+   It names the files: a bare folder glob ("plugins/*/web") matches no file at all, so
+   until this said so no plugin-only class was ever built (pinned in
+   __tests__/plugin-web-extension-styles.test.ts). */
+@source "../../plugins/*/web/**/*.{ts,tsx}";
 
 /*
  * WHIT-1379: `rtl:` and `ltr:` follow the NEAREST `dir`, not the outermost one.

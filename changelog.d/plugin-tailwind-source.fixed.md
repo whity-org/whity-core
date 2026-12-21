@@ -1,0 +1,1 @@
+- **Plugin screens get all their styles.** The web build now scans plugin web extensions' files for Tailwind classes. The old pattern matched no file, so a class only a plugin used was never built and its screens looked unstyled in places.
