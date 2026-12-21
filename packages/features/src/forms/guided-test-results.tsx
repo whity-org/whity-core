@@ -63,6 +63,8 @@ export function GuidedTestResultsCard({ env, formId }: { env: FormsScreenEnv; fo
       : localizedText(at.title ?? null, currentLanguage) || t("guidedTest.step", "Step {number}", { number: at.step })
     return t("guidedTest.stopAt", "{step} ({count} of {total})", { step, count: at.people, total: version.stopped })
   }
+  const suggestions = ({ suggestions: given }: GuidedVersionResults) =>
+    given ? t("guidedTest.suggestionsKept", "{kept} kept, {changed} changed", { kept: given.kept_each, changed: given.changed_each }) : "–"
   const rows: Array<[string, (version: GuidedVersionResults) => string]> = [
     [t("guidedTest.started", "Started"), (v) => String(v.started)],
     [t("guidedTest.finished", "Finished"), (v) => percent(v.finished_share, v.finished)],
@@ -70,6 +72,8 @@ export function GuidedTestResultsCard({ env, formId }: { env: FormsScreenEnv; fo
     [t("guidedTest.elapsed", "From opening to sending"), (v) => time(v.median_elapsed_seconds)],
     [t("guidedTest.switched", "Switched to the other version"), (v) => percent(v.switched_share, v.switched)],
     [t("guidedTest.stopped", "Where most people stopped"), stop],
+    // Only a form that suggests answers has something to say here (WHIT-1710).
+    ...(results.normal.suggestions || results.guided.suggestions ? [[t("guidedTest.suggestions", "Suggested answers in each form"), suggestions] as [string, typeof suggestions]] : []),
   ]
   const conclusion = {
     too_few: t(

@@ -2240,6 +2240,29 @@ final class CoreApiSchemas
                     ),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/suggestions', 'forms:read', [
+                'summary' => 'The suggested answers of a form in the guided way',
+                'description' => 'By field key, as the PUT takes them, with a warning for each that would leave '
+                    . 'required questions unasked (WHIT-1710).',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The suggestions', 'FormSuggestionsResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/forms/{id:\d+}/suggestions', 'forms:manage', [
+                'summary' => 'Set all the suggested answers of a form',
+                'description' => 'Replaces them for the whole form; a question left out has none. The questions, the '
+                    . 'form\'s version, drafts and submissions stay as they are.',
+                'tags' => ['forms'],
+                'request' => 'FormSuggestionsRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The suggestions as saved', 'FormSuggestionsResponse'),
+                    404 => self::errorResponse('Form not found'),
+                    409 => self::errorResponse('The form is archived'),
+                    422 => self::errorResponse('A key that is not on the form, or a suggestion its question would not take'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('PUT', '/api/forms/{id:\d+}/fields', 'forms:manage', [
                 'summary' => "Save a form's whole field set at once",
                 'description' => 'Authoring a form is one act of composition, not a sequence of '
@@ -10946,6 +10969,7 @@ final class CoreApiSchemas
                 'section_key' => self::str(true),
                 'position' => self::int(),
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition'),
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true],
                 'multi_valued' => self::bool(),
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
@@ -10967,6 +10991,47 @@ final class CoreApiSchemas
                 'required' => ['field'],
                 'additionalProperties' => false,
             ],
+            // WHIT-1710: see Whity\Core\Form\AnswerSuggestions.
+            'FormFieldSuggestions' => self::object([
+                'suggest' => ['type' => 'array', 'maxItems' => 10, 'items' => SchemaBuilder::ref('FormSuggestedAnswer'), 'description' => 'The first that applies and has something to say is filled in, marked as a suggestion.'],
+                'quick' => ['type' => 'array', 'maxItems' => 8, 'items' => SchemaBuilder::ref('FormQuickAnswer')],
+                'own_answer' => self::bool() + ['description' => 'The person must answer this themselves, so nothing may be suggested. Files, signatures and tick boxes always are.'],
+            ], []) + ['description' => 'What the guided way suggests for this question (WHIT-1710).'],
+            'FormSuggestedAnswer' => self::object([
+                'value' => ['description' => 'This answer.'],
+                'date' => SchemaBuilder::ref('FormSuggestedDate'),
+                'account' => ['type' => 'string', 'enum' => \Whity\Core\Form\PrefillSource::backed(), 'description' => 'A detail from the person\'s account.'],
+                'answer' => self::str() + ['description' => 'The answer to another question, by its key.'],
+                'last_submission' => ['type' => 'boolean', 'enum' => [true], 'description' => 'What this person sent from this form last time.'],
+                'when' => ['type' => 'array', 'maxItems' => 10, 'items' => SchemaBuilder::ref('FormFieldCondition'), 'description' => 'Only while all of these hold.'],
+            ], []) + ['description' => 'Exactly one of value, date, account, answer and last_submission.'],
+            'FormSuggestedDate' => self::object([
+                'from' => self::str() + ['description' => '`today`, or the key of another date question, which this one then follows until the person changes it.'],
+                'years' => self::int(),
+                'months' => self::int(),
+                'days' => self::int(),
+            ], ['from']),
+            'FormQuickAnswer' => self::object([
+                'label' => self::localizedText(),
+                'text' => self::localizedText() + ['description' => 'Put in by a tap. Three underscores in a row are a blank the person must fill in.'],
+                'date' => SchemaBuilder::ref('FormSuggestedDate'),
+            ], []) + ['description' => 'A text or a date, with an optional short label.'],
+            'FormPageSuggestions' => self::object([
+                'rules' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormSuggestedAnswer')],
+                'quick' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormQuickAnswer')],
+            ], ['rules', 'quick']),
+            'FormSuggestionsRequest' => self::object([
+                'fields' => ['type' => 'object', 'additionalProperties' => SchemaBuilder::ref('FormFieldSuggestions'), 'description' => 'By field key. A question left out has none.'],
+                'check' => self::bool() + ['description' => 'True to be told what would be saved, and save nothing.'],
+            ], ['fields']),
+            'FormSuggestionsResponse' => self::dataEnvelope(self::object([
+                'fields' => ['type' => 'object', 'additionalProperties' => SchemaBuilder::ref('FormFieldSuggestions')],
+                'warnings' => ['type' => 'array', 'items' => self::object([
+                    'field_key' => self::str(),
+                    'value' => ['nullable' => true, 'description' => 'The suggested answer, or null when it is known only once somebody fills the form in.'],
+                    'hides' => ['type' => 'array', 'items' => self::str(), 'description' => 'Required questions it would leave unasked.'],
+                ], ['field_key', 'hides'])],
+            ], ['fields', 'warnings'])),
             'FormFieldColumn' => self::object([
                 'key' => self::str(),
                 'type' => ['type' => 'string', 'enum' => ['text', 'textarea', 'number', 'date', 'select', 'checkbox', 'profile_ref'], 'description' => 'What the cell holds. profile_ref is a person, checked against the workspace like a person question.'],
@@ -11174,6 +11239,7 @@ final class CoreApiSchemas
                 'prefill_source' => self::str(true) + ['description' => 'Fill the field in advance from the submitter\'s profile; sources are listed in the field list\'s `meta.prefill_sources`.'],
                 'section_key' => self::name() + ['description' => 'Section to group the field under; fields sharing a key form one section.'],
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition') + ['description' => 'Show this question only when another answer matches; null means always.'],
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true],
                 // Absent means the server appends it after the current maximum.
                 'position' => self::int() + ['description' => 'Position in the form; omitted appends it at the end.'],
             ], ['field_key', 'field_type', 'label']),
@@ -11204,6 +11270,7 @@ final class CoreApiSchemas
                 'prefill_source' => self::str(true) + ['description' => 'Profile detail to prefill from; null for none.'],
                 'section_key' => self::name() + ['description' => 'Section to group the field under.'],
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition') + ['description' => 'Show this question only when another answer matches; null means always.'],
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true],
                 'position' => self::int() + ['description' => 'New position in the form.'],
             ], []) + ['minProperties' => 1],
             // `prefill` is keyed by FIELD KEY, not by source: two fields may name
@@ -11227,6 +11294,7 @@ final class CoreApiSchemas
                 'accepts_submissions' => self::bool(),
                 'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
                 'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
+                'suggestions' => self::pageSuggestions(),
             ], ['form', 'fields', 'sections', 'prefill', 'accepts_submissions'])),
             'FormSubmissionCreateRequest' => self::object([
                 // Answers keyed by field key. Values are typed per the field's
@@ -11293,6 +11361,7 @@ final class CoreApiSchemas
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
                 'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
                 'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
+                'suggestions' => self::pageSuggestions(),
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 'email_code' => self::bool() + ['description' => 'When true, the page signs people in with an email address and a six-digit code (WHIT-1617).'],
@@ -11405,6 +11474,8 @@ final class CoreApiSchemas
                 'active_seconds' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How long the page was in use since the last report. No more than the time that has passed is kept.'],
                 'started' => self::bool() + ['description' => 'They have answered something.'],
                 'editing' => self::bool() + ['description' => 'They are changing something already sent, so they are not counted.'],
+                'suggestions_kept' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How many suggested answers they are sending as suggested (WHIT-1710).'],
+                'suggestions_changed' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How many they changed or cleared.'],
             ], []),
             'FormGuidedRunResponse' => self::dataEnvelope(self::object([
                 'version' => ['type' => 'string', 'nullable' => true, 'enum' => ['guided', 'normal'], 'description' => 'The version to show; null when the form is not testing.'],
@@ -11426,6 +11497,13 @@ final class CoreApiSchemas
                     'title' => self::localizedText() + ['nullable' => true],
                     'people' => self::int(),
                 ], ['step', 'review', 'people']),
+                'suggestions' => ['nullable' => true] + self::object([
+                    'forms' => self::int(),
+                    'kept' => self::int(),
+                    'changed' => self::int(),
+                    'kept_each' => ['type' => 'number'],
+                    'changed_each' => ['type' => 'number'],
+                ], ['forms', 'kept', 'changed', 'kept_each', 'changed_each']) + ['description' => 'Suggested answers kept and changed, over the forms sent with any (WHIT-1710). Null when none were.'],
             ], ['opened', 'started', 'finished', 'switched', 'finished_in_other', 'stopped']),
             'FormGuidedTestResponse' => self::dataEnvelope(self::object([
                 'mode' => ['type' => 'string', 'enum' => \Whity\Core\Form\GuidedMode::MODES],
@@ -11440,6 +11518,7 @@ final class CoreApiSchemas
             'FormDraft' => self::object([
                 'form_id' => self::int(),
                 'data' => ['type' => 'object', 'additionalProperties' => true],
+                'suggested' => self::suggestedMarks(),
                 'step' => self::int(true),
                 'updated_at' => self::str(),
                 'files' => [
@@ -11461,6 +11540,7 @@ final class CoreApiSchemas
             'FormDraftSaveRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The answers so far, keyed by field key.'],
                 'step' => self::int(true) + ['description' => 'Which step the person is on.'],
+                'suggested' => self::suggestedMarks(),
             ], ['data']),
             'MemberForm' => self::object([
                 'id' => self::int(),
@@ -11482,6 +11562,7 @@ final class CoreApiSchemas
                 'accepts_submissions' => self::bool(),
                 'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
                 'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
+                'suggestions' => self::pageSuggestions(),
             ], ['form', 'fields', 'sections', 'accepts_submissions'])),
             'FormSubmission' => self::object([
                 'id' => self::int(),
@@ -23589,6 +23670,26 @@ final class CoreApiSchemas
         return [
             'description' => $description,
             'content' => ['application/json' => ['schema' => SchemaBuilder::ref('Error')]],
+        ];
+    }
+
+    /** @return array<string, mixed> WHIT-1710 */
+    private static function pageSuggestions(): array
+    {
+        return [
+            'type' => 'object',
+            'additionalProperties' => SchemaBuilder::ref('FormPageSuggestions'),
+            'description' => 'Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710).',
+        ];
+    }
+
+    /** @return array<string, mixed> WHIT-1710 */
+    private static function suggestedMarks(): array
+    {
+        return [
+            'type' => 'object',
+            'additionalProperties' => ['type' => 'string', 'enum' => ['filled', 'kept', 'changed', 'own']],
+            'description' => 'By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person\'s own choice, `changed` by them, or their `own` from the start.',
         ];
     }
 

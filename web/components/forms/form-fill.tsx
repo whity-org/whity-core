@@ -30,6 +30,10 @@ import { cellId, focusQuestion, hasText, isUnanswered, useAnswerChecks } from '@
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { contentLanguage, localizedText, localizedTextLanguage, type ContentLanguage } from '@whity/ui/localized-text';
 import { GuidedFill } from '@/components/forms/guided-fill';
+import { SuggestedNote } from '@/components/forms/suggested-answer';
+import {
+  countSuggestions, localToday, settle, touched, type SuggestedMarks, type Suggestions
+} from '@/components/forms/suggestions';
 import { FillHeader, type FillSection, type FindableQuestion, type LeaveForm } from '@/components/forms/fill-header';
 import type { FormVersion } from '@/components/forms/use-guided-test';
 
@@ -115,6 +119,13 @@ export function notApplicableValue(field: FillableField): string | null {
   return null;
 }
 
+const NO_MARKS: SuggestedMarks = {};
+
+/** An answer taken back: an empty list for several choices, or nothing typed. */
+export function clearedAnswer(field: FillableField): Answer {
+  return field.field_type === 'multiselect' || field.multi_valued ? [] : '';
+}
+
 /** A box in focus is never under the bars that stay in place at the top and bottom. */
 export const CLEAR_OF_THE_BARS = '[&_:is(input,textarea,button)]:scroll-mt-24 [&_:is(input,textarea,button)]:scroll-mb-24';
 
@@ -130,8 +141,10 @@ export function fillingMark(leave: LeaveForm | undefined, headed: boolean) {
 export function FormFill({
   fields,
   sections,
-  answers,
+  answers: given,
   onAnswersChange,
+  suggestions,
+  suggestedMarks = NO_MARKS,
   preferArabic,
   references,
   upload,
@@ -152,7 +165,14 @@ export function FormFill({
   fields: FillableField[];
   sections: FormSectionSpec[];
   answers: Record<string, Answer>;
-  onAnswersChange: (answers: Record<string, Answer>) => void;
+  /**
+   * The answers and, where the form suggests any, what became of each suggestion.
+   * `byPerson` is false when they only switched version, with suggestions filled in.
+   */
+  onAnswersChange: (answers: Record<string, Answer>, marks: SuggestedMarks, byPerson: boolean) => void;
+  /** Suggested and quick answers in the guided way (WHIT-1710). */
+  suggestions?: Suggestions;
+  suggestedMarks?: SuggestedMarks;
   preferArabic: boolean;
   references?: Partial<Record<string, ReferenceOption[]>>;
   upload?: FileUploader;
@@ -160,7 +180,7 @@ export function FormFill({
   knownFiles?: KnownFiles;
   submitLabel: string;
   /** Sends the answers. Resolves with a refusal, or null once the server has them. */
-  submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null>;
+  submit: (answers: Record<string, Answer>, suggested?: { kept: number; changed: number }) => Promise<RefusalBody | null>;
   /** The step to open on, when somebody is carrying on from a draft. */
   initialStep?: number;
   onStepChange?: (step: number) => void;
@@ -187,10 +207,7 @@ export function FormFill({
   const refusalMessage = useRefusalMessage();
   // The answers as they are now: an upload that finishes late mustn't put back the
   // answers from when it started.
-  const latest = useRef(answers);
-  useLayoutEffect(() => {
-    latest.current = answers;
-  }, [answers]);
+  const latest = useRef({ answers: given, marks: suggestedMarks });
   const top = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -211,6 +228,18 @@ export function FormFill({
   const [guidedReview, setGuidedReview] = useState(false);
 
   const ordered = useMemo(() => fields.slice().sort((a, b) => a.position - b.position), [fields]);
+  // Suggestions are worked out as the form is drawn: an untouched one follows the answers
+  // it depends on, and opening a form changes nothing the person would have to save.
+  const [today] = useState(() => localToday());
+  const guiding = guidedAvailable && guided;
+  const settled = useMemo(
+    () => settle(ordered, suggestions, given, suggestedMarks, { today, starting: guiding }),
+    [ordered, suggestions, given, suggestedMarks, today, guiding]
+  );
+  const { answers, marks } = settled;
+  useLayoutEffect(() => {
+    latest.current = settled;
+  }, [settled]);
   const asked = useMemo(() => {
     const visibility = fieldVisibility(ordered, answers);
 
@@ -256,9 +285,14 @@ export function FormFill({
     onPlaceChange?.(placeKey, placeReview);
   }, [onPlaceChange, placeKey, placeReview]);
 
+  /** Hands the page new answers, with every untouched suggestion worked out from them. */
+  function change(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson = true) {
+    latest.current = settle(ordered, suggestions, next, nextMarks, { today, starting: guiding });
+    onAnswersChange(latest.current.answers, latest.current.marks, byPerson);
+  }
+
   function answerQuestion(fieldKey: string, value: Answer) {
-    latest.current = { ...latest.current, [fieldKey]: value };
-    onAnswersChange(latest.current);
+    change({ ...latest.current.answers, [fieldKey]: value }, touched(suggestions, latest.current, fieldKey, value));
     if (fieldErrors[fieldKey] !== undefined) {
       setFieldErrors((errors) => {
         const rest = { ...errors };
@@ -270,6 +304,8 @@ export function FormFill({
   }
 
   function switchVersion(to: FormVersion) {
+    // What was suggested goes with them to the normal form, still marked as suggested.
+    if (to === 'normal' && Object.values(marks).includes('filled')) change(answers, marks, false);
     rememberGuided(to === 'guided');
     onVersionChange?.(to);
     setSwitchedHere(true);
@@ -292,7 +328,7 @@ export function FormFill({
     return (field !== undefined ? localizedText(field.label, preferArabic ? 'ar' : 'en') : '') || fieldKey;
   }
 
-  const check = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en');
+  const check = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en', suggestions);
 
   function stepTitle(section: FormSectionSpec, index: number): string {
     return localizedText(section.title, preferArabic ? 'ar' : 'en') || t('step.untitled', 'Part {number}', { number: index + 1 });
@@ -370,13 +406,11 @@ export function FormFill({
     try {
       // Only what was asked: the server would drop the rest, but an answer somebody
       // typed before changing their mind should not leave this browser.
-      const refusal = await submit(
-        Object.fromEntries(
-          asked.flatMap((field) =>
-            answers[field.field_key] === undefined ? [] : [[field.field_key, answers[field.field_key]]]
-          )
-        )
+      const toSend = Object.fromEntries(
+        asked.flatMap((field) => (answers[field.field_key] === undefined ? [] : [[field.field_key, answers[field.field_key]]]))
       );
+      const suggested = countSuggestions(asked, marks);
+      const refusal = await (suggested === undefined ? submit(toSend) : submit(toSend, suggested));
       if (refusal === null) return;
 
       const message = refusalMessage(
@@ -461,8 +495,12 @@ export function FormFill({
   function markRestNotApplicable() {
     if (notApplicableHere.length === 0) return;
     const next = { ...answers };
-    for (const entry of notApplicableHere) next[entry.key] = entry.value;
-    onAnswersChange(next);
+    let nextMarks = marks;
+    for (const entry of notApplicableHere) {
+      next[entry.key] = entry.value;
+      nextMarks = touched(suggestions, { answers, marks: nextMarks }, entry.key, entry.value);
+    }
+    change(next, nextMarks);
     setMarkedNotApplicable(notApplicableHere.map((entry) => entry.key));
     setFieldErrors((errors) => {
       const rest = { ...errors };
@@ -479,7 +517,7 @@ export function FormFill({
       const field = byKey.get(key);
       if (field !== undefined && answers[key] === notApplicableValue(field)) delete next[key];
     }
-    onAnswersChange(next);
+    change(next, marks);
     setMarkedNotApplicable([]);
   }
 
@@ -511,6 +549,9 @@ export function FormFill({
         onAtStart={onAtStart}
         answers={answers}
         onAnswer={answerQuestion}
+        suggestions={suggestions}
+        marks={marks}
+        today={today}
         preferArabic={preferArabic}
         references={references}
         upload={upload}
@@ -614,6 +655,9 @@ export function FormFill({
                     <dt className="text-sm text-muted-foreground">{labelOf(field.field_key)}</dt>
                     <dd className="text-sm">
                       <ReviewAnswer field={field} value={answers[field.field_key]} preferArabic={preferArabic} references={references} knownFiles={knownFiles} />
+                      {marks[field.field_key] === 'filled' && (
+                        <span className="block text-muted-foreground">{t('suggest.note', 'Suggested, change it if needed')}</span>
+                      )}
                     </dd>
                   </div>
                 ))}
@@ -647,6 +691,16 @@ export function FormFill({
                 knownFiles={knownFiles}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
+              {/* Only on what the guided way filled in before they switched here. */}
+              {marks[field.field_key] === 'filled' && (
+                <SuggestedNote
+                  label={labelOf(field.field_key)}
+                  onClear={() => {
+                    answerQuestion(field.field_key, clearedAnswer(field));
+                    requestAnimationFrame(() => focusQuestion(field.field_key));
+                  }}
+                />
+              )}
               {fieldErrors[field.field_key] !== undefined && (
                 <p className="text-sm text-destructive" role="alert">
                   {fieldErrors[field.field_key]}

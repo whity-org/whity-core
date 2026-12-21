@@ -68,7 +68,7 @@ final class GuidedResults
     private static function version(array $people, array $sections, int $now): array
     {
         $started = $finished = $switched = $finishedInOther = 0;
-        $active = $elapsed = $stopped = [];
+        $active = $elapsed = $stopped = $kept = $changed = [];
         foreach ($people as $row) {
             if ($row['started_at'] === null) {
                 continue;
@@ -81,6 +81,10 @@ final class GuidedResults
                 // Nothing heard before it was sent is an unknown time, not a fast one.
                 if ((int) $row['active_seconds'] > 0) {
                     $active[] = (int) $row['active_seconds'];
+                }
+                if (($row['suggestions_kept'] ?? null) !== null) {
+                    $kept[] = (int) $row['suggestions_kept'];
+                    $changed[] = (int) $row['suggestions_changed'];
                 }
                 $elapsed[] = GuidedRuns::epoch((string) $row['submitted_at']) - GuidedRuns::epoch((string) $row['opened_at']);
             } elseif ($now - GuidedRuns::epoch((string) $row['last_seen_at']) >= self::STOPPED_AFTER) {
@@ -113,6 +117,14 @@ final class GuidedResults
             'finished_in_other' => $finishedInOther,
             'stopped' => array_sum($stopped),
             'stopped_most_at' => $most,
+            // WHIT-1710: per form sent with suggestions in it. Counts, never which or what.
+            'suggestions' => $kept === [] ? null : [
+                'forms' => count($kept),
+                'kept' => array_sum($kept),
+                'changed' => array_sum($changed),
+                'kept_each' => round(array_sum($kept) / count($kept), 1),
+                'changed_each' => round(array_sum($changed) / count($kept), 1),
+            ],
         ], $active];
     }
 

@@ -13,6 +13,9 @@ namespace Whity\Core\Form;
  */
 final class GuidedRunReport
 {
+    /** More questions than any form has. */
+    private const MOST_SUGGESTIONS = 10_000;
+
     private function __construct(
         private readonly ?string $version,
         private readonly bool $placed,
@@ -21,6 +24,8 @@ final class GuidedRunReport
         private readonly int $activeSeconds,
         private readonly bool $started,
         public readonly bool $editing,
+        /** @var array{kept: int, changed: int}|null How many suggestions were kept and changed (WHIT-1710). */
+        private readonly ?array $suggestions = null,
     ) {
     }
 
@@ -43,6 +48,14 @@ final class GuidedRunReport
             return 'active_seconds must be a whole number of seconds';
         }
 
+        $kept = $body['suggestions_kept'] ?? null;
+        $changed = $body['suggestions_changed'] ?? null;
+        foreach ([$kept, $changed] as $count) {
+            if ($count !== null && (!is_int($count) || $count < 0 || $count > self::MOST_SUGGESTIONS)) {
+                return 'suggestions_kept and suggestions_changed must be whole numbers';
+            }
+        }
+
         return new self(
             $version,
             array_key_exists('section', $body),
@@ -51,6 +64,7 @@ final class GuidedRunReport
             $active,
             ($body['started'] ?? false) === true,
             ($body['editing'] ?? false) === true,
+            $kept === null && $changed === null ? null : ['kept' => $kept ?? 0, 'changed' => $changed ?? 0],
         );
     }
 
@@ -63,6 +77,6 @@ final class GuidedRunReport
     {
         $step = $this->placed || $this->review ? GuidedRuns::stepIndex($sections, $this->section, $this->review) : null;
 
-        return $runs->report($run, $this->version, $step, $this->activeSeconds, $this->started);
+        return $runs->report($run, $this->version, $step, $this->activeSeconds, $this->started, $this->suggestions);
     }
 }

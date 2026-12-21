@@ -483,7 +483,7 @@ final class FormsApiHandler
             // and not another.
             $rendered['form'] = $this->present($form);
 
-            return Response::json(['data' => $rendered]);
+            return Response::json(['data' => $this->withSuggestions($rendered, $tenantId, self::actorProfileId($request), $form)]);
         } catch (\Exception $e) {
             error_log('[FormsApiHandler] render failed: ' . $e->getMessage());
 
@@ -599,12 +599,30 @@ final class FormsApiHandler
             $rendered = $this->renderer->render($tenantId, self::actorProfileId($request), $form);
             $rendered['form'] = $this->present($form);
 
-            return Response::json(['data' => $rendered + ['preview' => true]]);
+            return Response::json(['data' => $this->withSuggestions($rendered, $tenantId, self::actorProfileId($request), $form) + ['preview' => true]]);
         } catch (\Exception $e) {
             error_log('[FormsApiHandler] preview failed: ' . $e->getMessage());
 
             return Response::error('Failed to preview form', 500);
         }
+    }
+
+    /**
+     * WHIT-1710: the suggested answers worked out for this person, in place of how they
+     * were set up.
+     *
+     * @param array<string, mixed> $rendered
+     * @param array<string, mixed> $form
+     * @return array<string, mixed>
+     */
+    private function withSuggestions(array $rendered, int $tenantId, ?int $profileId, array $form): array
+    {
+        $fields = $rendered['fields'];
+
+        return [
+            'fields' => FormRenderer::withoutSetup($fields),
+            'suggestions' => $this->renderer->suggestions($tenantId, $profileId, $form, $fields),
+        ] + $rendered;
     }
 
     /**

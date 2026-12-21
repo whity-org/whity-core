@@ -42,6 +42,12 @@ final class FormDraftsApiHandler
     /** A draft is one form's typed answers, and text answers are capped per question. */
     private const MAX_BYTES = 256 * 1024;
 
+    /**
+     * What became of a suggested answer (WHIT-1710): still as suggested, chosen by the
+     * person all the same, changed or cleared by them, or theirs from the start.
+     */
+    private const SUGGESTED = ['filled', 'kept', 'changed', 'own'];
+
     private readonly FormFillAccess $access;
 
     public function __construct(
@@ -133,11 +139,20 @@ final class FormDraftsApiHandler
                 return Response::error('step must be a whole number or null', 422);
             }
 
+            $suggested = $body['suggested'] ?? [];
+            if (!is_array($suggested)) {
+                return Response::error('suggested must be an object keyed by field key', 422);
+            }
+
             $kept = [];
+            $marks = [];
             /** @var array<string, list<string>> $fileAnswers */
             $fileAnswers = [];
             foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
                 $key = (string) $field['field_key'];
+                if (in_array($suggested[$key] ?? null, self::SUGGESTED, true)) {
+                    $marks[$key] = $suggested[$key];
+                }
                 if (!array_key_exists($key, $data)) {
                     continue;
                 }
@@ -169,7 +184,7 @@ final class FormDraftsApiHandler
                 return Response::error('This draft is too large to save', 422, ['reason' => 'draft_too_large']);
             }
 
-            $this->drafts->save($tenantId, $profileId, $formId, $kept, $step);
+            $this->drafts->save($tenantId, $profileId, $formId, $kept, $step, $marks);
 
             return Response::json(['data' => $this->withFiles($tenantId, $profileId, $formId)]);
         } catch (\Exception $e) {

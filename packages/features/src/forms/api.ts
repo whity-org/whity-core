@@ -1,3 +1,4 @@
+import { cleanSuggestions } from "./suggestions-model"
 import type {
   DocumentFit,
   FormBannerValue,
@@ -229,5 +230,7 @@ export function fieldBody(field: FieldDraft): Record<string, unknown> {
     section_key: field.section_key ?? null,
     visible_when: field.visible_when ?? null,
     audience: field.audience ?? "applicant",
+    // Only from a server that keeps them (WHIT-1710): left out, it leaves them alone.
+    ...(field.suggestions !== undefined ? { suggestions: cleanSuggestions(field) } : {}),
   }
 }
