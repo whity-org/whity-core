@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
@@ -19,6 +19,10 @@ import { MAIN_COLOUR_SWATCHES } from '@/components/branding-main-colour';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { useHomePath } from '@/lib/branding-context';
+import { useDirection } from '@/lib/direction-context';
+import { pluginAssetHref, registeredWelcomeSlot } from '@/lib/plugin-web-extensions';
+import { resolveText, type LocalizedText } from '@whity/plugin-sdk';
+import type { WelcomeCreateInput, WelcomeCreateResult, WelcomeSlotProps } from '@whity/plugin-sdk/web';
 
 /**
  * "No workspace yet" (WHIT-994, decision M.29): where somebody lands after
@@ -44,6 +48,14 @@ import { useHomePath } from '@/lib/branding-context';
  *
  * Its card is TplWelcomeWorkspace (design 3.4): the three states, timed out,
  * and the create form's own refusals, inside the signed-out AuthShell.
+ *
+ * A PLUGIN'S OWN PAGE (SDK 1.233): a web extension may fill this page for the
+ * states it names (`defineWebExtension({ welcome })`), for a product that asks
+ * more of a new workspace than its name, in its own words. It creates through
+ * the same POST (with `details`, handed to the plugin's PHP by
+ * `workspace.self_provisioned`), so every gate stays core's. This card stays
+ * for the states the plugin leaves out, for an expired sign-in, and whenever
+ * the plugin's page throws.
  */
 
 type Setup = components['schemas']['SsoWorkspaceSetupResponse']['data'];
@@ -91,6 +103,9 @@ export default function WelcomePage() {
   const [fieldError, setFieldError] = useState<FieldError>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const started = useRef(false);
+  const { dir } = useDirection();
+  const slot = registeredWelcomeSlot();
+  const [slotFailed, setSlotFailed] = useState(false);
 
   const load = async () => {
     try {
@@ -126,28 +141,18 @@ export default function WelcomePage() {
     void load();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setFieldError(null);
-    setFormError(null);
-
-    const trimmed = name.trim();
-    if (trimmed === '') {
-      setFieldError('name_required');
-      return;
-    }
-    if (trimmed.length > NAME_MAX) {
-      setFieldError('name_too_long');
-      return;
-    }
-
-    setSubmitting(true);
+  /**
+   * Create the workspace through the backend, which re-checks every gate.
+   * Shared by this card's form and a plugin's own page: on success it signs
+   * the person in and moves on, and otherwise it says why in a code.
+   */
+  const createWorkspace = async (input: WelcomeCreateInput): Promise<WelcomeCreateResult> => {
     try {
       const request: components['schemas']['SsoWorkspaceCreateRequest'] = {
-        name: trimmed,
-        locale,
-        // Whity Blue is the default: leave the setting empty for it.
-        main_color: colour === MAIN_COLOUR_SWATCHES[0] ? '' : colour,
+        name: input.name,
+        ...(input.locale === undefined ? {} : { locale: input.locale }),
+        ...(input.mainColor === undefined ? {} : { main_color: input.mainColor }),
+        ...(input.details === undefined ? {} : { details: { ...input.details } }),
       };
       // The client sends the CSRF header (WC-160) on state-changing requests.
       const { data: createdBody, error: createError, response } = await api.POST('/api/v1/auth/sso/workspace', {
@@ -165,35 +170,71 @@ export default function WelcomePage() {
         // the identity provider: start its trial as registering does (WHIT-1168).
         await refreshAuth();
         router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
-        return;
+        return { ok: true };
       }
       if (response.ok && body.requires_tenant_selection) {
         router.push('/login?sso=select');
-        return;
+        return { ok: true };
+      }
+      if (response.status === 202) {
+        // Made, and waiting for approval: show where things stand.
+        await load();
+        return { ok: true, waiting: true };
       }
       if (response.status === 401) {
         setStatus('expired');
-        return;
+        return { ok: false, code: 'expired' };
       }
       if (response.status === 422) {
-        const code = body.details?.code;
-        if (code === 'name_required' || code === 'name_too_long') {
-          setFieldError(code);
-        } else {
-          setFormError(t('welcome.error.choice', 'Pick a language and a colour from the choices.'));
-        }
-        return;
+        return { ok: false, code: body.details?.code ?? 'invalid' };
       }
       if (response.status === 403) {
+        await load();
+        return { ok: false, code: 'not_allowed' };
+      }
+      return { ok: false, code: 'busy' };
+    } catch {
+      return { ok: false, code: 'busy' };
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setFieldError(null);
+    setFormError(null);
+
+    const trimmed = name.trim();
+    if (trimmed === '') {
+      setFieldError('name_required');
+      return;
+    }
+    if (trimmed.length > NAME_MAX) {
+      setFieldError('name_too_long');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await createWorkspace({
+        name: trimmed,
+        locale,
+        // Whity Blue is the default: leave the setting empty for it.
+        mainColor: colour === MAIN_COLOUR_SWATCHES[0] ? '' : colour,
+      });
+      if (result.ok) {
+        return;
+      }
+      if (result.code === 'name_required' || result.code === 'name_too_long') {
+        setFieldError(result.code);
+      } else if (result.code === 'not_allowed') {
         // Something changed since the page opened (an invitation arrived, or
         // creating workspaces was switched off): show what is true now.
         setFormError(t('welcome.error.changed', 'Something changed since you signed in. Here is where things stand now.'));
-        await load();
-        return;
+      } else if (result.code === 'busy') {
+        setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
+      } else if (result.code !== 'expired') {
+        setFormError(t('welcome.error.choice', 'Pick a language and a colour from the choices.'));
       }
-      setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
-    } catch {
-      setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
     } finally {
       setSubmitting(false);
     }
@@ -240,6 +281,25 @@ export default function WelcomePage() {
           {signInAgain}
         </div>
       </AuthShell>
+    );
+  }
+
+  if (slot !== null && !slotFailed && (slot.states ?? []).includes(setup.state)) {
+    const Page = slot.component;
+    return (
+      <WelcomeSlotBoundary name={slot.plugin} onError={() => setSlotFailed(true)}>
+        <WelcomeSlotHost
+          setup={setup}
+          assets={slot.assets}
+          language={uiLanguage ?? 'en'}
+          direction={dir}
+          create={createWorkspace}
+          reload={load}
+          signInAgain={() => router.push('/login')}
+        >
+          {(props) => <Page {...props} />}
+        </WelcomeSlotHost>
+      </WelcomeSlotBoundary>
     );
   }
 
@@ -457,4 +517,71 @@ function CopyAddress({ value, copyLabel, copiedLabel }: { value: string; copyLab
       </Button>
     </div>
   );
+}
+
+/** The props a plugin's "No workspace yet" page gets, built once per change. */
+function WelcomeSlotHost({
+  setup,
+  assets,
+  language,
+  direction,
+  create,
+  reload,
+  signInAgain,
+  children,
+}: {
+  setup: Setup;
+  assets: string;
+  language: string;
+  direction: 'ltr' | 'rtl';
+  create: WelcomeSlotProps['create'];
+  reload: () => Promise<void>;
+  signInAgain: () => void;
+  children: (props: WelcomeSlotProps) => ReactNode;
+}) {
+  const text = useCallback(
+    (value: LocalizedText | string | null | undefined) =>
+      typeof value === 'string' ? value : (resolveText(value, language) ?? ''),
+    [language]
+  );
+  const asset = useCallback((file: string) => pluginAssetHref(assets, file), [assets]);
+  const props = useMemo<WelcomeSlotProps>(
+    () => ({
+      state: setup.state,
+      email: setup.email,
+      suggestedName: setup.suggested_name ?? '',
+      workspaces: setup.workspaces ?? [],
+      language,
+      direction,
+      text,
+      asset,
+      create,
+      reload,
+      signInAgain,
+    }),
+    [setup, language, direction, text, asset, create, reload, signInAgain]
+  );
+
+  return <>{children(props)}</>;
+}
+
+/**
+ * A plugin's page that throws gives way to core's card, so a broken page never
+ * leaves somebody who just signed in with nothing to do.
+ */
+class WelcomeSlotBoundary extends Component<{ name: string; onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error(`Plugin welcome page ${this.props.name} stopped:`, error, info.componentStack);
+    this.props.onError();
+  }
+
+  render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
 }

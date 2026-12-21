@@ -30,8 +30,15 @@ use Whity\Http\JsonBody;
  *        prefill), `waiting` (a membership somewhere that is not active yet,
  *        with those workspaces' names) or `needs_invite`; and the address they
  *        signed in with, either way.
- *   POST /api/auth/sso/workspace → { name, locale?, main_color? }: create their
- *        workspace and sign them straight into it as its owner.
+ *   POST /api/auth/sso/workspace → { name, locale?, main_color?, details? }:
+ *        create their workspace and sign them straight into it as its owner.
+ *        `details` (SDK 1.233) is a JSON object of at most
+ *        {@see self::DETAILS_MAX_BYTES} bytes that a plugin's own "No workspace
+ *        yet" page sends with the name (what the product asks of a new
+ *        workspace: a country, the person's role). Core keeps none of it; it
+ *        hands it on in `workspace.self_provisioned`, with the profile and the
+ *        address the provider verified, so the plugin never has to trust the
+ *        browser about who is asking.
  *
  * THE COOKIE IS NOT A SESSION. It names a profile, the address and the
  * provider, and opens nothing but these two routes. Nothing in it is trusted
@@ -56,6 +63,9 @@ final class SsoWorkspaceSetupHandler
 
     /** Longest workspace name accepted, in characters, after cleaning. */
     public const NAME_MAX = 120;
+
+    /** Largest `details` object accepted, in bytes of its JSON. */
+    public const DETAILS_MAX_BYTES = 4096;
 
     public function __construct(
         private readonly JwtParser $jwtParser,
@@ -134,8 +144,17 @@ final class SsoWorkspaceSetupHandler
             return Response::error('Choose a colour from the list', 422, ['code' => 'invalid_colour']);
         }
 
+        $details = self::details($body['details'] ?? null);
+        if ($details === null) {
+            return Response::error(
+                'The workspace details must be an object of at most ' . self::DETAILS_MAX_BYTES . ' bytes',
+                422,
+                ['code' => 'invalid_details']
+            );
+        }
+
         try {
-            $tenantId = $this->workspaces->provisionFor($profileId, $email, $ctx, $name);
+            $tenantId = $this->workspaces->provisionFor($profileId, $email, $ctx, $name, $details);
         } catch (\Throwable $e) {
             // A lock timeout behind a stuck request, or a tenant.created
             // listener that refused: nothing was created, so trying again is safe.
@@ -213,6 +232,36 @@ final class SsoWorkspaceSetupHandler
             $claims['email'],
             new FederatedProviderContext($claims['provider_id'], (string) $provider['provider_key'], 0),
         ];
+    }
+
+    /**
+     * The `details` a page sent, or null when they are not a JSON object
+     * (keys that are names, not a list) of at most {@see self::DETAILS_MAX_BYTES}
+     * bytes. Absent or null means none.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function details(mixed $raw): ?array
+    {
+        if ($raw === null) {
+            return [];
+        }
+        if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
+            return null;
+        }
+        $encoded = json_encode($raw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false || strlen($encoded) > self::DETAILS_MAX_BYTES) {
+            return null;
+        }
+        $details = [];
+        foreach ($raw as $key => $value) {
+            if (!is_string($key)) {
+                return null;
+            }
+            $details[$key] = $value;
+        }
+
+        return $details;
     }
 
     private function ssoEnabled(): bool

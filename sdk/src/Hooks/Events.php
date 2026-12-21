@@ -94,9 +94,9 @@ final class Events
     // person's address, so treat the payload as personal data.
     /** Payload: `email`, `name`, `tenant_name`, `approval_required`, `verification_required`. */
     public const REGISTRATION_COMPLETED = 'registration.completed';
-    /** Payload: `email`, `name`. */
+    /** Payload: `email`, `name`; since SDK 1.233 also `tenant_id`, `profile_id`, `membership_id`. */
     public const REGISTRATION_APPROVED = 'registration.approved';
-    /** Payload: `email`, `name`. */
+    /** Payload: `email`, `name`; since SDK 1.233 also `tenant_id`, `profile_id`, `membership_id`. */
     public const REGISTRATION_REJECTED = 'registration.rejected';
 
     // ---- federated sign-in (SDK 1.89) ----
@@ -260,6 +260,20 @@ final class Events
      * stay an admin otherwise).
      */
     public const WORKSPACE_OWNERSHIP_TRANSFERRED = 'workspace.ownership_transferred';
+
+    /**
+     * Somebody who signed in with the instance's own identity provider and
+     * belonged to no workspace made one from the "No workspace yet" page
+     * (SDK 1.233). Fired after the workspace is committed, once.
+     *
+     * Payload: `tenant_id`, `profile_id`, `email` (the address the provider
+     * verified), `provider_key`, `status` (`active`, or `invited` while the
+     * instance approves new workspaces by hand) and `details`: what the page
+     * sent besides the name, as a JSON object of at most 4 KB, `[]` when it
+     * sent none. The host checks only its size and shape, so treat its values
+     * as untrusted input.
+     */
+    public const WORKSPACE_SELF_PROVISIONED = 'workspace.self_provisioned';
 
     // ---- documents (SDK 1.49; DOCUMENT-AUTOMATION.md) ----
     // Before a document is issued: a listener may veto with HookVetoException,

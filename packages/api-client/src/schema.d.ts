@@ -42491,6 +42491,10 @@ export interface components {
             name: string;
             locale?: string;
             main_color?: string;
+            /** @description What a plugin's own page asks of a new workspace besides its name, at most 4096 bytes of JSON. Core keeps none of it and hands it on in workspace.self_provisioned (SDK 1.233). */
+            details?: {
+                [key: string]: unknown;
+            };
         };
         SsoWorkspaceSetupResponse: {
             data: {

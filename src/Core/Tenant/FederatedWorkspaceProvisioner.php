@@ -7,8 +7,10 @@ namespace Whity\Core\Tenant;
 use PDO;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\FederatedProviderContext;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * A workspace of their own for somebody whose first federated sign-in finds
@@ -197,7 +199,12 @@ final class FederatedWorkspaceProvisioner
      *
      * @throws \LogicException when called inside an open transaction
      */
-    public function provisionFor(int $profileId, string $email, FederatedProviderContext $provider, ?string $name = null): ?int
+    /**
+     * @param array<string, mixed> $details what the "No workspace yet" page sent
+     *        besides the name, handed on untouched in
+     *        {@see Events::WORKSPACE_SELF_PROVISIONED} (the caller bounds its size)
+     */
+    public function provisionFor(int $profileId, string $email, FederatedProviderContext $provider, ?string $name = null, array $details = []): ?int
     {
         if (!$provider->isGlobalTrust() || !$this->enabled()) {
             return null;
@@ -247,8 +254,50 @@ final class FederatedWorkspaceProvisioner
         // assertion for an append-only trail must not be made before the write
         // it describes is durable.
         $founder->afterCommit($founded, $profileId, 'sso_self_provision');
+        $this->announce($founded['tenant_id'], $this->ownerStatus($founded['tenant_id'], $profileId), $profileId, $email, $provider, $details);
 
         return $founded['tenant_id'];
+    }
+
+    /**
+     * {@see Events::WORKSPACE_SELF_PROVISIONED}, after the commit, so a plugin
+     * that keeps more about the new workspace (what the page asked besides its
+     * name) writes against a workspace that exists. A listener that fails
+     * never undoes the workspace: it is logged and the person carries on.
+     *
+     * @param array<string, mixed> $details
+     */
+    private function announce(int $tenantId, string $status, int $profileId, string $email, FederatedProviderContext $provider, array $details): void
+    {
+        if ($this->hooks === null) {
+            return;
+        }
+        try {
+            $this->hooks->dispatch(Events::WORKSPACE_SELF_PROVISIONED, [
+                'tenant_id'    => $tenantId,
+                'profile_id'   => $profileId,
+                'email'        => $email,
+                'provider_key' => $provider->providerKey,
+                'status'       => $status,
+                'details'      => $details,
+            ]);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[sso-workspace] workspace.self_provisioned listeners failed for tenant ' . $tenantId, $e);
+        }
+    }
+
+    /**
+     * The owner's membership status as committed: `active`, or `invited` while
+     * new workspaces wait for approval. Read back rather than assumed, so the
+     * event says what is true whichever gate decided it.
+     */
+    private function ownerStatus(int $tenantId, int $profileId): string
+    {
+        $stmt = $this->db->prepare('SELECT status FROM memberships WHERE tenant_id = :tenant AND profile_id = :profile LIMIT 1');
+        $stmt->execute([':tenant' => $tenantId, ':profile' => $profileId]);
+        $status = $stmt->fetchColumn();
+
+        return is_string($status) && $status !== '' ? $status : 'active';
     }
 
     /** {@see WorkspaceFounder::cleanName()}; kept for existing callers. */

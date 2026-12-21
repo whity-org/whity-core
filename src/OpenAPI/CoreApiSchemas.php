@@ -6032,6 +6032,7 @@ final class CoreApiSchemas
                 'name' => self::str(),
                 'locale' => self::str(),
                 'main_color' => self::str(),
+                'details' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'What a plugin\'s own page asks of a new workspace besides its name, at most 4096 bytes of JSON. Core keeps none of it and hands it on in workspace.self_provisioned (SDK 1.233).'],
             ], ['name']),
             // WHIT-1406: a native app turns the one-time code from its loopback
             // listener into a token-mode session.

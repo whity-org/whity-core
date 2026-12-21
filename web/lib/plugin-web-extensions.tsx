@@ -31,6 +31,7 @@ import {
   type WebExtensionAction,
   type WebExtensionOverlay,
   type WebExtensionScreen,
+  type WebExtensionWelcome,
   type WhityHost,
   type WhityToastTone,
 } from '@whity/plugin-sdk/web';
@@ -51,6 +52,9 @@ const extensionScreens = new Map<string, string>();
 /** The extensions registered in this browser, in registration order. */
 const extensions: WebExtension[] = [];
 
+/** The one "No workspace yet" page a plugin may fill ({@link registeredWelcomeSlot}). */
+let welcomeSlot: RegisteredWelcomeSlot | null = null;
+
 /**
  * Register a plugin's web extension. Called by the generated registrations;
  * an app never calls it by hand.
@@ -70,10 +74,30 @@ export function registerWebExtension(extension: WebExtension, options: { folder?
     extensionScreens.set(featureId, extension.plugin);
     registerPluginScreen(featureId, hostedScreen(screen, assets));
   }
+  if (extension.welcome !== undefined) {
+    if (welcomeSlot !== null && welcomeSlot.plugin !== extension.plugin) {
+      throw new Error(
+        `Plugin web extensions: the "No workspace yet" page is claimed by both ${welcomeSlot.plugin} and ${extension.plugin}.`
+      );
+    }
+    welcomeSlot = { ...extension.welcome, plugin: extension.plugin, assets };
+  }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
     extensionAssets.set(extension.plugin, assets);
   }
+}
+
+/** The "No workspace yet" page a plugin registered, with where its assets are. */
+export interface RegisteredWelcomeSlot extends WebExtensionWelcome {
+  plugin: string;
+  assets: string;
+}
+
+
+/** The plugin's own "No workspace yet" page, or null when no extension in this build has one. */
+export function registeredWelcomeSlot(): RegisteredWelcomeSlot | null {
+  return welcomeSlot;
 }
 
 /** A palette action with the plugin that declared it. */
@@ -168,6 +192,7 @@ export function resetWebExtensionsForTests(): void {
   extensionScreens.clear();
   extensionAssets.clear();
   extensions.length = 0;
+  welcomeSlot = null;
 }
 
 /**

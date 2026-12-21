@@ -152,8 +152,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | Event | Constant | Kind | Since | Payload | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `registration.completed` | `REGISTRATION_COMPLETED` | observe | 1.89 | `email`, `name`, `tenant_name`, `approval_required`, `verification_required` | Fired after the change, the return value ignored. These carry the person's address, so treat the payload as personal data. Payload: `email`, `name`, `tenant_name`, `approval_required`, `verification_required`. |
-| `registration.approved` | `REGISTRATION_APPROVED` | observe | 1.89 | `email`, `name` | Payload: `email`, `name`. |
-| `registration.rejected` | `REGISTRATION_REJECTED` | observe | 1.89 | `email`, `name` | Payload: `email`, `name`. |
+| `registration.approved` | `REGISTRATION_APPROVED` | observe | 1.89 | `email`, `name`, `tenant_id`, `profile_id`, `membership_id` | Payload: `email`, `name`; since 1.233 also `tenant_id` (the workspace decided), `profile_id` (its owner) and `membership_id`. |
+| `registration.rejected` | `REGISTRATION_REJECTED` | observe | 1.89 | `email`, `name`, `tenant_id`, `profile_id`, `membership_id` | Payload: `email`, `name`; since 1.233 also `tenant_id` (the workspace decided), `profile_id` (its owner) and `membership_id`. |
 
 ### Federated sign-in
 
@@ -240,6 +240,7 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | `workspace.owner_added` | `WORKSPACE_OWNER_ADDED` | observe | 1.112 | `tenant_id`, `profile_id`, `added_by`, `offer_id` | Someone became an owner of a workspace: they accepted an offer to take it over or to co-own it. Payload: `tenant_id`, `profile_id`, `added_by` (the owner who offered), `offer_id`. |
 | `workspace.owner_removed` | `WORKSPACE_OWNER_REMOVED` | observe | 1.112 | `tenant_id`, `profile_id`, `removed_by`, `via` | Someone stopped being an owner of a workspace. Payload: `tenant_id`, `profile_id`, `removed_by` (who caused it: the new owner on a hand-over, another owner, or themselves), `via` (`transfer`, `removed` or `left`). |
 | `workspace.ownership_transferred` | `WORKSPACE_OWNERSHIP_TRANSFERRED` | observe | 1.112 | `tenant_id`, `from_profile_id`, `to_profile_id`, `offer_id`, `from_left` | A workspace was handed over: fired after {@see self::WORKSPACE_OWNER_ADDED} and {@see self::WORKSPACE_OWNER_REMOVED} for the same change. Payload: `tenant_id`, `from_profile_id`, `to_profile_id`, `offer_id`, `from_left` (true when the old owner chose to leave … |
+| `workspace.self_provisioned` | `WORKSPACE_SELF_PROVISIONED` | observe | 1.233 | `tenant_id`, `profile_id`, `email`, `provider_key`, `status`, `details` | Somebody who belonged to no workspace made one from the "No workspace yet" page after signing in with the instance's own identity provider. `details` is what the page sent besides the name (a JSON object of at most 4 KB, untrusted); `status` is `invited` while new workspaces wait for approval. |
 
 ### Documents
 
