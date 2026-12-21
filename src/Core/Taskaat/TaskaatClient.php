@@ -12,8 +12,8 @@ use Closure;
  * Taskaat's API is its MCP endpoint (`/api/mcp`, JSON-RPC over plain HTTP, stateless: no
  * initialize or session needed for `tools/call`). Its tools answer in text written for a model,
  * which is what an agent calling through Whity's MCP wants. Whity's own pages use the record tools,
- * which answer with JSON (notes: A10-taskaat-api-gaps). The one exception is a task's activity,
- * which Taskaat answers only in text; TaskActivityText reads that.
+ * which answer with JSON (notes: A10-taskaat-api-gaps). A task's activity answers in JSON when asked
+ * for it; a Taskaat from before that answers only in text, which TaskActivityText reads.
  */
 final class TaskaatClient
 {
@@ -109,7 +109,7 @@ final class TaskaatClient
 
     /**
      * Call a Taskaat tool that answers with `structuredContent` where it can and in plain text
-     * where it cannot (`get_task_activity` answers in text). A successful text answer comes back
+     * where it cannot (`get_task_activity` of an older Taskaat). A successful text answer comes back
      * as text for the caller to read; an error, a refusal or an unknown tool throws as in
      * callJson.
      *

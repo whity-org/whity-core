@@ -7,7 +7,8 @@ namespace Whity\Core\Taskaat;
 /**
  * Reads the text Taskaat's `get_task_activity` answers with.
  *
- * Taskaat writes a task's activity for a model, not as JSON:
+ * Only for a Taskaat that does not know `format: json` yet (WHIT-1701). It writes a task's activity
+ * for a model, not as JSON:
  *
  *     # Agent sessions — Count the shelves
  *

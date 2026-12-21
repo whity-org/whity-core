@@ -20607,7 +20607,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the boards (Taskaat projects) */
+        /**
+         * List the boards (Taskaat projects)
+         * @description Archived boards are left out unless `include_archived=true`. Bring one back with `PATCH /api/v1/tasks/boards/{board}` and `archived: false`.
+         */
         get: operations["get_api_v1_tasks_boards"];
         put?: never;
         /** Create a board (a Taskaat project) */
@@ -42067,9 +42070,30 @@ export interface components {
         TagUpdateRequest: {
             name: string;
         };
+        TaskActivityEntry: {
+            id: string;
+            /** @description What kind of entry it is, like `progress`, `question` or `result`. A comment is `progress`. */
+            type: string;
+            body: string;
+            /** @description The name of whoever wrote it. */
+            actor: string | null;
+            /** @description false when the entry has no author of its own and `actor` is the one who opened its session. Absent when Taskaat answers without entry details. */
+            author_recorded?: boolean;
+            /** @description When it was written. null when this Taskaat does not say; `session_opened_at` is then the nearest time known. */
+            created_at: string | null;
+            session_id?: string;
+            session_opened_at?: string | null;
+            session_state?: string | null;
+        } & {
+            [key: string]: unknown;
+        };
         TaskActivityResponse: {
-            /** @description The task's activity thread as Taskaat returns it, newest first. */
+            /** @description The task's activity thread, newest first. */
             data: {
+                activity?: components["schemas"]["TaskActivityEntry"][];
+                /** @description Whether older entries were left out. The newest 100 are returned. */
+                has_more?: boolean;
+            } & {
                 [key: string]: unknown;
             };
         };
@@ -42094,6 +42118,8 @@ export interface components {
                 slug: string;
                 prefix?: string | null;
                 name: string;
+                /** @description When the board was archived. Only on an archived board. */
+                archived_at?: string;
             };
             columns: {
                 id: string;
@@ -42134,6 +42160,8 @@ export interface components {
             open_count?: number;
             done_count?: number;
             url: string;
+            /** @description When the board was archived. Only on an archived board. */
+            archived_at?: string;
         };
         TaskBoardUpdateRequest: {
             /** @description Up to 200 characters. */
@@ -42145,6 +42173,8 @@ export interface components {
         };
         TaskBoardsResponse: {
             data: {
+                /** @description Only when `include_archived=true` was asked for: whether archived boards are in the list. false when this Taskaat cannot list them yet. */
+                archived_included?: boolean;
                 boards: components["schemas"]["TaskBoardSummary"][];
             };
         };
@@ -153844,7 +153874,10 @@ export interface operations {
     };
     get_api_v1_tasks_boards: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` lists archived boards too, each with `archived_at`. */
+                include_archived?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
