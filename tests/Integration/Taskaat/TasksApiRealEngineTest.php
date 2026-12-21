@@ -33,6 +33,7 @@ final class TasksApiRealEngineTest extends TestCase
 
     private PDO $pdo;
     private TasksApiHandler $api;
+    private TaskaatConnection $connection;
     private int $agentId = 0;
 
     /** @var list<array{name: string, arguments: array<mixed>}> */
@@ -92,6 +93,7 @@ final class TasksApiRealEngineTest extends TestCase
         $state = $query['state'] ?? '';
         self::assertIsString($state);
         $connection->complete(self::BAKERY, 'code', $state, self::AMRO);
+        $this->connection = $connection;
 
         $client = new TaskaatClient($connection, function (string $url, array $payload, array $headers): array {
             $name = (string) $payload['params']['name'];
@@ -549,6 +551,43 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame(['code' => 'task_duplicate', 'existing_task' => 'BAKE-7'], $body['details']);
         self::assertStringContainsString('already has an open task with that title: BAKE-7', $body['error']);
         self::assertStringNotContainsString('allow_duplicate', $body['error']);
+    }
+
+    public function testATaskaatThatAnswersTooLateIsA504TheAppsCanWord(): void
+    {
+        // The wait ran out: no JSON, and the clock moved past the timeout meanwhile.
+        $now = 0;
+        $client = new TaskaatClient(
+            $this->connection,
+            static function () use (&$now): ?array {
+                $now += TaskaatClient::TIMEOUT_SECONDS * 1_000_000_000;
+
+                return null;
+            },
+            static function () use (&$now): int {
+                return $now;
+            },
+        );
+        $api = new TasksApiHandler($client, new TaskPeople($this->pdo, new AgentRepository($this->pdo)));
+
+        $response = $api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
+
+        self::assertSame(504, $response->getStatusCode());
+        $body = self::body($response);
+        self::assertSame(['code' => 'taskaat_timeout'], $body['details']);
+        self::assertStringContainsString('may have been made anyway', $body['error']);
+        self::assertLessThan(30, TaskaatClient::TIMEOUT_SECONDS, "under PHP's 30-second limit");
+    }
+
+    public function testATaskaatThatFailsAtOnceIsStillNotAnswering(): void
+    {
+        $client = new TaskaatClient($this->connection, static fn (): ?array => null, static fn (): int => 0);
+        $api = new TasksApiHandler($client, new TaskPeople($this->pdo, new AgentRepository($this->pdo)));
+
+        $response = $api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
+
+        self::assertSame(502, $response->getStatusCode());
+        self::assertArrayNotHasKey('details', self::body($response));
     }
 
     public function testADuplicateRefusalWithoutAShortIdIsStillAConflict(): void

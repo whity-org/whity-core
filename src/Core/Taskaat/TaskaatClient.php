@@ -18,11 +18,20 @@ use Closure;
 final class TaskaatClient
 {
     /**
+     * How long one tool call waits for Taskaat. Well under PHP's 30-second limit, so a slow
+     * Taskaat gets a 504 with a code the apps can word (and the token step still fits) instead of
+     * the request dying with no answer while Taskaat goes on and makes the change.
+     */
+    public const TIMEOUT_SECONDS = 20;
+
+    /**
      * @param Closure(string, array<string, mixed>, array<string, string>): ?array<mixed> $postJson
+     * @param (Closure(): int)|null $clock monotonic nanoseconds; hrtime by default. Tests pass their own.
      */
     public function __construct(
         private readonly TaskaatConnection $connection,
         private readonly Closure $postJson,
+        private readonly ?Closure $clock = null,
     ) {
     }
 
@@ -173,7 +182,8 @@ final class TaskaatClient
      */
     private function post(string $token, string $tool, array $arguments): ?array
     {
-        $started = hrtime(true);
+        $clock = $this->clock ?? static fn (): int => (int) hrtime(true);
+        $started = $clock();
         try {
             $response = ($this->postJson)($this->connection->mcpEndpoint(), [
                 'jsonrpc' => '2.0',
@@ -186,13 +196,17 @@ final class TaskaatClient
             ]);
         } catch (\Throwable $e) {
             error_log('[Taskaat] tools/call ' . $tool . ' failed: ' . $e->getMessage());
-
-            return null;
+            $response = null;
         }
         if ($response === null) {
-            // No exception, no JSON: a timeout, an error page, or an answer cut off at the size
-            // limit. Without this line the person sees "not answering" and the log only a 502.
-            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, (int) ((hrtime(true) - $started) / 1_000_000)));
+            // No JSON: a timeout, an error page, or an answer cut off at the size limit. Without
+            // this line the person sees "not answering" and the log only a 502.
+            $ms = (int) (($clock() - $started) / 1_000_000);
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, $ms));
+            if ($ms >= (self::TIMEOUT_SECONDS - 1) * 1000) {
+                // The wait ran out. Taskaat may still finish the call, so a write may have been made.
+                throw new TaskaatException('Taskaat took too long to answer. If you were making a change, it may have been made anyway: look before trying again.', 504, TaskaatException::TIMED_OUT);
+            }
         }
 
         return $response;
