@@ -835,6 +835,18 @@ final class TasksApiHandler
                 \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] ' . $tool . ' unavailable: ' . mb_substr($text, 0, 300));
                 throw new TaskaatException($updateNeeded ?? 'Taskaat needs an update before this can be changed here. Change it in Taskaat meanwhile.', 501, TaskaatException::UPDATE_NEEDED);
             }
+            // "task created (<id>) but its labels were not saved: ...": the task is there, so it must
+            // not read like a refusal, or the person makes it again.
+            if ($tool === 'create_task' && preg_match('/^task created \([^)]*\) but its (labels|assignee)/i', $text, $m) === 1) {
+                \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] create_task incomplete: ' . mb_substr($text, 0, 300));
+                throw new TaskaatException(strtolower($m[1]) === 'labels'
+                    ? 'The task was created, but its labels were not saved. Open the task to set them.'
+                    : 'The task was created, but not given to the person you chose. Open the task to set who has it.', 502, TaskaatException::CREATED_INCOMPLETE);
+            }
+            // Taskaat names the board's labels with their ids here, for an agent; a person needs neither.
+            if (isset($arguments['labels']) && preg_match('/^("[^"]*"(, )?)+ (is not a label|are not labels) on this board/i', $text) === 1) {
+                throw new TaskaatException('A label you chose is not on this board any more. Nothing was saved: choose the labels again.', 422, TaskaatException::UNKNOWN_LABEL);
+            }
             throw new TaskaatException($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
         }
 

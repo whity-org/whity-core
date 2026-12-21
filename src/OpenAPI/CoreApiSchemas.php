@@ -5527,7 +5527,7 @@ final class CoreApiSchemas
                 'due_date' => array_merge(self::str(), ['description' => 'YYYY-MM-DD.']),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
-                'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). Replaces the task\'s labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501.']),
+                'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). The new task carries them. A label the board does not have answers 422 with code `taskaat_unknown_label`, and a Taskaat that cannot set labels yet answers 501; neither creates the task.']),
             ], ['board', 'title']),
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
@@ -22386,7 +22386,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/tasks', 'tasks:write', [
                 'summary' => 'Create a task on a board',
-                'description' => 'Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task\'s short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created.',
+                'description' => 'Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task\'s short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created. When Taskaat makes the task but cannot save its labels or assignee, the answer is 502 with code `task_created_incomplete`: the task exists, so do not send it again.',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskCreateRequest',
