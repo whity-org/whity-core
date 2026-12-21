@@ -171,6 +171,7 @@ final class TasksApiRealEngineTest extends TestCase
 
     public function testATaskGivenToAnAgentIsForThePersonWhoGaveIt(): void
     {
+        $this->created();
         $response = $this->api->create($this->request('POST', '/api/tasks', [
             'board' => 'BAKE', 'title' => 'Count the flour', 'assignee' => ['kind' => 'agent', 'id' => $this->agentId],
         ]));
@@ -430,6 +431,66 @@ final class TasksApiRealEngineTest extends TestCase
         $this->results[$tool][] = ['content' => [['type' => 'text', 'text' => $text]]] + ($error ? ['isError' => true] : []);
     }
 
+    /** Taskaat's plain-text answer to a create_task that made the task. */
+    private function created(): void
+    {
+        $this->text('create_task', "Created task BAKE-12 — \"Count the flour\"\nid: 0b6f2c1e-3d4a-4b5c-8d9e-0f1a2b3c4d5e");
+    }
+
+    public function testANewTaskIsReportedAsCreated(): void
+    {
+        $this->created();
+
+        $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(['created' => true], self::body($response)['data']);
+
+        // Taskaat's similar-task note under a created task, and a title naming the guard, are still a success.
+        $this->text('create_task', "Created task BAKE-13 — \"Reword the DUPLICATE GUARD notice\"\nid: 1b6f2c1e-3d4a-4b5c-8d9e-0f1a2b3c4d5e\n\n"
+            . "⧉ Similar existing task(s) — READ these before assuming this is new:\n  • BAKE-7 [pending] \"Count the flour\" (61% match)");
+        self::assertSame(201, $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Reword the DUPLICATE GUARD notice']))->getStatusCode());
+    }
+
+    public function testATaskTaskaatsDuplicateGuardRefusesIsAConflictNamingTheOpenTask(): void
+    {
+        $this->text('create_task', "⧉ DUPLICATE GUARD — \"Count the flour\" has the same title as an existing OPEN task:\n"
+            . "  • BAKE-7 [pending] \"Count the flour\" (100% match)\n\n"
+            . "Converge, don't fork: work the existing task, or merge_task_as_duplicate(duplicate_task_id, canonical_task_id) to fold copies into one. If this really is distinct, pass allow_duplicate: true to create it anyway.");
+
+        $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
+
+        self::assertSame(409, $response->getStatusCode());
+        $body = self::body($response);
+        self::assertArrayNotHasKey('data', $body);
+        self::assertSame(['code' => 'task_duplicate', 'existing_task' => 'BAKE-7'], $body['details']);
+        self::assertStringContainsString('already has an open task with that title: BAKE-7', $body['error']);
+        self::assertStringNotContainsString('allow_duplicate', $body['error']);
+    }
+
+    public function testADuplicateRefusalWithoutAShortIdIsStillAConflict(): void
+    {
+        // Taskaat's database-side guard can name the open task by its title alone.
+        $this->text('create_task', "⧉ DUPLICATE GUARD — \"Count the flour\" has the same title as an existing OPEN task:\n"
+            . "  • Count the flour \"Count the flour\" (97% match)\n\nConverge, don't fork.");
+
+        $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
+
+        self::assertSame(409, $response->getStatusCode());
+        self::assertSame(['code' => 'task_duplicate'], self::body($response)['details']);
+    }
+
+    public function testAnyOtherPlainTextAnswerToACreateIsNotReportedAsCreated(): void
+    {
+        $this->text('create_task', 'Project "NOPE" not found.');
+        self::assertSame(404, $this->api->create($this->request('POST', '/api/tasks', ['board' => 'NOPE', 'title' => 'Count the flour']))->getStatusCode());
+
+        $this->text('create_task', 'Refused: the title reads like a tool result, not a task.');
+        $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame('Refused: the title reads like a tool result, not a task.', self::body($response)['error']);
+    }
+
     public function testANewSectionIsCreatedOnTheBoardAndComesBackWithItsId(): void
     {
         $this->text('create_section', "Created section \"Shelves\" in \"Bakery\"\nid: " . self::SECTION);
@@ -525,6 +586,7 @@ final class TasksApiRealEngineTest extends TestCase
         $this->api->update($this->request('PATCH', '/x', ['labels' => []]), ['task' => 'BAKE-3']);
         self::assertSame(['task_id' => 'BAKE-3', 'labels' => []], $this->call('update_task')['arguments']);
 
+        $this->created();
         self::assertSame(201, $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour', 'labels' => [self::LABEL]]))->getStatusCode());
         self::assertSame([self::LABEL], $this->call('create_task')['arguments']['labels']);
     }

@@ -145702,6 +145702,7 @@
                 "tags": [
                     "tasks"
                 ],
+                "description": "Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task's short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -145754,7 +145755,7 @@
                         }
                     },
                     "404": {
-                        "description": "Not found",
+                        "description": "No such board",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -145774,7 +145775,7 @@
                         }
                     },
                     "409": {
-                        "description": "The workspace is not connected to Taskaat, or the connection lapsed",
+                        "description": "The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -145784,7 +145785,7 @@
                         }
                     },
                     "422": {
-                        "description": "A missing title or board, or someone outside the workspace",
+                        "description": "A missing title or board, someone outside the workspace, or Taskaat's reason",
                         "content": {
                             "application/json": {
                                 "schema": {

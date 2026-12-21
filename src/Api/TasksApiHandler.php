@@ -331,7 +331,11 @@ final class TasksApiHandler
                 }
             }
 
-            $this->write($tenantId, 'create_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
+            $text = $this->write($tenantId, 'create_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
+            // "Created ..." first: a new task's own title may mention the guard.
+            if (!str_starts_with($text, 'Created')) {
+                return stripos($text, 'DUPLICATE GUARD') !== false ? self::duplicate($text) : self::refusal($text, 'No such board.');
+            }
 
             return Response::json(['data' => ['created' => true]], 201);
         });
@@ -812,6 +816,25 @@ final class TasksApiHandler
         $text = trim((string) preg_replace('/^Error:\s*/', '', $text));
 
         return Response::error($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
+    }
+
+    /**
+     * Taskaat's duplicate guard refuses a task whose title matches an open task on the board,
+     * and says so as plain text rather than as an error. 409 with the existing task's short id
+     * when the answer names one, so an app can open that task instead.
+     */
+    private static function duplicate(string $text): Response
+    {
+        $existing = preg_match('/•\s+([A-Za-z0-9]{1,10}-[A-Za-z0-9-]{1,40})\s+[\["]/u', $text, $m) === 1
+            && preg_match(self::ID, $m[1]) === 1 ? $m[1] : null;
+
+        return Response::error(
+            $existing !== null
+                ? "This board already has an open task with that title: {$existing}. Work on that task, or give this one a different title."
+                : 'This board already has an open task with that title. Work on that task, or give this one a different title.',
+            409,
+            ['code' => 'task_duplicate'] + ($existing !== null ? ['existing_task' => $existing] : []),
+        );
     }
 
     /**
