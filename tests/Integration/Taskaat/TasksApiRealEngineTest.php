@@ -325,6 +325,89 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame(422, $this->api->addComment($this->request('POST', '/x', ['body' => '']), ['task' => 'BAKE-3'])->getStatusCode());
     }
 
+    /**
+     * What Taskaat's get_task_activity really answers: text, never structuredContent. Written
+     * line by line as Taskaat's MCP server builds it (`# Agent sessions — <title>`, a `▸ Session`
+     * line per session, newest first, then `  [type] body` per entry, oldest first).
+     */
+    private const ACTIVITY_TEXT = "# Agent sessions — Count the shelves\n"
+        . "\n▸ Session by Amro Saleh · active · opened 2026-12-20T09:15:02.123456+00:00\n"
+        . "  [progress] Counted twice.\n"
+        . "  [question] Which shelf first?\n"
+        . "\n▸ Session by Claude Code · complete · opened 2026-12-18T16:40:00+00:00\n"
+        . "  [result] Shelves A to C done.\nShelf D still to count.";
+
+    public function testCommentsReadTaskaatsTextAnswerIntoTheActivityList(): void
+    {
+        $this->text('get_task_activity', self::ACTIVITY_TEXT);
+        $response = $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        $data = self::body($response)['data'];
+        self::assertIsArray($data);
+        self::assertSame([
+            ['Which shelf first?', 'Amro Saleh', '2026-12-20T09:15:02.123456+00:00'],
+            ['Counted twice.', 'Amro Saleh', '2026-12-20T09:15:02.123456+00:00'],
+            ["Shelves A to C done.\nShelf D still to count.", 'Claude Code', '2026-12-18T16:40:00+00:00'],
+        ], array_map(static fn (array $a): array => [$a['body'], $a['actor'], $a['session_opened_at']], $data['activity']));
+        self::assertCount(2, $data['sessions']);
+    }
+
+    public function testATaskWithNothingLoggedHasNoCommentsRatherThanAnError(): void
+    {
+        $this->text('get_task_activity', 'No agent sessions on "Count the shelves" yet.');
+        $response = $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['sessions' => [], 'activity' => []], self::body($response)['data']);
+    }
+
+    public function testCommentsOnAMissingTaskAreNotFound(): void
+    {
+        $this->text('get_task_activity', 'Task not found.');
+        self::assertSame(404, $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3'])->getStatusCode());
+    }
+
+    public function testAddingACommentIsASuccessWhenTaskaatAnswersInText(): void
+    {
+        $this->text('append_session_activity', 'Logged progress on "Count the shelves". Session state: active.');
+        $this->text('get_task_activity', self::ACTIVITY_TEXT);
+        $response = $this->api->addComment($this->request('POST', '/x', ['body' => 'Counted twice.']), ['task' => 'BAKE-3']);
+
+        self::assertSame(201, $response->getStatusCode());
+        $data = self::body($response)['data'];
+        self::assertIsArray($data);
+        self::assertSame('Which shelf first?', $data['activity'][0]['body']);
+    }
+
+    public function testAddingACommentToAMissingTaskIsNotFound(): void
+    {
+        $this->text('append_session_activity', 'Task not found.');
+        self::assertSame(404, $this->api->addComment($this->request('POST', '/x', ['body' => 'Counted twice.']), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertSame([], array_values(array_filter($this->calls, static fn (array $c): bool => $c['name'] === 'get_task_activity')));
+    }
+
+    public function testASavedCommentStaysASuccessWhenTheThreadCannotBeReadBack(): void
+    {
+        $this->text('append_session_activity', 'Logged progress on "Count the shelves". Session state: active.');
+        $this->text('get_task_activity', 'Something Whity has never seen.');
+        $response = $this->api->addComment($this->request('POST', '/x', ['body' => 'Counted twice.']), ['task' => 'BAKE-3']);
+
+        self::assertSame(201, $response->getStatusCode());
+        $data = self::body($response)['data'];
+        self::assertIsArray($data);
+        self::assertSame(['Counted twice.', 'Amro Saleh'], [$data['activity'][0]['body'], $data['activity'][0]['actor']]);
+    }
+
+    public function testAnUnreadableActivityAnswerIsNotShownAsTheThread(): void
+    {
+        $this->text('get_task_activity', 'Something Whity has never seen.');
+        $response = $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3']);
+
+        self::assertSame(502, $response->getStatusCode());
+        self::assertStringNotContainsString('never seen', $response->getBody());
+    }
+
     public function testMovingToAnotherBoardSetsTheColumnOnTheNewShortId(): void
     {
         $this->json('get_task_record', ['short_id' => 'OVEN-9']);

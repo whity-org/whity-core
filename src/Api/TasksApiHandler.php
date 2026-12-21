@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Taskaat\TaskActivityText;
 use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatException;
 use Whity\Core\Taskaat\TaskPeople;
@@ -575,7 +576,7 @@ final class TasksApiHandler
         }
 
         return $this->run($request, fn (int $tenantId): Response => Response::json([
-            'data' => $this->client->callJson($tenantId, 'get_task_activity', ['task_id' => $task, 'limit' => 100]),
+            'data' => $this->activity($tenantId, $task),
         ]));
     }
 
@@ -593,14 +594,33 @@ final class TasksApiHandler
                 return Response::error('Write the comment, up to 5000 characters.', 422);
             }
             $who = $this->people->person($tenantId, $actor);
-            $this->write($tenantId, 'append_session_activity', array_filter([
+            $logged = $this->write($tenantId, 'append_session_activity', array_filter([
                 'task_id' => $task,
                 'type' => 'progress',
                 'body' => $body,
                 'actor' => $who['name'] ?? null,
             ], static fn (mixed $v): bool => $v !== null));
+            // Taskaat answers a refusal here as plain text, not as an error.
+            if (TaskActivityText::isMissingTask($logged)) {
+                return Response::error('No such task.', 404);
+            }
+            if (preg_match('/^(Invalid type|body is required)/i', $logged) === 1) {
+                return Response::error(mb_substr($logged, 0, 500), 422);
+            }
 
-            return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_activity', ['task_id' => $task, 'limit' => 100])], 201);
+            // The comment is saved. Reading the thread back is a courtesy: if that fails, the
+            // person still hears that it worked, with their own comment as the thread.
+            try {
+                $thread = $this->activity($tenantId, $task);
+            } catch (TaskaatException $e) {
+                \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] comment saved, thread not read back: ' . mb_substr($e->getMessage(), 0, 300));
+                $thread = ['sessions' => [], 'activity' => [[
+                    'id' => 'new', 'type' => 'progress', 'body' => $body, 'actor' => $who['name'] ?? null,
+                    'created_at' => gmdate('Y-m-d\\TH:i:s\\Z'), 'session_opened_at' => null, 'session_state' => null,
+                ]]];
+            }
+
+            return Response::json(['data' => $thread], 201);
         });
     }
 
@@ -803,6 +823,30 @@ final class TasksApiHandler
         }
 
         return trim($result['text']);
+    }
+
+    /**
+     * A task's activity thread. Taskaat answers `get_task_activity` in text today; a Taskaat that
+     * answers with JSON is passed on as it came.
+     *
+     * @return array<string, mixed>
+     */
+    private function activity(int $tenantId, string $task): array
+    {
+        $answer = $this->client->callJsonOrText($tenantId, 'get_task_activity', ['task_id' => $task, 'limit' => 100]);
+        if ($answer['structured'] !== null) {
+            return $answer['structured'];
+        }
+        $parsed = TaskActivityText::parse($answer['text']);
+        if ($parsed !== null) {
+            return $parsed;
+        }
+        if (TaskActivityText::isMissingTask($answer['text'])) {
+            throw new TaskaatException('No such task.', 404);
+        }
+        \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] get_task_activity answered in an unknown shape: ' . mb_substr($answer['text'], 0, 300));
+
+        throw new TaskaatException('Taskaat answered in a way Whity cannot read yet. Open the task in Taskaat meanwhile.', 502);
     }
 
     /**
