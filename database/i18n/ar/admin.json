@@ -6995,6 +6995,8 @@
         "settings.meta.auth.self_2fa_recovery_enabled.label": "استعادة الدخول الذاتية عند فقدان جهاز التحقق بخطوتين",
         "settings.meta.auth.self_registration_enabled.help": "أتِح لأي شخص إنشاء حساب من صفحة التسجيل العامة. وهو معطّل افتراضياً — فالنظام الذي يزوّده المشغّل يفتح التسجيل صراحةً.",
         "settings.meta.auth.self_registration_enabled.label": "التسجيل العام",
+        "settings.meta.auth.sso_email_domain_join.help": "عندما يدخل شخص عبر مزوّد الهوية بعنوان موثّق، تُقبل دعواته ويُضاف إلى أي مساحة عمل أثبتت ملكيتها لنطاق بريده وتسمح لهذا النطاق بالانضمام. تبقى حدود المقاعد سارية.",
+        "settings.meta.auth.sso_email_domain_join.label": "الانضمام ببريد العمل عند الدخول الموحّد",
         "settings.meta.auth.sso_enabled.help": "المفتاح الرئيسي للدخول الموحّد. وعند إيقافه، يُعطَّل كل مزوّد هوية مضبوط على مستوى النظام كله.",
         "settings.meta.auth.sso_enabled.label": "الدخول الموحّد (SSO)",
         "settings.meta.auth.sso_self_provision_workspace.help": "يمنح من يسجّل الدخول عبر مزوّد هوية المشغّل ولا ينتمي إلى أي مساحة عمل مساحة عمل جديدة خاصة به.",

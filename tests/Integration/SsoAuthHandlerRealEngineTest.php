@@ -1134,6 +1134,72 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertSame(1, (int) $this->col('SELECT COUNT(*) FROM memberships WHERE profile_id = ' . $pid));
     }
 
+    /** A handler with the email-domain policy wired and `auth.sso_email_domain_join` read from settings. */
+    private function domainJoinHandler(): SsoAuthHandler
+    {
+        $handler = ($this->makeHandler)();
+        $args = [];
+        foreach ((new \ReflectionClass($handler))->getConstructor()?->getParameters() ?? [] as $param) {
+            $args[$param->getName()] = (new \ReflectionProperty($handler, $param->getName()))->getValue($handler);
+        }
+        $args['domainPolicy'] = new \Whity\Core\Identity\TenantEmailDomainPolicyService(
+            new \Whity\Core\Identity\TenantEmailDomainsRepository($this->pdo),
+            new MembershipRepository($this->pdo),
+            new \Whity\Core\Identity\AssignableRole($this->pdo),
+        );
+        $args['domainJoinEnabled'] = fn (): bool
+            => ($this->settings->getGlobal()[\Whity\Core\Settings\SettingsRegistry::SSO_EMAIL_DOMAIN_JOIN] ?? 'false') === 'true';
+
+        return new SsoAuthHandler(...$args);
+    }
+
+    private function claimDomain(string $domain, bool $verified): void
+    {
+        $roleId = (int) $this->col("SELECT id FROM roles WHERE name = 'user' AND tenant_id IS NULL LIMIT 1")
+            ?: (int) $this->col('SELECT id FROM roles ORDER BY id ASC LIMIT 1');
+        $this->pdo->prepare(
+            'INSERT INTO tenant_email_domains (tenant_id, domain, default_role_id, auto_provision, verification_token, verified_at, created_at)
+             VALUES (?, ?, ?, true, \'tok\', ' . ($verified ? 'NOW()' : 'NULL') . ', NOW())'
+        )->execute([$this->tenantId, $domain, $roleId]);
+    }
+
+    public function testDomainJoinOnPutsAVerifiedWorkAddressIntoTheWorkspaceThatProvedItsDomain(): void
+    {
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_EMAIL_DOMAIN_JOIN, 'true');
+        $this->claimDomain('person.test', true);
+        $this->handler = $this->domainJoinHandler();
+
+        $res = $this->signInNewPerson();
+
+        self::assertStringNotContainsString('/welcome', $this->location($res), $res->getBody());
+        self::assertSame('active', (string) $this->col(
+            'SELECT status FROM memberships WHERE tenant_id = ' . $this->tenantId . ' AND profile_id = ' . $this->profileFor('fresh-sub')
+        ));
+    }
+
+    public function testDomainJoinOffLeavesThemOnTheNoWorkspacePage(): void
+    {
+        $this->claimDomain('person.test', true);
+        $this->handler = $this->domainJoinHandler();
+
+        $res = $this->signInNewPerson();
+
+        self::assertSame(self::APP_URL . '/welcome', $this->location($res));
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM memberships WHERE profile_id = ' . $this->profileFor('fresh-sub')));
+    }
+
+    public function testDomainJoinNeverUsesAClaimThatWasNotProved(): void
+    {
+        $this->settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::SSO_EMAIL_DOMAIN_JOIN, 'true');
+        $this->claimDomain('person.test', false);
+        $this->handler = $this->domainJoinHandler();
+
+        $res = $this->signInNewPerson();
+
+        self::assertSame(self::APP_URL . '/welcome', $this->location($res));
+        self::assertSame(0, (int) $this->col('SELECT COUNT(*) FROM memberships WHERE profile_id = ' . $this->profileFor('fresh-sub')));
+    }
+
     public function testSelfProvisionLeavesAlonePeopleWhoAlreadyBelongSomewhere(): void
     {
         // Somebody already invited (not yet active) has been placed by a human;

@@ -8956,6 +8956,8 @@ $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     // WHIT-1547: the other proved addresses Whity ID sends (`whity_emails`),
     // so one account can join workspaces that accept only some email domains.
     new \Whity\Core\Identity\WhityIdEmails($db->getPdo(), $emailDomainPolicy, $auditLogger),
+    $emailDomainPolicy,
+    static fn (): bool => ($settingsService->getGlobal()[\Whity\Core\Settings\SettingsRegistry::SSO_EMAIL_DOMAIN_JOIN] ?? 'false') === 'true',
 );
 // Public list of ENABLED providers for the current tenant, so the login page can
 // render "Sign in with …" buttons (display-safe fields only; no secrets).

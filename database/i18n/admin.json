@@ -6994,6 +6994,8 @@
         "settings.meta.auth.self_2fa_recovery_enabled.label": "Self-service two-step recovery",
         "settings.meta.auth.self_registration_enabled.help": "Let anyone create an account from the public registration page. Off by default — an operator-provisioned instance opens sign-up explicitly.",
         "settings.meta.auth.self_registration_enabled.label": "Public sign-up",
+        "settings.meta.auth.sso_email_domain_join.help": "When someone signs in through the identity provider with a verified address, accept their invitations and add them to any workspace that proved it owns their email domain and lets that domain join. Seat limits still apply.",
+        "settings.meta.auth.sso_email_domain_join.label": "Join by work email on single sign-on",
         "settings.meta.auth.sso_enabled.help": "Master switch for federated sign-in. When off, every configured identity provider is disabled instance-wide.",
         "settings.meta.auth.sso_enabled.label": "Single sign-on (SSO)",
         "settings.meta.auth.sso_self_provision_workspace.help": "Give a person who signs in through an operator identity provider, and belongs to no workspace, a new workspace of their own.",
