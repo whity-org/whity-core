@@ -10,6 +10,8 @@ import type { Answer } from '@/components/forms/form-fields';
 import { FormFill, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import type { RefusalBody } from '@/components/forms/form-refusals';
 
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
+
 function field(key: string, overrides: Partial<FillableField> = {}): FillableField {
   return {
     field_key: key,
@@ -234,25 +236,35 @@ describe('FormFill', () => {
       render(<Harness submit={jest.fn()} fields={many} sections={manySections} />);
 
       expect(screen.getByText('Step 1 of 11')).toBeTruthy();
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('Step 1 of 11');
       expect(screen.getByRole('heading', { name: 'Part title 1' })).toBeTruthy();
       expect(screen.queryByText('Part title 2')).toBeNull();
       expect(screen.queryByRole('list')).toBeNull();
     });
 
-    it('opens a section already reached from the menu, and not one ahead of it', async () => {
-      render(<Harness submit={jest.fn()} fields={many} sections={manySections} />);
-
-      await userEvent.type(box('q0'), 'Example Mill');
-      await userEvent.click(button('Continue'));
-      await userEvent.click(button('Continue'));
-      expect(screen.getByText('Step 3 of 11')).toBeTruthy();
+    it('opens any section or question from All sections, keeping the answers, and Send still finds what is missing', async () => {
+      const submit = jest.fn();
+      render(<Harness submit={submit} fields={many} sections={manySections} />);
 
       await userEvent.click(button('All sections'));
-      expect(screen.getByRole('menuitem', { name: /Part title 5/ })).toHaveAttribute('aria-disabled', 'true');
-      await userEvent.click(screen.getByRole('menuitem', { name: /Part title 1(?!0)/ }));
+      const finder = screen.getByTestId('form-finder');
+      await userEvent.click(within(finder).getByRole('button', { name: /Part title 5/ }));
+      expect(await screen.findByText('Step 5 of 11')).toBeTruthy();
+      await userEvent.type(box('q4'), 'Example Mill');
 
-      expect(screen.getByText('Step 1 of 11')).toBeTruthy();
-      expect((box('q0') as HTMLInputElement).value).toBe('Example Mill');
+      await userEvent.click(button('All sections'));
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Find a question' }), '9.');
+      expect(within(screen.getByTestId('form-finder')).getAllByRole('listitem')).toHaveLength(1);
+      expect(screen.getByText(/Not answered yet/)).toBeTruthy();
+      await userEvent.keyboard('{Enter}');
+      expect(await screen.findByText('Step 9 of 11')).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(box('q8')));
+
+      await userEvent.click(button('All sections'));
+      await userEvent.click(within(screen.getByTestId('form-finder')).getByRole('button', { name: /Review/ }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Send request' }));
+      expect(await screen.findByText('Step 1 of 11')).toBeTruthy();
+      expect(submit).not.toHaveBeenCalled();
     });
   });
 

@@ -77139,6 +77139,123 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/route-moves": {
+            "post": {
+                "operationId": "post_api_v1_forms_id_route_moves",
+                "summary": "Move forms already sent to another route",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Shows what would move unless `apply` is true, and then moves only the responses it names. Each starts at the new route's first step; one waiting for changes from the person who sent it goes on waiting for them. The old route stays in the record. Nobody is notified or emailed. Finished, withdrawn and finalising responses never move. Needs forms:read as well.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormRouteMoveRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What moved, or what would",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormRouteMoveResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No route chosen, or no response named to move",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/short-link": {
             "put": {
                 "operationId": "put_api_v1_forms_id_short_link",
@@ -77357,6 +77474,218 @@
                     },
                     "422": {
                         "description": "The form is not accepting submissions, an answer failed validation, a reference names no record in this tenant, or the form's route template cannot be run as drawn",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/forms/{id}/suggestions": {
+            "get": {
+                "operationId": "get_api_v1_forms_id_suggestions",
+                "summary": "The suggested answers of a form in the guided way",
+                "tags": [
+                    "forms"
+                ],
+                "description": "By field key, as the PUT takes them, with a warning for each that would leave required questions unasked (WHIT-1710).",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The suggestions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormSuggestionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_api_v1_forms_id_suggestions",
+                "summary": "Set all the suggested answers of a form",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Replaces them for the whole form; a question left out has none. The questions, the form's version, drafts and submissions stay as they are.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormSuggestionsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The suggestions as saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormSuggestionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The form is archived",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key that is not on the form, or a suggestion its question would not take",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -137788,6 +138117,321 @@
                 ]
             }
         },
+        "/api/v1/route-opinions/{id}/answer": {
+            "post": {
+                "operationId": "post_api_v1_route_opinions_id_answer",
+                "summary": "Send your opinion",
+                "tags": [
+                    "documents"
+                ],
+                "description": "By the person who was asked, once. Only the people handling the submission read it.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteOpinionAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not a request the caller was sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No text, or it is no longer waiting for an opinion",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/route-opinions/{id}/cancel": {
+            "post": {
+                "operationId": "post_api_v1_route_opinions_id_cancel",
+                "summary": "Take a request for an opinion back",
+                "tags": [
+                    "documents"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Taken back",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "It already ended, or the step is no longer theirs",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/route-opinions/{id}/note": {
+            "post": {
+                "operationId": "post_api_v1_route_opinions_id_note",
+                "summary": "Keep, edit or remove an opinion's note",
+                "tags": [
+                    "documents"
+                ],
+                "description": "The original stays. Each choice is added beside it with who made it and when, and the newest one counts.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteOpinionNoteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Recorded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Nothing answered yet, used already, or the step is no longer theirs",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes": {
             "get": {
                 "operationId": "get_api_v1_routes",
@@ -138266,6 +138910,198 @@
                     },
                     "409": {
                         "description": "There is no final document to try again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/opinions": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_opinions",
+                "summary": "The opinions asked for on a route",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For people who hold or held a step that collects opinions (`opinion_role_id`). Everybody else gets a 404, the person who sent the form and the reviewers included: a reviewer reads their own with the submission (`my_opinions` on GET /api/routes).",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What was asked and answered",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_opinions",
+                "summary": "Ask people for an opinion",
+                "tags": [
+                    "documents"
+                ],
+                "description": "By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteOpinionAskRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "What was asked and answered",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Somebody who cannot be asked, or the step is no longer theirs",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -188738,6 +189574,11 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "superseded_by_route_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route the office moved this one to. It decides nothing any more; its trail stays."
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -188931,6 +189772,18 @@
                                     },
                                     "maxItems": 10,
                                     "description": "The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this step leaves out: not asked, not counted in the quorum, not printed among the approvals."
+                                },
+                                "opinion_role_id": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "opinion_days": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 90
+                                },
+                                "first_act_closes": {
+                                    "type": "boolean"
                                 },
                                 "kind": {
                                     "type": "string",
@@ -189212,6 +190065,16 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "opinion_role_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "opinion_days": {
+                        "type": "integer"
+                    },
+                    "first_act_closes": {
+                        "type": "boolean"
                     },
                     "rejection_count": {
                         "type": "integer"
@@ -190723,7 +191586,8 @@
                                         "enum": [
                                             "letterhead",
                                             "centred",
-                                            "bilingual"
+                                            "bilingual",
+                                            "official"
                                         ],
                                         "description": "Standard: `letterhead`."
                                     },
@@ -190731,7 +191595,8 @@
                                         "type": "string",
                                         "enum": [
                                             "decisionLine",
-                                            "strip"
+                                            "strip",
+                                            "box"
                                         ],
                                         "description": "Standard: `decisionLine`."
                                     },
@@ -190752,7 +191617,8 @@
                                             "eyebrow",
                                             "rail",
                                             "tab",
-                                            "plane"
+                                            "plane",
+                                            "capitals"
                                         ],
                                         "description": "Standard: `mark`."
                                     },
@@ -190760,7 +191626,8 @@
                                         "type": "string",
                                         "enum": [
                                             "stacked",
-                                            "twoColumns"
+                                            "twoColumns",
+                                            "paper"
                                         ],
                                         "description": "Standard: `stacked`."
                                     },
@@ -190814,6 +191681,38 @@
                                         ],
                                         "description": "Standard: `list`."
                                     },
+                                    "titleStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "boxed"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "font": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sans",
+                                            "serif"
+                                        ],
+                                        "description": "Standard: `sans`."
+                                    },
+                                    "answerStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "italic"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "pageNumbers": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pageOf",
+                                            "short"
+                                        ],
+                                        "description": "Standard: `pageOf`."
+                                    },
                                     "footer": {
                                         "type": "object",
                                         "additionalProperties": false,
@@ -190856,6 +191755,75 @@
                                                     "type": "string",
                                                     "maxLength": 80
                                                 }
+                                            }
+                                        }
+                                    },
+                                    "answerColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "fillColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "department": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "en": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            },
+                                            "ar": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            }
+                                        }
+                                    },
+                                    "control": {
+                                        "type": "array",
+                                        "maxItems": 3,
+                                        "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 80
+                                        }
+                                    },
+                                    "stamp": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
+                                            }
+                                        }
+                                    },
+                                    "logo": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
                                             }
                                         }
                                     }
@@ -191052,7 +192020,8 @@
                                         "enum": [
                                             "letterhead",
                                             "centred",
-                                            "bilingual"
+                                            "bilingual",
+                                            "official"
                                         ],
                                         "description": "Standard: `letterhead`."
                                     },
@@ -191060,7 +192029,8 @@
                                         "type": "string",
                                         "enum": [
                                             "decisionLine",
-                                            "strip"
+                                            "strip",
+                                            "box"
                                         ],
                                         "description": "Standard: `decisionLine`."
                                     },
@@ -191081,7 +192051,8 @@
                                             "eyebrow",
                                             "rail",
                                             "tab",
-                                            "plane"
+                                            "plane",
+                                            "capitals"
                                         ],
                                         "description": "Standard: `mark`."
                                     },
@@ -191089,7 +192060,8 @@
                                         "type": "string",
                                         "enum": [
                                             "stacked",
-                                            "twoColumns"
+                                            "twoColumns",
+                                            "paper"
                                         ],
                                         "description": "Standard: `stacked`."
                                     },
@@ -191143,6 +192115,38 @@
                                         ],
                                         "description": "Standard: `list`."
                                     },
+                                    "titleStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "boxed"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "font": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sans",
+                                            "serif"
+                                        ],
+                                        "description": "Standard: `sans`."
+                                    },
+                                    "answerStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "italic"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "pageNumbers": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pageOf",
+                                            "short"
+                                        ],
+                                        "description": "Standard: `pageOf`."
+                                    },
                                     "footer": {
                                         "type": "object",
                                         "additionalProperties": false,
@@ -191185,6 +192189,75 @@
                                                     "type": "string",
                                                     "maxLength": 80
                                                 }
+                                            }
+                                        }
+                                    },
+                                    "answerColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "fillColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "department": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "en": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            },
+                                            "ar": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            }
+                                        }
+                                    },
+                                    "control": {
+                                        "type": "array",
+                                        "maxItems": 3,
+                                        "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 80
+                                        }
+                                    },
+                                    "stamp": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
+                                            }
+                                        }
+                                    },
+                                    "logo": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
                                             }
                                         }
                                     }
@@ -191471,7 +192544,8 @@
                                 "enum": [
                                     "letterhead",
                                     "centred",
-                                    "bilingual"
+                                    "bilingual",
+                                    "official"
                                 ],
                                 "description": "Standard: `letterhead`."
                             },
@@ -191479,7 +192553,8 @@
                                 "type": "string",
                                 "enum": [
                                     "decisionLine",
-                                    "strip"
+                                    "strip",
+                                    "box"
                                 ],
                                 "description": "Standard: `decisionLine`."
                             },
@@ -191500,7 +192575,8 @@
                                     "eyebrow",
                                     "rail",
                                     "tab",
-                                    "plane"
+                                    "plane",
+                                    "capitals"
                                 ],
                                 "description": "Standard: `mark`."
                             },
@@ -191508,7 +192584,8 @@
                                 "type": "string",
                                 "enum": [
                                     "stacked",
-                                    "twoColumns"
+                                    "twoColumns",
+                                    "paper"
                                 ],
                                 "description": "Standard: `stacked`."
                             },
@@ -191562,6 +192639,38 @@
                                 ],
                                 "description": "Standard: `list`."
                             },
+                            "titleStyle": {
+                                "type": "string",
+                                "enum": [
+                                    "plain",
+                                    "boxed"
+                                ],
+                                "description": "Standard: `plain`."
+                            },
+                            "font": {
+                                "type": "string",
+                                "enum": [
+                                    "sans",
+                                    "serif"
+                                ],
+                                "description": "Standard: `sans`."
+                            },
+                            "answerStyle": {
+                                "type": "string",
+                                "enum": [
+                                    "plain",
+                                    "italic"
+                                ],
+                                "description": "Standard: `plain`."
+                            },
+                            "pageNumbers": {
+                                "type": "string",
+                                "enum": [
+                                    "pageOf",
+                                    "short"
+                                ],
+                                "description": "Standard: `pageOf`."
+                            },
                             "footer": {
                                 "type": "object",
                                 "additionalProperties": false,
@@ -191604,6 +192713,75 @@
                                             "type": "string",
                                             "maxLength": 80
                                         }
+                                    }
+                                }
+                            },
+                            "answerColor": {
+                                "type": "string",
+                                "pattern": "^#[0-9A-Fa-f]{6}$"
+                            },
+                            "fillColor": {
+                                "type": "string",
+                                "pattern": "^#[0-9A-Fa-f]{6}$"
+                            },
+                            "department": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "en": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                    },
+                                    "ar": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                    }
+                                }
+                            },
+                            "control": {
+                                "type": "array",
+                                "maxItems": 3,
+                                "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                "items": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                }
+                            },
+                            "stamp": {
+                                "nullable": true,
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "src"
+                                ],
+                                "properties": {
+                                    "src": {
+                                        "type": "string",
+                                        "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                        "description": "The image embedded as a data: URI, at most 300 KB."
+                                    },
+                                    "alt": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                    }
+                                }
+                            },
+                            "logo": {
+                                "nullable": true,
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "src"
+                                ],
+                                "properties": {
+                                    "src": {
+                                        "type": "string",
+                                        "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                        "description": "The image embedded as a data: URI, at most 300 KB."
+                                    },
+                                    "alt": {
+                                        "type": "string",
+                                        "maxLength": 80
                                     }
                                 }
                             }
@@ -192468,6 +193646,22 @@
                     "final_document_to_applicant": {
                         "type": "boolean"
                     },
+                    "sent_back_email": {
+                        "type": "boolean"
+                    },
+                    "approved_email": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        },
+                        "nullable": true
+                    },
                     "document_left_out": {
                         "type": "array",
                         "items": {
@@ -192741,6 +193935,19 @@
                         "type": "object",
                         "additionalProperties": true
                     },
+                    "suggested": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string",
+                            "enum": [
+                                "filled",
+                                "kept",
+                                "changed",
+                                "own"
+                            ]
+                        },
+                        "description": "By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start."
+                    },
                     "step": {
                         "type": "integer",
                         "nullable": true
@@ -192842,6 +194049,19 @@
                         "type": "integer",
                         "nullable": true,
                         "description": "Which step the person is on."
+                    },
+                    "suggested": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string",
+                            "enum": [
+                                "filled",
+                                "kept",
+                                "changed",
+                                "own"
+                            ]
+                        },
+                        "description": "By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start."
                     }
                 },
                 "required": [
@@ -192936,6 +194156,10 @@
                     },
                     "visible_when": {
                         "$ref": "#/components/schemas/FormFieldCondition"
+                    },
+                    "suggestions": {
+                        "$ref": "#/components/schemas/FormFieldSuggestions",
+                        "nullable": true
                     },
                     "multi_valued": {
                         "type": "boolean"
@@ -193111,6 +194335,11 @@
                         "$ref": "#/components/schemas/FormFieldCondition",
                         "description": "Show this question only when another answer matches; null means always."
                     },
+                    "suggestions": {
+                        "$ref": "#/components/schemas/FormFieldSuggestions",
+                        "nullable": true,
+                        "description": "Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off."
+                    },
                     "position": {
                         "type": "integer",
                         "description": "Position in the form; omitted appends it at the end."
@@ -193213,6 +194442,31 @@
                     "fields"
                 ]
             },
+            "FormFieldSuggestions": {
+                "type": "object",
+                "properties": {
+                    "suggest": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "$ref": "#/components/schemas/FormSuggestedAnswer"
+                        },
+                        "description": "The first that applies and has something to say is filled in, marked as a suggestion."
+                    },
+                    "quick": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": {
+                            "$ref": "#/components/schemas/FormQuickAnswer"
+                        }
+                    },
+                    "own_answer": {
+                        "type": "boolean",
+                        "description": "The person must answer this themselves, so nothing may be suggested. Files, signatures and tick boxes always are."
+                    }
+                },
+                "description": "What the guided way suggests for this question (WHIT-1710)."
+            },
             "FormFieldUpdateRequest": {
                 "type": "object",
                 "properties": {
@@ -193279,6 +194533,11 @@
                         "$ref": "#/components/schemas/FormFieldCondition",
                         "description": "Show this question only when another answer matches; null means always."
                     },
+                    "suggestions": {
+                        "$ref": "#/components/schemas/FormFieldSuggestions",
+                        "nullable": true,
+                        "description": "Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off."
+                    },
                     "position": {
                         "type": "integer",
                         "description": "New position in the form."
@@ -193328,6 +194587,16 @@
                     },
                     "printGroup": {
                         "description": "Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164)."
+                    },
+                    "printLabel": {
+                        "description": "The question as a printout words it, as text or {en, ar}, when an official form says it another way than the screen (WHIT-1708)."
+                    },
+                    "printHelp": {
+                        "description": "The guidance a printout shows instead of the help text, as text or {en, ar}. Empty prints none (WHIT-1708)."
+                    },
+                    "printOff": {
+                        "type": "boolean",
+                        "description": "True leaves the question and its answer off the printout (WHIT-1708)."
                     }
                 }
             },
@@ -193363,6 +194632,16 @@
                     "editing": {
                         "type": "boolean",
                         "description": "They are changing something already sent, so they are not counted."
+                    },
+                    "suggestions_kept": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many suggested answers they are sending as suggested (WHIT-1710)."
+                    },
+                    "suggestions_changed": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many they changed or cleared."
                     }
                 }
             },
@@ -193536,6 +194815,35 @@
                             "review",
                             "people"
                         ]
+                    },
+                    "suggestions": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "forms": {
+                                "type": "integer"
+                            },
+                            "kept": {
+                                "type": "integer"
+                            },
+                            "changed": {
+                                "type": "integer"
+                            },
+                            "kept_each": {
+                                "type": "number"
+                            },
+                            "changed_each": {
+                                "type": "number"
+                            }
+                        },
+                        "required": [
+                            "forms",
+                            "kept",
+                            "changed",
+                            "kept_each",
+                            "changed_each"
+                        ],
+                        "description": "Suggested answers kept and changed, over the forms sent with any (WHIT-1710). Null when none were."
                     }
                 },
                 "required": [
@@ -193561,6 +194869,27 @@
                     "data"
                 ]
             },
+            "FormPageSuggestions": {
+                "type": "object",
+                "properties": {
+                    "rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FormSuggestedAnswer"
+                        }
+                    },
+                    "quick": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/FormQuickAnswer"
+                        }
+                    }
+                },
+                "required": [
+                    "rules",
+                    "quick"
+                ]
+            },
             "FormPrintoutPreviewRequest": {
                 "type": "object",
                 "properties": {
@@ -193580,6 +194909,10 @@
                     "submissionId": {
                         "type": "integer",
                         "description": "The response to print. Left out, the workspace\u2019s latest."
+                    },
+                    "formKey": {
+                        "type": "string",
+                        "description": "Print this form\u2019s latest response instead of the workspace\u2019s (WHIT-1708)."
                     },
                     "lang": {
                         "type": "string",
@@ -193627,6 +194960,40 @@
                         "description": "Same format. A bare date closes at MIDNIGHT THAT MORNING, so \"all of the 30th\" is written as the 31st or as an explicit time."
                     }
                 }
+            },
+            "FormQuickAnswer": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "text": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        },
+                        "description": "Put in by a tap. Three underscores in a row are a blank the person must fill in."
+                    },
+                    "date": {
+                        "$ref": "#/components/schemas/FormSuggestedDate"
+                    }
+                },
+                "description": "A text or a date, with an optional short label."
             },
             "FormRenderResponse": {
                 "type": "object",
@@ -193687,6 +195054,13 @@
                             "guided_test": {
                                 "type": "boolean",
                                 "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
+                            },
+                            "suggestions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormPageSuggestions"
+                                },
+                                "description": "Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710)."
                             }
                         },
                         "required": [
@@ -193840,6 +195214,134 @@
                             "per_week",
                             "routing",
                             "questions"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FormRouteMoveItem": {
+                "type": "object",
+                "properties": {
+                    "submission_id": {
+                        "type": "integer"
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "from": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The name of the route it is on."
+                    },
+                    "from_step": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "to_step": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Where it starts on the new route."
+                    },
+                    "people": {
+                        "type": "integer",
+                        "description": "How many people get it there."
+                    },
+                    "waits_for_sender": {
+                        "type": "boolean",
+                        "description": "It was waiting for changes from the person who sent it, and still is."
+                    },
+                    "can_move": {
+                        "type": "boolean",
+                        "description": "Or was moved, when applied."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "not_found",
+                            "withdrawn",
+                            "no_route",
+                            "has_document",
+                            "several_routes",
+                            "finalising",
+                            "finished",
+                            "same_route",
+                            "nobody",
+                            "template"
+                        ],
+                        "description": "Why it stays."
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What is wrong with the route, when that is why."
+                    }
+                },
+                "required": [
+                    "submission_id",
+                    "reference",
+                    "from",
+                    "from_step",
+                    "to_step",
+                    "people",
+                    "waits_for_sender",
+                    "can_move",
+                    "reason",
+                    "message"
+                ]
+            },
+            "FormRouteMoveRequest": {
+                "type": "object",
+                "properties": {
+                    "route_template_id": {
+                        "type": "integer",
+                        "description": "The route to move to. The form's own when left out."
+                    },
+                    "submission_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "maxItems": 100,
+                        "description": "The responses to look at or move. Every open one when left out of a preview; required to move."
+                    },
+                    "apply": {
+                        "type": "boolean",
+                        "description": "True moves them. False, the default, only shows what would happen."
+                    }
+                }
+            },
+            "FormRouteMoveResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "applied": {
+                                "type": "boolean"
+                            },
+                            "route_template_id": {
+                                "type": "integer"
+                            },
+                            "items": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/FormRouteMoveItem"
+                                }
+                            },
+                            "left": {
+                                "type": "integer",
+                                "description": "Open responses past the first 100, not looked at yet."
+                            }
+                        },
+                        "required": [
+                            "applied",
+                            "route_template_id",
+                            "items",
+                            "left"
                         ]
                     }
                 },
@@ -194354,6 +195856,136 @@
                     "data"
                 ]
             },
+            "FormSuggestedAnswer": {
+                "type": "object",
+                "properties": {
+                    "value": {
+                        "description": "This answer."
+                    },
+                    "date": {
+                        "$ref": "#/components/schemas/FormSuggestedDate"
+                    },
+                    "account": {
+                        "type": "string",
+                        "enum": [
+                            "profile.display_name",
+                            "profile.email",
+                            "profile.ou",
+                            "profile.ou_id"
+                        ],
+                        "description": "A detail from the person's account."
+                    },
+                    "answer": {
+                        "type": "string",
+                        "description": "The answer to another question, by its key."
+                    },
+                    "last_submission": {
+                        "type": "boolean",
+                        "enum": [
+                            true
+                        ],
+                        "description": "What this person sent from this form last time."
+                    },
+                    "when": {
+                        "type": "array",
+                        "maxItems": 10,
+                        "items": {
+                            "$ref": "#/components/schemas/FormFieldCondition"
+                        },
+                        "description": "Only while all of these hold."
+                    }
+                },
+                "description": "Exactly one of value, date, account, answer and last_submission."
+            },
+            "FormSuggestedDate": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string",
+                        "description": "`today`, or the key of another date question, which this one then follows until the person changes it."
+                    },
+                    "years": {
+                        "type": "integer"
+                    },
+                    "months": {
+                        "type": "integer"
+                    },
+                    "days": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "from"
+                ]
+            },
+            "FormSuggestionsRequest": {
+                "type": "object",
+                "properties": {
+                    "fields": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/FormFieldSuggestions"
+                        },
+                        "description": "By field key. A question left out has none."
+                    },
+                    "check": {
+                        "type": "boolean",
+                        "description": "True to be told what would be saved, and save nothing."
+                    }
+                },
+                "required": [
+                    "fields"
+                ]
+            },
+            "FormSuggestionsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "fields": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormFieldSuggestions"
+                                }
+                            },
+                            "warnings": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "field_key": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "nullable": true,
+                                            "description": "The suggested answer, or null when it is known only once somebody fills the form in."
+                                        },
+                                        "hides": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            },
+                                            "description": "Required questions it would leave unasked."
+                                        }
+                                    },
+                                    "required": [
+                                        "field_key",
+                                        "hides"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "fields",
+                            "warnings"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "FormUpdateRequest": {
                 "type": "object",
                 "properties": {
@@ -194445,6 +196077,24 @@
                     "final_document_to_applicant": {
                         "type": "boolean",
                         "description": "Whether the person who sent the form can open its final document from My submissions."
+                    },
+                    "sent_back_email": {
+                        "type": "boolean",
+                        "description": "Email the person who sent the form the note and a link to change it when it is sent back. Off by default."
+                    },
+                    "approved_email": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        },
+                        "nullable": true,
+                        "description": "The workspace's own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence."
                     },
                     "document_left_out": {
                         "type": "array",
@@ -199473,7 +201123,7 @@
                 "type": "object",
                 "properties": {
                     "data": {
-                        "$ref": "#/components/schemas/InvitationItem"
+                        "$ref": "#/components/schemas/InvitationSentItem"
                     }
                 },
                 "required": [
@@ -199566,6 +201216,77 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "InvitationSentItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "role_id": {
+                        "type": "integer"
+                    },
+                    "role_name": {
+                        "type": "string"
+                    },
+                    "ou_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "accepted",
+                            "revoked",
+                            "superseded",
+                            "expired"
+                        ]
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "created_at": {
+                        "type": "string"
+                    },
+                    "invited_by": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "member",
+                            "customer"
+                        ]
+                    },
+                    "delivery": {
+                        "type": "string",
+                        "enum": [
+                            "sent",
+                            "off",
+                            "failed"
+                        ],
+                        "description": "`sent`: the mail server took it. `off`: this server sends no invitation email. `failed`: the mail server refused it; resend."
+                    },
+                    "link": {
+                        "type": "string",
+                        "description": "The accept link, only when `delivery` is `off`, to pass on by hand. Shown once."
+                    }
+                },
+                "required": [
+                    "id",
+                    "email",
+                    "role_id",
+                    "role_name",
+                    "status",
+                    "expires_at",
+                    "created_at",
+                    "delivery"
                 ]
             },
             "Invoice": {
@@ -203812,6 +205533,13 @@
                             "guided_test": {
                                 "type": "boolean",
                                 "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
+                            },
+                            "suggestions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormPageSuggestions"
+                                },
+                                "description": "Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710)."
                             }
                         },
                         "required": [
@@ -205249,6 +206977,61 @@
                     "joined_at",
                     "marketing",
                     "share"
+                ]
+            },
+            "MyRouteOpinion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "route_id": {
+                        "type": "integer"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "answered"
+                        ]
+                    },
+                    "requested_by": {
+                        "type": "string",
+                        "description": "The name of whoever asked."
+                    },
+                    "requested_at": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "due_at": {
+                        "type": "string"
+                    },
+                    "late": {
+                        "type": "boolean"
+                    },
+                    "answered_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "text": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "route_id",
+                    "status",
+                    "requested_by",
+                    "requested_at",
+                    "message",
+                    "due_at",
+                    "late",
+                    "answered_at",
+                    "text"
                 ]
             },
             "NativePushDevice": {
@@ -217934,6 +219717,13 @@
                                 "type": "boolean",
                                 "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
                             },
+                            "suggestions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/FormPageSuggestions"
+                                },
+                                "description": "Suggested and quick answers in the guided way, by field key, already worked out for this person (WHIT-1710)."
+                            },
                             "allowed_domains": {
                                 "type": "array",
                                 "items": {
@@ -221433,7 +223223,8 @@
                                         "enum": [
                                             "letterhead",
                                             "centred",
-                                            "bilingual"
+                                            "bilingual",
+                                            "official"
                                         ],
                                         "description": "Standard: `letterhead`."
                                     },
@@ -221441,7 +223232,8 @@
                                         "type": "string",
                                         "enum": [
                                             "decisionLine",
-                                            "strip"
+                                            "strip",
+                                            "box"
                                         ],
                                         "description": "Standard: `decisionLine`."
                                     },
@@ -221462,7 +223254,8 @@
                                             "eyebrow",
                                             "rail",
                                             "tab",
-                                            "plane"
+                                            "plane",
+                                            "capitals"
                                         ],
                                         "description": "Standard: `mark`."
                                     },
@@ -221470,7 +223263,8 @@
                                         "type": "string",
                                         "enum": [
                                             "stacked",
-                                            "twoColumns"
+                                            "twoColumns",
+                                            "paper"
                                         ],
                                         "description": "Standard: `stacked`."
                                     },
@@ -221524,6 +223318,38 @@
                                         ],
                                         "description": "Standard: `list`."
                                     },
+                                    "titleStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "boxed"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "font": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sans",
+                                            "serif"
+                                        ],
+                                        "description": "Standard: `sans`."
+                                    },
+                                    "answerStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "italic"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "pageNumbers": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pageOf",
+                                            "short"
+                                        ],
+                                        "description": "Standard: `pageOf`."
+                                    },
                                     "footer": {
                                         "type": "object",
                                         "additionalProperties": false,
@@ -221566,6 +223392,75 @@
                                                     "type": "string",
                                                     "maxLength": 80
                                                 }
+                                            }
+                                        }
+                                    },
+                                    "answerColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "fillColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "department": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "en": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            },
+                                            "ar": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            }
+                                        }
+                                    },
+                                    "control": {
+                                        "type": "array",
+                                        "maxItems": 3,
+                                        "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 80
+                                        }
+                                    },
+                                    "stamp": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
+                                            }
+                                        }
+                                    },
+                                    "logo": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
                                             }
                                         }
                                     }
@@ -222269,6 +224164,274 @@
                     "data"
                 ]
             },
+            "RouteOpinion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "reviewer": {
+                        "$ref": "#/components/schemas/RouteOpinionPerson",
+                        "nullable": true
+                    },
+                    "requested_by": {
+                        "$ref": "#/components/schemas/RouteOpinionPerson",
+                        "nullable": true
+                    },
+                    "requested_at": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "due_at": {
+                        "type": "string"
+                    },
+                    "late": {
+                        "type": "boolean"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "answered",
+                            "cancelled",
+                            "moved_on"
+                        ],
+                        "description": "`moved_on`: the submission left the step before an answer came."
+                    },
+                    "answered_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "subject_version": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The version of the submission the reviewer had read."
+                    },
+                    "used": {
+                        "type": "boolean",
+                        "description": "It went into an earlier send-back, so its note no longer changes."
+                    },
+                    "can_cancel": {
+                        "type": "boolean"
+                    },
+                    "can_decide": {
+                        "type": "boolean"
+                    },
+                    "decision": {
+                        "type": "string",
+                        "enum": [
+                            "kept",
+                            "edited",
+                            "removed"
+                        ],
+                        "nullable": true
+                    },
+                    "text": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The note as it stands; null when removed or not answered."
+                    },
+                    "history": {
+                        "type": "array",
+                        "description": "The original first, then every choice made about it. Entries are only ever added.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "original",
+                                        "kept",
+                                        "edited",
+                                        "removed"
+                                    ]
+                                },
+                                "text": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "by": {
+                                    "$ref": "#/components/schemas/RouteOpinionPerson",
+                                    "nullable": true
+                                },
+                                "at": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "kind",
+                                "text",
+                                "by",
+                                "at"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "reviewer",
+                    "requested_by",
+                    "requested_at",
+                    "message",
+                    "due_at",
+                    "late",
+                    "status",
+                    "answered_at",
+                    "subject_version",
+                    "used",
+                    "can_cancel",
+                    "can_decide",
+                    "decision",
+                    "text",
+                    "history"
+                ]
+            },
+            "RouteOpinionAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 4000
+                    }
+                },
+                "required": [
+                    "text"
+                ]
+            },
+            "RouteOpinionAskRequest": {
+                "type": "object",
+                "properties": {
+                    "reviewers": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20
+                    },
+                    "days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 90,
+                        "description": "Days to answer in. The step's own number when absent."
+                    },
+                    "message": {
+                        "type": "string",
+                        "maxLength": 4000,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "reviewers"
+                ]
+            },
+            "RouteOpinionDoneResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "ok": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "ok"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "RouteOpinionNoteRequest": {
+                "type": "object",
+                "properties": {
+                    "decision": {
+                        "type": "string",
+                        "enum": [
+                            "kept",
+                            "edited",
+                            "removed"
+                        ]
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 4000,
+                        "nullable": true,
+                        "description": "The new wording, with `edited`."
+                    }
+                },
+                "required": [
+                    "decision"
+                ]
+            },
+            "RouteOpinionPerson": {
+                "type": "object",
+                "properties": {
+                    "profile_id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "profile_id",
+                    "name"
+                ]
+            },
+            "RouteOpinionsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "can_ask": {
+                                "type": "boolean"
+                            },
+                            "default_days": {
+                                "type": "integer"
+                            },
+                            "reviewers": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RouteOpinionPerson"
+                                },
+                                "description": "Who may be asked now."
+                            },
+                            "opinions": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RouteOpinion"
+                                }
+                            },
+                            "undecided": {
+                                "type": "integer",
+                                "description": "Answered opinions nobody kept, edited or removed yet."
+                            },
+                            "note": {
+                                "type": "string",
+                                "description": "The kept notes joined, to start the note to the applicant from."
+                            }
+                        },
+                        "required": [
+                            "can_ask",
+                            "default_days",
+                            "reviewers",
+                            "opinions",
+                            "undecided",
+                            "note"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "RouteStepInput": {
                 "type": "object",
                 "properties": {
@@ -222654,6 +224817,18 @@
                         "maxItems": 10,
                         "description": "The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this stage leaves out: not asked, not counted in the quorum, not printed among the approvals."
                     },
+                    "opinion_role_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "opinion_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 90
+                    },
+                    "first_act_closes": {
+                        "type": "boolean"
+                    },
                     "canvas_x": {
                         "type": "integer"
                     },
@@ -222819,12 +224994,20 @@
                                     "type": "string"
                                 },
                                 "description": "Display names by profile id, for the people on these routes."
+                            },
+                            "my_opinions": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/MyRouteOpinion"
+                                },
+                                "description": "What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people."
                             }
                         },
                         "required": [
                             "subject",
                             "routes",
-                            "people"
+                            "people",
+                            "my_opinions"
                         ]
                     }
                 },

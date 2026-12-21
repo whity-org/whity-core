@@ -54,6 +54,8 @@ export interface PhoneTabBarProps {
 /** Height of the bar above the home indicator, for anything docked above it. */
 export const PHONE_TAB_BAR_HEIGHT = "4.5rem"
 
+const KEYBOARD_CLOSE_MS = 300
+
 /**
  * True while an on-screen keyboard covers the bottom of the page.
  *
@@ -75,12 +77,24 @@ export function useKeyboardOpen(): boolean {
       if (!(el instanceof HTMLInputElement)) return false
       return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image", "hidden"].includes(el.type)
     }
-    const update = () => setOpen(Boolean(coarse?.matches) && typing(document.activeElement))
-    // focusout fires before the next field takes focus; read on the next frame.
-    const later = () => requestAnimationFrame(update)
+    const read = () => Boolean(coarse?.matches) && typing(document.activeElement)
+    // Tapping a button takes focus off the field before the tap lands. If the bar came
+    // back at once, the page would move under the finger and the tap would miss, so it
+    // waits for the tap, about as long as the keyboard takes to close.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const later = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setOpen(read()), KEYBOARD_CLOSE_MS)
+    }
+    const update = () => {
+      if (!read()) return later()
+      clearTimeout(timer)
+      setOpen(true)
+    }
     document.addEventListener("focusin", update)
     document.addEventListener("focusout", later)
     return () => {
+      clearTimeout(timer)
       document.removeEventListener("focusin", update)
       document.removeEventListener("focusout", later)
     }

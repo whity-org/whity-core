@@ -90,12 +90,12 @@ export interface DocumentThemeTokens {
 
 /** FP.2–FP.10 (3.4). Every key optional; missing keys take the standard layout. */
 export interface FormPrintoutStyle {
-  header?: 'letterhead' | 'centred' | 'bilingual';
-  officeDetails?: 'decisionLine' | 'strip';
+  header?: 'letterhead' | 'centred' | 'bilingual' | 'official';
+  officeDetails?: 'decisionLine' | 'strip' | 'box';
   decision?: 'topAndEnd' | 'top' | 'end';
   /** A number, B the Whity mark (free workspaces always), C eyebrow, D rail, E tab, F plane. */
-  sectionStyle?: 'number' | 'mark' | 'eyebrow' | 'rail' | 'tab' | 'plane';
-  questions?: 'stacked' | 'twoColumns';
+  sectionStyle?: 'number' | 'mark' | 'eyebrow' | 'rail' | 'tab' | 'plane' | 'capitals';
+  questions?: 'stacked' | 'twoColumns' | 'paper';
   longAnswers?: 'countAndContinued' | 'plain';
   /** More than 8 options always print the chosen only. */
   choices?: 'allOptions' | 'chosenOnly';
@@ -106,6 +106,30 @@ export interface FormPrintoutStyle {
   footer?: { reference?: boolean; marks?: boolean; qrEveryPage?: boolean };
   /** Theme images printed at the footer's end side (ISO, accreditation), at most 3, 8 mm tall. */
   marks?: { src: string; alt: string }[];
+  /* What follows an organisation's own paper form (WHIT-1708). */
+  titleStyle?: 'plain' | 'boxed';
+  font?: 'sans' | 'serif';
+  answerStyle?: 'plain' | 'italic';
+  pageNumbers?: 'pageOf' | 'short';
+  /** #rrggbb: the answers, and the label cells of the grid. */
+  answerColor?: string;
+  fillColor?: string;
+  /** Under the logo. */
+  department?: { en?: string; ar?: string };
+  /** What belongs to one form or document: `form:<key>`, `certificate`, `template:<id>`. Nothing carries over. */
+  prints?: Record<string, FormPrintOwn>;
+  /** The approved document stamp, for the prints that switch it on, and a logo for printed forms. */
+  stamp?: { src: string; alt?: string } | null;
+  logo?: { src: string; alt?: string } | null;
+}
+
+/** One controlled document's own parts: its committee, its approval number's name, its control lines and its stamp. */
+export interface FormPrintOwn {
+  committee?: { en?: string; ar?: string };
+  approvalLabel?: { en?: string; ar?: string };
+  /** At most 3 lines in the footer. */
+  control?: string[];
+  stamp?: boolean;
 }
 
 /** What a document stores: the theme it names and its overrides of the print colour and letterhead. */

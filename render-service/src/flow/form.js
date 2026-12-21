@@ -27,8 +27,8 @@
 
 const { escapeHtml, isolateForeignRuns } = require('./bidi');
 
-/** FP.4: A number, B the Whity mark, C eyebrow, D rail, E tab, F plane. */
-const SECTION_STYLES = new Set(['number', 'mark', 'eyebrow', 'rail', 'tab', 'plane']);
+/** FP.4: A number, B the Whity mark, C eyebrow, D rail, E tab, F plane; capitals as on a paper form (WHIT-1708). */
+const SECTION_STYLES = new Set(['number', 'mark', 'eyebrow', 'rail', 'tab', 'plane', 'capitals']);
 const ANSWER_KINDS = new Set(['text', 'empty', 'choices', 'yesNo', 'yesNoRows', 'facts', 'table']);
 const YES_NO = new Set(['yes', 'no', 'na']);
 const STATUSES = new Set(['approved', 'conditional', 'revisions', 'rejected', 'declined', 'waiting', 'recommended']);
@@ -174,7 +174,8 @@ function validateFormPrintBlock(block, i) {
   const at = `content[${i}]`;
   switch (block.type) {
     case 'formTitle':
-      return isString(block.title) && block.title !== '' && optionalString(block.byline) ? null : `"${at}" must be {title, byline?}`;
+      return isString(block.title) && block.title !== '' && optionalString(block.byline)
+        && (block.style === undefined || block.style === 'boxed') ? null : `"${at}" must be {title, byline?, style?: boxed}`;
     case 'formSection': {
       if (block.style !== undefined && !SECTION_STYLES.has(block.style)) {
         return `"${at}.style" must be one of: ${[...SECTION_STYLES].join(', ')}`;
@@ -433,13 +434,17 @@ function renderSection(block, direction) {
     case 'plane':
       head = `<div class="ff-sF"><span class="ff-sn"><bdi>${n}</bdi></span>${title}${end}</div>`;
       break;
+    case 'capitals':
+      // The caller wrote the whole line: "SECTION 1: PROJECT DETAILS".
+      head = `<div class="ff-sG">${title}${end}</div>`;
+      break;
     default:
       // B: two offset rounded squares carrying the number (6.8 mm, 1.9 mm radius, 0.7 mm outline).
       head = `<div class="ff-sB"><span class="ff-mk" aria-hidden="true"><i></i><i><bdi>${n}</bdi></i></span>${title}${end}</div>`;
   }
   const note = block.note ? `<div class="ff-snote">${t(block.note, direction)}</div>` : '';
   const summary = na && na.summary ? `<div class="ff-snote ff-na-summary">${t(na.summary, direction)}</div>` : '';
-  const attrs = na ? ' data-keep-together="1"' : ' data-keep-with-next="1"';
+  const attrs = na ? ' data-keep-together="1"' : ` data-keep-with-next="1"${style === 'capitals' ? ' data-flow-chain="1"' : ''}`;
   return unit('formSection', `ff-sec ff-style-${style}${na ? ' ff-is-na' : ''}`, head + note + summary, attrs);
 }
 
@@ -475,7 +480,7 @@ function dl(rows, direction) {
 function renderFormBlock(block, direction, renderQrMarkup) {
   switch (block.type) {
     case 'formTitle':
-      return unit('formTitle', 'ff-title', `<h1>${t(block.title, direction)}</h1>${block.byline ? `<p>${t(block.byline, direction)}</p>` : ''}`, ' data-keep-together="1"');
+      return unit('formTitle', block.style === 'boxed' ? 'ff-title ff-title-boxed' : 'ff-title', `<h1>${t(block.title, direction)}</h1>${block.byline ? `<p>${t(block.byline, direction)}</p>` : ''}`, ' data-keep-together="1"');
     case 'formSection':
       return renderSection(block, direction);
     case 'formQuestion':

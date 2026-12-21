@@ -407,6 +407,9 @@ final class TenantOwnedTables
         'route_subject_versions'     => '226_add_route_send_back_and_versions.php',
         // WHIT-1016: values a person entered at a route step (migration 267).
         'route_step_values'          => '267_add_route_step_inputs.php',
+        // WHIT-1712: opinions asked for at a route step, and their notes.
+        'route_opinions'             => '465_create_route_opinions.php',
+        'route_opinion_notes'        => '465_create_route_opinions.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
         'saved_signatures'           => '232_add_route_signatures.php',

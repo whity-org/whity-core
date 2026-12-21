@@ -46,6 +46,13 @@ use Whity\Http\JsonBody;
  * {@see InvitationService::listForTenant()} carries no profile id. The one
  * refusal that IS specific — "already a member here" — reveals nothing, because
  * the caller can already list their own tenant's users.
+ *
+ * WHETHER THE EMAIL WENT. Create and resend answer with `delivery`: `sent`,
+ * `off` or `failed`. The accept `link` comes back ONLY with `off`. The link is
+ * also the proof that somebody controls the mailbox, so handing it over while
+ * email works would let an administrator open an account in another person's
+ * address. With email off that proof does not exist, and without the link
+ * nobody could accept at all. A `failed` send never carries it.
  */
 final class InvitationsApiHandler
 {
@@ -187,9 +194,8 @@ final class InvitationsApiHandler
             'target_id' => $result['id'],
         ]);
 
-        $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays);
-
-        $row = $this->rowFor($result['id'], $ctx['tenantId']);
+        $row = $this->rowFor($result['id'], $ctx['tenantId'])
+            + $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays);
         if ($seat !== null && $seat->atLimit) {
             $row['seats'] = [
                 'limit' => $seat->limit,
@@ -245,9 +251,9 @@ final class InvitationsApiHandler
             'target_id' => $id,
         ]);
 
-        $this->dispatchMail($result['email'], $ctx['tenantId'], $result['token'], $ttlDays);
+        $delivery = $this->dispatchMail($result['email'], $ctx['tenantId'], $result['token'], $ttlDays);
 
-        return Response::json(['data' => $this->rowFor($id, $ctx['tenantId'])], 200);
+        return Response::json(['data' => $this->rowFor($id, $ctx['tenantId']) + $delivery], 200);
     }
 
     /**
@@ -443,18 +449,29 @@ final class InvitationsApiHandler
         return ['id' => $id];
     }
 
-    /** Delivery failures never change the response shape. */
-    private function dispatchMail(string $email, int $tenantId, string $token, int $ttlDays): void
+    /**
+     * Send the email and say what happened. A failure never fails the request:
+     * the invitation is saved either way and can be resent.
+     *
+     * @return array{delivery: string, link?: string}
+     */
+    private function dispatchMail(string $email, int $tenantId, string $token, int $ttlDays): array
     {
         if ($this->mailer === null || $token === '') {
-            return;
+            return ['delivery' => InvitationMailer::OFF];
         }
 
         try {
-            $this->mailer->sendInvitation($email, $this->tenantName($tenantId), $token, $ttlDays);
+            $delivery = $this->mailer->sendInvitation($email, $this->tenantName($tenantId), $token, $ttlDays);
         } catch (\Throwable $e) {
             error_log('[invitations] mail dispatch failed: ' . $e->getMessage());
+
+            return ['delivery' => InvitationMailer::FAILED];
         }
+
+        return $delivery === InvitationMailer::OFF
+            ? ['delivery' => $delivery, 'link' => $this->mailer->buildLink($token)]
+            : ['delivery' => $delivery];
     }
 
     private function tenantName(int $tenantId): string

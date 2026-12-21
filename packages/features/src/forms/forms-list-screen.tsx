@@ -169,6 +169,7 @@ export function FormsListScreen({
         reference_format: form.reference_format,
         // WHIT-1017: copied with the format, which may need it.
         reference_assign: form.reference_assign ?? "submit",
+        ...(form.sent_back_email !== undefined ? { sent_back_email: form.sent_back_email, approved_email: form.approved_email ?? null } : {}),
       },
       ""
     )

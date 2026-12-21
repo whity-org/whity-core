@@ -161,6 +161,81 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertStringContainsString('https://app.test/accept-invitation?token=', $this->mailer->sent[0]['body']);
     }
 
+    /** A working mail server: the answer says so and never carries the link. */
+    public function testASentInvitationSaysSoAndKeepsTheLinkOutOfTheAnswer(): void
+    {
+        $res = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test', 'role' => 'user']);
+        $row = $this->decode($res)['data'];
+        self::assertSame('sent', $row['delivery']);
+        self::assertArrayNotHasKey('link', $row);
+        self::assertStringNotContainsString($this->tokenFromMail(0), $res->getBody());
+
+        $again = $this->resend(self::TENANT_A, self::ADMIN_A, $row['id']);
+        self::assertSame('sent', $this->decode($again)['data']['delivery']);
+        self::assertStringNotContainsString($this->tokenFromMail(1), $again->getBody());
+    }
+
+    /** Email off, by transport or by the operator's switch: a link that works, and never in the list. */
+    public function testWithEmailOffTheAnswerCarriesAWorkingLink(): void
+    {
+        $handler = $this->handlerWith(new \Whity\Core\Mail\LazyMailer(static fn (): Mailer => new \Whity\Core\Mail\NullMailer()));
+        $row = $this->decode($this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test', 'role' => 'user'], $handler))['data'];
+        self::assertSame('off', $row['delivery']);
+        $first = $this->tokenFromLink($row['link']);
+        self::assertSame(200, $this->preview($first)->getStatusCode());
+
+        $this->settings->setGlobal(SettingsRegistry::MAIL_EVENT_INVITATION, 'false');
+        $again = $this->decode($this->resend(self::TENANT_A, self::ADMIN_A, $row['id']))['data'];
+        self::assertSame('off', $again['delivery']);
+        self::assertCount(0, $this->mailer->sent);
+        self::assertSame(404, $this->preview($first)->getStatusCode());
+        self::assertSame(200, $this->preview($this->tokenFromLink($again['link']))->getStatusCode());
+
+        foreach ($this->service->listForTenant(self::TENANT_A) as $listed) {
+            self::assertArrayNotHasKey('link', $listed);
+        }
+    }
+
+    /** A refusing mail server: saved, reported, and no link. */
+    public function testAFailedSendIsReportedWithoutTheLink(): void
+    {
+        $handler = $this->handlerWith(new class implements Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('535 refused');
+            }
+        });
+        $res = $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test', 'role' => 'user'], $handler);
+        self::assertSame(201, $res->getStatusCode(), $res->getBody());
+        $row = $this->decode($res)['data'];
+        self::assertSame('failed', $row['delivery']);
+        self::assertSame('pending', $row['status']);
+        self::assertArrayNotHasKey('link', $row);
+    }
+
+    private function tokenFromLink(string $link): string
+    {
+        self::assertStringStartsWith('https://app.test/accept-invitation?token=', $link);
+
+        return urldecode(substr($link, strlen('https://app.test/accept-invitation?token=')));
+    }
+
+    private function handlerWith(Mailer $mailer): InvitationsApiHandler
+    {
+        $registry = new PermissionRegistry();
+        $registry->registerCorePermissions();
+
+        return new InvitationsApiHandler(
+            $this->pdo,
+            $this->service,
+            new RoleChecker($this->databaseFor($this->pdo), $registry),
+            new AuditLogger($this->pdo, new NullLogger()),
+            new DatabaseSharedStore($this->pdo),
+            $this->settings,
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation')
+        );
+    }
+
     /** WHIT-1156: at the plan's staff limit, `block` refuses with a plain way forward, `warn` sends and says so. */
     public function testThePlansStaffLimitIsAskedBeforeInviting(): void
     {
@@ -471,9 +546,9 @@ final class InvitationsApiRealEngineTest extends TestCase
     // ==================== helpers ====================
 
     /** @param array<string, mixed> $body */
-    private function create(int $tenantId, int $actorId, array $body): Response
+    private function create(int $tenantId, int $actorId, array $body, ?InvitationsApiHandler $handler = null): Response
     {
-        return $this->handler->create($this->req($tenantId, $actorId, 'POST', '/api/invitations', $body));
+        return ($handler ?? $this->handler)->create($this->req($tenantId, $actorId, 'POST', '/api/invitations', $body));
     }
 
     private function list(int $tenantId, int $actorId): Response

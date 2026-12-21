@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Form\AnswerSuggestions;
 use Whity\Core\Form\FieldCondition;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
@@ -13,6 +14,7 @@ use Whity\Core\Form\FormStatus;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\Form\PrefillSource;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Form\SubmissionValidator;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -205,10 +207,16 @@ final class FormFieldsApiHandler
             if ($staff !== null) {
                 return $staff;
             }
-            FieldCondition::assertAuthorable([
+            $suggestions = AnswerSuggestions::parse($body['suggestions'] ?? null);
+            $after = [
                 ...$this->fields->listForForm($tenantId, (int) $form['id']),
-                ['field_key' => $fieldKey, 'field_type' => $fieldType, 'visible_when' => $visibleWhen],
-            ]);
+                [
+                    'field_key' => $fieldKey, 'field_type' => $fieldType, 'visible_when' => $visibleWhen,
+                    'label' => $label, 'options' => $options, 'validation' => $validation, 'suggestions' => $suggestions,
+                ],
+            ];
+            FieldCondition::assertAuthorable($after);
+            AnswerSuggestions::assertAuthorable($after, [$fieldKey]);
 
             $id = $this->fields->create(
                 $tenantId,
@@ -224,6 +232,7 @@ final class FormFieldsApiHandler
                 $sectionKey,
                 self::intField($body, 'position'),
                 $visibleWhen,
+                $suggestions,
             );
 
             return Response::json([
@@ -351,10 +360,22 @@ final class FormFieldsApiHandler
                     'prefill_source' => $prefill,
                     'section_key' => $sectionKey,
                     'visible_when' => FieldCondition::parse($entry['visible_when'] ?? null),
-                ];
+                ]
+                // Left out means left alone: a client from before suggestions must not clear them.
+                + (array_key_exists('suggestions', $entry)
+                    ? ['suggestions' => AnswerSuggestions::parse($entry['suggestions'], "fields[{$index}].suggestions")]
+                    : []);
             }
 
             FieldCondition::assertAuthorable($normalised);
+            try {
+                AnswerSuggestions::assertAuthorable($normalised);
+            } catch (FormRejectedException $e) {
+                // By place in the list, which is how the builder finds the question.
+                $at = array_search($e->fieldKey, array_column($normalised, 'field_key'), true);
+
+                return Response::error("fields[{$at}].suggestions: {$e->clientMessage}", 422);
+            }
 
             return Response::json([
                 'data' => $this->fields->replaceAll($tenantId, (int) $form['id'], $normalised),
@@ -497,15 +518,22 @@ final class FormFieldsApiHandler
             }
             // Asked of the set as it would be, because a change of TYPE can break
             // another question's rule as surely as a change of rule can.
+            if (array_key_exists('suggestions', $body)) {
+                $changes['suggestions'] = AnswerSuggestions::parse($body['suggestions']);
+            }
             if (
                 array_key_exists('visible_when', $changes)
                 || array_key_exists('field_type', $changes)
+                || array_key_exists('suggestions', $changes)
             ) {
                 $after = [];
                 foreach ($this->fields->listForForm($tenantId, $formId) as $row) {
                     $after[] = (int) $row['id'] === $fieldId ? array_merge($row, $changes) : $row;
                 }
                 FieldCondition::assertAuthorable($after);
+                if (array_key_exists('suggestions', $changes)) {
+                    AnswerSuggestions::assertAuthorable($after, [(string) $field['field_key']]);
+                }
             }
 
             if ($changes === []) {
@@ -522,6 +550,75 @@ final class FormFieldsApiHandler
 
             return Response::error('Failed to update form field', 500);
         }
+    }
+
+    /**
+     * GET /api/v1/forms/{id}/suggestions: the suggested answers of the whole form
+     * (WHIT-1710), as {@see replaceSuggestions()} takes them.
+     *
+     * @param array<string, string> $params
+     */
+    public function suggestions(Request $request, array $params): Response
+    {
+        try {
+            $context = $this->context($params);
+            if ($context instanceof Response) {
+                return $context;
+            }
+            [$tenantId, $form] = $context;
+
+            return self::suggestionsOf($this->fields->listForForm($tenantId, (int) $form['id']));
+        } catch (\Exception $e) {
+            ScrubbedErrorLog::failure('[FormFieldsApiHandler] suggestions failed', $e);
+
+            return Response::error('Failed to read the suggestions', 500);
+        }
+    }
+
+    /**
+     * PUT /api/v1/forms/{id}/suggestions: set them all, by question key. A question left
+     * out has none. The questions, the form's version, drafts and submissions stay as
+     * they are. With `"check": true` nothing is saved: the answer is what would be.
+     *
+     * @param array<string, string> $params
+     */
+    public function replaceSuggestions(Request $request, array $params): Response
+    {
+        try {
+            $context = $this->context($params);
+            if ($context instanceof Response) {
+                return $context;
+            }
+            [$tenantId, $form] = $context;
+            if ($editable = self::refuseIfNotEditable($form)) {
+                return $editable;
+            }
+
+            $body = JsonBody::parsed($request);
+            $set = AnswerSuggestions::forForm($this->fields->listForForm($tenantId, (int) $form['id']), $body['fields'] ?? null);
+            if (($body['check'] ?? false) !== true) {
+                $this->fields->setSuggestions($tenantId, (int) $form['id'], array_column($set, 'suggestions', 'field_key'));
+            }
+
+            return self::suggestionsOf($set);
+        } catch (FormRejectedException $e) {
+            return Response::error($e->clientMessage, 422);
+        } catch (\Exception $e) {
+            ScrubbedErrorLog::failure('[FormFieldsApiHandler] replaceSuggestions failed', $e);
+
+            return Response::error('Failed to save the suggestions', 500);
+        }
+    }
+
+    /** @param list<array<string, mixed>> $fields */
+    private static function suggestionsOf(array $fields): Response
+    {
+        $set = array_filter(array_column($fields, 'suggestions', 'field_key'));
+
+        return Response::json(['data' => [
+            'fields' => $set === [] ? new \stdClass() : $set,
+            'warnings' => AnswerSuggestions::warnings($fields),
+        ]]);
     }
 
     /**
@@ -885,13 +982,38 @@ final class FormFieldsApiHandler
         // (an applicant's name, ID and email; a checklist). Text, or {en, ar}.
         if (isset($raw['printGroup'])) {
             $group = $raw['printGroup'];
-            $ok = (is_string($group) && trim($group) !== '' && mb_strlen($group) <= 160)
+            $ok = (is_string($group) && trim($group) !== '' && mb_strlen($group) <= 600)
                 || (is_array($group) && $group !== [] && !array_is_list($group)
-                    && array_filter($group, static fn ($v, $k): bool => !in_array($k, ['en', 'ar'], true) || !is_string($v) || mb_strlen($v) > 160, ARRAY_FILTER_USE_BOTH) === []);
+                    && array_filter($group, static fn ($v, $k): bool => !in_array($k, ['en', 'ar'], true) || !is_string($v) || mb_strlen($v) > 600, ARRAY_FILTER_USE_BOTH) === []);
             if (!$ok) {
-                return Response::error('validation.printGroup must be text of up to 160 characters, or {en, ar}', 422);
+                return Response::error('validation.printGroup must be text of up to 600 characters, or {en, ar}', 422);
             }
             $rules['printGroup'] = is_string($group) ? trim($group) : $group;
+        }
+
+        // WHIT-1708: the words an official paper form uses, when the question
+        // asks in friendlier ones on screen, and a question that only the
+        // screen needs. An empty printHelp prints no guidance.
+        foreach (['printLabel' => 600, 'printHelp' => 6000] as $key => $max) {
+            if (!isset($raw[$key])) {
+                continue;
+            }
+            $words = $raw[$key];
+            $ok = (is_string($words) && mb_strlen($words) <= $max)
+                || (is_array($words) && $words !== [] && !array_is_list($words)
+                    && array_filter($words, static fn ($v, $k): bool => !in_array($k, ['en', 'ar'], true) || !is_string($v) || mb_strlen($v) > $max, ARRAY_FILTER_USE_BOTH) === []);
+            if (!$ok) {
+                return Response::error("validation.{$key} must be text of up to {$max} characters, or {en, ar}", 422);
+            }
+            $rules[$key] = $words;
+        }
+        if (isset($raw['printOff'])) {
+            if (!is_bool($raw['printOff'])) {
+                return Response::error('validation.printOff must be true or false', 422);
+            }
+            if ($raw['printOff']) {
+                $rules['printOff'] = true;
+            }
         }
 
         // HOW MANY files a `file` question takes. The ceiling is a stop on one

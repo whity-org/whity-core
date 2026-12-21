@@ -60,7 +60,7 @@ final class FormRepository
                              public_enabled, public_slug, public_alias, public_opens_at, public_closes_at,
                              public_enabled_at, public_enabled_by_profile_id, public_requires_sign_in,
                              final_template_id, final_document_to_applicant, document_left_out,
-                             guided_fill, guided_share,
+                             guided_fill, guided_share, sent_back_email, approved_email,
                              ' . self::WINDOW_OPEN_SQL . ' AS public_window_open';
 
     /**
@@ -590,6 +590,14 @@ final class FormRepository
         if (array_key_exists('final_document_to_applicant', $changes)) {
             $sets[] = 'final_document_to_applicant = ' . ($changes['final_document_to_applicant'] === true ? 'TRUE' : 'FALSE');
         }
+        // WHIT-1713: what the form writes to the person who sent it.
+        if (array_key_exists('sent_back_email', $changes)) {
+            $sets[] = 'sent_back_email = ' . ($changes['sent_back_email'] === true ? 'TRUE' : 'FALSE');
+        }
+        if (array_key_exists('approved_email', $changes)) {
+            $sets[] = 'approved_email = :approved_email';
+            $params[':approved_email'] = $changes['approved_email'];
+        }
         // WHIT-1707: the guided way on this form, and the share that starts in it during a test.
         foreach (['guided_fill', 'guided_share'] as $column) {
             if (array_key_exists($column, $changes)) {
@@ -803,6 +811,10 @@ final class FormRepository
             // the finalise stage names none; and whether the applicant gets it.
             'final_template_id' => ($row['final_template_id'] ?? null) === null ? null : (int) $row['final_template_id'],
             'final_document_to_applicant' => DbBool::of($row['final_document_to_applicant'] ?? true),
+            // WHIT-1713: an email with the note when it is sent back, and the
+            // workspace's own words for the approval email.
+            'sent_back_email' => DbBool::of($row['sent_back_email'] ?? false),
+            'approved_email' => isset($row['approved_email']) ? (LocalizedText::decode((string) $row['approved_email'], languages: LocalizedText::BILINGUAL) ?: null) : null,
             // The questions a person chose to keep out of that document.
             'document_left_out' => self::decodeLeftOut($row['document_left_out'] ?? null),
             // WHIT-1707: off, offered or test on this form; null follows the workspace.

@@ -53,7 +53,7 @@ final class ScreenPrintApiHandlerTest extends TestCase
         TenantContext::reset();
     }
 
-    private function handler(bool $withRenderer = true): ScreenPrintApiHandler
+    private function handler(bool $withRenderer = true, ?\Closure $frame = null): ScreenPrintApiHandler
     {
         return new ScreenPrintApiHandler(
             fn (Request $request): array => $this->features,
@@ -64,6 +64,7 @@ final class ScreenPrintApiHandlerTest extends TestCase
             static fn (int $tenantId): \DateTimeZone => new \DateTimeZone('Asia/Amman'),
             null,
             static fn (): \DateTimeImmutable => new \DateTimeImmutable('2026-12-18 07:05:00', new \DateTimeZone('UTC')),
+            $frame,
         );
     }
 
@@ -104,6 +105,16 @@ final class ScreenPrintApiHandlerTest extends TestCase
         self::assertStringNotContainsString('Forged Name', (string) json_encode($payload));
         // The plugin asked for landscape paper.
         self::assertSame(297.0, $payload['page']['widthMm']);
+    }
+
+    public function testItPrintsInTheWorkspacesOwnPageFrame(): void
+    {
+        $frame = static fn (int $tenantId, array $payload): array => ['header' => ['layout' => 'official', 'startName' => 'Tenant ' . $tenantId]] + $payload;
+        $response = $this->handler(true, $frame)->print(self::request(self::body()), ['featureId' => 'orders-board']);
+
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertSame('Tenant 7', $this->client->flowCalls[0]['header']['startName']);
+        self::assertSame('Orders board', $this->client->flowCalls[0]['title']);
     }
 
     public function testAScreenTheCallerIsNotServedIsNotFound(): void

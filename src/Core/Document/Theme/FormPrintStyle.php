@@ -19,25 +19,58 @@ namespace Whity\Core\Document\Theme;
  * The client's marks (ISO, accreditation; FP.10) are part of the standard
  * footer, so they print on every plan.
  *
+ * WHIT-1708: with the `paper` questions, the `official` header, the boxed title
+ * and office box, serif type and the document control footer, a printout
+ * follows the organisation's own paper form.
+ *
  * Pure and stateless.
  */
 final class FormPrintStyle
 {
     /** @var array<string, list<string>> The enum options, the standard first. */
     public const OPTIONS = [
-        'header'        => ['letterhead', 'centred', 'bilingual'],
-        'officeDetails' => ['decisionLine', 'strip'],
+        'header'        => ['letterhead', 'centred', 'bilingual', 'official'],
+        'officeDetails' => ['decisionLine', 'strip', 'box'],
         'decision'      => ['topAndEnd', 'top', 'end'],
         // A number, B the Whity mark, C eyebrow, D rail, E tab, F plane (FP.4).
-        'sectionStyle'  => ['mark', 'number', 'eyebrow', 'rail', 'tab', 'plane'],
-        'questions'     => ['stacked', 'twoColumns'],
+        'sectionStyle'  => ['mark', 'number', 'eyebrow', 'rail', 'tab', 'plane', 'capitals'],
+        'questions'     => ['stacked', 'twoColumns', 'paper'],
         'longAnswers'   => ['countAndContinued', 'plain'],
         'choices'       => ['allOptions', 'chosenOnly'],
         'yesNo'         => ['word', 'threeColumns'],
         'empty'         => ['collapseAndMark', 'hide', 'printAll'],
         'signatures'    => ['confirmedAndDrawn', 'confirmedOnly', 'withPaperLines'],
         'approvals'     => ['list', 'cards'],
+        'titleStyle'    => ['plain', 'boxed'],
+        'font'          => ['sans', 'serif'],
+        'answerStyle'   => ['plain', 'italic'],
+        'pageNumbers'   => ['pageOf', 'short'],
     ];
+
+    /** Colours a paper form sets for itself: its answers, and its label cells. */
+    public const COLOURS = ['answerColor', 'fillColor'];
+
+    /** Words the official header prints, as {en, ar}. */
+    public const TEXTS = ['department'];
+
+    /**
+     * What belongs to one controlled document and never to the next one, so it
+     * is set for each (`form.prints`) and nothing carries over: the committee
+     * and the name of its approval number, the document control lines and
+     * whether the "approved document" stamp prints.
+     */
+    public const PRINT_TEXTS = ['committee', 'approvalLabel'];
+    public const MAX_PRINTS = 100;
+    /** A form by its key, the approval certificate, or an editor template by its id. */
+    private const PRINT_KEY = '/^(?:form:[a-zA-Z0-9_\-]{1,128}|certificate|template:[1-9][0-9]{0,18})$/';
+
+    /** One image each: the approved document stamp, and a logo other than the workspace's. */
+    public const IMAGES = ['stamp', 'logo'];
+
+    /** Document control lines in the footer: the form's code, its reference and its date. */
+    public const MAX_CONTROL_LINES = 3;
+    public const MAX_CONTROL_LENGTH = 80;
+    public const MAX_TEXT_LENGTH = 160;
 
     public const FOOTER_KEYS = ['reference', 'marks', 'qrEveryPage'];
 
@@ -98,6 +131,30 @@ final class FormPrintStyle
                 }
                 continue;
             }
+            if (in_array($key, self::COLOURS, true)) {
+                if (!is_string($item) || preg_match('/^#[0-9A-Fa-f]{6}$/', $item) !== 1) {
+                    $errors["form.{$key}"] = "form.{$key} must be a colour such as #0070C0.";
+                }
+                continue;
+            }
+            if (in_array($key, self::TEXTS, true)) {
+                if (!self::isText($item)) {
+                    $errors["form.{$key}"] = "form.{$key} must be { en, ar } text of at most " . self::MAX_TEXT_LENGTH . ' characters each.';
+                }
+                continue;
+            }
+            if ($key === 'prints') {
+                $errors += self::printsErrors($item);
+                continue;
+            }
+            if (in_array($key, self::IMAGES, true)) {
+                // Null takes the image away again.
+                $reason = $item === null ? null : self::marksError([$item]);
+                if ($reason !== null) {
+                    $errors["form.{$key}"] = str_replace(['Each mark must be', 'Each mark is'], ["form.{$key} must be", "form.{$key} is"], $reason);
+                }
+                continue;
+            }
             $errors["form.{$key}"] = "form.{$key} is not a form printout option.";
         }
 
@@ -108,10 +165,13 @@ final class FormPrintStyle
      * Every option resolved, with the plan gate applied: without
      * `$customAllowed` the standard layout, keeping only the client's marks.
      *
-     * @param array<string, mixed>|null $form the theme's `form` tokens
-     * @return array{header: string, officeDetails: string, decision: string, sectionStyle: string, questions: string, longAnswers: string, choices: string, yesNo: string, empty: string, signatures: string, approvals: string, footer: array{reference: bool, pageCount: bool, marks: bool, qrEveryPage: bool}, marks: list<array{src: string, alt: string}>, custom: bool}
+     * @param array<string, mixed>|null $form  the theme's `form` tokens
+     * @param string|null               $print what is printed, as a key of
+     *        `form.prints`; its committee, control lines and stamp apply to it
+     *        alone, and a print the theme says nothing about has none of them
+     * @return array<string, mixed>
      */
-    public static function resolve(?array $form, bool $customAllowed): array
+    public static function resolve(?array $form, bool $customAllowed, ?string $print = null): array
     {
         $form = is_array($form) && self::errors($form) === [] ? $form : [];
         $resolved = [];
@@ -132,9 +192,27 @@ final class FormPrintStyle
             $marks[] = ['src' => (string) $mark['src'], 'alt' => trim((string) ($mark['alt'] ?? ''))];
         }
         $resolved['marks'] = $marks;
-        $resolved['custom'] = $customAllowed && $form !== [];
+        $custom = $customAllowed ? $form : [];
+        foreach (self::COLOURS as $key) {
+            $resolved[$key] = isset($custom[$key]) ? (string) $custom[$key] : null;
+        }
+        foreach (self::TEXTS as $key) {
+            $resolved[$key] = self::filled($custom[$key] ?? null);
+        }
+        foreach (self::IMAGES as $key) {
+            $resolved[$key] = is_array($custom[$key] ?? null) ? ['src' => (string) $custom[$key]['src'], 'alt' => trim((string) ($custom[$key]['alt'] ?? ''))] : null;
+        }
+        /** @var array<string, mixed> $own */
+        $own = $print !== null && is_array($custom['prints'][$print] ?? null) ? $custom['prints'][$print] : [];
+        foreach (self::PRINT_TEXTS as $key) {
+            $resolved[$key] = self::filled($own[$key] ?? null);
+        }
+        $resolved['control'] = array_values(self::filled($own['control'] ?? null));
+        if (($own['stamp'] ?? false) !== true) {
+            $resolved['stamp'] = null;
+        }
+        $resolved['custom'] = $custom !== [];
 
-        /** @var array{header: string, officeDetails: string, decision: string, sectionStyle: string, questions: string, longAnswers: string, choices: string, yesNo: string, empty: string, signatures: string, approvals: string, footer: array{reference: bool, pageCount: bool, marks: bool, qrEveryPage: bool}, marks: list<array{src: string, alt: string}>, custom: bool} $resolved */
         return $resolved;
     }
 
@@ -151,10 +229,12 @@ final class FormPrintStyle
                 'letterhead' => ['Letterhead and title', 'الترويسة والعنوان'],
                 'centred' => ['Centred', 'في الوسط'],
                 'bilingual' => ['English and Arabic', 'بالعربية والإنجليزية'],
+                'official' => ['Official form, on every page', 'نموذج رسمي، في كل صفحة'],
             ]],
             'officeDetails' => ['Office details', 'بيانات المكتب', [
                 'decisionLine' => ['In the decision line', 'في سطر القرار'],
                 'strip' => ['A separate strip', 'شريط منفصل'],
+                'box' => ['"Office use only" box', 'مربع «لاستخدام المكتب فقط»'],
             ]],
             'decision' => ['Decision', 'القرار', [
                 'topAndEnd' => ['Top line and full block', 'سطر في الأعلى وكتلة كاملة'],
@@ -168,10 +248,12 @@ final class FormPrintStyle
                 'rail' => ['D · Rail', 'D · شريط تقدّم'],
                 'tab' => ['E · Tab', 'E · لسان'],
                 'plane' => ['F · Plane', 'F · مستوى'],
+                'capitals' => ['Section 1: in capitals', 'القسم 1: بخط عريض'],
             ]],
             'questions' => ['Questions', 'الأسئلة', [
                 'stacked' => ['Stacked', 'متتالية'],
                 'twoColumns' => ['Two columns', 'عمودان'],
+                'paper' => ['Paper form, in a grid', 'نموذج ورقي بجدول'],
             ]],
             'longAnswers' => ['Long answers', 'الإجابات الطويلة', [
                 'countAndContinued' => ['Word count and "continued"', 'عدد الكلمات و«تابع»'],
@@ -199,6 +281,22 @@ final class FormPrintStyle
                 'list' => ['A list with decisions', 'قائمة بالقرارات'],
                 'cards' => ['Signature cards', 'بطاقات توقيع'],
             ]],
+            'titleStyle' => ['Title', 'العنوان', [
+                'plain' => ['Plain', 'بلا إطار'],
+                'boxed' => ['In a grey box', 'في مربع رمادي'],
+            ]],
+            'font' => ['Font', 'الخط', [
+                'sans' => ['Noto Sans', 'Noto Sans'],
+                'serif' => ['Serif, like Times New Roman', 'خط نسخي، مثل Times New Roman'],
+            ]],
+            'answerStyle' => ['Answer text', 'نص الإجابات', [
+                'plain' => ['Upright', 'عادي'],
+                'italic' => ['Italic', 'مائل'],
+            ]],
+            'pageNumbers' => ['Page numbers', 'أرقام الصفحات', [
+                'pageOf' => ['Page 1 of 12', 'الصفحة 1 من 12'],
+                'short' => ['1-12', '1-12'],
+            ]],
         ];
         $options = [];
         foreach (self::OPTIONS as $key => $values) {
@@ -224,7 +322,85 @@ final class FormPrintStyle
                 ['key' => 'qrEveryPage', 'label' => 'Small QR on every page', 'labelAr' => 'رمز QR صغير في كل صفحة', 'standard' => false],
             ],
             'marks' => ['max' => self::MAX_MARKS, 'heightMm' => 8],
+            // WHIT-1708: what a paper form adds beside its choices.
+            'colours' => [
+                ['key' => 'answerColor', 'label' => 'Answer colour', 'labelAr' => 'لون الإجابات'],
+                ['key' => 'fillColor', 'label' => 'Label cell colour', 'labelAr' => 'لون خلايا العناوين'],
+            ],
+            'texts' => [
+                ['key' => 'department', 'label' => 'Department, under the logo', 'labelAr' => 'الدائرة، تحت الشعار'],
+            ],
+            // For each form or document: nothing here carries over to another.
+            'prints' => [
+                'max' => self::MAX_PRINTS,
+                'texts' => [
+                    ['key' => 'committee', 'label' => 'Committee, beside the office box', 'labelAr' => 'اللجنة، بجانب مربع المكتب'],
+                    ['key' => 'approvalLabel', 'label' => 'Name of the approval number', 'labelAr' => 'اسم رقم الموافقة'],
+                ],
+                'control' => ['max' => self::MAX_CONTROL_LINES, 'maxLength' => self::MAX_CONTROL_LENGTH],
+            ],
+            'images' => [
+                ['key' => 'stamp', 'label' => 'Stamp, at the other end of the footer', 'labelAr' => 'الختم، في الطرف الآخر من التذييل'],
+                ['key' => 'logo', 'label' => 'Logo for printed forms', 'labelAr' => 'شعار النماذج المطبوعة'],
+            ],
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function printsErrors(mixed $prints): array
+    {
+        if (!is_array($prints) || ($prints !== [] && array_is_list($prints)) || count($prints) > self::MAX_PRINTS) {
+            return ['form.prints' => 'form.prints must be an object of at most ' . self::MAX_PRINTS . ' forms and documents.'];
+        }
+        $errors = [];
+        foreach ($prints as $print => $own) {
+            $path = 'form.prints.' . $print;
+            if (preg_match(self::PRINT_KEY, (string) $print) !== 1) {
+                $errors[$path] = 'form.prints takes form:<form key>, certificate or template:<id>.';
+                continue;
+            }
+            if (!is_array($own) || ($own !== [] && array_is_list($own)) || array_diff(array_keys($own), [...self::PRINT_TEXTS, 'control', 'stamp']) !== []) {
+                $errors[$path] = "{$path} may set committee, approvalLabel, control and stamp.";
+                continue;
+            }
+            foreach (self::PRINT_TEXTS as $key) {
+                if (isset($own[$key]) && !self::isText($own[$key])) {
+                    $errors["{$path}.{$key}"] = "{$path}.{$key} must be { en, ar } text of at most " . self::MAX_TEXT_LENGTH . ' characters each.';
+                }
+            }
+            $control = $own['control'] ?? [];
+            if (!is_array($control) || !array_is_list($control) || count($control) > self::MAX_CONTROL_LINES
+                || array_filter($control, static fn (mixed $line): bool => !is_string($line) || mb_strlen($line) > self::MAX_CONTROL_LENGTH) !== []) {
+                $errors["{$path}.control"] = "{$path}.control must list at most " . self::MAX_CONTROL_LINES . ' lines of at most ' . self::MAX_CONTROL_LENGTH . ' characters.';
+            }
+            if (isset($own['stamp']) && !is_bool($own['stamp'])) {
+                $errors["{$path}.stamp"] = "{$path}.stamp must be true or false.";
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * The words that say something, trimmed.
+     *
+     * @return array<array-key, string>
+     */
+    private static function filled(mixed $words): array
+    {
+        return array_filter(array_map(static fn (mixed $w): string => is_string($w) ? trim($w) : '', is_array($words) ? $words : []), static fn (string $w): bool => $w !== '');
+    }
+
+    /** `{en?, ar?}` text, each at most {@see self::MAX_TEXT_LENGTH} characters. */
+    private static function isText(mixed $value): bool
+    {
+        if (!is_array($value) || ($value !== [] && array_is_list($value)) || array_diff(array_keys($value), ['en', 'ar']) !== []) {
+            return false;
+        }
+
+        return array_filter($value, static fn (mixed $t): bool => !is_string($t) || mb_strlen($t) > self::MAX_TEXT_LENGTH) === [];
     }
 
     private static function marksError(mixed $marks): ?string

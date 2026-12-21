@@ -97,7 +97,7 @@ final class MemberFormsApiHandler
 
             return Response::json(['data' => [
                 'form' => self::view($form),
-                'fields' => $fields,
+                'fields' => FormRenderer::withoutSetup($fields),
                 'sections' => FormRenderer::sectionsOf($fields, FormRenderer::sectionMeta($form)),
                 'prefill' => array_intersect_key($rendered['prefill'], $keys),
                 'unresolved_prefill' => array_values(array_filter(
@@ -107,6 +107,7 @@ final class MemberFormsApiHandler
                 'accepts_submissions' => $fields !== [],
                 'guided_mode' => $rendered['guided_mode'],
                 'guided_test' => $rendered['guided_test'],
+                'suggestions' => $this->renderer->suggestions((int) $form['tenant_id'], self::actorProfileId($request), $form, $fields),
             ]]);
         } catch (\Exception $e) {
             error_log('[MemberFormsApiHandler] render failed: ' . $e->getMessage());

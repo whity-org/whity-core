@@ -91,6 +91,7 @@ final class RouteStepRepository
      *                                         before this is called.
      * @param list<array<string, mixed>> $inputs WHIT-1016, from {@see RouteStepInputs::parse()}.
      * @param list<string> $excludeNamedIn WHIT-1018, from {@see RouteStepExclusions::parse()}.
+     * @param array<string, mixed> $opinions WHIT-1712, from {@see RouteStepOpinions::parse()}.
      */
     public function create(
         int $tenantId,
@@ -110,6 +111,7 @@ final class RouteStepRepository
         array $inputs = [],
         array $excludeNamedIn = [],
         ?int $stampId = null,
+        array $opinions = RouteStepOpinions::NONE,
     ): int {
         $isFinalise = $kind === RouteStepKind::FINALISE;
         // #1729: a `stamp` step names its kind and the stamp it asks for.
@@ -118,10 +120,12 @@ final class RouteStepRepository
             'INSERT INTO document_route_steps
                  (tenant_id, route_id, position, rule_kind, rule_config, label,
                   decision, decision_quorum, satisfied_by, kind, allow_send_back,
-                  sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id, created_at)
+                  sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
+                  opinion_role_id, opinion_days, first_act_closes, created_at)
              VALUES (:tenant_id, :route_id, :position, :rule_kind, :rule_config, :label,
                      :decision, :decision_quorum, :satisfied_by, :kind, :allow_send_back,
-                     :sign_capacity, :sign_on_behalf_of, :final_template_id, :inputs, :exclude_named_in, :stamp_id, NOW())'
+                     :sign_capacity, :sign_on_behalf_of, :final_template_id, :inputs, :exclude_named_in, :stamp_id,
+                     :opinion_role_id, :opinion_days, :first_act_closes, NOW())'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId,
@@ -164,7 +168,7 @@ final class RouteStepRepository
             // WHIT-1018: the subject's people questions whose answers this step leaves out.
             ':exclude_named_in' => RouteStepExclusions::encode($excludeNamedIn),
             ':stamp_id' => $isStamp ? $stampId : null,
-        ]);
+        ] + RouteStepOpinions::bind($opinions));
 
         return (int) $this->db->lastInsertId();
     }
@@ -179,7 +183,8 @@ final class RouteStepRepository
         $stmt = $this->db->prepare(
             'SELECT id, tenant_id, route_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, kind, allow_send_back,
-                    sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id, created_at
+                    sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
+                    opinion_role_id, opinion_days, first_act_closes, created_at
                FROM document_route_steps
               WHERE id = :id AND tenant_id = :tenant_id'
         );
@@ -199,7 +204,8 @@ final class RouteStepRepository
         $stmt = $this->db->prepare(
             'SELECT id, tenant_id, route_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, kind, allow_send_back,
-                    sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id, created_at
+                    sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
+                    opinion_role_id, opinion_days, first_act_closes, created_at
                FROM document_route_steps
               WHERE tenant_id = :tenant_id AND route_id = :route_id
               ORDER BY position ASC'
@@ -242,7 +248,8 @@ final class RouteStepRepository
         $stmt = $this->db->prepare(
             'SELECT id, tenant_id, route_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, kind, allow_send_back,
-                    sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id, created_at
+                    sign_capacity, sign_on_behalf_of, final_template_id, inputs, exclude_named_in, stamp_id,
+                    opinion_role_id, opinion_days, first_act_closes, created_at
                FROM document_route_steps
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND position > :position
               ORDER BY position ASC
@@ -317,7 +324,8 @@ final class RouteStepRepository
             // WHIT-1018: people named in these questions are left out here.
             'exclude_named_in' => RouteStepExclusions::decode($row['exclude_named_in'] ?? null),
             'created_at' => (string) $row['created_at'],
-        ];
+            // WHIT-1712: whose opinion may be asked here, and whether one act settles it for all.
+        ] + RouteStepOpinions::of($row);
     }
 
     /**

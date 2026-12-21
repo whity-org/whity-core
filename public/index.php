@@ -4308,6 +4308,7 @@ $sourceDocumentPrinter = new \Whity\Core\Document\Print\SourceDocumentPrinter(
     // WHIT-1536: issued papers (proposals, quotes, invoices) print the
     // workspace's own name when it set no company or site name, never "Whity".
     new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
+    $entitlementService,
 );
 $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
     $sourceDocumentPrinter,
@@ -4350,6 +4351,7 @@ $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
     new \Whity\Core\Document\SavedBlock\SavedBlockRepository($db->getPdo()),
     // Editor M7 (E.17-E.19): plugin blocks print from their print views; an off plugin blocks publishing.
     $documentBlockRegistry,
+    $entitlementService,
 );
 $router->register('GET',  '/api/document-fields',                         [$documentPublishingHandler, 'fields'],       null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('GET',  '/api/document-fields/records',                 [$documentPublishingHandler, 'records'],      null, null, CorePermissions::DOCUMENTS_READ);
@@ -5221,7 +5223,8 @@ $formRenderer = new \Whity\Core\Form\FormRenderer(
     $formFieldRepository,
     new \Whity\Core\Form\PrefillResolver($db->getPdo()),
     // WHIT-1688: whether the workspace offers the guided way.
-    $settingsService
+    $settingsService,
+    new \Whity\Core\Form\SuggestionResolver($db->getPdo(), new \Whity\Core\Form\PrefillResolver($db->getPdo()))
 );
 
 // The link service (migration 132). $frontendUrls->base() is the public origin,
@@ -5312,6 +5315,9 @@ $router->register('POST', '/api/forms/{id:\d+}/fields', [$formFieldsHandler, 'cr
 // The whole set at once, for an editor that composes a form as one act
 // rather than as a sequence of single-field calls it must sequence itself.
 $router->register('PUT', '/api/forms/{id:\d+}/fields', [$formFieldsHandler, 'replace'], null, null, CorePermissions::FORMS_MANAGE);
+// WHIT-1710: suggested answers of a whole form, beside its questions.
+$router->register('GET', '/api/forms/{id:\d+}/suggestions', [$formFieldsHandler, 'suggestions'], null, null, CorePermissions::FORMS_READ);
+$router->register('PUT', '/api/forms/{id:\d+}/suggestions', [$formFieldsHandler, 'replaceSuggestions'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('PATCH', '/api/forms/{id:\d+}/fields/{fieldId:\d+}', [$formFieldsHandler, 'update'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('DELETE', '/api/forms/{id:\d+}/fields/{fieldId:\d+}', [$formFieldsHandler, 'delete'], null, null, CorePermissions::FORMS_MANAGE);
 
@@ -5373,6 +5379,24 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     $routeFinalDocumentFile,
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
+// WHIT-1714: forms already sent, moved to another route: shown first, then moved.
+$formRouteMovesHandler = new \Whity\Api\FormRouteMovesApiHandler(
+    $formRepository,
+    new \Whity\Core\Form\SubmissionRouteMoves(
+        $db->getPdo(),
+        new \Whity\Core\Form\FormSubmissionRepository($db->getPdo()),
+        new \Whity\Core\Document\RouteTemplate\RouteTemplateRepository($db->getPdo()),
+        $documentRouter,
+        $routeRepository,
+        $routeStepRepository,
+        $routeEventRepository,
+        $routeRecipientRepository,
+        $settingsService,
+        $auditLogger,
+    ),
+    $roleChecker,
+);
+$router->register('POST', '/api/forms/{id:\d+}/route-moves', [$formRouteMovesHandler, 'move'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('GET', '/api/form-submissions', [$formSubmissionsHandler, 'list'], null, null, CorePermissions::FORMS_READ);
 $router->register('GET', '/api/form-submissions/{id:\d+}', [$formSubmissionsHandler, 'show'], null, null, CorePermissions::FORMS_READ);
 $router->register('GET', '/api/form-submissions/{id:\d+}/files/{fileId:\d+}', [$formSubmissionsHandler, 'fileContent'], null, null, CorePermissions::FORMS_READ);
@@ -5380,7 +5404,7 @@ $router->register('GET', '/api/form-submissions/{id:\d+}/files/{fileId:\d+}', [$
 // Form printouts tab's live preview of unsaved theme options.
 $formPrintoutsHandler = new \Whity\Api\FormPrintoutsApiHandler(
     $db->getPdo(),
-    new \Whity\Core\Form\Print\FormPrintoutService($db->getPdo(), $sourceDocumentPrinter, $entitlementService, $settingsService),
+    new \Whity\Core\Form\Print\FormPrintoutService($db->getPdo(), $sourceDocumentPrinter, $entitlementService, $settingsService, $frontendUrls->link(\Whity\Core\Http\FrontendUrls::FORM_RESPONSE)),
     $flowDocumentRenderer,
     $documentRenderMeters,
     // #2243: the theme preview prints a real response, so it needs forms:read too.
@@ -5390,6 +5414,15 @@ $formPrintoutsHandler = new \Whity\Api\FormPrintoutsApiHandler(
             : null;
 
         return $profileId !== null && $roleChecker->hasPermissionForProfile($profileId, CorePermissions::FORMS_READ, $tenantId);
+    },
+    // WHIT-1712: somebody only asked for an opinion doesn't read what the office recorded.
+    static function (\Whity\Core\Request $request, int $tenantId, int $submissionId) use (&$routeOpinions): bool {
+        $profileId = is_object($request->user) && isset($request->user->profile_id) && is_int($request->user->profile_id)
+            ? $request->user->profile_id
+            : null;
+
+        return $profileId === null
+            || ($routeOpinions?->isOnlyReviewer($tenantId, \Whity\Core\Form\FormSubmissionRouteSubject::TYPE, $submissionId, $profileId) ?? true);
     },
 );
 $router->register('GET', '/api/form-submissions/{id:\d+}/printout', [$formPrintoutsHandler, 'submission'], null, null, CorePermissions::FORMS_READ);
@@ -5429,6 +5462,8 @@ $screenPrintHandler = new \Whity\Api\ScreenPrintApiHandler(
         }
     },
     $documentRenderMeters,
+    // WHIT-1708: a workspace whose theme has an official page frame prints its screens in it.
+    frame: $documentIssuing->framed(...),
 );
 $router->register('POST', '/api/screens/{featureId:[a-z0-9-]+}/print', [$screenPrintHandler, 'print'], null);
 // What the responses add up to, and the export. `forms:read`, which reads these rows anyway.
@@ -5460,6 +5495,19 @@ $router->register('PUT', '/api/me/form-submissions/{id:\d+}', [$formSubmissionsH
 // route whatever it travels on. Session-gated with no permission, like the
 // document routes: being reached by the route is the authorization, and the
 // handler 404s everybody else. The document routes are unchanged.
+// WHIT-1712: opinions a coordinator asks for while a form submission is on their step.
+$routeOpinionRepository = new \Whity\Core\Document\Opinion\RouteOpinionRepository($db->getPdo());
+$routeOpinions = new \Whity\Core\Document\Opinion\RouteOpinions(
+    $db->getPdo(),
+    $routeOpinionRepository,
+    $routeRepository,
+    $routeStepRepository,
+    $routeRecipientRepository,
+    $routeSubjectRegistry,
+    new \Whity\Core\Document\Routing\RouteSubjectVersionRepository($db->getPdo()),
+    null,
+    $auditLogger,
+);
 $routesHandler = new \Whity\Api\RoutesApiHandler(
     $db->getPdo(),
     $routeRepository,
@@ -5477,9 +5525,18 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
     $routeFinaliser,
+    $routeOpinions,
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
+// WHIT-1712: session-gated the same way: holding the step lets a person ask,
+// being asked lets a person answer, and everybody else gets a 404.
+$routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions);
+$router->register('GET',  '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'list'],   null);
+$router->register('POST', '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'ask'],    null);
+$router->register('POST', '/api/route-opinions/{id:\d+}/cancel',               [$routeOpinionsHandler, 'cancel'], null);
+$router->register('POST', '/api/route-opinions/{id:\d+}/note',                 [$routeOpinionsHandler, 'note'],   null);
+$router->register('POST', '/api/route-opinions/{id:\d+}/answer',               [$routeOpinionsHandler, 'answer'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/files/{fileId:\d+}',      [$routesHandler, 'file'],      null);
 // WHIT-921: the PDF a route's finalise step made, for somebody who may read the route.
 $router->register('GET',  '/api/routes/{routeId:\d+}/final-document',           [$routesHandler, 'finalDocument'], null);
@@ -5625,6 +5682,11 @@ $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Inbox\InboxSourceRegistry::CORE_DOCUMENT_ROUTING,
     // WHIT-920: the settings say whether a form's sender sees who reviewed it.
     new \Whity\Core\Document\Routing\DocumentRoutingInboxSource($routeRecipientRepository, $settingsService)
+);
+// WHIT-1712: opinions the person was asked for.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Document\Opinion\OpinionsInboxSource::KEY,
+    new \Whity\Core\Document\Opinion\OpinionsInboxSource($routeOpinionRepository)
 );
 $meInboxHandler = new \Whity\Api\MeInboxApiHandler(
     $tokenValidator,
@@ -5977,10 +6039,19 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     $db->getPdo(),
 );
 $routingNotifications->subscribe($hookManager);
+$routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
+    $notificationDispatcher,
+    $settingsService,
+    $brandedEmailSender,
+    $profileEmailRepository,
+    $frontendUrls->base(),
+));
 // E2 `EmailForms`: "Please sign this" to people a route asks to sign, and
 // "We received it" to a signed-in person who sends a form.
 (new \Whity\Core\Document\Routing\SignRequestEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base()))->subscribe($hookManager);
 (new \Whity\Core\Form\FormReceivedEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base()))->subscribe($hookManager);
+// WHIT-1713: the note and a link to change it, for a form that turned this on.
+(new \Whity\Core\Form\FormSentBackEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base()))->subscribe($hookManager);
 // E2 `form-decision` (WHIT-1034): the decision, with the final document's PDF (P1) when there is one.
 // The worker subscribes it too, for a final document its retry makes; the shared store keeps it to one email.
 (new \Whity\Core\Form\FormDecisionEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $settingsService, $frontendUrls->base(), $documentArtifactStore, new DatabaseSharedStore($db->getPdo())))->subscribe($hookManager);

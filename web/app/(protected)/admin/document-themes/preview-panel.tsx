@@ -26,6 +26,7 @@ export function PreviewPanel({
   accent,
   workspaceName,
   lang,
+  formKey,
 }: {
   apiClient: ApiClient;
   tokens: ThemeTokens;
@@ -34,12 +35,14 @@ export function PreviewPanel({
   accent: string;
   workspaceName: string;
   lang: 'en' | 'ar';
+  /** Print this form's latest response rather than the workspace's. */
+  formKey?: string;
 }) {
   const t = useTranslation('documents');
   const [result, setResult] = useState<PreviewResult | null>(null);
   const [loading, setLoading] = useState(true);
   const lastUrl = useRef<string | null>(null);
-  const body = JSON.stringify(previewBody(tokens, lang));
+  const body = JSON.stringify(previewBody(tokens, lang, formKey));
 
   useEffect(() => {
     const controller = new AbortController();

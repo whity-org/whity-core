@@ -72,7 +72,8 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
 
       {/* Main Content */}
       <WorkspacePauseProvider>
-      <main className="min-w-0 flex-1 overflow-auto">
+      {/* --shell-top is the top bar's height, for whatever sticks below it. */}
+      <main className="min-w-0 flex-1 overflow-auto [--shell-top:4.25rem]">
         {/* WHIT-147: the top bar holds search (⌘K); the palette mounts once per shell. */}
         <div data-shell-chrome="" className="contents">
         <TopBar />

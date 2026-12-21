@@ -20,6 +20,8 @@ export interface GuidedReport {
   active_seconds?: number;
   started?: boolean;
   editing?: boolean;
+  suggestions_kept?: number;
+  suggestions_changed?: number;
 }
 
 /** Sends a report; resolves with the version to show, or null when there is no test. */
@@ -49,6 +51,9 @@ export function useGuidedTest(send: SendGuidedReport) {
   const started = useRef(false);
   const place = useRef<{ section: string | null; review: boolean } | null>(null);
 
+  // How many suggested answers they kept and changed (WHIT-1710): counts, never which.
+  const suggested = useRef<{ kept: number; changed: number } | undefined>(undefined);
+
   const report = useCallback(async (switchedTo?: FormVersion, keepalive = false): Promise<void> => {
     if (!measuring.current) return;
     const seconds = Math.floor(activeMs.current / 1000);
@@ -60,6 +65,9 @@ export function useGuidedTest(send: SendGuidedReport) {
           ...(place.current ?? {}),
           active_seconds: seconds,
           started: started.current,
+          ...(suggested.current !== undefined
+            ? { suggestions_kept: suggested.current.kept, suggestions_changed: suggested.current.changed }
+            : {}),
         },
         keepalive
       );
@@ -150,8 +158,9 @@ export function useGuidedTest(send: SendGuidedReport) {
   }, [report]);
 
   /** Everything up to now, before the answers are sent. The form doesn't wait long for it. */
-  const beforeSubmit = useCallback(async () => {
+  const beforeSubmit = useCallback(async (counts?: { kept: number; changed: number }) => {
     started.current = true;
+    suggested.current = counts;
     await Promise.race([report(), new Promise((resolve) => setTimeout(resolve, 2000))]);
   }, [report]);
 

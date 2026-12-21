@@ -39,6 +39,7 @@ export function PushOffer({ className = '' }: { className?: string }) {
   return (
     <section
       data-testid="push-offer"
+      data-push-offer=""
       aria-labelledby="push-offer-title"
       className={`grid gap-2.5 rounded-xl border border-border bg-card p-4 ${className}`}
     >

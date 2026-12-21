@@ -9,6 +9,7 @@ use PDO;
 use Throwable;
 use Whity\Core\Audience\ActiveMemberFilter;
 use Whity\Core\Delegation\AwayService;
+use Whity\Core\Document\Opinion\RouteOpinionRepository;
 use Whity\Core\Document\Numbering\DocumentNumbering;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Ou\PrimaryMembershipOu;
@@ -189,6 +190,9 @@ final class DocumentRouter
 
     private readonly RouteStepValueRepository $stepValues;
 
+    /** WHIT-1712: requests for an opinion end with the step they were made at. */
+    private readonly RouteOpinionRepository $opinions;
+
     /** Merge map A2: who decides route items for a person while they are away. */
     private readonly AwayService $away;
 
@@ -214,6 +218,7 @@ final class DocumentRouter
         $this->numbering = new DocumentNumbering($db);
         $this->finalisations = new RouteFinalisationRepository($db);
         $this->stepValues = new RouteStepValueRepository($db);
+        $this->opinions = new RouteOpinionRepository($db);
         $this->away = new AwayService($db);
     }
 
@@ -299,6 +304,7 @@ final class DocumentRouter
         array $steps,
         ?int $templateId = null,
         ?string $templateName = null,
+        ?RouteReplacement $replaces = null,
     ): array {
         $declared = $this->validateSteps($tenantId, $steps);
         $declared = $this->resolveFinalTemplate($tenantId, $declared, $subjectType, $subjectId);
@@ -367,6 +373,7 @@ final class DocumentRouter
                     inputs: $step['inputs'],
                     excludeNamedIn: $step['exclude_named_in'],
                     stampId: $step['stamp_id'] ?? null,
+                    opinions: $step,
                 );
             }
 
@@ -417,7 +424,8 @@ final class DocumentRouter
             $eventId = $this->events->append($tenantId, $documentId, [
                 'route_id' => $routeId,
                 'step_id' => $stepIds[0],
-                'actor_profile_id' => $actorId,
+                // WHIT-1714: a moved route says who moved it, not that the sender sent it again.
+                'actor_profile_id' => $replaces !== null ? $replaces->movedBy : $actorId,
                 'action' => RouteAction::ISSUED,
                 'from_ou_id' => $actorOuId,
                 'to_ou_id' => $plan['destinationOuId'],
@@ -429,15 +437,20 @@ final class DocumentRouter
                 'content_hash' => $version['content_hash'],
             ]);
 
-            $outcome = $this->openChain(
-                $tenantId,
-                $documentId,
-                $routeId,
-                $plan['stops'],
-                parentRecipientId: null,
-                eventId: $eventId,
-            );
-            $this->reachFinalise($tenantId, $routeId, $plan, $subjectType, $subjectId, $version);
+            if ($replaces?->waitsForAuthor !== null) {
+                $this->waitForAuthor($tenantId, $documentId, $routeId, $stepIds[0], $replaces->movedBy, $replaces->waitsForAuthor, $version);
+                $outcome = ['resolved' => 0, 'delivered' => 0, 'recipients' => []];
+            } else {
+                $outcome = $this->openChain(
+                    $tenantId,
+                    $documentId,
+                    $routeId,
+                    $plan['stops'],
+                    parentRecipientId: null,
+                    eventId: $eventId,
+                );
+                $this->reachFinalise($tenantId, $routeId, $plan, $subjectType, $subjectId, $version);
+            }
 
             $route = $this->routes->findById($routeId, $tenantId);
             $written = $this->steps->listForRoute($routeId, $tenantId);
@@ -458,6 +471,17 @@ final class DocumentRouter
             // mean the row vanished between insert and read, which is not a
             // state this method can report meaningfully.
             throw new \RuntimeException('Route was issued but could not be read back.');
+        }
+
+        // WHIT-1714: moved by the office, so nobody is told and nothing is announced.
+        if ($replaces !== null) {
+            return [
+                'route' => $route,
+                'steps' => $written,
+                'edges' => $writtenEdges,
+                'resolved' => $outcome['resolved'],
+                'delivered' => $outcome['delivered'],
+            ];
         }
 
         $this->broadcast(Events::DOCUMENT_ROUTED, $tenantId, $documentId, [
@@ -508,6 +532,42 @@ final class DocumentRouter
             'resolved' => $outcome['resolved'],
             'delivered' => $outcome['delivered'],
         ];
+    }
+
+    /**
+     * Open a moved route on its author's item (WHIT-1714): the old route was
+     * waiting for their changes, so this one does too, and sending the form again
+     * starts it at its first step.
+     *
+     * @param array{version: ?int, content_hash: ?string} $version
+     */
+    private function waitForAuthor(int $tenantId, ?int $documentId, int $routeId, int $stepId, ?int $movedBy, int $authorId, array $version): void
+    {
+        $eventId = $this->events->append($tenantId, $documentId, [
+            'route_id' => $routeId,
+            'step_id' => $stepId,
+            'actor_profile_id' => $movedBy,
+            'action' => RouteAction::SENT_BACK,
+            'from_ou_id' => null,
+            'to_ou_id' => null,
+            // The note stays where it was written, on the old route.
+            'note' => null,
+            'verdict' => null,
+            'to_author' => true,
+            'resume_from' => RouteResume::START,
+            'subject_version' => $version['version'],
+            'content_hash' => $version['content_hash'],
+        ]);
+        $this->recipients->create($tenantId, [
+            'document_id' => $documentId,
+            'route_id' => $routeId,
+            'step_id' => $stepId,
+            'profile_id' => $authorId,
+            'ou_id' => null,
+            'parent_recipient_id' => null,
+            'created_by_event_id' => $eventId,
+            'role' => RouteRecipientRepository::ROLE_AUTHOR,
+        ]);
     }
 
     /**
@@ -636,12 +696,7 @@ final class DocumentRouter
         try {
             // #2533: serialize concurrent acts on the same route before reading
             // recipient state, quorum counts, or planning next steps.
-            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
-                $lock = $this->db->prepare(
-                    'SELECT id FROM document_routes WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE'
-                );
-                $lock->execute([':tenant_id' => $tenantId, ':id' => $routeId]);
-            }
+            $this->opinions->lockRoute($tenantId, $routeId);
 
         $recipient = $this->recipients->findOpenForProfile($tenantId, $routeId, $actorId);
         // Merge map A2: with no item of their own here, the actor may hold one
@@ -762,6 +817,12 @@ final class DocumentRouter
             $following = $this->steps->findNext($routeId, $tenantId, (int) $step['position']);
             if ($following !== null && self::isFinalise($following)) {
                 $next = $following;
+            } elseif ($following !== null && !RouteStepOpinions::mayAcknowledge($step)) {
+                // WHIT-1712: acknowledging would finish the route here, with
+                // everybody else's item closed and nobody left to decide.
+                throw RoutingRejectedException::because(
+                    RouteStepOpinions::PASS_ON
+                );
             }
         }
 
@@ -789,6 +850,11 @@ final class DocumentRouter
             $returnTo = $this->recipients->findById($parentId, $tenantId);
             if ($returnTo === null) {
                 throw new \RuntimeException('Recipient row names a parent that could not be read.');
+            }
+            if ($returnTo['role'] === RouteRecipientRepository::ROLE_AUTHOR && !RouteStepOpinions::mayAcknowledge($step)) {
+                // WHIT-1712: whoever sent it only gets it back with a note for
+                // them, which `sent_back` asks for and this does not.
+                throw RoutingRejectedException::because(RouteStepOpinions::PASS_ON);
             }
         }
 
@@ -882,7 +948,7 @@ final class DocumentRouter
             $this->stepValues->record($tenantId, $routeId, (int) $step['id'], $eventId, $actorId, $entered);
             $this->namingNow = [];
 
-            if ($decided !== null) {
+            if ($decided !== null || ($verdict === null && RouteStepOpinions::of($step)['first_act_closes'])) {
                 // The step is settled, so the people still holding it are being
                 // asked a question that now has an answer. Closing their rows
                 // here is what stops a second approval firing the same edge and
@@ -901,6 +967,8 @@ final class DocumentRouter
             if ($endsRoute) {
                 $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
             }
+            // WHIT-1712: an opinion nobody at the step waits for any more is not asked for.
+            $this->opinions->closeOvertaken($tenantId, $routeId, $eventId);
 
             $outcome = ['resolved' => 0, 'delivered' => 0, 'recipients' => []];
 
@@ -1195,6 +1263,8 @@ final class DocumentRouter
         }
 
         try {
+            // WHIT-1712: an opinion being asked for or sent right now lands before this, or not at all.
+            $this->opinions->lockRoute($tenantId, $routeId);
             $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
 
             $eventId = $this->events->append($tenantId, $documentId, [
@@ -1215,6 +1285,7 @@ final class DocumentRouter
             ]);
 
             $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
+            $this->opinions->markUsed($tenantId, $routeId, (int) $step['id'], $eventId);
 
             $authorRowId = $this->recipients->create($tenantId, [
                 'document_id' => $documentId,
@@ -1338,6 +1409,8 @@ final class DocumentRouter
         }
 
         try {
+            // WHIT-1714: the office may be moving this form to another route right now.
+            $this->opinions->lockRoute($tenantId, $routeId);
             $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
 
             // Inside the transaction, so the version and the act that made it
@@ -1358,7 +1431,9 @@ final class DocumentRouter
                 'content_hash' => $version['content_hash'],
             ]);
 
-            $this->recipients->close($tenantId, (int) $item['id'], $eventId);
+            if (!$this->recipients->close($tenantId, (int) $item['id'], $eventId)) {
+                throw RoutingRejectedException::because('This form moved while you were changing it. Open it again and send it.');
+            }
 
             $outcome = $this->openChain(
                 $tenantId,
@@ -1575,12 +1650,23 @@ final class DocumentRouter
             'SELECT e.actor_profile_id, p.display_name
                FROM document_route_recipients r
                JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = r.tenant_id
+               LEFT JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
                LEFT JOIN profiles p ON p.id = e.actor_profile_id
               WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.profile_id = :profile_id
-                AND e.verdict IS NOT NULL AND (e.actor_profile_id IS NULL OR e.actor_profile_id <> :actor)
+                -- WHIT-1712: or passed on, where the first to act settles it for all.
+                AND (e.verdict IS NOT NULL OR (s.first_act_closes = TRUE AND e.action IN (:forwarded, :acknowledged, :returned)))
+                AND (e.actor_profile_id IS NULL OR e.actor_profile_id <> :actor)
               ORDER BY r.id DESC LIMIT 1'
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':profile_id' => $actorId, ':actor' => $actorId]);
+        $stmt->execute([
+            ':tenant_id' => $tenantId,
+            ':route_id' => $routeId,
+            ':profile_id' => $actorId,
+            ':actor' => $actorId,
+            ':forwarded' => RouteAction::FORWARDED,
+            ':acknowledged' => RouteAction::ACKNOWLEDGED,
+            ':returned' => RouteAction::RETURNED,
+        ]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
 
         return is_array($row) ? (string) ($row['display_name'] ?? '') : null;
@@ -2632,7 +2718,8 @@ final class DocumentRouter
      *                    allow_send_back: bool, edges: array<string, int>, kind: ?string,
      *                    sign_capacity: ?string, sign_on_behalf_of: ?string,
      *                    final_template_id: ?int, inputs: list<array<string, mixed>>,
-     *                    exclude_named_in: list<string>, stamp_id?: ?int}>
+     *                    exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int,
+     *                    first_act_closes: bool, stamp_id?: ?int}>
      */
     private function validateSteps(int $tenantId, array $steps): array
     {
@@ -2923,15 +3010,18 @@ final class DocumentRouter
             }
 
             // WHIT-1016: values the person acting here fills in before approving.
+            $namedKind = $isSign ? RouteStepKind::SIGN : ($isStamp ? RouteStepKind::STAMP : null);
             try {
                 $inputs = RouteStepInputs::parse($step['inputs'] ?? null);
                 RouteStepInputs::assertAllowed(
                     $inputs,
                     $satisfiedBy,
-                    $isSign ? RouteStepKind::SIGN : ($isStamp ? RouteStepKind::STAMP : null),
+                    $namedKind,
                 );
                 // WHIT-1018: people named in these questions are left out here.
                 $excludeNamedIn = RouteStepExclusions::parse($step['exclude_named_in'] ?? null);
+                // WHIT-1712: whose opinion may be asked for here.
+                $opinions = RouteStepOpinions::parse($step, $decision, $satisfiedBy, $namedKind);
             } catch (InvalidArgumentException $e) {
                 throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()));
             }
@@ -2946,14 +3036,14 @@ final class DocumentRouter
                 'satisfied_by' => $satisfiedBy,
                 'allow_send_back' => $allowSendBack,
                 'edges' => $edges,
-                'kind' => $isSign ? RouteStepKind::SIGN : ($isStamp ? RouteStepKind::STAMP : null),
+                'kind' => $namedKind,
                 'sign_capacity' => $signCapacity,
                 'sign_on_behalf_of' => $signOnBehalfOf,
                 'final_template_id' => null,
                 'inputs' => $inputs,
                 'exclude_named_in' => $excludeNamedIn,
                 'stamp_id' => $stampId,
-            ];
+            ] + $opinions;
         }
 
         return $out;
@@ -2996,7 +3086,8 @@ final class DocumentRouter
      *               decision: bool, decision_quorum: ?string, satisfied_by: string,
      *               allow_send_back: bool, edges: array<string, int>, kind: ?string,
      *               sign_capacity: ?string, sign_on_behalf_of: ?string, final_template_id: ?int,
-     *               inputs: list<array<string, mixed>>, exclude_named_in: list<string>}
+     *               inputs: list<array<string, mixed>>, exclude_named_in: list<string>,
+     *               opinion_role_id: ?int, opinion_days: int, first_act_closes: bool}
      *
      * @throws RoutingRejectedException
      */
@@ -3057,6 +3148,7 @@ final class DocumentRouter
         $config = is_array($step['rule_config'] ?? null) ? $step['rule_config'] : [];
         try {
             $certificate = \Whity\Core\Form\Print\ApprovalCertificate::config($config['certificate'] ?? null);
+            $opinions = RouteStepOpinions::parse($step, false, RouteSatisfaction::ACT, RouteStepKind::FINALISE);
         } catch (\InvalidArgumentException $e) {
             throw RoutingRejectedException::because("Step {$position}: " . $e->getMessage());
         }
@@ -3077,7 +3169,7 @@ final class DocumentRouter
             'final_template_id' => $templateId,
             'inputs' => [],
             'exclude_named_in' => [],
-        ];
+        ] + $opinions;
     }
 
     /**

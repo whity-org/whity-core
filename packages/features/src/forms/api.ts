@@ -1,3 +1,4 @@
+import { cleanSuggestions } from "./suggestions-model"
 import type {
   DocumentFit,
   FormBannerValue,
@@ -12,6 +13,7 @@ import type {
   FormsResult,
   GuidedTestResults,
   ResponsesSummary,
+  RouteMoveResult,
   LocalizedMap,
   SubmissionDetail,
   SubmissionRow,
@@ -122,6 +124,14 @@ export function createFormsApi(transport: Transport) {
       call(transport, open ? "POST" : "DELETE", `/api/v1/forms/${id}/member-access`, open ? {} : undefined, fallback, (b) => data<FormRow>(b)),
     listMyForms: (fallback: string) =>
       call(transport, "GET", "/api/v1/me/forms", undefined, fallback, (b) => data<FormRow[]>(b)),
+    /** WHIT-1714: the workspace's routes, by name. */
+    listRoutes: (fallback: string) =>
+      call(transport, "GET", "/api/v1/document-route-templates?limit=100", undefined, fallback, (b) =>
+        data<Array<{ id: number; name: string }>>(b).map((row) => ({ id: row.id, name: row.name }))
+      ),
+    /** WHIT-1714: what moving would do, or with `apply` the move itself. */
+    moveRoutes: (formId: number, body: { route_template_id: number; submission_ids?: number[]; apply?: boolean }, fallback: string) =>
+      call(transport, "POST", `/api/v1/forms/${formId}/route-moves`, body, fallback, (b) => data<RouteMoveResult>(b)),
     getSummary: (formId: number, fallback: string) =>
       call(transport, "GET", `/api/v1/forms/${formId}/responses/summary`, undefined, fallback, (b) => data<ResponsesSummary>(b)),
     listSubmissions: (formId: number | null, fallback: string) =>
@@ -229,5 +239,7 @@ export function fieldBody(field: FieldDraft): Record<string, unknown> {
     section_key: field.section_key ?? null,
     visible_when: field.visible_when ?? null,
     audience: field.audience ?? "applicant",
+    // Only from a server that keeps them (WHIT-1710): left out, it leaves them alone.
+    ...(field.suggestions !== undefined ? { suggestions: cleanSuggestions(field) } : {}),
   }
 }

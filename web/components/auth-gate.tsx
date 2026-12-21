@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { api } from '@/lib/api/client';
+import { isResponsePath } from '@/lib/response-path';
 import { useTranslation } from '@whity/features/i18n';
 import { SETTINGS_MANAGE, SYSTEM_TENANT_ID } from '@/app/(protected)/admin/settings/settings-shared';
 
@@ -31,7 +32,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      router.push('/login');
+      // A response opened from a printout's QR code comes back after the sign-in.
+      const here = window.location.pathname;
+      router.push(isResponsePath(here) ? `/login?next=${encodeURIComponent(here)}` : '/login');
     }
   }, [isLoading, isAuthenticated, router]);
 

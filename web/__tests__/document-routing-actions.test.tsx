@@ -534,3 +534,28 @@ describe('RouteComposer', () => {
     );
   });
 });
+
+// WHIT-1712: a step that prepares somebody else's decision.
+describe('RouteActPanel on a coordinator step', () => {
+  const steps = ROUTE.steps.map((step) => (step.id === 11 ? { ...step, first_act_closes: true } : step));
+  const show = (route: DocumentRoute, recipients: RouteRecipient[]) =>
+    render(<RouteActPanel documentId={318} route={route} recipients={recipients} viewerProfileId={7} onActed={jest.fn()} />);
+  const acknowledge = () => screen.getByRole('button', { name: /acknowledge/i });
+  const goBack = () => screen.getByRole('button', { name: /^return/i });
+
+  it('passes on, and never ends the route or goes back to the applicant', () => {
+    show({ ...ROUTE, steps }, [recipient({ id: 1, profile_id: 8, role: 'author', open: false }), recipient({ id: 2, parent_recipient_id: 1 })]);
+    expect(acknowledge()).toBeDisabled();
+    expect(goBack()).toBeDisabled();
+    expect(screen.getAllByText(/Pass it on to the next step/).length).toBeGreaterThan(0);
+  });
+
+  it('goes back to somebody at a step, and leaves other steps as they were', () => {
+    const { unmount } = show({ ...ROUTE, steps }, [recipient({ id: 1, profile_id: 8, step_id: 12, open: false }), recipient({ id: 2, parent_recipient_id: 1 })]);
+    expect(acknowledge()).toBeDisabled();
+    expect(goBack()).toBeEnabled();
+    unmount();
+    show(ROUTE, [recipient({ id: 2 })]);
+    expect(acknowledge()).toBeEnabled();
+  });
+});
