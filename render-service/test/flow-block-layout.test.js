@@ -245,3 +245,20 @@ describe('what reaches the HTML', () => {
     expect(out).toContain('--flow-space-before:5mm');
   });
 });
+
+describe('a divider that prints only if it fits (WHIT-1717)', () => {
+  const doc = require('../src/flow/document');
+  const { buildFlowHtml: html } = require('../src/flow/html');
+  const end = (extra) => ({ content: [{ type: 'paragraph', text: 'x' }, { type: 'divider', text: 'End', ...extra }] });
+
+  test('says so to the paginator, and only when asked', () => {
+    const body = (p) => html(doc.normaliseFlowDocument(p)).split('</style>').pop();
+    expect(body(end({ onlyIfFits: true }))).toMatch(/data-flow-unit="divider"[^>]*data-only-if-fits="1"/);
+    expect(body(end({}))).not.toMatch(/data-flow-unit="divider"[^>]*data-only-if-fits/);
+  });
+
+  test('refuses anything but true or false', () => {
+    expect(doc.validateFlowPayload(end({ onlyIfFits: 'yes' }))).toMatch(/onlyIfFits/);
+    expect(doc.validateFlowPayload(end({ onlyIfFits: true }))).toBeNull();
+  });
+});

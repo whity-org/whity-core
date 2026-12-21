@@ -303,6 +303,14 @@
 
       current.content.removeChild(node);
 
+      /* "Only if there is room" (onlyIfFits): a closing line such as "End of
+       * questions" is worth printing under the last block and never worth a
+       * page of its own, so what does not fit is left out. */
+      if (hint(node, 'data-only-if-fits') && current.content.firstChild) {
+        index += 1;
+        continue;
+      }
+
       // A "continued" line alone on the page counts as an empty page.
       var only = current.content.firstChild;
       var isFirstOnPage = !only || (only === current.content.lastChild && only.getAttribute && only.getAttribute('data-flow-unit') === 'formContinued');
