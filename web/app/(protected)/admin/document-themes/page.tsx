@@ -439,7 +439,7 @@ function changeSummary(
   const names = keys.map((key) => {
     if (key === 'form.footer') return t('themes.change.footer', 'the footer');
     if (key === 'form.marks') return t('themes.change.marks', 'your marks');
-    if (key === 'form.prints') return t('themes.change.prints', 'a form’s own details');
+    if (key === 'form.prints') return t('themes.change.prints', 'a document’s own details');
     const found = schema.tokens.find((s) => s.key === key) ?? schema.form.options.find((o) => o.key === key) ?? formParts(schema.form).find((p) => `form.${p.key}` === key);
     if (!found) return formKey(key);
     const label = ar ? found.labelAr : found.label;

@@ -583,6 +583,7 @@ function buildFlowHtml(doc) {
     doc.theme && doc.theme.titleFace === 'noto' ? 'flow-title-body-face' : '',
     doc.theme && doc.theme.largePrint === true ? 'flow-large-print' : '',
     serif ? 'flow-serif' : '',
+    doc.theme && doc.theme.grid === true ? 'flow-grid' : '',
     doc.theme && doc.theme.answerColor ? 'flow-answers' : '',
     doc.theme && doc.theme.answerStyle === 'italic' ? 'flow-answers-italic' : '',
   ].filter(Boolean).join(' ');
@@ -616,6 +617,8 @@ function buildFlowHtml(doc) {
     footer: withQr(doc.footer, 'footer'),
     frontMatter: doc.frontMatter,
     coverPages: doc.coverPages || 0,
+    coverHeader: withQr(doc.coverHeader, 'header'),
+    coverFooter: withQr(doc.coverFooter, 'footer'),
     coverMargin: doc.coverMargin || null,
     index: doc.index,
   };

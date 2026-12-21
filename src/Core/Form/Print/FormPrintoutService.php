@@ -104,6 +104,8 @@ final class FormPrintoutService
             $tokens = array_replace($tokens, $options['theme']);
         }
         $style = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId), 'form:' . ($form['form_key'] ?? ''));
+        // The certificate is another document: it never carries the form's code or stamp.
+        $certificateStyle = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId), 'certificate');
         $letterhead = $this->print->printedLetterhead($tenantId, $tokens);
         $routeId = $options['routeId'] ?? $this->routeId($tenantId, $submissionId);
         $arabic = $this->arabic($tenantId);
@@ -141,6 +143,7 @@ final class FormPrintoutService
             'names' => fn (string $type, int $id): ?string => $this->name($tenantId, $type, $id),
             'timezone' => $this->timezone($tenantId),
             'certificate' => ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null,
+            'certificateStyle' => $certificateStyle,
         ]);
         if ($style['questions'] !== 'paper') {
             array_push($payload['content'], ...(isset($options['closing']) ? $options['closing']((string) $lang) : []));

@@ -611,14 +611,16 @@ fit fails the render rather than overflowing:
 
 **Paper form blocks** (WHIT-1708), for a printout that follows an
 organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),
-`paperTable` and `formNote`, with `theme.face` (`sans`, `serif`),
+`paperTable` and `formNote` (`text`, `centred?`), with `theme.face` (`sans`, `serif`),
 `theme.answerStyle`, `theme.answerColor`, `theme.fillColor`, and bands with
 `layout: "official"`: names, logo and department in the header; marks, control
 lines, QR code, stamp and page number in the footer. `coverMargin` gives a cover
-page its own top and bottom margins. A long row breaks between its lines, a
+page its own top and bottom margins, and `coverHeader` and `coverFooter` official
+bands of its own, numbered within the cover. `theme.grid` draws tables, facts, the
+decision block and the place to sign as bordered cells. A long row breaks between its lines, a
 question's row stays with the start of its answer, and a table's heading prints
 again on the next page. The serif face is Liberation Serif from the image's
-`/app/fonts`. A service older than the app answers 400 for these, so update
+`/app/fonts`. A service older than the app answers 422 for these, so update
 Whity Render before the theme uses them.
 
 `render-service/scripts/generate-flow-form-fixture.js` builds a document using

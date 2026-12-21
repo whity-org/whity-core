@@ -11,7 +11,7 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Icon } from '@whity/ui/icon';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useTranslation } from '@whity/features/i18n';
-import { loadPrintForms, type ApiClient, type PrintForm, type Trial } from './api';
+import { loadPrintTargets, type ApiClient, type PrintTarget, type Trial } from './api';
 import { MarksUploader } from './marks-uploader';
 import { PaperFormCard } from './paper-form-card';
 import { PreviewPanel } from './preview-panel';
@@ -75,14 +75,14 @@ export function FormPrintoutsTab({
 }) {
   const t = useTranslation('documents');
   const locked = schema.allowed === false;
-  const [forms, setForms] = useState<PrintForm[]>([]);
+  const [targets, setTargets] = useState<{ forms: PrintTarget[]; templates: PrintTarget[] }>({ forms: [], templates: [] });
   const [chosen, setChosen] = useState('');
   const hasOwn = schema.prints !== undefined;
   useEffect(() => {
     if (!hasOwn || locked) return;
     let live = true;
-    void loadPrintForms(apiClient).then((list) => {
-      if (live) setForms(list);
+    void loadPrintTargets(apiClient).then((list) => {
+      if (live) setTargets(list);
     });
     return () => {
       live = false;
@@ -93,7 +93,7 @@ export function FormPrintoutsTab({
   const label = (o: { label: string; labelAr: string }) => (ar ? o.labelAr : o.label);
   const hints: Record<string, string> = {
     questions: t('themes.form.questionsHint', 'A template can change this per section.'),
-    header: t('themes.form.headerHint', 'Official form prints your names, your logo and the department on every page, with room for a stamp in the footer.'),
+    header: t('themes.form.headerHint', 'Official form prints your names, your logo and the department on every page, with room for a stamp in the footer. The approval certificate, your documents and screen prints take the same page.'),
     choices: t('themes.form.choicesHint', 'Lists longer than 8 always print the chosen only, except on a paper form.'),
   };
   const titles: Record<string, string> = {
@@ -213,9 +213,9 @@ export function FormPrintoutsTab({
                 tokens={tokens}
                 disabled={disabled}
                 ar={ar}
-                forms={forms}
-                formKey={chosen}
-                onFormKey={setChosen}
+                targets={targets}
+                chosen={chosen}
+                onChoose={setChosen}
                 onChange={onChange}
               />
             </OptionCard>
@@ -229,7 +229,7 @@ export function FormPrintoutsTab({
           accent={accent}
           workspaceName={workspaceName}
           lang={ar ? 'ar' : 'en'}
-          formKey={chosen}
+          formKey={chosen.startsWith('form:') ? chosen.slice(5) : ''}
         />
       </div>
     </div>

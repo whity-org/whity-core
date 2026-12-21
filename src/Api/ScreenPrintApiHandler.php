@@ -44,6 +44,7 @@ final class ScreenPrintApiHandler
      * @param \Closure(int): string $workspaceName
      * @param \Closure(int): \DateTimeZone $timeZone the workspace's time zone
      * @param \Closure(): \DateTimeImmutable|null $clock
+     * @param \Closure(int, array<string, mixed>): array<string, mixed>|null $frame the workspace's official page frame, when its theme has one (WHIT-1708)
      */
     public function __construct(
         private readonly \Closure $visibleFeatures,
@@ -54,6 +55,7 @@ final class ScreenPrintApiHandler
         private readonly \Closure $timeZone,
         private readonly ?MeterService $meters = null,
         private readonly ?\Closure $clock = null,
+        private readonly ?\Closure $frame = null,
     ) {
     }
 
@@ -107,6 +109,9 @@ final class ScreenPrintApiHandler
             'workspace' => ($this->workspaceName)($tenantId),
             'orientation' => (string) ($print['orientation'] ?? 'portrait'),
         ]);
+        if ($this->frame !== null) {
+            $payload = ($this->frame)($tenantId, $payload);
+        }
 
         $metered = false;
         if ($this->meters !== null) {

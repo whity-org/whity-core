@@ -12,19 +12,22 @@ const form = SCHEMA.form as unknown as FormSchema;
 
 function Card({ onTokens }: { onTokens: (t: ThemeTokens) => void }) {
   const [tokens, setTokens] = useState<ThemeTokens>({ form: { questions: 'paper', prints: { 'form:leave': { control: ['HR-1'] } } } });
-  const [formKey, setFormKey] = useState('');
+  const [chosen, setChosen] = useState('');
   return (
     <PaperFormCard
       schema={form}
       tokens={tokens}
       disabled={false}
       ar={false}
-      forms={[
-        { key: 'supplier', name: 'Supplier form' },
-        { key: 'leave', name: 'Leave request' },
-      ]}
-      formKey={formKey}
-      onFormKey={setFormKey}
+      targets={{
+        forms: [
+          { key: 'form:supplier', name: 'Supplier form' },
+          { key: 'form:leave', name: 'Leave request' },
+        ],
+        templates: [{ key: 'template:5', name: 'Invoice' }],
+      }}
+      chosen={chosen}
+      onChoose={setChosen}
       onChange={(next) => {
         setTokens(next);
         onTokens(next);
@@ -41,19 +44,33 @@ describe('the official form card', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Department, under the logo (English)' }), 'HR');
     expect(screen.queryByRole('textbox', { name: 'Control line 2' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('combobox', { name: 'Details of one form' }));
-    await user.click(await screen.findByRole('option', { name: 'Supplier form' }));
+    await user.click(screen.getByRole('combobox', { name: 'Details of one document' }));
+    await user.click(await screen.findByRole('option', { name: 'Form: Supplier form' }));
     expect(screen.getByRole('textbox', { name: 'Control line 1' })).toHaveValue('');
     await user.type(screen.getByRole('textbox', { name: 'Control line 2' }), 'R1');
-    await user.click(screen.getByRole('checkbox', { name: 'Print the stamp on this form' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Print the stamp on this document' }));
     const leave = { 'form:leave': { control: ['HR-1'] } };
     expect(last.form).toEqual({ questions: 'paper', department: { en: 'HR' }, prints: { ...leave, 'form:supplier': { control: ['', 'R1', ''], stamp: true } } });
 
     await user.clear(screen.getByRole('textbox', { name: 'Department, under the logo (English)' }));
     await user.clear(screen.getByRole('textbox', { name: 'Control line 2' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Print the stamp on this form' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Print the stamp on this document' }));
     expect(last.form).toEqual({ questions: 'paper', prints: leave });
     expect(screen.getByRole('button', { name: 'Add a stamp' })).toBeEnabled();
+  });
+
+  it.each([
+    ['Certificate of approval', 'certificate'],
+    ['Template: Invoice', 'template:5'],
+  ])('sets the stamp and control lines of %s, which has no office box', async (option, key) => {
+    let last: ThemeTokens = {};
+    const user = userEvent.setup();
+    render(<Card onTokens={(t) => (last = t)} />);
+    await user.click(screen.getByRole('combobox', { name: 'Details of one document' }));
+    await user.click(await screen.findByRole('option', { name: option }));
+    expect(screen.queryByRole('textbox', { name: /Committee/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Print the stamp on this document' }));
+    expect(last.form?.prints).toEqual({ 'form:leave': { control: ['HR-1'] }, [key]: { stamp: true } });
   });
 
   it('names a changed part for the save bar', () => {

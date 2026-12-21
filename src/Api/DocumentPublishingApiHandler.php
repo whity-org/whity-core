@@ -26,6 +26,7 @@ use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\FlowDocumentRenderer;
 use Whity\Core\Document\Render\RenderServiceUnavailableException;
 use Whity\Core\Document\Theme\DocumentThemeRepository;
+use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\Document\Blocks\DocumentBlockRegistry;
 use Whity\Core\Document\Blocks\PluginBlockPrinter;
@@ -102,11 +103,13 @@ final class DocumentPublishingApiHandler
         // Plugin blocks (editor M7, E.17-E.19): printed from their print views,
         // and a plugin that is off blocks publishing.
         ?DocumentBlockRegistry $documentBlocks = null,
+        // Whether the workspace may set its documents' official page frame (WHIT-1708).
+        ?EntitlementService $entitlements = null,
     ) {
         $this->savedBlocks = $savedBlocks !== null
             ? new SavedBlockExpander($savedBlocks, $documentBlocks !== null ? new PluginBlockPrinter($documentBlocks) : null)
             : null;
-        $this->print = new SourceDocumentPrinter($fields, $embeds, $settings, $files, $printLabels, $logo, $themes, $workspace);
+        $this->print = new SourceDocumentPrinter($fields, $embeds, $settings, $files, $printLabels, $logo, $themes, $workspace, $entitlements);
         $this->issuing = $issuing ?? ($issuer !== null
             ? new DocumentIssuing($this->print, $versions, $issuer, $settings, $renderer, $qr, $meters, savedBlocks: $this->savedBlocks)
             : null);
@@ -405,6 +408,7 @@ final class DocumentPublishingApiHandler
             $resolved['label'],
             $values,
             $theme,
+            (int) $row['id'],
         );
 
         $metered = false;
@@ -710,6 +714,7 @@ final class DocumentPublishingApiHandler
                 null,
                 [],
                 $this->print->theme($tenantId, $row['theme'] ?? null, (string) $row['kind']),
+                (int) $row['id'],
             );
         }
         try {

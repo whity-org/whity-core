@@ -68,6 +68,21 @@ describe('the theme and the cover', () => {
     expect(check([row([answer('x')])], { theme: { answerColor: 'blue' } })).not.toBeNull();
   });
 
+  it('draws a document that is no form as a grid', () => {
+    const html = body([{ type: 'table', columns: ['Item'], rows: [['Flour']] }], { theme: { grid: true } });
+    expect(html).toMatch(/class="[^"]*flow-grid/);
+    expect(check([{ type: 'paragraph', text: 'x' }], { theme: { grid: 'yes' } })).toMatch(/grid/);
+  });
+
+  it('gives a cover official bands of its own', () => {
+    const content = [{ type: 'paragraph', text: 'x' }, { type: 'pageBreak' }, { type: 'paragraph', text: 'y' }];
+    const bands = { coverHeader: { layout: 'official', startName: 'Northwind' }, coverFooter: { layout: 'official', lines: ['C-1'], page: '{{page}}-{{pages}}' } };
+    expect(body(content, { coverPages: 1, ...bands })).toContain('C-1');
+    expect(normaliseFlowDocument({ content, ...bands }).coverHeader).toBeNull();
+    expect(check(content, { coverPages: 1, coverHeader: { start: 'Northwind' } })).toMatch(/coverHeader/);
+    expect(check(content, { coverPages: 1, coverFooter: { ...bands.coverFooter, lines: ['a', 'b', 'c', 'd'] } })).toMatch(/coverFooter/);
+  });
+
   it('leaves a document without them as it was', () => {
     const html = body([{ type: 'paragraph', text: 'Hello' }]);
     expect(html).not.toMatch(/<(body|div|html)[^>]*(flow-serif|flow-answers|pf-)/);

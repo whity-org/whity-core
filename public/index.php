@@ -4308,6 +4308,7 @@ $sourceDocumentPrinter = new \Whity\Core\Document\Print\SourceDocumentPrinter(
     // WHIT-1536: issued papers (proposals, quotes, invoices) print the
     // workspace's own name when it set no company or site name, never "Whity".
     new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
+    $entitlementService,
 );
 $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
     $sourceDocumentPrinter,
@@ -4350,6 +4351,7 @@ $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
     new \Whity\Core\Document\SavedBlock\SavedBlockRepository($db->getPdo()),
     // Editor M7 (E.17-E.19): plugin blocks print from their print views; an off plugin blocks publishing.
     $documentBlockRegistry,
+    $entitlementService,
 );
 $router->register('GET',  '/api/document-fields',                         [$documentPublishingHandler, 'fields'],       null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('GET',  '/api/document-fields/records',                 [$documentPublishingHandler, 'records'],      null, null, CorePermissions::DOCUMENTS_READ);
@@ -5433,6 +5435,8 @@ $screenPrintHandler = new \Whity\Api\ScreenPrintApiHandler(
         }
     },
     $documentRenderMeters,
+    // WHIT-1708: a workspace whose theme has an official page frame prints its screens in it.
+    frame: $documentIssuing->framed(...),
 );
 $router->register('POST', '/api/screens/{featureId:[a-z0-9-]+}/print', [$screenPrintHandler, 'print'], null);
 // What the responses add up to, and the export. `forms:read`, which reads these rows anyway.

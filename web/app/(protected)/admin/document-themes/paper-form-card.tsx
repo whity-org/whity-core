@@ -6,31 +6,31 @@ import { useTranslation } from '@whity/features/i18n';
 import { MarksUploader } from './marks-uploader';
 import { PrintOwnFields } from './print-own-fields';
 import { withFormPart, type FormSchema, type Mark, type ThemeTokens } from './model';
-import type { PrintForm } from './api';
+import type { PrintTarget } from './api';
 
 /**
  * What an official paper form carries beside its layout (WHIT-1708): the
  * department under the logo, the logo, the approved document stamp, the
- * colours of its answers and label cells, and what each form sets for itself.
+ * colours of its answers and label cells, and what each document sets for itself.
  */
 export function PaperFormCard({
   schema,
   tokens,
   disabled,
   ar,
-  forms,
-  formKey,
-  onFormKey,
+  targets,
+  chosen,
+  onChoose,
   onChange,
 }: {
   schema: FormSchema;
   tokens: ThemeTokens;
   disabled: boolean;
   ar: boolean;
-  forms: PrintForm[];
-  /** The form whose own details show, and whose response the preview prints. */
-  formKey: string;
-  onFormKey: (key: string) => void;
+  targets: { forms: PrintTarget[]; templates: PrintTarget[] };
+  /** The document whose own details show; when it is a form, the preview prints a response to it. */
+  chosen: string;
+  onChoose: (key: string) => void;
   onChange: (tokens: ThemeTokens) => void;
 }) {
   const t = useTranslation('documents');
@@ -40,7 +40,7 @@ export function PaperFormCard({
   const text = (key: string) => (form[key] ?? {}) as { en?: string; ar?: string };
   const images: Record<string, { hint: string; add: string }> = {
     stamp: {
-      hint: t('themes.paper.stampHint', 'Your approved document stamp. PNG, JPEG or WebP, 300 KB at most. Switch it on below for each form it belongs on.'),
+      hint: t('themes.paper.stampHint', 'Your approved document stamp. PNG, JPEG or WebP, 300 KB at most. Switch it on below for each document it belongs on.'),
       add: t('themes.paper.stampAdd', 'Add a stamp'),
     },
     logo: {
@@ -103,7 +103,7 @@ export function PaperFormCard({
         />
       ))}
       {schema.prints && (
-        <PrintOwnFields schema={schema.prints} tokens={tokens} forms={forms} formKey={formKey} disabled={disabled} ar={ar} onFormKey={onFormKey} onChange={onChange} />
+        <PrintOwnFields schema={schema.prints} tokens={tokens} targets={targets} chosen={chosen} disabled={disabled} ar={ar} onChoose={onChoose} onChange={onChange} />
       )}
     </>
   );
