@@ -362,6 +362,21 @@ final class RateLimits
         return RateLimitRule::keyed('public_forms.upload', 10, self::HOUR);
     }
 
+    /**
+     * Reports from pages open on a form that tests the guided way, per address
+     * (WHIT-1707). About one a minute per person, and an office shares one address.
+     */
+    public static function publicFormGuidedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.guided', 1200, self::HOUR);
+    }
+
+    /** New visitors one public form's test takes in, from every address. */
+    public static function publicFormGuidedPerForm(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.guided_form', 1000, self::HOUR);
+    }
+
     /** Submissions to one public form from every address. */
     public static function publicFormSubmitPerForm(): RateLimitRule
     {

@@ -60,6 +60,7 @@ final class FormRepository
                              public_enabled, public_slug, public_alias, public_opens_at, public_closes_at,
                              public_enabled_at, public_enabled_by_profile_id, public_requires_sign_in,
                              final_template_id, final_document_to_applicant, document_left_out,
+                             guided_fill, guided_share,
                              ' . self::WINDOW_OPEN_SQL . ' AS public_window_open';
 
     /**
@@ -165,6 +166,20 @@ final class FormRepository
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row === false ? null : self::normalizeRow($row);
+    }
+
+    /**
+     * The workspace a form belongs to, for an operator at the server's command line
+     * who names a form by its id alone. Never for a request: see the class docblock.
+     */
+    public function tenantOf(int $id): ?int
+    {
+        // @tenant-guard-ignore: operator CLI only (forms:guided) — there is no session to bind a workspace from, and this read is what resolves it. Everything after binds the tenant it returns.
+        $stmt = $this->db->prepare('SELECT tenant_id FROM forms WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        $tenantId = $stmt->fetchColumn();
+
+        return $tenantId === false ? null : (int) $tenantId;
     }
 
     /**
@@ -526,7 +541,7 @@ final class FormRepository
      *
      * Returns false when the form does not exist in this tenant.
      *
-     * @param array<string, mixed> $changes Any of: name, title, description, route_template_id,
+     * @param array<string, mixed> $changes Any of: name, title, description, route_template_id, guided_fill, guided_share,
      *                                     submit_label, sections, reference_format, reference_assign, banner.
      */
     public function update(int $tenantId, int $id, array $changes): bool
@@ -574,6 +589,13 @@ final class FormRepository
         }
         if (array_key_exists('final_document_to_applicant', $changes)) {
             $sets[] = 'final_document_to_applicant = ' . ($changes['final_document_to_applicant'] === true ? 'TRUE' : 'FALSE');
+        }
+        // WHIT-1707: the guided way on this form, and the share that starts in it during a test.
+        foreach (['guided_fill', 'guided_share'] as $column) {
+            if (array_key_exists($column, $changes)) {
+                $sets[] = $column . ' = :' . $column;
+                $params[':' . $column] = $changes[$column];
+            }
         }
         if (array_key_exists('reference_format', $changes)) {
             $sets[] = 'reference_format = :reference_format';
@@ -783,6 +805,9 @@ final class FormRepository
             'final_document_to_applicant' => DbBool::of($row['final_document_to_applicant'] ?? true),
             // The questions a person chose to keep out of that document.
             'document_left_out' => self::decodeLeftOut($row['document_left_out'] ?? null),
+            // WHIT-1707: off, offered or test on this form; null follows the workspace.
+            'guided_fill' => ($row['guided_fill'] ?? null) === null ? null : (string) $row['guided_fill'],
+            'guided_share' => (int) ($row['guided_share'] ?? 50),
             // S5: so the builder can say "Routed to" without `route_templates:read`.
             'route_template_name' => isset($row['route_template_name']) ? (string) $row['route_template_name'] : null,
             'created_by_profile_id' => $row['created_by_profile_id'] === null

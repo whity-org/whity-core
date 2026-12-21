@@ -42,13 +42,14 @@ import { LanguageSwitcher, useCurrentLanguage, useTranslation } from '@whity/fea
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import {
-  type Answer, type LocalizedText, type UploadedFileRef
+  type Answer, type KnownFiles, type LocalizedText, type UploadedFileRef
 } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
+import { useGuidedTest } from '@/components/forms/use-guided-test';
 import { api } from '@/lib/api/client';
 import { localizedText } from '@whity/ui/localized-text';
 
@@ -71,8 +72,10 @@ interface PublicForm {
   form_id?: number | null;
   /** WHIT-932: false when the workspace's plan removes "Built on Whity". */
   built_on_whity?: boolean;
-  /** WHIT-1688: the workspace offers the guided way (beta). */
+  /** WHIT-1688: the guided way (beta) is offered. */
   guided_mode?: boolean;
+  /** WHIT-1707: the server says which version this visitor gets. */
+  guided_test?: boolean;
   /** WHIT-1546: with sign-in, the email domains the workspace accepts; empty for any. */
   allowed_domains?: string[];
   /** WHIT-1616: the workspace's join page, when it takes sign-ups. */
@@ -144,6 +147,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [loadError, setLoadError] = useState<'notValid' | 'loadFailed' | null>(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  // Names and sizes of this visit's uploads, so moving between steps still shows them.
+  const [knownFiles, setKnownFiles] = useState<KnownFiles>({});
   const [submitted, setSubmitted] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
@@ -161,6 +166,17 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [kiosk, setKiosk] = useState(false);
   // WHIT-1617: signed in by a code, with something already sent from this form.
   const [hasSent, setHasSent] = useState(false);
+  const guidedTest = useGuidedTest(async (report, keepalive) => {
+    const { data, response } = await api.POST('/api/v1/public/forms/{slug}/guided-test', {
+      params: { path: { slug } },
+      body: report,
+      keepalive,
+    });
+    if (!response.ok) throw new Error(String(response.status));
+
+    return data?.data?.version ?? null;
+  });
+  const askVersion = guidedTest.ask;
   const onToken = useCallback((token: string | null) => {
     setBotToken(token);
     if (token !== null) setBotFailed(false);
@@ -178,7 +194,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     const atTheDesk = search.get('kiosk') === '1';
 
     api.GET('/api/v1/public/forms/{slug}', { params: { path: { slug }, ...(token !== null ? { query: { intake: token } } : {}) } })
-      .then(({ data, error, response }) => {
+      .then(async ({ data, error, response }) => {
         const body = ((data ?? error ?? {}) as unknown) as { data?: PublicForm; error?: string };
         if (cancelled) return;
         if (!response.ok || !body.data) {
@@ -187,6 +203,11 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           setLoadError('notValid');
 
           return;
+        }
+        // The desk's tablet is many people on one device, so it takes no part in a test.
+        if (body.data.guided_test === true && body.data.sign_in_required !== true && body.data.accepts_submissions && !atTheDesk) {
+          await askVersion();
+          if (cancelled) return;
         }
         setForm(body.data);
         setIntake(token);
@@ -208,7 +229,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, askVersion]);
 
   function labelOf(fieldKey: string): string {
     const field = form?.fields.find((candidate) => candidate.field_key === fieldKey);
@@ -250,7 +271,10 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
       );
     }
 
-    return payload.data;
+    const stored = payload.data;
+    setKnownFiles((known) => ({ ...known, [stored.reference]: { filename: stored.filename, byte_size: stored.byte_size } }));
+
+    return stored;
   }
 
   /**
@@ -286,6 +310,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     if (form?.bot_check && botToken === null) {
       return { error: t('fill.botPending', 'Wait for the check beside the button to finish, then try again.') };
     }
+    await guidedTest.beforeSubmit();
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
     const { data: sentBody, error: sentError, response } = await api.POST('/api/v1/public/forms/{slug}/submissions', {
       params: { path: { slug } },
@@ -302,6 +327,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     }
 
     setReference(body.data?.reference ?? null);
+    guidedTest.finished();
     setSubmitted(true);
 
     return null;
@@ -524,12 +550,19 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
               fields={form.fields}
               sections={form.sections ?? []}
               answers={answers}
-              onAnswersChange={setAnswers}
+              onAnswersChange={(next) => {
+                guidedTest.answered();
+                setAnswers(next);
+              }}
               preferArabic={preferArabic}
               upload={uploadAttachment}
+              knownFiles={knownFiles}
               submitLabel={submitLabel}
               submit={submitAnswers}
               guidedAvailable={form.guided_mode === true}
+              version={guidedTest.version ?? (kiosk && form.guided_test === true ? 'normal' : null)}
+              onVersionChange={guidedTest.switched}
+              onPlaceChange={guidedTest.placed}
               footer={
                 <>
                   {/* Hidden from people and from screen readers; only a bot fills it. */}

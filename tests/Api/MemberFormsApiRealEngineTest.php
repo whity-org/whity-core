@@ -239,6 +239,22 @@ final class MemberFormsApiRealEngineTest extends TestCase
         self::assertNotNull($drafts->find(self::TENANT, self::AUTHOR, $formId));
     }
 
+    /** WHIT-1707: sending the form is what finishes a person's part in its test. */
+    public function testSendingAFormFinishesThatPersonsTestRun(): void
+    {
+        $formId = $this->publishedForm();
+        $this->open($formId);
+        $this->forms->update(self::TENANT, $formId, ['guided_fill' => 'test']);
+        $runs = new \Whity\Core\Form\GuidedRuns($this->pdo);
+        $given = $runs->open($this->forms->find(self::TENANT, $formId) ?? [], self::MEMBER, null, null)['assigned'];
+
+        self::assertSame(201, $this->submitAs(self::MEMBER, $formId)->getStatusCode());
+
+        $run = $runs->find(self::TENANT, $formId, self::MEMBER, null) ?? [];
+        self::assertNotNull($run['submitted_at']);
+        self::assertSame($given, $run['submitted_in']);
+    }
+
     public function testARefusedSubmissionKeepsTheDraft(): void
     {
         $formId = $this->publishedForm();

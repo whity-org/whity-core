@@ -15,8 +15,11 @@ import { useFormLanguages } from "./form-languages"
 import { BannerPicker } from "./banner-picker"
 import { useCurrentLanguage } from "./language"
 import { FormShortLink } from "./form-short-link"
-import type { FinalTemplateOption, FormBannerValue, FormRow, FormSectionDef, LocalizedMap } from "./types"
+import type { FinalTemplateOption, FormBannerValue, FormRow, FormSectionDef, GuidedFillMode, LocalizedMap } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
+
+/** Shares to choose from; one set another way is listed too. */
+const GUIDED_SHARES = [10, 25, 50, 75, 90]
 
 /** The parts of a form the Settings tab edits, held together so one save bar covers them. */
 export interface FormSettings {
@@ -43,6 +46,7 @@ export function FormSettingsTab({
   onShortLink,
   onMemberAccess,
   onSignInRequired,
+  onGuided,
   onUploadBanner,
   finalTemplates,
   onFinalDocument,
@@ -60,6 +64,8 @@ export function FormSettingsTab({
   onMemberAccess: (open: boolean) => void
   /** WHIT-920: ask visitors to sign in before they send the form. */
   onSignInRequired?: (required: boolean) => void
+  /** WHIT-1707: the guided way on this form, kept at once like the link. */
+  onGuided?: (changes: { guided_fill?: GuidedFillMode | null; guided_share?: number }) => void
   /** Uploads a picture as the banner; resolves true when the server kept it. */
   onUploadBanner?: (file: File) => Promise<boolean>
   /** WHIT-921: published templates the final document can be made with. */
@@ -157,6 +163,70 @@ export function FormSettingsTab({
           />
         </CardContent>
       </Card>
+
+      {form.guided_fill !== undefined && onGuided !== undefined && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("builder.settings.guided", "Guided way (beta)")}</CardTitle>
+            <CardDescription>
+              {t("builder.settings.guided.body", "One question at a time, with big buttons. People can switch between it and the normal form without losing anything.")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="form-guided" className="text-sm font-medium">
+                {t("builder.settings.guided.mode", "On this form")}
+              </label>
+              <Select
+                value={form.guided_fill ?? "workspace"}
+                disabled={readOnly || publicBusy}
+                onValueChange={(value) => onGuided({ guided_fill: value === "workspace" ? null : (value as GuidedFillMode) })}
+              >
+                <SelectTrigger id="form-guided">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="workspace">{t("builder.settings.guided.workspace", "Same as the workspace's setting")}</SelectItem>
+                  <SelectItem value="off">{t("builder.settings.guided.off", "Off")}</SelectItem>
+                  <SelectItem value="offered">{t("builder.settings.guided.offered", "Offered: people start in the normal form and can switch")}</SelectItem>
+                  <SelectItem value="test">{t("builder.settings.guided.test", "Test: some people start in the guided way, and both are timed")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {form.guided_fill === "test" && (
+              <div className="space-y-1.5">
+                <label htmlFor="form-guided-share" className="text-sm font-medium">
+                  {t("builder.settings.guided.share", "People who start in the guided way")}
+                </label>
+                <Select
+                  value={String(form.guided_share ?? 50)}
+                  disabled={readOnly || publicBusy}
+                  onValueChange={(value) => onGuided({ guided_share: Number(value) })}
+                >
+                  <SelectTrigger id="form-guided-share">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[...new Set([...GUIDED_SHARES, form.guided_share ?? 50])]
+                      .sort((a, b) => a - b)
+                      .map((share) => (
+                        <SelectItem key={share} value={String(share)}>
+                          {share}%
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    "builder.settings.guided.share.hint",
+                    "Each person keeps the version they were given, even if you change this. People who already started keep the normal form. The Responses tab shows how the two compare."
+                  )}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

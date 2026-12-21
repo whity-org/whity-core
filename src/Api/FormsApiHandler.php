@@ -389,6 +389,21 @@ final class FormsApiHandler
                 $changes['final_document_to_applicant'] = $body['final_document_to_applicant'];
             }
 
+            // WHIT-1707: the guided way on this form. People already given a version
+            // in a test keep it, whatever the share becomes.
+            if (array_key_exists('guided_fill', $body)) {
+                if ($body['guided_fill'] !== null && !in_array($body['guided_fill'], \Whity\Core\Form\GuidedMode::MODES, true)) {
+                    return Response::error('guided_fill must be off, offered, test, or null to follow the workspace', 422);
+                }
+                $changes['guided_fill'] = $body['guided_fill'];
+            }
+            if (array_key_exists('guided_share', $body)) {
+                if (!is_int($body['guided_share']) || $body['guided_share'] < 1 || $body['guided_share'] > 99) {
+                    return Response::error('guided_share must be a whole number from 1 to 99', 422);
+                }
+                $changes['guided_share'] = $body['guided_share'];
+            }
+
             if ($changes === []) {
                 return Response::error('No updatable fields supplied', 422);
             }

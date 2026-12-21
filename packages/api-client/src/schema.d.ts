@@ -10721,6 +10721,26 @@ export interface paths {
         patch: operations["patch_api_v1_forms_id_fields_fieldid"];
         trace?: never;
     };
+    "/api/v1/forms/{id}/guided-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a form's test of the guided way shows so far
+         * @description Both versions side by side, by the version each person was given. `conclusion` names a faster one only with enough finished forms and a clear difference.
+         */
+        get: operations["get_api_v1_forms_id_guided_test"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/member-access": {
         parameters: {
             query?: never;
@@ -13832,6 +13852,26 @@ export interface paths {
          * @description Idempotent, and works on a form that has since closed.
          */
         delete: operations["delete_api_v1_me_forms_id_draft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/forms/{id}/guided-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which version of a form the caller fills in, while it tests the guided way
+         * @description The first call gives the caller a version, which they keep on every device. Later calls say where they are and how long the page was in use; no answer is sent. Somebody with unsent answers from before keeps the normal form and is not counted.
+         */
+        post: operations["post_api_v1_me_forms_id_guided_test"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -18609,6 +18649,26 @@ export interface paths {
         get: operations["get_api_v1_public_forms_slug"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/forms/{slug}/guided-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which version of a public form a visitor fills in, while it tests the guided way (PUBLIC, unauthenticated, rate-limited)
+         * @description As POST /api/v1/me/forms/{id}/guided-test, for somebody with no account: a random first-party cookie keeps their version on this device. Null when there is no test.
+         */
+        post: operations["post_api_v1_public_forms_slug_guided_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -31853,6 +31913,9 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             document_left_out?: string[];
+            /** @enum {string|null} */
+            guided_fill?: "off" | "offered" | "test" | null;
+            guided_share?: number;
             public_slug?: string | null;
             public_alias?: string | null;
             public_url?: string | null;
@@ -32103,6 +32166,76 @@ export interface components {
             /** @description Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164). */
             printGroup?: unknown;
         };
+        FormGuidedRunReport: {
+            /**
+             * @description The version on screen once the person has switched. Left out on the first report, which asks for one.
+             * @enum {string}
+             */
+            version?: "guided" | "normal";
+            /** @description The section they are on, by key; null for questions in no section. */
+            section?: string | null;
+            /** @description They are on the last step, checking their answers. */
+            review?: boolean;
+            /** @description How long the page was in use since the last report. No more than the time that has passed is kept. */
+            active_seconds?: number;
+            /** @description They have answered something. */
+            started?: boolean;
+            /** @description They are changing something already sent, so they are not counted. */
+            editing?: boolean;
+        };
+        FormGuidedRunResponse: {
+            data: {
+                /**
+                 * @description The version to show; null when the form is not testing.
+                 * @enum {string|null}
+                 */
+                version: "guided" | "normal" | null;
+            };
+        };
+        FormGuidedTestResponse: {
+            data: {
+                /** @enum {string} */
+                mode: "off" | "offered" | "test";
+                share: number;
+                since?: string | null;
+                normal: components["schemas"]["FormGuidedVersionResults"];
+                guided: components["schemas"]["FormGuidedVersionResults"];
+                not_counted: {
+                    already_started: number;
+                    staff: number;
+                };
+                /** @description Finished forms each version needs before the two are compared. */
+                enough: number;
+                /** @enum {string} */
+                conclusion: "too_few" | "no_clear_difference" | "guided_faster" | "normal_faster";
+            };
+        };
+        FormGuidedVersionResults: {
+            opened: number;
+            started: number;
+            finished: number;
+            /** @description Finished out of started, 0 to 1; null when nobody started. */
+            finished_share?: number | null;
+            /** @description Of those who finished: time the page was in use, leaving out breaks. */
+            median_active_seconds?: number | null;
+            /** @description Of those who finished: from first opening the form to sending it. */
+            median_elapsed_seconds?: number | null;
+            switched: number;
+            switched_share?: number | null;
+            /** @description Finished in the version they were not given. */
+            finished_in_other: number;
+            /** @description Started, never sent it, and quiet for a day. */
+            stopped: number;
+            stopped_most_at?: {
+                step: number;
+                review: boolean;
+                title?: {
+                    ar?: string;
+                    en?: string;
+                } | null;
+                people: number;
+            } | null;
+        };
         FormListResponse: {
             data: components["schemas"]["Form"][];
         };
@@ -32147,8 +32280,10 @@ export interface components {
                     reason: string;
                 }[];
                 accepts_submissions: boolean;
-                /** @description Whether the workspace offers the guided way to fill it (beta, WHIT-1688). */
+                /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
                 guided_mode?: boolean;
+                /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
+                guided_test?: boolean;
             };
         };
         FormResponse: {
@@ -32362,6 +32497,13 @@ export interface components {
             final_document_to_applicant?: boolean;
             /** @description Questions, by key, accepted as staying out of the final document. Emptied when the template changes. */
             document_left_out?: string[];
+            /**
+             * @description The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.
+             * @enum {string|null}
+             */
+            guided_fill?: "off" | "offered" | "test" | null;
+            /** @description In a test, how many of every 100 people start in the guided way. People already given a version keep it. */
+            guided_share?: number;
         };
         FormUploadResponse: {
             data: {
@@ -35115,8 +35257,10 @@ export interface components {
                     [key: string]: unknown;
                 }[];
                 accepts_submissions: boolean;
-                /** @description Whether the workspace offers the guided way to fill it (beta, WHIT-1688). */
+                /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
                 guided_mode?: boolean;
+                /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
+                guided_test?: boolean;
             };
         };
         Membership: {
@@ -39207,8 +39351,10 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
-                /** @description Whether the workspace offers the guided way to fill it (beta, WHIT-1688). */
+                /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
                 guided_mode?: boolean;
+                /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
+                guided_test?: boolean;
                 /** @description When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise. */
                 allowed_domains?: string[];
                 /** @description When true, the page signs people in with an email address and a six-digit code (WHIT-1617). */
@@ -100915,6 +101061,73 @@ export interface operations {
             };
         };
     };
+    get_api_v1_forms_id_guided_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormGuidedTestResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_forms_id_member_access: {
         parameters: {
             query?: never;
@@ -117794,6 +118007,95 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_forms_id_guided_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormGuidedRunReport"];
+            };
+        };
+        responses: {
+            /** @description The version to show, or null when there is no test */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormGuidedRunResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not available to this caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Malformed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -142578,6 +142880,104 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Temporarily unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_forms_slug_guided_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormGuidedRunReport"];
+            };
+        };
+        responses: {
+            /** @description The version to show, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormGuidedRunResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This form asks people to sign in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No publicly-open form is served at this address */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Malformed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

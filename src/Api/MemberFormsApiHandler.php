@@ -106,6 +106,7 @@ final class MemberFormsApiHandler
                 )),
                 'accepts_submissions' => $fields !== [],
                 'guided_mode' => $rendered['guided_mode'],
+                'guided_test' => $rendered['guided_test'],
             ]]);
         } catch (\Exception $e) {
             error_log('[MemberFormsApiHandler] render failed: ' . $e->getMessage());

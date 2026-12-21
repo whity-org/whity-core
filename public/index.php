@@ -5216,6 +5216,7 @@ $router->register('DELETE', '/api/document-route-templates/{id:\d+}',         [$
 $formRepository = new \Whity\Core\Form\FormRepository($db->getPdo());
 $formFieldRepository = new \Whity\Core\Form\FormFieldRepository($db->getPdo());
 $formSubmissionRepository = new \Whity\Core\Form\FormSubmissionRepository($db->getPdo());
+$guidedRuns = new \Whity\Core\Form\GuidedRuns($db->getPdo());
 $formRenderer = new \Whity\Core\Form\FormRenderer(
     $formFieldRepository,
     new \Whity\Core\Form\PrefillResolver($db->getPdo()),
@@ -5509,6 +5510,17 @@ $memberFormsHandler = new \Whity\Api\MemberFormsApiHandler(
     $submissionIssuer,
     $formUploadsHandler
 );
+// WHIT-1707: a form testing the guided way, who got which version and how long it took.
+$formGuidedTestHandler = new \Whity\Api\FormGuidedTestApiHandler(
+    $db->getPdo(),
+    $formRepository,
+    $formFieldRepository,
+    $guidedRuns,
+    $roleChecker,
+    $settingsService
+);
+$router->register('POST', '/api/me/forms/{id:\d+}/guided-test', [$formGuidedTestHandler, 'report'], null);
+$router->register('GET', '/api/forms/{id:\d+}/guided-test', [$formGuidedTestHandler, 'results'], null, null, CorePermissions::FORMS_READ);
 $formDraftsHandler = new \Whity\Api\FormDraftsApiHandler(
     $db->getPdo(),
     $formRepository,
@@ -5571,6 +5583,8 @@ $publicFormsHandler = new \Whity\Api\PublicFormsApiHandler(
     new \Whity\Core\Signup\WorkspaceSignupSettings($db->getPdo()),
     // WHIT-1617: whether a sign-in form asks for an email and a code.
     $settingsService,
+    // WHIT-1707: which version a visitor is given while a form tests the guided way.
+    $guidedRuns,
 );
 $publicFormKeysHandler = new \Whity\Api\PublicFormKeysApiHandler(
     $publicFormKeyRepository,
@@ -5600,6 +5614,7 @@ $router->register('GET', '/api/public/forms/{slug}', [$publicFormsHandler, 'rend
 // the other two.
 $router->register('POST', '/api/public/forms/{slug}/uploads', [$publicFormsHandler, 'upload'], null);
 $router->register('POST', '/api/public/forms/{slug}/submissions', [$publicFormsHandler, 'submit'], null);
+$router->register('POST', '/api/public/forms/{slug}/guided-test', [$publicFormsHandler, 'guidedTest'], null);
 
 // 13a-nonies-quater. Routing's recipients registered as an #881 INBOX SOURCE —
 // not a surface of their own. The `document_route_recipients` table IS an inbox,

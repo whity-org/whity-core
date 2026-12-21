@@ -10,6 +10,7 @@ import type {
   FormSectionDef,
   FormDraftRow,
   FormsResult,
+  GuidedTestResults,
   ResponsesSummary,
   LocalizedMap,
   SubmissionDetail,
@@ -75,6 +76,9 @@ export function createFormsApi(transport: Transport) {
       call(transport, "POST", "/api/v1/forms", input, fallback, (b) => data<FormRow>(b)),
     updateForm: (id: number, changes: Record<string, unknown>, fallback: string) =>
       call(transport, "PATCH", `/api/v1/forms/${id}`, changes, fallback, (b) => data<FormRow>(b)),
+    /** WHIT-1707: both versions of the form side by side, while it tests the guided way. */
+    getGuidedTest: (id: number, fallback: string) =>
+      call(transport, "GET", `/api/v1/forms/${id}/guided-test`, undefined, fallback, (b) => data<GuidedTestResults>(b)),
     /** WHIT-921: published document templates, for the form's final document. */
     listFinalTemplates: (fallback: string) =>
       call(transport, "GET", "/api/v1/document-sources?kind=template", undefined, fallback, (b) =>

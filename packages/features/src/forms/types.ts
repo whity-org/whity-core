@@ -55,6 +55,38 @@ export interface FormRow {
   /** The heading the person filling it in reads; null shows the name (WHIT-944). */
   title?: LocalizedMap | null
   banner?: FormBannerValue | null
+  /** WHIT-1707: the guided way on this form; null follows the workspace. Absent from an older server. */
+  guided_fill?: GuidedFillMode | null
+  /** In a test, how many of every 100 people start in the guided way. */
+  guided_share?: number
+}
+
+export type GuidedFillMode = "off" | "offered" | "test"
+
+/** One version's side of a test of the guided way (WHIT-1707). */
+export interface GuidedVersionResults {
+  opened: number
+  started: number
+  finished: number
+  finished_share?: number | null
+  median_active_seconds?: number | null
+  median_elapsed_seconds?: number | null
+  switched: number
+  switched_share?: number | null
+  finished_in_other: number
+  stopped: number
+  stopped_most_at?: { step: number; review: boolean; title?: LocalizedMap | null; people: number } | null
+}
+
+export interface GuidedTestResults {
+  mode: GuidedFillMode
+  share: number
+  since?: string | null
+  normal: GuidedVersionResults
+  guided: GuidedVersionResults
+  not_counted: { already_started: number; staff: number }
+  enough: number
+  conclusion: "too_few" | "no_clear_difference" | "guided_faster" | "normal_faster"
 }
 
 /**

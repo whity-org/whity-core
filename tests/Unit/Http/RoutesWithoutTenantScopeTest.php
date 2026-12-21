@@ -116,7 +116,7 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'GET /api/v1/public/chat/{workspace}', 'POST /api/v1/public/chat/{workspace}/conversations',
                     'GET /api/v1/public/chat/{workspace}/messages', 'POST /api/v1/public/chat/{workspace}/messages',
                     'GET /api/v1/public/forms/{slug}', 'POST /api/v1/public/forms/{slug}/submissions',
-                    'POST /api/v1/public/forms/{slug}/uploads', 'GET /api/v1/public/menu/{workspace}',
+                    'POST /api/v1/public/forms/{slug}/guided-test', 'POST /api/v1/public/forms/{slug}/uploads', 'GET /api/v1/public/menu/{workspace}',
                     'GET /api/v1/public/menu/{workspace}/photos/{id}', 'GET /api/v1/public/platforms/{handle}',
                     'GET /api/v1/public/plugin-forms/{key}',
                 ],
@@ -174,7 +174,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // Every entry is a route that scopes itself. Growth is a review.
         // 117: the apps' in-app messages and their two anonymous counters (WHIT-1605).
         // 119: asking for and using an emailed sign-in code, before anybody is signed in (WHIT-1617).
-        self::assertLessThanOrEqual(119, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 120: which version of a public form a visitor is given while it is tested (WHIT-1707).
+        self::assertLessThanOrEqual(120, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

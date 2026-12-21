@@ -45,6 +45,7 @@ import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useFormDraft } from '@/components/forms/use-form-draft';
+import { useGuidedTest } from '@/components/forms/use-guided-test';
 import { localizedText } from '@whity/ui/localized-text';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
@@ -69,8 +70,10 @@ interface RenderedForm {
   prefill: Record<string, unknown>;
   unresolved_prefill: Array<{ field_key: string }>;
   accepts_submissions: boolean;
-  /** WHIT-1688: the workspace offers the guided way (beta). */
+  /** WHIT-1688: the guided way (beta) is offered. */
   guided_mode?: boolean;
+  /** WHIT-1707: the server says which version this person gets. */
+  guided_test?: boolean;
 }
 
 /** WHIT-920: the parts of the person's own submission that seed the answers. */
@@ -105,6 +108,16 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
   const { time } = useDateDisplay();
   const draft = useFormDraft(id);
+  const guidedTest = useGuidedTest(async (report, keepalive) => {
+    const { data, response } = await api.POST('/api/v1/me/forms/{id}/guided-test', {
+      params: { path: { id: Number(id) } },
+      body: report,
+      keepalive,
+    });
+    if (!response.ok) throw new Error(String(response.status));
+
+    return data?.data?.version ?? null;
+  });
   // WHIT-920: which submission seeds the answers, and whether this sends it again.
   const searchParams = useSearchParams();
   // Null outside the app router (a test rendering the page on its own).
@@ -274,7 +287,11 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         prefilled.current = seed;
         // Prefill first, then whatever was already typed — a draft is a
         // later statement of intent than a default, so it wins.
-        const saved = body.data.accepts_submissions && seedId === null ? await draft.load() : null;
+        const accepts = body.data.accepts_submissions;
+        const [saved] = await Promise.all([
+          accepts && seedId === null ? draft.load() : null,
+          accepts && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
+        ]);
         if (cancelled) return;
         setAnswers({ ...seed, ...(saved?.answers ?? {}) });
         setKnownFiles(saved?.files ?? {});
@@ -309,6 +326,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   }
 
   function changeAnswers(next: Record<string, Answer>) {
+    guidedTest.answered();
     setAnswers(next);
     keepDraft(next, stepRef.current);
   }
@@ -381,7 +399,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   async function submitAnswers(toSend: Record<string, Answer>): Promise<RefusalBody | null> {
     // No save may land after this and bring the draft back. The server drops the draft
     // as it takes the answers.
-    await draft.pause();
+    await Promise.all([draft.pause(), guidedTest.beforeSubmit()]);
     // WHIT-920: an edit sends the sent-back submission again rather than a new one.
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
     const payload = { body: { data: toSend } as never };
@@ -401,6 +419,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
 
     setReference(body.data?.reference ?? null);
     draft.forget();
+    guidedTest.finished();
     setSubmitted(true);
 
     return null;
@@ -524,6 +543,10 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
                   guidedAvailable={rendered.guided_mode === true}
+                  version={guidedTest.version}
+                  onVersionChange={guidedTest.switched}
+                  onPlaceChange={guidedTest.placed}
+                  resuming={restored}
                   submitLabel={submitLabel}
                   submit={submitAnswers}
                   initialStep={startStep}
