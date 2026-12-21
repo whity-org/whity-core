@@ -254,7 +254,7 @@ final class FederatedWorkspaceProvisioner
         // assertion for an append-only trail must not be made before the write
         // it describes is durable.
         $founder->afterCommit($founded, $profileId, 'sso_self_provision');
-        $this->announce($founded['tenant_id'], 'active', $profileId, $email, $provider, $details);
+        $this->announce($founded['tenant_id'], $this->ownerStatus($founded['tenant_id'], $profileId), $profileId, $email, $provider, $details);
 
         return $founded['tenant_id'];
     }
@@ -284,6 +284,20 @@ final class FederatedWorkspaceProvisioner
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[sso-workspace] workspace.self_provisioned listeners failed for tenant ' . $tenantId, $e);
         }
+    }
+
+    /**
+     * The owner's membership status as committed: `active`, or `invited` while
+     * new workspaces wait for approval. Read back rather than assumed, so the
+     * event says what is true whichever gate decided it.
+     */
+    private function ownerStatus(int $tenantId, int $profileId): string
+    {
+        $stmt = $this->db->prepare('SELECT status FROM memberships WHERE tenant_id = :tenant AND profile_id = :profile LIMIT 1');
+        $stmt->execute([':tenant' => $tenantId, ':profile' => $profileId]);
+        $status = $stmt->fetchColumn();
+
+        return is_string($status) && $status !== '' ? $status : 'active';
     }
 
     /** {@see WorkspaceFounder::cleanName()}; kept for existing callers. */
