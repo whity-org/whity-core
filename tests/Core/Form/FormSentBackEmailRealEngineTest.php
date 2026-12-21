@@ -189,6 +189,6 @@ final class FormSentBackEmailRealEngineTest extends TestCase
             WHERE n.recipient_profile_id = ' . Flow::APPLICANT . ' ORDER BY d.id');
         assert($statement !== false);
 
-        return array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN));
+        return array_values(array_map(strval(...), $statement->fetchAll(\PDO::FETCH_COLUMN)));
     }
 }
