@@ -1,0 +1,1 @@
+- **Plugins can add a tab to a meeting and a link to a committee.** A plugin web extension can put its own tab after a meeting's Agenda, Attendance and Decisions, such as Minutes, and its own button on a committee's card, such as Members. They show only to people with the plugin's feature, never replace what core shows, and a tab that fails is dropped while the page carries on.

@@ -124,6 +124,46 @@ export default defineWebExtension({
 - It hides for printing and on a screen in focus mode, with the rest of the shell.
 - If it throws, the host drops it and the page carries on.
 
+## Tabs and links on core records
+
+A plugin can add a tab to a core record page, after core's own tabs, or a link on a core record, beside core's own buttons. It adds; it never replaces or reorders what core shows.
+
+| `record` | Where it shows |
+| --- | --- |
+| `meeting` | A formal meeting, `/calendar/meetings/<id>`: tabs after Agenda, Attendance and Decisions; links in the facts row |
+| `meeting-body` | A committee or board's card on `/calendar/meetings/bodies`: links beside "See its meetings" |
+
+```tsx
+export default defineWebExtension({
+  plugin: 'Learnco',
+  screens: { 'learnco-meetings': MinutesScreen },
+  recordTabs: [
+    {
+      id: 'minutes',
+      feature: 'learnco-meetings',
+      record: 'meeting',
+      label: { en: 'Minutes', ar: 'المحضر' },
+      component: MinutesTab,             // gets { feature, recordId }
+      permission: 'learnco_minutes:view', // optional
+    },
+  ],
+  recordLinks: [
+    {
+      id: 'members',
+      feature: 'learnco-meetings',
+      record: 'meeting-body',
+      label: { en: 'Members', ar: 'الأعضاء' },
+      to: 'committees/{id}',             // /admin/x/learnco-meetings/committees/12
+      icon: 'users',
+    },
+  ],
+});
+```
+
+- Each shows only for people who have its feature and, when it names one, its permission.
+- A tab gets the same `useWhityHost()` as a screen, with its feature's `basePath`, plus the record's id. If it throws, the host drops it and the page carries on.
+- More record pages join the list as plugins need them.
+
 ## Layout, focus and printing
 
 A screen sits in the content area at the reading width, under the top bar and
