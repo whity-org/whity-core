@@ -18,11 +18,15 @@ use Whity\Core\Tenant\TenantContext;
  * - GET   /api/tasks/boards              the boards (Taskaat projects)
  * - POST  /api/tasks/boards              a new board (a Taskaat project): name, optional prefix
  * - GET   /api/tasks/boards/{board}      one board: columns, sections, labels, tasks
- * - PATCH /api/tasks/boards/{board}      rename a board, or change its prefix
+ * - PATCH /api/tasks/boards/{board}      rename a board, change its prefix, or archive it
+ * - POST   /api/tasks/boards/{board}/sections            a new section on the board
+ * - PATCH  /api/tasks/boards/{board}/sections/{section}  rename a section
+ * - DELETE /api/tasks/boards/{board}/sections/{section}  delete a section (with_tasks=true: and its tasks)
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
- * - POST  /api/tasks                     a new task, optionally with someone on it
- * - PATCH /api/tasks/{task}              title, due date, priority, who, or the column
+ * - POST  /api/tasks                     a new task, optionally with someone on it and labels
+ * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, or the column
+ * - DELETE /api/tasks/{task}             to Taskaat's Recycle Bin, restorable there for 7 days
  * - POST  /api/tasks/{task}/review       the gate: accept as done, or send back with a reason
  * - POST   /api/tasks/{task}/checklist          add a checklist item (a Taskaat milestone)
  * - PATCH  /api/tasks/{task}/checklist/{index}  rename and/or tick an item
@@ -44,6 +48,7 @@ final class TasksApiHandler
     private const PRIORITIES = ['rush', 'high', 'medium', 'low'];
     private const PREFIX = '/^[A-Z0-9]{2,6}$/';
     private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
+    private const LABELS_UPDATE_NEEDED = 'Taskaat needs an update before labels can be set here. Set them in Taskaat meanwhile.';
 
     public function __construct(
         private readonly TaskaatClient $client,
@@ -123,16 +128,117 @@ final class TasksApiHandler
                 }
                 $arguments['prefix'] = $body['prefix'];
             }
+            if (array_key_exists('archived', $body)) {
+                if (!is_bool($body['archived'])) {
+                    return Response::error('archived is true or false.', 422);
+                }
+                $arguments['archived'] = $body['archived'];
+            }
             if (count($arguments) === 1) {
-                return Response::error('Change the name or the prefix.', 422);
+                return Response::error('Change the name, the prefix, or whether the board is archived.', 422);
             }
 
-            $this->write($tenantId, 'update_project', $arguments);
+            $this->write($tenantId, 'update_project', $arguments, !isset($arguments['archived']) ? null : 'Taskaat needs an update before boards can be archived.');
 
             // A board asked for by its old prefix is found again under the new one.
             $lookup = isset($arguments['prefix']) && preg_match(self::UUID, $board) !== 1 ? $arguments['prefix'] : $board;
 
             return Response::json(['data' => $this->client->callJson($tenantId, 'get_board', ['project_id' => $lookup])]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function createSection(Request $request, array $params = []): Response
+    {
+        $board = (string) ($params['board'] ?? '');
+        if (preg_match(self::ID, $board) !== 1) {
+            return Response::error('No such board.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $board): Response {
+            $name = self::text(self::body($request)['name'] ?? null, 200);
+            if ($name === null) {
+                return Response::error('Give the section a name of up to 200 characters.', 422);
+            }
+
+            $text = $this->write($tenantId, 'create_section', ['project_id' => $board, 'name' => $name]);
+            if (str_starts_with($text, 'Nothing created')) {
+                return Response::error('This board already has a section with that name.', 422, ['code' => 'section_exists']);
+            }
+            if (preg_match('/\bid: ([0-9a-f-]{36})\b/i', $text, $m) !== 1) {
+                return self::refusal($text, 'No such board.');
+            }
+
+            $data = $this->client->callJson($tenantId, 'get_board', ['project_id' => $board]);
+
+            return Response::json(['data' => [
+                'section' => self::section($data, $m[1]) ?? ['id' => $m[1], 'name' => $name],
+                'board' => $data,
+            ]], 201);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function updateSection(Request $request, array $params = []): Response
+    {
+        $board = (string) ($params['board'] ?? '');
+        $section = (string) ($params['section'] ?? '');
+        if (preg_match(self::ID, $board) !== 1 || preg_match(self::UUID, $section) !== 1) {
+            return Response::error('No such section.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $board, $section): Response {
+            $name = self::text(self::body($request)['name'] ?? null, 200);
+            if ($name === null) {
+                return Response::error('Give the section a name of up to 200 characters.', 422);
+            }
+            if (self::section($this->client->callJson($tenantId, 'get_board', ['project_id' => $board]), $section) === null) {
+                return Response::error('No such section.', 404);
+            }
+
+            $text = $this->write($tenantId, 'rename_section', ['project_id' => $board, 'section_id' => $section, 'name' => $name]);
+            if (!str_starts_with($text, 'Renamed section')) {
+                return self::refusal($text, 'No such section.');
+            }
+
+            $data = $this->client->callJson($tenantId, 'get_board', ['project_id' => $board]);
+
+            return Response::json(['data' => [
+                'section' => self::section($data, $section) ?? ['id' => $section, 'name' => $name],
+                'board' => $data,
+            ]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function deleteSection(Request $request, array $params = []): Response
+    {
+        $board = (string) ($params['board'] ?? '');
+        $section = (string) ($params['section'] ?? '');
+        if (preg_match(self::ID, $board) !== 1 || preg_match(self::UUID, $section) !== 1) {
+            return Response::error('No such section.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $board, $section): Response {
+            $withTasks = (self::query($request)['with_tasks'] ?? '') === 'true';
+            if (self::section($this->client->callJson($tenantId, 'get_board', ['project_id' => $board]), $section) === null) {
+                return Response::error('No such section.', 404);
+            }
+
+            $arguments = ['project_id' => $board, 'section_id' => $section];
+            if ($withTasks) {
+                // Its tasks go to Taskaat's Recycle Bin; the section itself is gone for good.
+                $arguments['delete_tasks'] = true;
+            }
+            $text = $this->write($tenantId, 'delete_section', $arguments);
+            if (str_contains($text, 'still has')) {
+                return Response::error('This section still has tasks. Move them to another section first, or delete them with it.', 422, ['code' => 'section_not_empty']);
+            }
+            if (!str_starts_with($text, 'Deleted section')) {
+                return self::refusal($text, 'No such section.');
+            }
+
+            return Response::json(['data' => $this->client->callJson($tenantId, 'get_board', ['project_id' => $board])]);
         });
     }
 
@@ -225,7 +331,7 @@ final class TasksApiHandler
                 }
             }
 
-            $this->write($tenantId, 'create_task', $arguments);
+            $this->write($tenantId, 'create_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
 
             return Response::json(['data' => ['created' => true]], 201);
         });
@@ -282,7 +388,7 @@ final class TasksApiHandler
             }
 
             if (count($arguments) > 1) {
-                $this->write($tenantId, 'update_task', $arguments);
+                $this->write($tenantId, 'update_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
             }
             if ($column === 'done') {
                 // Taskaat runs its gates: a task with a check and no passing evidence is refused
@@ -344,6 +450,25 @@ final class TasksApiHandler
             }
 
             return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function delete(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        if (preg_match(self::ID, $task) !== 1) {
+            return Response::error('No such task.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($task): Response {
+            // Taskaat's Recycle Bin: off every board at once, restorable in Taskaat for 7 days.
+            $text = $this->write($tenantId, 'delete_task', ['task_id' => $task]);
+            if (!str_starts_with($text, 'Deleted ')) {
+                return self::refusal($text, 'No such task.');
+            }
+
+            return Response::json(['data' => ['deleted' => true, 'task' => $task]]);
         });
     }
 
@@ -620,6 +745,20 @@ final class TasksApiHandler
      */
     private static function fields(array $body, array &$arguments): ?Response
     {
+        if (array_key_exists('labels', $body)) {
+            // The board's labels by id (`labels[].id` on the board); the list replaces the task's
+            // labels, and an empty list clears them.
+            $labels = $body['labels'];
+            if (!is_array($labels) || !array_is_list($labels) || count($labels) > 20) {
+                return Response::error('labels is a list of up to 20 label ids from the board.', 422);
+            }
+            foreach ($labels as $label) {
+                if (!is_string($label) || preg_match(self::UUID, $label) !== 1) {
+                    return Response::error('labels is a list of up to 20 label ids from the board.', 422);
+                }
+            }
+            $arguments['labels'] = array_values(array_unique(array_map('strtolower', $labels)));
+        }
         if (array_key_exists('due_date', $body)) {
             $due = $body['due_date'];
             if (!is_string($due) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $due) !== 1) {
@@ -640,15 +779,56 @@ final class TasksApiHandler
     /**
      * A write through Taskaat; Taskaat's refusal (a gate, a dependency) reaches the person as written.
      *
+     * A Taskaat that does not know the tool, or an argument of it, answers 501 with
+     * $updateNeeded (or the general words) so the screens can say Taskaat needs an update.
+     *
      * @param array<string, mixed> $arguments
+     * @return string what Taskaat answered
      */
-    private function write(int $tenantId, string $tool, array $arguments): void
+    private function write(int $tenantId, string $tool, array $arguments, ?string $updateNeeded = null): string
     {
         $result = $this->client->callTool($tenantId, $tool, $arguments);
         if ($result['isError']) {
             $text = trim((string) preg_replace('/^(Taskaat: )?Error:\s*/', '', $result['text']));
+            if (preg_match('/^Unknown (tool|argument)/i', $text) === 1) {
+                error_log('[TasksApiHandler] ' . $tool . ' unavailable: ' . mb_substr($text, 0, 300));
+                throw new TaskaatException($updateNeeded ?? 'Taskaat needs an update before this can be changed here. Change it in Taskaat meanwhile.', 501, TaskaatException::UPDATE_NEEDED);
+            }
             throw new TaskaatException($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
         }
+
+        return trim($result['text']);
+    }
+
+    /**
+     * Taskaat answers some refusals as plain text rather than as an error: a missing board,
+     * section or task becomes 404 with $missing, anything else reaches the person as written.
+     */
+    private static function refusal(string $text, string $missing): Response
+    {
+        if (stripos($text, 'not found') !== false) {
+            return Response::error($missing, 404);
+        }
+        $text = trim((string) preg_replace('/^Error:\s*/', '', $text));
+
+        return Response::error($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
+    }
+
+    /**
+     * One section of a board read with get_board, by id.
+     *
+     * @param array<string, mixed> $board
+     * @return array<string, mixed>|null
+     */
+    private static function section(array $board, string $id): ?array
+    {
+        foreach (is_array($board['sections'] ?? null) ? $board['sections'] : [] as $section) {
+            if (is_array($section) && is_string($section['id'] ?? null) && strcasecmp($section['id'], $id) === 0) {
+                return $section;
+            }
+        }
+
+        return null;
     }
 
     /**

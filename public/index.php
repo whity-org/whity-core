@@ -9161,10 +9161,14 @@ $router->register('GET',   '/api/tasks/boards',         [$tasksHandler, 'boards'
 $router->register('POST',  '/api/tasks/boards',         [$tasksHandler, 'createBoard'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('GET',   '/api/tasks/boards/{board}', [$tasksHandler, 'board'],  null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/boards/{board}', [$tasksHandler, 'updateBoard'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('POST',   '/api/tasks/boards/{board}/sections',           [$tasksHandler, 'createSection'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('PATCH',  '/api/tasks/boards/{board}/sections/{section}', [$tasksHandler, 'updateSection'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/boards/{board}/sections/{section}', [$tasksHandler, 'deleteSection'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('GET',   '/api/tasks',                [$tasksHandler, 'list'],   null, null, CorePermissions::TASKS_READ);
 $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('DELETE', '/api/tasks/{task}',        [$tasksHandler, 'delete'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
 $router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);

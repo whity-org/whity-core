@@ -5449,13 +5449,14 @@ final class CoreApiSchemas
             'TaskBoardsResponse' => self::dataEnvelope(self::object([
                 'boards' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskBoardSummary']],
             ], ['boards'])),
-            'TaskBoardResponse' => self::dataEnvelope(self::object([
+            'TaskBoardResponse' => self::dataEnvelope(['$ref' => '#/components/schemas/TaskBoard']),
+            'TaskBoard' => self::object([
                 'project' => self::object(['id' => self::str(), 'slug' => self::str(), 'prefix' => self::str(true), 'name' => self::str()], ['id', 'slug', 'name']),
                 'columns' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'title' => self::str()], ['id', 'title'])],
                 'sections' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str()], ['id', 'name'])],
                 'labels' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'color' => self::str(true)], ['id', 'name'])],
                 'tasks' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskRecord']],
-            ], ['project', 'columns', 'tasks'])),
+            ], ['project', 'columns', 'tasks']),
             'TaskBoardCreateRequest' => self::object([
                 'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
                 'prefix' => array_merge(self::str(), ['description' => 'The short id prefix of the board\'s tasks: 2 to 6 capital letters or digits, like OPS. Taskaat derives one from the name when it is left out.']),
@@ -5463,7 +5464,19 @@ final class CoreApiSchemas
             'TaskBoardUpdateRequest' => self::object([
                 'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
                 'prefix' => array_merge(self::str(), ['description' => '2 to 6 capital letters or digits. Tasks on the board take the new prefix in their short ids.']),
+                'archived' => array_merge(self::bool(), ['description' => 'true archives the board, false brings it back. A Taskaat that cannot archive boards yet answers 501.']),
             ], []),
+            'TaskSectionRequest' => self::object([
+                'name' => array_merge(self::str(), ['description' => 'Up to 200 characters.']),
+            ], ['name']),
+            'TaskSectionResponse' => self::dataEnvelope(self::object([
+                'section' => self::object(['id' => self::str(), 'name' => self::str()], ['id', 'name']),
+                'board' => ['$ref' => '#/components/schemas/TaskBoard'],
+            ], ['section', 'board'])),
+            'TaskDeletedResponse' => self::dataEnvelope(self::object([
+                'deleted' => self::bool(),
+                'task' => array_merge(self::str(), ['description' => 'The task as it was asked for.']),
+            ], ['deleted', 'task'])),
             'TaskBoardCreatedResponse' => self::dataEnvelope(self::object([
                 'created' => self::bool(),
                 'board' => array_merge(['$ref' => '#/components/schemas/TaskBoardSummary'], ['nullable' => true, 'description' => 'The new board, or null when the list did not show it yet.']),
@@ -5512,6 +5525,7 @@ final class CoreApiSchemas
                 'due_date' => array_merge(self::str(), ['description' => 'YYYY-MM-DD.']),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
+                'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). Replaces the task\'s labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501.']),
             ], ['board', 'title']),
             'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
             'TaskUpdateRequest' => self::object([
@@ -5520,6 +5534,7 @@ final class CoreApiSchemas
                 'due_date' => self::str(),
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
+                'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). Replaces the task\'s labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501.']),
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
             'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
@@ -22264,11 +22279,36 @@ final class CoreApiSchemas
                 'responses' => [201 => self::jsonResponse('Created', 'TaskBoardCreatedResponse'), 422 => self::errorResponse('A missing name, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('PATCH', '/api/tasks/boards/{board}', 'tasks:write', [
-                'summary' => 'Rename a board, or change its prefix',
+                'summary' => 'Rename a board, change its prefix, or archive it',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskBoardUpdateRequest',
                 'responses' => [200 => self::jsonResponse('The board', 'TaskBoardResponse'), 404 => self::errorResponse('No such board'), 422 => self::errorResponse('Nothing to change, a malformed prefix, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tasks/boards/{board}/sections', 'tasks:write', [
+                'summary' => 'Add a section to a board',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskSectionRequest',
+                'responses' => [201 => self::jsonResponse('The new section and the board', 'TaskSectionResponse'), 404 => self::errorResponse('No such board'), 422 => self::errorResponse('No name, a name the board already has (code `section_exists`), or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PATCH', '/api/tasks/boards/{board}/sections/{section}', 'tasks:write', [
+                'summary' => 'Rename a section of a board',
+                'description' => '`section` is the section\'s id from the board (`sections[].id`). Its tasks stay where they are.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskSectionRequest',
+                'responses' => [200 => self::jsonResponse('The section and the board', 'TaskSectionResponse'), 404 => self::errorResponse('No such section on the board'), 422 => self::errorResponse('No name, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/boards/{board}/sections/{section}', 'tasks:write', [
+                'summary' => 'Delete a section of a board',
+                'description' => 'A section that still has tasks is refused with 422 (code `section_not_empty`) unless `with_tasks=true`, which sends its tasks to Taskaat\'s Recycle Bin (restorable there for 7 days). The section itself cannot be restored.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'parameters' => [
+                    self::queryParam('with_tasks', 'string', '`true` deletes the section\'s tasks with it.'),
+                ],
+                'responses' => [200 => self::jsonResponse('The board', 'TaskBoardResponse'), 404 => self::errorResponse('No such section on the board'), 422 => self::errorResponse('The section still has tasks (code `section_not_empty`), or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/boards/{board}', 'tasks:read', [
                 'summary' => 'Read a board: its columns, sections, labels and tasks',
@@ -22309,6 +22349,13 @@ final class CoreApiSchemas
                 'mcp' => $notMcp,
                 'request' => 'TaskUpdateRequest',
                 'responses' => [200 => self::jsonResponse('The task', 'TaskDetailResponse'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/tasks/{task}', 'tasks:write', [
+                'summary' => 'Delete a task',
+                'description' => 'The task goes to Taskaat\'s Recycle Bin: it leaves every board and list at once, and can be restored in Taskaat for 7 days.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'responses' => [200 => self::jsonResponse('Deleted', 'TaskDeletedResponse'), 404 => self::errorResponse('No such task'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
                 'summary' => 'Add a checklist item to a task',
