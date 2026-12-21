@@ -1169,6 +1169,14 @@ final class SettingsRegistry
     // screen id. A screen not listed is on (it still shows only to customers
     // who hold its permission).
     public const CUSTOMER_AREA_HIDDEN_SCREENS = 'customer_area.hidden_screens';
+    // WHIT-1699: where each desktop module starts on people's computers, before
+    // they choose for themselves: a JSON object, plugin name => one of
+    // {@see DESKTOP_MODULE_STARTS}. A module not listed starts at the app's own
+    // default. A name no longer installed is kept and ignored, so turning the
+    // plugin back on keeps the choice.
+    public const DESKTOP_MODULE_DEFAULTS = 'desktop.module_defaults';
+    /** Off, Ask first or Allowed, in the words Whity Desktop stores. */
+    public const DESKTOP_MODULE_STARTS = ['off', 'ask_first', 'allowed'];
     /** The core tabs a workspace may hide or order (CA.13). */
     public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'loyalty', 'messages'];
 
@@ -1225,6 +1233,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
         self::CUSTOMER_AREA_HIDDEN_SCREENS,
+        self::DESKTOP_MODULE_DEFAULTS,
     ];
 
     /**
@@ -1842,6 +1851,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
+        self::DESKTOP_MODULE_DEFAULTS => '{}',
         // WHIT-1607: on keeps what every workspace had before the switch existed.
         self::NOTIFICATIONS_PUSH_SHOW_CONTENT => 'true',
     ];
@@ -2418,6 +2428,7 @@ final class SettingsRegistry
                 ? null
                 : $key . ' must be at most 2000 characters.',
             self::CUSTOMER_AREA_HIDDEN_SCREENS => self::validateScreenIds($value, $key),
+            self::DESKTOP_MODULE_DEFAULTS => self::validateDesktopModuleDefaults($value, $key),
             default => "Unknown setting key: {$key}",
         };
     }
@@ -2439,6 +2450,28 @@ final class SettingsRegistry
         }
 
         return count(array_unique($list)) === count($list) ? null : $key . ' must not list a screen twice.';
+    }
+
+    /** A JSON object, plugin name => one of {@see DESKTOP_MODULE_STARTS}. */
+    private static function validateDesktopModuleDefaults(string $value, string $key): ?string
+    {
+        if (!self::isJsonObject($value)) {
+            return $key . ' must be a JSON object.';
+        }
+        $starts = (array) json_decode($value, true);
+        if (count($starts) > 500) {
+            return $key . ' may list at most 500 modules.';
+        }
+        foreach ($starts as $name => $start) {
+            if (preg_match('/^[A-Za-z0-9_-]{1,128}$/D', (string) $name) !== 1) {
+                return $key . ' may list only plugin names.';
+            }
+            if (!in_array($start, self::DESKTOP_MODULE_STARTS, true)) {
+                return $key . ' may use only off, ask_first and allowed.';
+            }
+        }
+
+        return null;
     }
 
     /** A JSON list of distinct core tab ids from {@see CUSTOMER_AREA_TABS}. */

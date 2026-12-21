@@ -72,6 +72,7 @@
     "signup": "/admin/settings/signup",
     "customer-signup": "/admin/settings/customer-signup",
     "customer-area": "/admin/settings/customer-area",
+    "desktop": "/admin/settings/desktop",
     "sso": "/admin/settings/sso",
     "email": "/admin/settings/email",
     "public-forms": "/admin/settings/public-forms",

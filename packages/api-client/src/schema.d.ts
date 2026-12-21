@@ -20200,6 +20200,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/desktop-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where each desktop module starts on people's computers */
+        get: operations["get_api_v1_settings_desktop_modules"];
+        /**
+         * Change where desktop modules start
+         * @description A starting point, not a permission: a person who chose on their own computer keeps their choice.
+         */
+        put: operations["put_api_v1_settings_desktop_modules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/global": {
         parameters: {
             query?: never;
@@ -29789,9 +29810,37 @@ export interface components {
             /** @description The minisign signature over the installer, checked against the key built into the app */
             signature: string;
         };
+        DesktopModuleSettingsRequest: {
+            /** @description Plugin name => where it starts, or null for the app's own default. A module left out keeps its setting; a name that is not one of the workspace's desktop modules is ignored. */
+            modules: {
+                [key: string]: "off" | "ask_first" | "allowed" | null;
+            };
+        };
+        DesktopModuleSettingsResponse: {
+            data: {
+                modules: components["schemas"]["DesktopModuleStart"][];
+            };
+        };
+        DesktopModuleStart: {
+            name: string;
+            /** @description What people read, per language code; the plugin name when it declares none. */
+            label: {
+                [key: string]: string;
+            };
+            /**
+             * @description Null for the app's own default, Ask first.
+             * @enum {string|null}
+             */
+            start: "off" | "ask_first" | "allowed" | null;
+        };
         DesktopPluginCatalogueEntry: {
             name: string;
             latestVersion: string;
+            /**
+             * @description WHIT-1699: where the caller's workspace starts this module's own work on a computer, until the person there chooses. Null when the workspace never set one.
+             * @enum {string|null}
+             */
+            moduleDefault: "off" | "ask_first" | "allowed" | null;
             versions: components["schemas"]["DesktopPluginVersion"][];
         };
         DesktopPluginCatalogueResponse: {
@@ -150965,6 +151014,158 @@ export interface operations {
                 };
             };
             /** @description Not confirmed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_settings_desktop_modules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's desktop modules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopModuleSettingsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No workspace is open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_settings_desktop_modules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopModuleSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The workspace's desktop modules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopModuleSettingsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No workspace is open */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value other than off, ask_first, allowed or null */
             422: {
                 headers: {
                     [name: string]: unknown;
