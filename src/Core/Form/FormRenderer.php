@@ -65,7 +65,8 @@ final class FormRenderer
      *     prefill: array<string, string>,
      *     unresolved_prefill: list<array{field_key: string, source: string, reason: string}>,
      *     accepts_submissions: bool,
-     *     guided_mode: bool
+     *     guided_mode: bool,
+     *     guided_test: bool
      * }
      */
     public function render(int $tenantId, ?int $profileId, array $form): array
@@ -91,9 +92,9 @@ final class FormRenderer
             // (draw a submit button, or draw a notice), and making it dig for it
             // inside a nested object is how a client ends up not checking.
             'accepts_submissions' => FormStatus::acceptsSubmissions((string) ($form['status'] ?? '')),
-            // WHIT-1688 (beta): offer the guided way beside the normal form.
-            'guided_mode' => GuidedMode::on($this->settings, $tenantId),
-        ];
+            // WHIT-1688 (beta): offer the guided way beside the normal form, and
+            // whether this form is testing it (WHIT-1707).
+        ] + GuidedMode::forPage($this->settings, $form);
     }
 
     /**

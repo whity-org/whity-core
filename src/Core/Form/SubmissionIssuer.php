@@ -129,6 +129,8 @@ final class SubmissionIssuer
                 $this->db->prepare(
                     'DELETE FROM form_drafts WHERE tenant_id = :tenant_id AND form_id = :form_id AND profile_id = :profile_id'
                 )->execute([':tenant_id' => $tenantId, ':form_id' => $formId, ':profile_id' => $actorProfileId]);
+                // WHIT-1707: somebody in a test of the guided way has finished.
+                (new GuidedRuns($this->db))->submitted($tenantId, $formId, $actorProfileId, null);
             }
 
             // Attachments BEFORE the route: a file that could not be claimed must

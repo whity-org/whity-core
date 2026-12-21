@@ -76194,6 +76194,93 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/guided-test": {
+            "get": {
+                "operationId": "get_api_v1_forms_id_guided_test",
+                "summary": "What a form's test of the guided way shows so far",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Both versions side by side, by the version each person was given. `conclusion` names a faster one only with enough finished forms and a clear difference.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The results",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormGuidedTestResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/member-access": {
             "delete": {
                 "operationId": "delete_api_v1_forms_id_member_access",
@@ -98583,6 +98670,118 @@
                     },
                     "422": {
                         "description": "Malformed, larger than 256 KB, or a file that is not the caller's unsent upload on this form",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/forms/{id}/guided-test": {
+            "post": {
+                "operationId": "post_api_v1_me_forms_id_guided_test",
+                "summary": "Which version of a form the caller fills in, while it tests the guided way",
+                "tags": [
+                    "forms"
+                ],
+                "description": "The first call gives the caller a version, which they keep on every device. Later calls say where they are and how long the page was in use; no answer is sent. Somebody with unsent answers from before keeps the normal form and is not counted.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormGuidedRunReport"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The version to show, or null when there is no test",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormGuidedRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not available to this caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Malformed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -131036,6 +131235,128 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts from this address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Temporarily unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/forms/{slug}/guided-test": {
+            "post": {
+                "operationId": "post_api_v1_public_forms_slug_guided_test",
+                "summary": "Which version of a public form a visitor fills in, while it tests the guided way (PUBLIC, unauthenticated, rate-limited)",
+                "tags": [
+                    "forms"
+                ],
+                "description": "As POST /api/v1/me/forms/{id}/guided-test, for somebody with no account: a random first-party cookie keeps their version on this device. Null when there is no test.",
+                "parameters": [
+                    {
+                        "name": "slug",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormGuidedRunReport"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The version to show, or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormGuidedRunResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "This form asks people to sign in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No publicly-open form is served at this address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Malformed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -192153,6 +192474,18 @@
                             "type": "string"
                         }
                     },
+                    "guided_fill": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "off",
+                            "offered",
+                            "test"
+                        ]
+                    },
+                    "guided_share": {
+                        "type": "integer"
+                    },
                     "public_slug": {
                         "type": "string",
                         "nullable": true
@@ -192998,6 +193331,222 @@
                     }
                 }
             },
+            "FormGuidedRunReport": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "string",
+                        "enum": [
+                            "guided",
+                            "normal"
+                        ],
+                        "description": "The version on screen once the person has switched. Left out on the first report, which asks for one."
+                    },
+                    "section": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The section they are on, by key; null for questions in no section."
+                    },
+                    "review": {
+                        "type": "boolean",
+                        "description": "They are on the last step, checking their answers."
+                    },
+                    "active_seconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How long the page was in use since the last report. No more than the time that has passed is kept."
+                    },
+                    "started": {
+                        "type": "boolean",
+                        "description": "They have answered something."
+                    },
+                    "editing": {
+                        "type": "boolean",
+                        "description": "They are changing something already sent, so they are not counted."
+                    }
+                }
+            },
+            "FormGuidedRunResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "version": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "guided",
+                                    "normal"
+                                ],
+                                "description": "The version to show; null when the form is not testing."
+                            }
+                        },
+                        "required": [
+                            "version"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FormGuidedTestResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "mode": {
+                                "type": "string",
+                                "enum": [
+                                    "off",
+                                    "offered",
+                                    "test"
+                                ]
+                            },
+                            "share": {
+                                "type": "integer"
+                            },
+                            "since": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "normal": {
+                                "$ref": "#/components/schemas/FormGuidedVersionResults"
+                            },
+                            "guided": {
+                                "$ref": "#/components/schemas/FormGuidedVersionResults"
+                            },
+                            "not_counted": {
+                                "type": "object",
+                                "properties": {
+                                    "already_started": {
+                                        "type": "integer"
+                                    },
+                                    "staff": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "already_started",
+                                    "staff"
+                                ]
+                            },
+                            "enough": {
+                                "type": "integer",
+                                "description": "Finished forms each version needs before the two are compared."
+                            },
+                            "conclusion": {
+                                "type": "string",
+                                "enum": [
+                                    "too_few",
+                                    "no_clear_difference",
+                                    "guided_faster",
+                                    "normal_faster"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "mode",
+                            "share",
+                            "normal",
+                            "guided",
+                            "not_counted",
+                            "enough",
+                            "conclusion"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FormGuidedVersionResults": {
+                "type": "object",
+                "properties": {
+                    "opened": {
+                        "type": "integer"
+                    },
+                    "started": {
+                        "type": "integer"
+                    },
+                    "finished": {
+                        "type": "integer"
+                    },
+                    "finished_share": {
+                        "type": "number",
+                        "nullable": true,
+                        "description": "Finished out of started, 0 to 1; null when nobody started."
+                    },
+                    "median_active_seconds": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Of those who finished: time the page was in use, leaving out breaks."
+                    },
+                    "median_elapsed_seconds": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Of those who finished: from first opening the form to sending it."
+                    },
+                    "switched": {
+                        "type": "integer"
+                    },
+                    "switched_share": {
+                        "type": "number",
+                        "nullable": true
+                    },
+                    "finished_in_other": {
+                        "type": "integer",
+                        "description": "Finished in the version they were not given."
+                    },
+                    "stopped": {
+                        "type": "integer",
+                        "description": "Started, never sent it, and quiet for a day."
+                    },
+                    "stopped_most_at": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "step": {
+                                "type": "integer"
+                            },
+                            "review": {
+                                "type": "boolean"
+                            },
+                            "title": {
+                                "type": "object",
+                                "x-whity-localized-text": true,
+                                "properties": {
+                                    "ar": {
+                                        "type": "string"
+                                    },
+                                    "en": {
+                                        "type": "string"
+                                    }
+                                },
+                                "nullable": true
+                            },
+                            "people": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "step",
+                            "review",
+                            "people"
+                        ]
+                    }
+                },
+                "required": [
+                    "opened",
+                    "started",
+                    "finished",
+                    "switched",
+                    "finished_in_other",
+                    "stopped"
+                ]
+            },
             "FormListResponse": {
                 "type": "object",
                 "properties": {
@@ -193133,7 +193682,11 @@
                             },
                             "guided_mode": {
                                 "type": "boolean",
-                                "description": "Whether the workspace offers the guided way to fill it (beta, WHIT-1688)."
+                                "description": "Whether the guided way to fill it is offered (beta, WHIT-1688)."
+                            },
+                            "guided_test": {
+                                "type": "boolean",
+                                "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
                             }
                         },
                         "required": [
@@ -193899,6 +194452,22 @@
                             "type": "string"
                         },
                         "description": "Questions, by key, accepted as staying out of the final document. Emptied when the template changes."
+                    },
+                    "guided_fill": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "off",
+                            "offered",
+                            "test"
+                        ],
+                        "description": "The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace."
+                    },
+                    "guided_share": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 99,
+                        "description": "In a test, how many of every 100 people start in the guided way. People already given a version keep it."
                     }
                 },
                 "minProperties": 1
@@ -203238,7 +203807,11 @@
                             },
                             "guided_mode": {
                                 "type": "boolean",
-                                "description": "Whether the workspace offers the guided way to fill it (beta, WHIT-1688)."
+                                "description": "Whether the guided way to fill it is offered (beta, WHIT-1688)."
+                            },
+                            "guided_test": {
+                                "type": "boolean",
+                                "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
                             }
                         },
                         "required": [
@@ -217355,7 +217928,11 @@
                             },
                             "guided_mode": {
                                 "type": "boolean",
-                                "description": "Whether the workspace offers the guided way to fill it (beta, WHIT-1688)."
+                                "description": "Whether the guided way to fill it is offered (beta, WHIT-1688)."
+                            },
+                            "guided_test": {
+                                "type": "boolean",
+                                "description": "Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707)."
                             },
                             "allowed_domains": {
                                 "type": "array",

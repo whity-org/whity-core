@@ -17,7 +17,7 @@
  * one question takes the reader to it.
  */
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Stepper } from '@whity/ui/stepper';
 import { Icon } from '@whity/ui/icon';
@@ -37,6 +37,8 @@ import type { TableRow } from '@/components/forms/form-field-kinds';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { contentLanguage, localizedText, localizedTextLanguage, type ContentLanguage } from '@whity/ui/localized-text';
 import { GuidedFill } from '@/components/forms/guided-fill';
+import { VersionSwitch } from '@/components/forms/version-switch';
+import type { FormVersion } from '@/components/forms/use-guided-test';
 
 /** This browser's choice of the guided way, kept so the next form opens the same way. */
 const GUIDED_CHOICE_KEY = 'whity:forms:guided';
@@ -179,6 +181,10 @@ export function FormFill({
   onStepChange,
   footer,
   guidedAvailable = false,
+  version,
+  onVersionChange,
+  onPlaceChange,
+  resuming = false,
 }: {
   fields: FillableField[];
   sections: FormSectionSpec[];
@@ -197,8 +203,18 @@ export function FormFill({
   onStepChange?: (step: number) => void;
   /** Beside the buttons: "Draft saved at 10:42". */
   footer?: React.ReactNode;
-  /** The workspace offers the guided way (WHIT-1688, `forms.guided_mode`). */
+  /** The guided way is offered beside the normal form (WHIT-1688). */
   guidedAvailable?: boolean;
+  /**
+   * The version to open in, when the server decided (WHIT-1707): a test, or what this
+   * person last switched to. Without it, this browser's own choice.
+   */
+  version?: FormVersion | null;
+  onVersionChange?: (version: FormVersion) => void;
+  /** Where they are, in either version: the section's key, or the last step. Keep it stable. */
+  onPlaceChange?: (section: string | null, review: boolean) => void;
+  /** They are carrying on, so the guided way opens at the first question left to answer. */
+  resuming?: boolean;
 }) {
   const t = useTranslation('forms');
   const refusalMessage = useRefusalMessage();
@@ -218,8 +234,10 @@ export function FormFill({
   // The questions the last Mark the rest as Not applicable filled, for Undo.
   const [markedNotApplicable, setMarkedNotApplicable] = useState<string[]>([]);
   // The guided way (WHIT-1688): the same answers drawn one question at a time.
-  const [guided, setGuided] = useState(() => guidedAvailable && rememberedGuided());
-  const [guidedFrom, setGuidedFrom] = useState<string | null>(null);
+  const [guided, setGuided] = useState(() => guidedAvailable && (version != null ? version === 'guided' : rememberedGuided()));
+  const [switchedHere, setSwitchedHere] = useState(false);
+  // A form with one section has no review step of its own, but the guided way does.
+  const [guidedReview, setGuidedReview] = useState(false);
 
   const ordered = useMemo(() => fields.slice().sort((a, b) => a.position - b.position), [fields]);
   const asked = useMemo(() => {
@@ -252,6 +270,29 @@ export function FormFill({
   // An answer can hide the step somebody was on, so this can't trust the raw index.
   const current = Math.min(stepIndex, stepped ? reviewIndex : 0);
   const onReview = stepped && current === reviewIndex;
+
+  const placeKey = steps[stepped ? current : 0]?.section.key ?? null;
+  const placeReview = onReview || (guided && guidedReview);
+  useEffect(() => {
+    onPlaceChange?.(placeKey, placeReview);
+  }, [onPlaceChange, placeKey, placeReview]);
+
+  function switchVersion(to: FormVersion) {
+    rememberGuided(to === 'guided');
+    onVersionChange?.(to);
+    setSwitchedHere(true);
+    setGuidedReview(false);
+    setGuided(to === 'guided');
+  }
+
+  /** The question the guided way opens on: the first unanswered one of this step, or null for the last screen. */
+  function openingQuestion(): string | null {
+    if (onReview) return null;
+    const here = stepped ? (steps[current]?.fields ?? []) : asked;
+    const unanswered = resuming || switchedHere ? here.find((field) => isUnanswered(field, answers[field.field_key])) : undefined;
+
+    return (unanswered ?? here[0])?.field_key ?? null;
+  }
 
   function labelOf(fieldKey: string): string {
     const field = ordered.find((candidate) => candidate.field_key === fieldKey);
@@ -493,19 +534,20 @@ export function FormFill({
         knownFiles={knownFiles}
         submitLabel={submitLabel}
         submit={submit}
-        initialFieldKey={guidedFrom}
+        initialFieldKey={openingQuestion()}
+        focusOnOpen={switchedHere}
         footer={footer}
-        onSectionChange={(sectionKey) => {
-          const at = steps.findIndex((step) => step.section.key === sectionKey);
-          if (at >= 0) {
+        onPlaceChange={(sectionKey, review) => {
+          setGuidedReview(review);
+          const at = review ? reviewIndex : steps.findIndex((step) => step.section.key === sectionKey);
+          if (stepped && at >= 0 && at !== current) {
             setStepIndex(at);
             setReached((was) => Math.max(was, at));
             onStepChange?.(at);
           }
         }}
         onExit={(fieldKey) => {
-          rememberGuided(false);
-          setGuided(false);
+          switchVersion('normal');
           setFieldErrors({});
           setBlocked(false);
           const at = fieldKey === null ? reviewIndex : steps.findIndex((step) => step.fields.some((f) => f.field_key === fieldKey));
@@ -528,27 +570,10 @@ export function FormFill({
         }
       }}
     >
-      <div ref={top} />
+      {/* Clear of the switch that stays at the top while the form scrolls. */}
+      <div ref={top} className="scroll-mt-24" />
 
-      {guidedAvailable && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
-          <span className="text-muted-foreground">
-            {t('guided.offer', 'One question at a time, with big buttons. Your answers stay as they are.')}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              rememberGuided(true);
-              setGuidedFrom(onReview ? null : (visibleFields[0]?.field_key ?? null));
-              setGuided(true);
-            }}
-          >
-            {t('guided.try', 'Try the guided way (beta)')}
-          </Button>
-        </div>
-      )}
+      {guidedAvailable && <VersionSwitch guided={false} onSwitch={() => switchVersion('guided')} />}
 
       {stepped && steps.length + 1 > STEPPER_STEPS_MAX && (
         <StepProgress

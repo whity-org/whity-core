@@ -1743,6 +1743,35 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             [
+                'method' => 'POST',
+                'path' => '/api/me/forms/{id:\d+}/guided-test',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Which version of a form the caller fills in, while it tests the guided way',
+                    'description' => 'The first call gives the caller a version, which they keep on every device. '
+                        . 'Later calls say where they are and how long the page was in use; no answer is sent. '
+                        . 'Somebody with unsent answers from before keeps the normal form and is not counted.',
+                    'tags' => ['forms'],
+                    'request' => 'FormGuidedRunReport',
+                    'responses' => [
+                        200 => self::jsonResponse('The version to show, or null when there is no test', 'FormGuidedRunResponse'),
+                        404 => self::errorResponse('Not available to this caller'),
+                        422 => self::errorResponse('Malformed'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/guided-test', 'forms:read', [
+                'summary' => 'What a form\'s test of the guided way shows so far',
+                'description' => 'Both versions side by side, by the version each person was given. '
+                    . '`conclusion` names a faster one only with enough finished forms and a clear difference.',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The results', 'FormGuidedTestResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
+            [
                 'method' => 'GET',
                 'path' => '/api/me/form-drafts',
                 'requiredRole' => null,
@@ -2094,6 +2123,27 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('The form, as a stranger may see it', 'PublicFormResponse'),
                         404 => self::errorResponse('No publicly-open form is served at this address'),
+                        429 => self::errorResponse('Too many attempts from this address'),
+                        503 => self::errorResponse('Temporarily unavailable'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/public/forms/{slug}/guided-test',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Which version of a public form a visitor fills in, while it tests the guided way (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'As POST /api/v1/me/forms/{id}/guided-test, for somebody with no account: a random '
+                        . 'first-party cookie keeps their version on this device. Null when there is no test.',
+                    'tags' => ['forms'],
+                    'request' => 'FormGuidedRunReport',
+                    'responses' => [
+                        200 => self::jsonResponse('The version to show, or null', 'FormGuidedRunResponse'),
+                        401 => self::errorResponse('This form asks people to sign in'),
+                        404 => self::errorResponse('No publicly-open form is served at this address'),
+                        422 => self::errorResponse('Malformed'),
                         429 => self::errorResponse('Too many attempts from this address'),
                         503 => self::errorResponse('Temporarily unavailable'),
                     ],
@@ -10823,6 +10873,9 @@ final class CoreApiSchemas
                 'final_template_id' => self::int(true),
                 'final_document_to_applicant' => self::bool(),
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
+                // WHIT-1707: the guided way on this form; null follows the workspace.
+                'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES],
+                'guided_share' => self::int(),
                 // 64 hex characters — 256 bits from a CSPRNG. It is the ONLY
                 // credential the public endpoints have, so treat it as one: it is
                 // returned to tenant members (who must be able to hand the link
@@ -11096,6 +11149,8 @@ final class CoreApiSchemas
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Questions, by key, accepted as staying out of the final document. Emptied when the template changes.'],
+                'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES, 'description' => 'The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.'],
+                'guided_share' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 99, 'description' => 'In a test, how many of every 100 people start in the guided way. People already given a version keep it.'],
             ], []) + ['minProperties' => 1],
             'FormFieldCreateRequest' => self::object([
                 'field_key' => [
@@ -11170,7 +11225,8 @@ final class CoreApiSchemas
                     ], ['field_key', 'source', 'reason']),
                 ],
                 'accepts_submissions' => self::bool(),
-                'guided_mode' => self::bool() + ['description' => 'Whether the workspace offers the guided way to fill it (beta, WHIT-1688).'],
+                'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
+                'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
             ], ['form', 'fields', 'sections', 'prefill', 'accepts_submissions'])),
             'FormSubmissionCreateRequest' => self::object([
                 // Answers keyed by field key. Values are typed per the field's
@@ -11235,7 +11291,8 @@ final class CoreApiSchemas
                 'form_id' => self::int(true) + ['description' => 'Given only when sign-in is required: the form to fill in once signed in.'],
                 // WHIT-932: false when the workspace's plan removes the credit.
                 'built_on_whity' => self::bool() + ['description' => 'Whether the page shows "Built on Whity".'],
-                'guided_mode' => self::bool() + ['description' => 'Whether the workspace offers the guided way to fill it (beta, WHIT-1688).'],
+                'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
+                'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
                 // WHIT-1546: shown before sign-in, so people sign up with an accepted address.
                 'allowed_domains' => ['type' => 'array', 'items' => self::str(), 'description' => 'When sign-in is required and the workspace takes sign-ups only from some email domains: those domains. Empty otherwise.'],
                 'email_code' => self::bool() + ['description' => 'When true, the page signs people in with an email address and a six-digit code (WHIT-1617).'],
@@ -11340,6 +11397,46 @@ final class CoreApiSchemas
                     ], ['value', 'count'])],
                 ], ['field_key', 'field_type', 'label', 'answered', 'options'])],
             ], ['total', 'truncated', 'per_week', 'routing', 'questions'])),
+            // WHIT-1707: the guided way as a test. No answer has a place in it.
+            'FormGuidedRunReport' => self::object([
+                'version' => ['type' => 'string', 'enum' => ['guided', 'normal'], 'description' => 'The version on screen once the person has switched. Left out on the first report, which asks for one.'],
+                'section' => self::str(true) + ['description' => 'The section they are on, by key; null for questions in no section.'],
+                'review' => self::bool() + ['description' => 'They are on the last step, checking their answers.'],
+                'active_seconds' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How long the page was in use since the last report. No more than the time that has passed is kept.'],
+                'started' => self::bool() + ['description' => 'They have answered something.'],
+                'editing' => self::bool() + ['description' => 'They are changing something already sent, so they are not counted.'],
+            ], []),
+            'FormGuidedRunResponse' => self::dataEnvelope(self::object([
+                'version' => ['type' => 'string', 'nullable' => true, 'enum' => ['guided', 'normal'], 'description' => 'The version to show; null when the form is not testing.'],
+            ], ['version'])),
+            'FormGuidedVersionResults' => self::object([
+                'opened' => self::int(),
+                'started' => self::int(),
+                'finished' => self::int(),
+                'finished_share' => ['type' => 'number', 'nullable' => true] + ['description' => 'Finished out of started, 0 to 1; null when nobody started.'],
+                'median_active_seconds' => self::int(true) + ['description' => 'Of those who finished: time the page was in use, leaving out breaks.'],
+                'median_elapsed_seconds' => self::int(true) + ['description' => 'Of those who finished: from first opening the form to sending it.'],
+                'switched' => self::int(),
+                'switched_share' => ['type' => 'number', 'nullable' => true],
+                'finished_in_other' => self::int() + ['description' => 'Finished in the version they were not given.'],
+                'stopped' => self::int() + ['description' => 'Started, never sent it, and quiet for a day.'],
+                'stopped_most_at' => ['nullable' => true] + self::object([
+                    'step' => self::int(),
+                    'review' => self::bool(),
+                    'title' => self::localizedText() + ['nullable' => true],
+                    'people' => self::int(),
+                ], ['step', 'review', 'people']),
+            ], ['opened', 'started', 'finished', 'switched', 'finished_in_other', 'stopped']),
+            'FormGuidedTestResponse' => self::dataEnvelope(self::object([
+                'mode' => ['type' => 'string', 'enum' => \Whity\Core\Form\GuidedMode::MODES],
+                'share' => self::int(),
+                'since' => self::str(true),
+                'normal' => SchemaBuilder::ref('FormGuidedVersionResults'),
+                'guided' => SchemaBuilder::ref('FormGuidedVersionResults'),
+                'not_counted' => self::object(['already_started' => self::int(), 'staff' => self::int()], ['already_started', 'staff']),
+                'enough' => self::int() + ['description' => 'Finished forms each version needs before the two are compared.'],
+                'conclusion' => ['type' => 'string', 'enum' => ['too_few', 'no_clear_difference', 'guided_faster', 'normal_faster']],
+            ], ['mode', 'share', 'normal', 'guided', 'not_counted', 'enough', 'conclusion'])),
             'FormDraft' => self::object([
                 'form_id' => self::int(),
                 'data' => ['type' => 'object', 'additionalProperties' => true],
@@ -11383,7 +11480,8 @@ final class CoreApiSchemas
                 'prefill' => ['type' => 'object', 'additionalProperties' => true],
                 'unresolved_prefill' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => true]],
                 'accepts_submissions' => self::bool(),
-                'guided_mode' => self::bool() + ['description' => 'Whether the workspace offers the guided way to fill it (beta, WHIT-1688).'],
+                'guided_mode' => self::bool() + ['description' => 'Whether the guided way to fill it is offered (beta, WHIT-1688).'],
+                'guided_test' => self::bool() + ['description' => 'Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707).'],
             ], ['form', 'fields', 'sections', 'accepts_submissions'])),
             'FormSubmission' => self::object([
                 'id' => self::int(),

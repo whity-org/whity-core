@@ -38,7 +38,7 @@ import { useStatusLabel } from "./forms-list-screen"
 import { QuestionPanel } from "./question-panel"
 import { ResponsesTab } from "./responses-tab"
 import { asMap, statusVariant } from "./text"
-import type { DocumentFit, DocumentFitNeed, FieldDraft, FieldKind, FinalTemplateOption, FormRow, FormSectionDef, FormsScreenEnv } from "./types"
+import type { DocumentFit, DocumentFitNeed, FieldDraft, FieldKind, FinalTemplateOption, FormRow, FormSectionDef, FormsScreenEnv, GuidedFillMode } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
 interface Loaded {
@@ -468,6 +468,18 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     setLoaded((current) => (current === null ? current : { ...current, form: { ...current.form, ...result.data } }))
   }
 
+  /** WHIT-1707: the guided way on this form, and the share that starts in it during a test. */
+  async function setGuided(changes: { guided_fill?: GuidedFillMode | null; guided_share?: number }) {
+    setPublicBusy(true)
+    const result = await api.updateForm(formId, changes, t("builder.action.failed", "That did not work. Try again."))
+    setPublicBusy(false)
+    if (!result.ok) {
+      env.notify(result.message, "error")
+      return
+    }
+    setLoaded((current) => (current === null ? current : { ...current, form: { ...current.form, ...result.data } }))
+  }
+
   /** WHIT-1618: the short address. Resolves to why it was refused, or null when it was kept. */
   async function setShortLink(change: { alias: string | null } | { generate: true }): Promise<string | null> {
     setPublicBusy(true)
@@ -731,6 +743,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
             onShortLink={setShortLink}
             onMemberAccess={(open) => void setMemberAccess(open)}
             onSignInRequired={(required) => void setSignInRequired(required)}
+            onGuided={(changes) => void setGuided(changes)}
             onUploadBanner={uploadBanner}
             finalTemplates={finalTemplates}
             onFinalDocument={(changes) => void setFinalDocument(changes)}

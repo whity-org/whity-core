@@ -14,7 +14,7 @@
  * progress bar says how far along it is, and choices are radio buttons or checkboxes.
  */
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
@@ -25,6 +25,7 @@ import {
 } from '@/components/forms/form-fields';
 import { fieldVisibility } from '@/components/forms/form-conditions';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
+import { VersionSwitch } from '@/components/forms/version-switch';
 import {
   isUnanswered, meansNotApplicable, ReviewAnswer, type FillableField, type FormSectionSpec
 } from '@/components/forms/form-fill';
@@ -105,8 +106,9 @@ export function GuidedFill({
   submitLabel,
   submit,
   initialFieldKey,
+  focusOnOpen = false,
   onExit,
-  onSectionChange,
+  onPlaceChange,
   footer,
 }: {
   fields: FillableField[];
@@ -119,12 +121,14 @@ export function GuidedFill({
   knownFiles?: KnownFiles;
   submitLabel: string;
   submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null>;
-  /** The question to open on, when somebody switches here mid-form. */
+  /** The question to open on, mid-form; null for the last screen, nothing for the first question. */
   initialFieldKey?: string | null;
+  /** They switched here, so a screen reader starts at the question. */
+  focusOnOpen?: boolean;
   /** Back to the normal form, at the question they were on (null on the last screen). */
   onExit: (fieldKey: string | null) => void;
-  /** The section the current question is in, so a draft reopens there. */
-  onSectionChange?: (sectionKey: string | null) => void;
+  /** The section the current question is in, or the last screen, so a draft reopens there. */
+  onPlaceChange?: (sectionKey: string | null, review: boolean) => void;
   footer?: React.ReactNode;
 }) {
   const t = useTranslation('forms');
@@ -148,10 +152,14 @@ export function GuidedFill({
     sections.find((section) => section.field_keys.includes(fieldKey));
 
   const [currentKey, setCurrentKey] = useState<string | null>(() =>
-    initialFieldKey !== undefined && initialFieldKey !== null && asked.some((field) => field.field_key === initialFieldKey)
-      ? initialFieldKey
+    initialFieldKey === null || asked.some((field) => field.field_key === initialFieldKey)
+      ? (initialFieldKey ?? null)
       : (asked[0]?.field_key ?? null)
   );
+  const [focusFirst] = useState(focusOnOpen);
+  useEffect(() => {
+    if (focusFirst) heading.current?.focus({ preventScroll: true });
+  }, [focusFirst]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -174,7 +182,7 @@ export function GuidedFill({
     const next = asked[nextIndex]?.field_key ?? null;
     setCurrentKey(next);
     setError(null);
-    onSectionChange?.(next === null ? null : (sectionOf(next)?.key ?? null));
+    onPlaceChange?.(next === null ? null : (sectionOf(next)?.key ?? null), next === null);
     window.scrollTo?.({ top: 0 });
     requestAnimationFrame(() => heading.current?.focus({ preventScroll: true }));
   }
@@ -266,17 +274,14 @@ export function GuidedFill({
         }
       }}
     >
+      <VersionSwitch guided onSwitch={() => onExit(field?.field_key ?? null)} />
+
       <div className="grid gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            {onReview
-              ? t('guided.lastStep', 'Last step: check and send')
-              : t('guided.questionOf', 'Question {number} of {total}', { number: index + 1, total: asked.length })}
-          </p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => onExit(field?.field_key ?? null)}>
-            {t('guided.exit', 'Back to the normal form')}
-          </Button>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {onReview
+            ? t('guided.lastStep', 'Last step: check and send')
+            : t('guided.questionOf', 'Question {number} of {total}', { number: index + 1, total: asked.length })}
+        </p>
         <div
           role="progressbar"
           aria-label={t('guided.progress', 'Progress')}

@@ -980,6 +980,10 @@
     "en": "See a form's fields in order",
     "ar": "عرض حقول نموذج بترتيبها"
   },
+  "get_api_forms_id_guided_test": {
+    "en": "See how a form's test of the guided way is going",
+    "ar": "عرض نتائج اختبار الطريقة الموجَّهة في نموذج"
+  },
   "get_api_forms_id_preview": {
     "en": "Preview a form",
     "ar": "معاينة نموذج"

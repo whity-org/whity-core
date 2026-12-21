@@ -11,6 +11,7 @@ import { useDateDisplay } from "../datetime"
 import { useTranslation } from "../i18n"
 import { useCurrentLanguage } from "./language"
 import { createFormsApi } from "./api"
+import { GuidedTestResultsCard } from "./guided-test-results"
 import { ResponsesSummaryCards } from "./responses-summary"
 import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
@@ -108,10 +109,13 @@ export function ResponsesTab({ env, formId }: { env: FormsScreenEnv; formId: num
   if (rows === null) return <LoadingRows headers={headers} label={t("responses.loading", "Loading responses")} />
   if (rows.length === 0) {
     return (
-      <EmptyFirstTime
-        title={t("responses.empty.title", "No responses yet")}
-        description={t("responses.empty.body", "Responses appear here as soon as somebody sends the form.")}
-      />
+      <div className="space-y-6">
+        <GuidedTestResultsCard env={env} formId={formId} />
+        <EmptyFirstTime
+          title={t("responses.empty.title", "No responses yet")}
+          description={t("responses.empty.body", "Responses appear here as soon as somebody sends the form.")}
+        />
+      </div>
     )
   }
 
@@ -124,6 +128,7 @@ export function ResponsesTab({ env, formId }: { env: FormsScreenEnv; formId: num
           </a>
         </Button>
       </div>
+      <GuidedTestResultsCard env={env} formId={formId} />
       {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}

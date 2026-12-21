@@ -111,7 +111,7 @@ describe('the guided way', () => {
     await userEvent.click(within(choices).getByRole('radio', { name: /No/ }));
     expect(within(choices).getByRole('radio', { name: /No/ }).getAttribute('aria-checked')).toBe('true');
 
-    await userEvent.click(button('Back to the normal form'));
+    await userEvent.click(button('Switch to the normal form'));
 
     // The normal form opens on the step holding that question, with both answers.
     expect((screen.getByLabelText(/Supplier/) as HTMLInputElement).value).toBe('Example Mill');

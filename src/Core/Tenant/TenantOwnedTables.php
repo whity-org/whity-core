@@ -683,6 +683,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
+        // `form_guided_runs` (migration 463) — who was given which version of a form
+        // while it tests the guided way. Every statement binds the tenant.
+        'form_guided_runs' => '463_create_form_guided_test.php',
         // `plugin_document_links` (migration 214, SDK 1.63) — which plugin issued
         // each document. Every statement binds `tenant_id` and the plugin slug,
         // so one plugin's tracking never answers for another plugin's document.

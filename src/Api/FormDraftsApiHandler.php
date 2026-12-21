@@ -9,10 +9,9 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormDraftRepository;
 use Whity\Core\Form\FormFieldRepository;
+use Whity\Core\Form\FormFillAccess;
 use Whity\Core\Form\FormRepository;
-use Whity\Core\Form\FormStatus;
 use Whity\Core\Form\FormUploadRepository;
-use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -43,14 +42,17 @@ final class FormDraftsApiHandler
     /** A draft is one form's typed answers, and text answers are capped per question. */
     private const MAX_BYTES = 256 * 1024;
 
+    private readonly FormFillAccess $access;
+
     public function __construct(
-        private readonly PDO $db,
-        private readonly FormRepository $forms,
+        PDO $db,
+        FormRepository $forms,
         private readonly FormFieldRepository $fields,
         private readonly FormDraftRepository $drafts,
-        private readonly RoleChecker $roles,
+        RoleChecker $roles,
         private readonly FormUploadRepository $uploads,
     ) {
+        $this->access = new FormFillAccess($db, $forms, $roles);
     }
 
     /**
@@ -65,8 +67,8 @@ final class FormDraftsApiHandler
                 return Response::json(['data' => []]);
             }
 
-            $mayFillAny = $this->roles->hasPermissionForProfile($profileId, CorePermissions::FORMS_SUBMIT, $tenantId);
-            $member = $this->isActiveMember($tenantId, $profileId);
+            $mayFillAny = $this->access->mayFillAny($tenantId, $profileId);
+            $member = $this->access->isActiveMember($tenantId, $profileId);
 
             $rows = array_values(array_filter(
                 $this->drafts->listForProfile($tenantId, $profileId),
@@ -218,15 +220,8 @@ final class FormDraftsApiHandler
         }
 
         $formId = (int) ($params['id'] ?? 0);
-        $form = $this->forms->find($tenantId, $formId);
-        if ($form === null || !FormStatus::acceptsSubmissions((string) ($form['status'] ?? ''))) {
-            return null;
-        }
 
-        $mayFill = $this->roles->hasPermissionForProfile($profileId, CorePermissions::FORMS_SUBMIT, $tenantId)
-            || (MemberFormsApiHandler::openToSignedIn($form) && $this->isActiveMember($tenantId, $profileId));
-
-        return $mayFill ? [$tenantId, $profileId, $formId] : null;
+        return $this->access->form($tenantId, $profileId, $formId) === null ? null : [$tenantId, $profileId, $formId];
     }
 
     /**
@@ -313,18 +308,6 @@ final class FormDraftsApiHandler
             422,
             ['reason' => 'bad_file_reference', 'field_key' => $fieldKey],
         );
-    }
-
-    private function isActiveMember(int $tenantId, int $profileId): bool
-    {
-        $stmt = $this->db->prepare(
-            'SELECT 1 FROM memberships
-              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = :status
-              LIMIT 1'
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId, ':status' => 'active']);
-
-        return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
     }
 
     private static function actorProfileId(Request $request): ?int

@@ -33,6 +33,8 @@ class CliRunner
         'calendar:copy-salons' => 'Whity\Cli\Commands\CalendarCopySalonsCommand',
         // WHIT-1412: bookings that overlap another (design section 39, AP.12).
         'calendar:overlaps' => 'Whity\Cli\Commands\CalendarOverlapsCommand',
+        // WHIT-1707: the guided way on one form: off, offered or a test.
+        'forms:guided' => 'Whity\\Cli\\Commands\\FormsGuidedCommand',
         // WHIT-1590: addresses held by more than one account, left for the operator by migration 432.
         'identity:duplicate-emails' => 'Whity\Cli\Commands\IdentityDuplicateEmailsCommand',
         // WHIT-1318: account balances recomputed from the ledger, and its hash chain checked.

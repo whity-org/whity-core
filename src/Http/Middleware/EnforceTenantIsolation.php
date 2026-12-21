@@ -435,6 +435,8 @@ class EnforceTenantIsolation
         '#^/api/v1/public/proposal-questions/[^/]+$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
+        // WHIT-1707: which version a visitor is given while the form tests the guided way.
+        '#^/api/v1/public/forms/[^/]+/guided-test$#',
 
         // The customer area (WHIT-1416, design section 41). The workspace is the
         // HANDLE, not the session's active workspace, so a customer of several
