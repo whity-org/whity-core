@@ -193355,7 +193355,8 @@
                     },
                     "suggestions": {
                         "$ref": "#/components/schemas/FormFieldSuggestions",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off."
                     },
                     "position": {
                         "type": "integer",
@@ -193552,7 +193553,8 @@
                     },
                     "suggestions": {
                         "$ref": "#/components/schemas/FormFieldSuggestions",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off."
                     },
                     "position": {
                         "type": "integer",

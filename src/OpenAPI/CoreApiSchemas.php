@@ -11239,7 +11239,7 @@ final class CoreApiSchemas
                 'prefill_source' => self::str(true) + ['description' => 'Fill the field in advance from the submitter\'s profile; sources are listed in the field list\'s `meta.prefill_sources`.'],
                 'section_key' => self::name() + ['description' => 'Section to group the field under; fields sharing a key form one section.'],
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition') + ['description' => 'Show this question only when another answer matches; null means always.'],
-                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true],
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true, 'description' => 'Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off.'],
                 // Absent means the server appends it after the current maximum.
                 'position' => self::int() + ['description' => 'Position in the form; omitted appends it at the end.'],
             ], ['field_key', 'field_type', 'label']),
@@ -11270,7 +11270,7 @@ final class CoreApiSchemas
                 'prefill_source' => self::str(true) + ['description' => 'Profile detail to prefill from; null for none.'],
                 'section_key' => self::name() + ['description' => 'Section to group the field under.'],
                 'visible_when' => SchemaBuilder::ref('FormFieldCondition') + ['description' => 'Show this question only when another answer matches; null means always.'],
-                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true],
+                'suggestions' => SchemaBuilder::ref('FormFieldSuggestions') + ['nullable' => true, 'description' => 'Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off.'],
                 'position' => self::int() + ['description' => 'New position in the form.'],
             ], []) + ['minProperties' => 1],
             // `prefill` is keyed by FIELD KEY, not by source: two fields may name

@@ -32127,6 +32127,7 @@ export interface components {
             section_key?: string;
             /** @description Show this question only when another answer matches; null means always. */
             visible_when?: components["schemas"]["FormFieldCondition"];
+            /** @description Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off. */
             suggestions?: components["schemas"]["FormFieldSuggestions"];
             /** @description Position in the form; omitted appends it at the end. */
             position?: number;
@@ -32187,6 +32188,7 @@ export interface components {
             section_key?: string;
             /** @description Show this question only when another answer matches; null means always. */
             visible_when?: components["schemas"]["FormFieldCondition"];
+            /** @description Suggested and quick answers for the guided way. Leave it out to keep what is set; null takes them off. */
             suggestions?: components["schemas"]["FormFieldSuggestions"];
             /** @description New position in the form. */
             position?: number;

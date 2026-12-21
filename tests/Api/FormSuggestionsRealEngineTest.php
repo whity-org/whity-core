@@ -77,7 +77,7 @@ final class FormSuggestionsRealEngineTest extends TestCase
         ] as [$key, $type, $required, $options, $when]) {
             $this->fields->create(self::TENANT, $this->formId, $key, $type, ['en' => ucfirst($key)], null, $required, $options, [], null, null, null, $when);
         }
-        $this->pdo->exec("UPDATE forms SET status = 'published', version = 3, open_to_members = 1, guided_fill = 'offered' WHERE id = {$this->formId}");
+        $this->pdo->exec("UPDATE forms SET status = 'published', version = 3, open_to_members = TRUE, guided_fill = 'offered' WHERE id = {$this->formId}");
     }
 
     protected function tearDown(): void
