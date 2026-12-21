@@ -5445,13 +5445,15 @@ final class CoreApiSchemas
                 'open_count' => self::int(),
                 'done_count' => self::int(),
                 'url' => self::str(),
+                'archived_at' => array_merge(self::str(), ['description' => 'When the board was archived. Only on an archived board.']),
             ], ['id', 'slug', 'name', 'url']),
             'TaskBoardsResponse' => self::dataEnvelope(self::object([
+                'archived_included' => array_merge(self::bool(), ['description' => 'Only when `include_archived=true` was asked for: whether archived boards are in the list. false when this Taskaat cannot list them yet.']),
                 'boards' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskBoardSummary']],
             ], ['boards'])),
             'TaskBoardResponse' => self::dataEnvelope(['$ref' => '#/components/schemas/TaskBoard']),
             'TaskBoard' => self::object([
-                'project' => self::object(['id' => self::str(), 'slug' => self::str(), 'prefix' => self::str(true), 'name' => self::str()], ['id', 'slug', 'name']),
+                'project' => self::object(['id' => self::str(), 'slug' => self::str(), 'prefix' => self::str(true), 'name' => self::str(), 'archived_at' => array_merge(self::str(), ['description' => 'When the board was archived. Only on an archived board.'])], ['id', 'slug', 'name']),
                 'columns' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'title' => self::str()], ['id', 'title'])],
                 'sections' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str()], ['id', 'name'])],
                 'labels' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'color' => self::str(true)], ['id', 'name'])],
@@ -5548,7 +5550,21 @@ final class CoreApiSchemas
                 'section' => array_merge(self::str(), ['description' => 'A section id on the destination board. Without it the task lands with no section.']),
                 'column' => ['type' => 'string', 'enum' => ['todo', 'doing']],
             ], ['board']),
-            'TaskActivityResponse' => self::dataEnvelope(['type' => 'object', 'additionalProperties' => true, 'description' => 'The task\'s activity thread as Taskaat returns it, newest first.']),
+            'TaskActivityEntry' => array_merge(self::object([
+                'id' => self::str(),
+                'type' => array_merge(self::str(), ['description' => 'What kind of entry it is, like `progress`, `question` or `result`. A comment is `progress`.']),
+                'body' => self::str(),
+                'actor' => array_merge(self::str(true), ['description' => 'The name of whoever wrote it.']),
+                'author_recorded' => array_merge(self::bool(), ['description' => 'false when the entry has no author of its own and `actor` is the one who opened its session. Absent when Taskaat answers without entry details.']),
+                'created_at' => array_merge(self::str(true), ['description' => 'When it was written. null when this Taskaat does not say; `session_opened_at` is then the nearest time known.']),
+                'session_id' => self::str(),
+                'session_opened_at' => self::str(true),
+                'session_state' => self::str(true),
+            ], ['id', 'type', 'body', 'actor', 'created_at']), ['additionalProperties' => true]),
+            'TaskActivityResponse' => self::dataEnvelope(array_merge(self::object([
+                'activity' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/TaskActivityEntry']],
+                'has_more' => array_merge(self::bool(), ['description' => 'Whether older entries were left out. The newest 100 are returned.']),
+            ], []), ['additionalProperties' => true, 'description' => 'The task\'s activity thread, newest first.'])),
             'TaskReviewRequest' => self::object([
                 'decision' => ['type' => 'string', 'enum' => ['accept', 'send_back']],
                 'note' => array_merge(self::str(), ['description' => 'Required to send back: what to change.']),
@@ -22267,8 +22283,12 @@ final class CoreApiSchemas
         return [
             self::permissionRoute('GET', '/api/tasks/boards', 'tasks:read', [
                 'summary' => 'List the boards (Taskaat projects)',
+                'description' => 'Archived boards are left out unless `include_archived=true`. Bring one back with `PATCH /api/v1/tasks/boards/{board}` and `archived: false`.',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
+                'parameters' => [
+                    self::queryParam('include_archived', 'string', '`true` lists archived boards too, each with `archived_at`.'),
+                ],
                 'responses' => [200 => self::jsonResponse('The boards', 'TaskBoardsResponse')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/boards', 'tasks:write', [

@@ -145839,6 +145839,18 @@
                 "tags": [
                     "tasks"
                 ],
+                "description": "Archived boards are left out unless `include_archived=true`. Bring one back with `PATCH /api/v1/tasks/boards/{board}` and `archived: false`.",
+                "parameters": [
+                    {
+                        "name": "include_archived",
+                        "in": "query",
+                        "required": false,
+                        "description": "`true` lists archived boards too, each with `archived_at`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "The boards",
@@ -226781,13 +226793,73 @@
                     "name"
                 ]
             },
+            "TaskActivityEntry": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "What kind of entry it is, like `progress`, `question` or `result`. A comment is `progress`."
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "actor": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The name of whoever wrote it."
+                    },
+                    "author_recorded": {
+                        "type": "boolean",
+                        "description": "false when the entry has no author of its own and `actor` is the one who opened its session. Absent when Taskaat answers without entry details."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When it was written. null when this Taskaat does not say; `session_opened_at` is then the nearest time known."
+                    },
+                    "session_id": {
+                        "type": "string"
+                    },
+                    "session_opened_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "session_state": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "type",
+                    "body",
+                    "actor",
+                    "created_at"
+                ],
+                "additionalProperties": true
+            },
             "TaskActivityResponse": {
                 "type": "object",
                 "properties": {
                     "data": {
                         "type": "object",
+                        "properties": {
+                            "activity": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/TaskActivityEntry"
+                                }
+                            },
+                            "has_more": {
+                                "type": "boolean",
+                                "description": "Whether older entries were left out. The newest 100 are returned."
+                            }
+                        },
                         "additionalProperties": true,
-                        "description": "The task's activity thread as Taskaat returns it, newest first."
+                        "description": "The task's activity thread, newest first."
                     }
                 },
                 "required": [
@@ -226864,6 +226936,10 @@
                             },
                             "name": {
                                 "type": "string"
+                            },
+                            "archived_at": {
+                                "type": "string",
+                                "description": "When the board was archived. Only on an archived board."
                             }
                         },
                         "required": [
@@ -227018,6 +227094,10 @@
                     },
                     "url": {
                         "type": "string"
+                    },
+                    "archived_at": {
+                        "type": "string",
+                        "description": "When the board was archived. Only on an archived board."
                     }
                 },
                 "required": [
@@ -227050,6 +227130,10 @@
                     "data": {
                         "type": "object",
                         "properties": {
+                            "archived_included": {
+                                "type": "boolean",
+                                "description": "Only when `include_archived=true` was asked for: whether archived boards are in the list. false when this Taskaat cannot list them yet."
+                            },
                             "boards": {
                                 "type": "array",
                                 "items": {

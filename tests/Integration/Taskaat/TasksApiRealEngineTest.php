@@ -328,8 +328,8 @@ final class TasksApiRealEngineTest extends TestCase
     }
 
     /**
-     * What Taskaat's get_task_activity really answers: text, never structuredContent. Written
-     * line by line as Taskaat's MCP server builds it (`# Agent sessions — <title>`, a `▸ Session`
+     * What get_task_activity answers without `format: json`, and all an older Taskaat can say.
+     * Written line by line as Taskaat's MCP server builds it (`# Agent sessions — <title>`, a `▸ Session`
      * line per session, newest first, then `  [type] body` per entry, oldest first).
      */
     private const ACTIVITY_TEXT = "# Agent sessions — Count the shelves\n"
@@ -338,6 +338,116 @@ final class TasksApiRealEngineTest extends TestCase
         . "  [question] Which shelf first?\n"
         . "\n▸ Session by Claude Code · complete · opened 2026-12-18T16:40:00+00:00\n"
         . "  [result] Shelves A to C done.\nShelf D still to count.";
+
+    /** An entry of the JSON answer, as Taskaat's task_activity.ts builds it. */
+    private const JSON_ENTRY = [
+        'id' => '7d0f6a52-1c1e-4a55-9a3b-0d6f0a7f1c11', 'type' => 'progress', 'body' => 'Counted twice.',
+        'actor' => 'Awss Haddad', 'author_recorded' => true, 'created_at' => '2026-12-21T08:30:00.5+00:00',
+        'session_id' => 's-1', 'session_opened_at' => '2026-12-20T09:15:02+00:00', 'session_state' => 'active',
+    ];
+
+    private const NO_FORMAT = 'Error: Error: Unknown argument(s) provided: format. Allowed arguments are: task_id, limit.';
+
+    /** @return list<array<mixed>> the arguments of every call to one tool, in order */
+    private function argumentsOf(string $tool): array
+    {
+        return array_values(array_map(
+            static fn (array $c): array => $c['arguments'],
+            array_filter($this->calls, static fn (array $c): bool => $c['name'] === $tool),
+        ));
+    }
+
+    public function testCommentsCarryEachEntrysOwnTimeAndAuthor(): void
+    {
+        $this->json('get_task_activity', ['sessions' => [], 'activity' => [self::JSON_ENTRY], 'has_more' => false]);
+        $response = $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame([['task_id' => 'BAKE-3', 'limit' => 100, 'format' => 'json']], $this->argumentsOf('get_task_activity'));
+        self::assertSame([self::JSON_ENTRY], self::body($response)['data']['activity']);
+    }
+
+    public function testAnOlderTaskaatThatRefusesTheFormatIsAskedOnceMoreWithoutIt(): void
+    {
+        $this->text('get_task_activity', self::NO_FORMAT, true);
+        $this->text('get_task_activity', self::ACTIVITY_TEXT);
+        $response = $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame([
+            ['task_id' => 'BAKE-3', 'limit' => 100, 'format' => 'json'],
+            ['task_id' => 'BAKE-3', 'limit' => 100],
+        ], $this->argumentsOf('get_task_activity'));
+        $first = self::body($response)['data']['activity'][0];
+        self::assertSame(['Which shelf first?', 'Amro Saleh', null], [$first['body'], $first['actor'], $first['created_at']]);
+    }
+
+    public function testOnlyARefusalOfTheFormatItselfIsAskedAgain(): void
+    {
+        // `format` among the allowed arguments is not a refusal of it.
+        $this->text('get_task_activity', 'Error: Unknown argument(s) provided: limit. Allowed arguments are: task_id, format.', true);
+        self::assertSame(422, $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertCount(1, $this->argumentsOf('get_task_activity'));
+
+        // Refused again without it: the answer is the refusal, not a third try.
+        $this->calls = [];
+        $this->text('get_task_activity', self::NO_FORMAT, true);
+        $this->text('get_task_activity', self::NO_FORMAT, true);
+        self::assertSame(422, $this->api->comments($this->request('GET', '/x'), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertCount(2, $this->argumentsOf('get_task_activity'));
+    }
+
+    public function testAddingACommentOnAnOlderTaskaatPostsItOnce(): void
+    {
+        $this->text('append_session_activity', 'Logged progress on "Count the shelves". Session state: active.');
+        $this->text('get_task_activity', self::NO_FORMAT, true);
+        $this->text('get_task_activity', self::ACTIVITY_TEXT);
+        $response = $this->api->addComment($this->request('POST', '/x', ['body' => 'Counted twice.']), ['task' => 'BAKE-3']);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertCount(3, self::body($response)['data']['activity']);
+        self::assertCount(1, $this->argumentsOf('append_session_activity'));
+        self::assertCount(2, $this->argumentsOf('get_task_activity'));
+    }
+
+    public function testARefusedCommentIsNeverPostedAgain(): void
+    {
+        $this->text('append_session_activity', 'Error: Unknown argument(s) provided: actor. Allowed arguments are: task_id, type, body.', true);
+        self::assertSame(501, $this->api->addComment($this->request('POST', '/x', ['body' => 'Counted twice.']), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertCount(1, $this->argumentsOf('append_session_activity'));
+    }
+
+    public function testArchivedBoardsAreListedOnlyWhenAskedFor(): void
+    {
+        $bakery = ['id' => 'p-1', 'slug' => 'bakery', 'prefix' => 'BAKE', 'name' => 'Bakery', 'open_count' => 2, 'done_count' => 5, 'url' => 'u'];
+        $old = ['id' => 'p-2', 'slug' => 'old', 'prefix' => 'OLD', 'name' => 'Old ovens', 'open_count' => 0, 'done_count' => 9, 'url' => 'u', 'archived_at' => '2026-12-20T10:00:00+00:00'];
+
+        foreach (['', '?include_archived=false'] as $query) {
+            $this->calls = [];
+            $this->json('list_boards', ['boards' => [$bakery]]);
+            $response = $this->api->boards($this->request('GET', '/api/tasks/boards' . $query));
+            self::assertSame(['boards' => [$bakery]], self::body($response)['data'], $query);
+            self::assertSame([[]], $this->argumentsOf('list_boards'), $query);
+        }
+
+        $this->calls = [];
+        $this->json('list_boards', ['boards' => [$bakery, $old]]);
+        $response = $this->api->boards($this->request('GET', '/api/tasks/boards?include_archived=true'));
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['archived_included' => true, 'boards' => [$bakery, $old]], self::body($response)['data']);
+        self::assertSame([['include_archived' => true]], $this->argumentsOf('list_boards'));
+    }
+
+    public function testAnOlderTaskaatStillListsTheBoardsInUse(): void
+    {
+        $this->text('list_boards', 'Error: Error: Unknown argument(s) provided: include_archived. Allowed arguments are: .', true);
+        $this->json('list_boards', ['boards' => []]);
+        $response = $this->api->boards($this->request('GET', '/api/tasks/boards?include_archived=true'));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['archived_included' => false, 'boards' => []], self::body($response)['data']);
+        self::assertSame([['include_archived' => true], []], $this->argumentsOf('list_boards'));
+    }
 
     public function testCommentsReadTaskaatsTextAnswerIntoTheActivityList(): void
     {

@@ -16,7 +16,7 @@ use Whity\Core\Tenant\TenantContext;
  * Tasks and Boards, read and written through the workspace's Taskaat (A10, T.2-T.4). Whity keeps
  * no copy: every call goes to Taskaat's record tools, which answer in JSON.
  *
- * - GET   /api/tasks/boards              the boards (Taskaat projects)
+ * - GET   /api/tasks/boards              the boards (Taskaat projects); include_archived=true: archived ones too
  * - POST  /api/tasks/boards              a new board (a Taskaat project): name, optional prefix
  * - GET   /api/tasks/boards/{board}      one board: columns, sections, labels, tasks
  * - PATCH /api/tasks/boards/{board}      rename a board, change its prefix, or archive it
@@ -60,9 +60,25 @@ final class TasksApiHandler
     /** @param array<string, string> $params */
     public function boards(Request $request, array $params = []): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => Response::json([
-            'data' => $this->client->callJson($tenantId, 'list_boards', []),
-        ]));
+        return $this->run($request, function (int $tenantId) use ($request): Response {
+            if ((self::query($request)['include_archived'] ?? '') !== 'true') {
+                return Response::json(['data' => $this->client->callJson($tenantId, 'list_boards', [])]);
+            }
+
+            $included = true;
+            try {
+                $data = $this->client->callJson($tenantId, 'list_boards', ['include_archived' => true]);
+            } catch (TaskaatException $e) {
+                if (!self::refusedArgument($e, 'include_archived')) {
+                    throw $e;
+                }
+                // An older Taskaat: the boards in use still show, and the app is told the rest is unknown.
+                $included = false;
+                $data = $this->client->callJson($tenantId, 'list_boards', []);
+            }
+
+            return Response::json(['data' => ['archived_included' => $included] + $data]);
+        });
     }
 
     /** @param array<string, string> $params */
@@ -826,14 +842,23 @@ final class TasksApiHandler
     }
 
     /**
-     * A task's activity thread. Taskaat answers `get_task_activity` in text today; a Taskaat that
-     * answers with JSON is passed on as it came.
+     * A task's activity thread, newest first. Taskaat answers `format: json` with every entry's own
+     * time and author, passed on as it came. A Taskaat from before that argument refuses it; it is
+     * asked once more without it, and its text is read instead (no time per entry there).
      *
      * @return array<string, mixed>
      */
     private function activity(int $tenantId, string $task): array
     {
-        $answer = $this->client->callJsonOrText($tenantId, 'get_task_activity', ['task_id' => $task, 'limit' => 100]);
+        $arguments = ['task_id' => $task, 'limit' => 100];
+        try {
+            $answer = $this->client->callJsonOrText($tenantId, 'get_task_activity', $arguments + ['format' => 'json']);
+        } catch (TaskaatException $e) {
+            if (!self::refusedArgument($e, 'format')) {
+                throw $e;
+            }
+            $answer = $this->client->callJsonOrText($tenantId, 'get_task_activity', $arguments);
+        }
         if ($answer['structured'] !== null) {
             return $answer['structured'];
         }
@@ -847,6 +872,17 @@ final class TasksApiHandler
         \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] get_task_activity answered in an unknown shape: ' . mb_substr($answer['text'], 0, 300));
 
         throw new TaskaatException('Taskaat answered in a way Whity cannot read yet. Open the task in Taskaat meanwhile.', 502);
+    }
+
+    /**
+     * Whether Taskaat refused a read because it does not know this argument yet: "Unknown
+     * argument(s) provided: format. Allowed arguments are: ...". Only the part before the allowed
+     * list counts. Only reads are asked again; a write never is.
+     */
+    private static function refusedArgument(TaskaatException $e, string $argument): bool
+    {
+        return preg_match('/^Unknown argument[^:]*:([^.]*)/i', $e->clientMessage, $m) === 1
+            && in_array($argument, array_map(trim(...), explode(',', $m[1])), true);
     }
 
     /**
