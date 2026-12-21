@@ -197921,7 +197921,8 @@
                             "reached",
                             "missed",
                             "dropped"
-                        ]
+                        ],
+                        "description": "Whether it was reached, missed or dropped."
                     },
                     "lesson": {
                         "type": "string",
@@ -198420,7 +198421,8 @@
                         "description": "One sentence, such as \"Ten paying companies by 31 March\"."
                     },
                     "reason": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Why it matters, in a line or two."
                     },
                     "level": {
                         "type": "string",
@@ -198428,7 +198430,8 @@
                             "workspace",
                             "branch",
                             "person"
-                        ]
+                        ],
+                        "description": "Whose goal it is: the whole company's (`workspace`), a branch's or a person's."
                     },
                     "branch_id": {
                         "type": "integer",
@@ -198452,11 +198455,13 @@
                     },
                     "period_from": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The first day of its period."
                     },
                     "period_to": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The last day of its period, by which it should be reached."
                     },
                     "progress_from": {
                         "type": "string",
@@ -198500,7 +198505,8 @@
                         "enum": [
                             "week",
                             "month"
-                        ]
+                        ],
+                        "description": "How often its owner is asked to check in; weekly by default."
                     }
                 },
                 "required": [
@@ -198515,32 +198521,39 @@
                 "type": "object",
                 "properties": {
                     "title": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The new sentence."
                     },
                     "reason": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Why it matters, in a line or two."
                     },
                     "owner_profile_id": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "The person who answers for it."
                     },
                     "parent_id": {
                         "type": "integer",
-                        "nullable": true
+                        "nullable": true,
+                        "description": "The open goal it supports; null for none."
                     },
                     "check_in_every": {
                         "type": "string",
                         "enum": [
                             "week",
                             "month"
-                        ]
+                        ],
+                        "description": "How often its owner is asked to check in."
                     },
                     "period_from": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The first day of its period. The change is kept in its history."
                     },
                     "period_to": {
                         "type": "string",
-                        "format": "date"
+                        "format": "date",
+                        "description": "The last day of its period. The change is kept in its history."
                     },
                     "start_value": {
                         "description": "A number, or a decimal as text such as \"312.500\".",

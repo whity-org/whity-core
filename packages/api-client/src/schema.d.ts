@@ -33273,7 +33273,10 @@ export interface components {
             today: string;
         };
         GoalCloseRequest: {
-            /** @enum {string} */
+            /**
+             * @description Whether it was reached, missed or dropped.
+             * @enum {string}
+             */
             result: "reached" | "missed" | "dropped";
             /** @description A line on what was learned. */
             lesson?: string;
@@ -33409,8 +33412,12 @@ export interface components {
         GoalRequest: {
             /** @description One sentence, such as "Ten paying companies by 31 March". */
             title: string;
+            /** @description Why it matters, in a line or two. */
             reason?: string;
-            /** @enum {string} */
+            /**
+             * @description Whose goal it is: the whole company's (`workspace`), a branch's or a person's.
+             * @enum {string}
+             */
             level: "workspace" | "branch" | "person";
             /** @description For a branch's goal. */
             branch_id?: number | null;
@@ -33420,9 +33427,15 @@ export interface components {
             owner_profile_id?: number | null;
             /** @description The open goal it supports. */
             parent_id?: number | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The first day of its period.
+             */
             period_from: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The last day of its period, by which it should be reached.
+             */
             period_to: string;
             /**
              * @description From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat.
@@ -33435,19 +33448,35 @@ export interface components {
             start_value?: number | string;
             /** @description A number, or a decimal as text such as "312.500". */
             target_value?: number | string;
-            /** @enum {string} */
+            /**
+             * @description How often its owner is asked to check in; weekly by default.
+             * @enum {string}
+             */
             check_in_every?: "week" | "month";
         };
         GoalUpdateRequest: {
+            /** @description The new sentence. */
             title?: string;
+            /** @description Why it matters, in a line or two. */
             reason?: string;
+            /** @description The person who answers for it. */
             owner_profile_id?: number;
+            /** @description The open goal it supports; null for none. */
             parent_id?: number | null;
-            /** @enum {string} */
+            /**
+             * @description How often its owner is asked to check in.
+             * @enum {string}
+             */
             check_in_every?: "week" | "month";
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The first day of its period. The change is kept in its history.
+             */
             period_from?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description The last day of its period. The change is kept in its history.
+             */
             period_to?: string;
             /** @description A number, or a decimal as text such as "312.500". */
             start_value?: number | string;
