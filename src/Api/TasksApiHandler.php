@@ -791,7 +791,7 @@ final class TasksApiHandler
         if ($result['isError']) {
             $text = trim((string) preg_replace('/^(Taskaat: )?Error:\s*/', '', $result['text']));
             if (preg_match('/^Unknown (tool|argument)/i', $text) === 1) {
-                error_log('[TasksApiHandler] ' . $tool . ' unavailable: ' . mb_substr($text, 0, 300));
+                \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] ' . $tool . ' unavailable: ' . mb_substr($text, 0, 300));
                 throw new TaskaatException($updateNeeded ?? 'Taskaat needs an update before this can be changed here. Change it in Taskaat meanwhile.', 501, TaskaatException::UPDATE_NEEDED);
             }
             throw new TaskaatException($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
