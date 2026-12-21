@@ -620,7 +620,7 @@ bands of its own, numbered within the cover. `theme.grid` draws tables, facts, t
 decision block and the place to sign as bordered cells. A long row breaks between its lines, a
 question's row stays with the start of its answer, and a table's heading prints
 again on the next page. The serif face is Liberation Serif from the image's
-`/app/fonts`. A service older than the app answers 400 for these, so update
+`/app/fonts`. A service older than the app answers 422 for these, so update
 Whity Render before the theme uses them.
 
 `render-service/scripts/generate-flow-form-fixture.js` builds a document using
