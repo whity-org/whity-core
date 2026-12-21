@@ -268,6 +268,8 @@ final class RegistrationsApiRealEngineTest extends TestCase
     public function testADecisionNamesTheWorkspaceAndTheOwner(): void
     {
         foreach (['approve' => 'registration.approved', 'reject' => 'registration.rejected'] as $verb => $event) {
+            // Each decision on a fresh database and an unlocked tenant context.
+            TenantContext::reset();
             $this->pdo = $this->makeSchema();
             RoleChecker::clearCache();
             $hooks = new HookManager();
