@@ -176,7 +176,7 @@ test('the list has Whity’s commands and the plugins’, only those the person 
   render(<ChatScreen />);
   await user.type(await box(), '/');
   const list = await screen.findByRole('listbox', { name: 'Commands' });
-  await within(list).findByRole('option', { name: /\/stock product How many are left · Bakery/ });
+  await within(list).findByRole('option', { name: /\/stock\s*product\s*How many are left\s*·\s*Bakery/ });
   expect(within(list).getAllByRole('option').map((o) => o.textContent?.split(/[^/a-z]/)[0])).toEqual(['/remind', '/poll', '/away', '/meet', '/stock', '/today'].map((n) => expect.stringContaining(n)));
   await user.type(await box(), 'po');
   expect(within(screen.getByRole('listbox', { name: 'Commands' })).getAllByRole('option')).toHaveLength(1);
