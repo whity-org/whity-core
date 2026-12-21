@@ -1276,10 +1276,20 @@
   }
 
   function applyRunningFurniture(pages, sectionMarks) {
-    // A cover carries no bands and is not counted: the pages after it number
+    // A cover carries no bands but its own (`coverHeader`, `coverFooter`) and is
+    // not counted: the pages after it number
     // from 1, and fromPage counts from there too.
     var cover = Math.min(doc.coverPages || 0, pages.length);
     var total = pages.length - cover;
+    for (var c = 0; c < cover; c += 1) {
+      var count = { page: c + 1, pages: cover };
+      if (doc.coverHeader) {
+        pages[c].el.appendChild(runningBand(doc.coverHeader, 'flow-running-header', count).el);
+      }
+      if (doc.coverFooter) {
+        pages[c].el.appendChild(runningBand(doc.coverFooter, 'flow-running-footer', count).el);
+      }
+    }
     for (var i = cover; i < pages.length; i += 1) {
       var pageNumber = i + 1 - cover;
       var section = sectionForPage(i + 1, sectionMarks, null);

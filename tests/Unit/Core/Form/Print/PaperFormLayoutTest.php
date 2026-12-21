@@ -282,9 +282,9 @@ final class PaperFormLayoutTest extends TestCase
         self::assertStringNotContainsString('Emad Nasser', (string) json_encode($done), 'the paper has no list of approvals');
     }
 
-    public function testTheCertificateKeepsItsOwnMargins(): void
+    public function testACertificateWithoutTheOfficialHeaderKeepsItsOwnMargins(): void
     {
-        $payload = $this->build([self::field('name', 'text', 'Company name')], [], [], [
+        $payload = $this->build([self::field('name', 'text', 'Company name')], [], ['header' => 'letterhead'], [
             'certificate' => ['title' => ['en' => 'Certificate']],
             'decision' => ['status' => 'approved', 'decidedAt' => '2026-11-12', 'approvals' => []],
         ]);

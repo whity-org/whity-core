@@ -110,7 +110,7 @@ const MAX_MATH_LENGTH = 2000;
  * of a document's look is the register's and is not the caller's to change,
  * so the greys and rules (ink, muted, line, tint) are no longer accepted.
  */
-const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor'];
+const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid'];
 /** WHIT-1708: a form printed like its paper original, in serif with styled answers. */
 const FACES = ['sans', 'serif'];
 const ANSWER_STYLES = ['plain', 'italic'];
@@ -799,9 +799,9 @@ function validateFlowPayload(payload) {
         }
         continue;
       }
-      if (key === 'largePrint') {
+      if (key === 'largePrint' || key === 'grid') {
         if (typeof value !== 'boolean') {
-          return '"theme.largePrint" must be true or false';
+          return `"theme.${key}" must be true or false`;
         }
         continue;
       }
@@ -851,6 +851,18 @@ function validateFlowPayload(payload) {
     if (n > 0 && !content.some((b) => isPlainObject(b) && b.type === 'pageBreak')) {
       return '"coverPages" needs a pageBreak after the cover';
     }
+  }
+
+  // A cover may have an official form's bands of its own (WHIT-1708), numbered
+  // within the cover. Without them it carries none, as above.
+  for (const [name, band] of [['coverHeader', 'header'], ['coverFooter', 'footer']]) {
+    const spec = payload[name];
+    if (spec === undefined) continue;
+    if (!isPlainObject(spec) || spec.layout !== BAND_LAYOUT) {
+      return `"${name}" must be an "${BAND_LAYOUT}" band`;
+    }
+    const err = validateRunning(spec, band);
+    if (err) return err.replace(`"${band}`, `"${name}`);
   }
 
   // Its own top and bottom margins: a cover carries no bands, so it doesn't
@@ -1030,6 +1042,8 @@ function normaliseFlowDocument(payload) {
     title: typeof payload.title === 'string' ? payload.title : '',
     frontMatter,
     coverPages: Number.isInteger(payload.coverPages) ? Math.min(MAX_COVER_PAGES, Math.max(0, payload.coverPages)) : 0,
+    coverHeader: payload.coverPages > 0 && isPlainObject(payload.coverHeader) ? normaliseRunning(payload.coverHeader) : null,
+    coverFooter: payload.coverPages > 0 && isPlainObject(payload.coverFooter) ? normaliseRunning(payload.coverFooter) : null,
     coverMargin: payload.coverPages > 0 && isPlainObject(payload.coverMargin)
       ? { top: payload.coverMargin.topMm, bottom: payload.coverMargin.bottomMm }
       : null,
@@ -1055,6 +1069,9 @@ function normaliseTheme(theme) {
   }
   if (theme.largePrint === true) {
     out.largePrint = true;
+  }
+  if (theme.grid === true) {
+    out.grid = true;
   }
   if (theme.face === 'serif') {
     out.face = 'serif';

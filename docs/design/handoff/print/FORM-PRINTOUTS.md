@@ -43,7 +43,7 @@ Some offices accept a printout only when it looks like their approved form. Thes
 | `answerColor`, `fillColor` | `#rrggbb` | The answers, and the label cells |
 | `department` | `{en, ar}`, up to 160 each | Under the logo |
 | `stamp`, `logo` | one image each, as a mark | The approved document stamp, for the forms that switch it on; a logo for printed forms |
-| `prints` | `{"form:<form key>": {committee, approvalLabel, control, stamp}}` | What belongs to one controlled document: the committee and the name of its approval number, up to 3 control lines of 80 (code and revision, reference, date) and `stamp: true`. Nothing carries over: a form the theme says nothing about prints none of them |
+| `prints` | `{"form:<form key>": {committee, approvalLabel, control, stamp}}`, and `certificate` or `template:<id>` with `{control, stamp}` | What belongs to one controlled document: up to 3 control lines of 80 (code and revision, reference, date) and `stamp: true`, and for a form the committee and the name of its approval number. Nothing carries over: a document the theme says nothing about prints none of them |
 
 A paper form carries nothing its original doesn't, apart from the QR code: no byline, no decision line or block, no list of approvals, no "Confirmed in Whity". The reviewers' answers go in the committee's tables. A route with no stage that records a decision shows it only as the approval number in the office box.
 
@@ -52,6 +52,8 @@ When the online form asks in friendlier words than the paper, a question's `vali
 With `empty: printAll` a paper form also prints the questions that were never asked, with empty cells, as the paper one does.
 
 `footer.qrEveryPage` prints a QR code beside the stamp. On the final document of a route it opens the public verification page, which names nobody and shows no answer. On any other printout it opens `/forms/responses/<id>`, which asks for a sign-in and shows the response only to its sender and to the people who may read responses.
+
+**The same page for everything.** With `header: official` the frame (names, logo, department and rule at the top; marks, control lines, code, stamp and page number at the bottom; the typeface, a boxed title and bordered grey and white cells) is on everything the theme prints: the approval certificate, the editor's documents (letters, invoices, issued copies) and screen prints. An issued document's code moves from the end of the document to the footer. Address and tax lines from the letterhead print under the title, the reference and date in a row of cells. Three kinds keep their own look: paper narrower than 180 mm (receipts, A5), documents whose letterhead is turned off, and label sheets. A plugin's own PDFs are laid out by the plugin. A published template keeps the theme it was published with, so publish it again to change its page.
 
 Whity Render has to be the same version or newer: an older one refuses these blocks.
 

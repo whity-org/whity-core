@@ -103,7 +103,7 @@ function validatePaperBlock(block, i) {
   const at = `content[${i}]`;
   switch (block.type) {
     case 'formNote':
-      return text(block.text) ? null : `"${at}.text" must be a string`;
+      return text(block.text) && flag(block.centred) ? null : `"${at}" must be {text, centred?}`;
     case 'officeBox':
       if (!optional(block.committee, 300) || !text(block.label, 60) || !Array.isArray(block.rows)
         || block.rows.length === 0 || block.rows.length > MAX_OFFICE_ROWS
@@ -234,7 +234,7 @@ function breaking(cells) {
 function renderPaperBlock(block, direction) {
   switch (block.type) {
     case 'formNote':
-      return `<div class="ff pf-note" data-flow-unit="formNote" data-keep-together="1">${t(block.text, direction)}</div>`;
+      return `<div class="ff pf-note${block.centred ? ' pf-note-mid' : ''}" data-flow-unit="formNote" data-keep-together="1">${t(block.text, direction)}</div>`;
     case 'officeBox': {
       const rows = block.rows.map((r) => `<div class="pf-ob-l"><div>${t(r.label, direction)}</div>${r.hint ? `<div>${t(r.hint, direction)}</div>` : ''}</div>`
         + `<div class="pf-ob-v"><div>${t(r.value, direction)}</div></div>`).join('');

@@ -103,3 +103,49 @@ html {
 .pf-fqr svg { width: 15.5mm; height: 15.5mm; display: block; margin: 0 auto 1.5mm; shape-rendering: crispEdges; }
 .pf-fqr span { display: block; white-space: nowrap; }
 .pf-ft-page { text-align: center; font-size: 10pt; line-height: 1.2; }
+
+.pf-note.pf-note-mid { text-align: center; margin: -1.6mm 0 3mm; }
+
+/* ---- Documents that are no form, in the same frame (`theme.grid`): their
+ * tables, facts, certificate and place to sign as grey and white cells ---- */
+.flow-grid .pf-row + :not(.pf-row) { margin-top: 3mm; }
+.flow-grid .flow-table table { font-size: 10pt; line-height: 1.25; }
+.flow-grid .flow-table th, .flow-grid .flow-table td { border: 1px solid var(--pf-line); padding: 1mm 1.9mm; }
+.flow-grid .flow-table th { background: var(--pf-fill); }
+.flow-grid .flow-table td { height: 6.4mm; }
+.flow-grid .flow-panel { border: 1px solid var(--pf-line); border-radius: 0; }
+.flow-grid .flow-facts { border: 1px solid var(--pf-line); border-radius: 0; }
+.flow-grid .flow-fact { padding: 0; border-inline-start-color: var(--pf-line); border-inline-start-width: 1px; }
+.flow-grid .flow-fact:first-child { border-inline-start: 0; }
+.flow-grid .flow-fact-label { background: var(--pf-fill); color: var(--flow-ink); font-weight: 600; font-size: 10pt; padding: .8mm 1.9mm; border-bottom: 1px solid var(--pf-line); }
+.flow-grid .flow-fact-value { font-size: 10.5pt; font-weight: 400; padding: .8mm 1.9mm; }
+.flow-grid .ff-dec { border: 1px solid var(--pf-line); border-radius: 0; padding: 0; gap: 0; grid-template-columns: 1fr 36mm; margin: 3mm 0; }
+.flow-grid .ff-dec.ff-dec-noqr { grid-template-columns: 1fr; }
+.flow-grid .ff-big { font-size: 13pt; background: var(--pf-fill); padding: 1.2mm 1.9mm; color: var(--flow-ink); }
+.flow-grid .ff-big .ff-mark { width: 4mm; height: 4mm; }
+.flow-grid .ff-dec dl { margin: 0; gap: 0; font-size: 10.5pt; line-height: 1.25; grid-template-columns: fit-content(42%) 1fr; }
+.flow-grid .ff-dec dt, .flow-grid .ff-dec dd { border-top: 1px solid var(--pf-line); padding: 1.1mm 1.9mm; }
+.flow-grid .ff-dec dt { background: var(--pf-fill); color: var(--flow-ink); font-weight: 600; border-inline-end: 1px solid var(--pf-line); }
+.flow-grid .ff-dec dd { color: var(--pf-answer); overflow-wrap: anywhere; }
+.flow-answers-italic.flow-grid .ff-dec dd { font-style: italic; }
+.flow-grid .ff-dec dd.ff-mono { font-family: inherit; font-size: inherit; }
+.flow-grid .ff-dec-qr { border-inline-start: 1px solid var(--pf-line); padding: 3mm 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.flow-grid .ff-qrl { color: var(--flow-ink); }
+.flow-grid .ff-sub { background: var(--pf-fill); border: 1px solid var(--pf-line); font-size: 10.5pt; padding: 1mm 1.9mm; margin: 0; }
+.flow-grid .ff-approvals { margin: 0 0 3mm; }
+.flow-grid .ff-appr { border: 1px solid var(--pf-line); border-top: 0; gap: 0; padding: 0; grid-template-columns: 28mm 1fr 40mm; font-size: 10pt; line-height: 1.25; align-items: stretch; }
+.flow-grid .ff-appr > * { padding: 1mm 1.9mm; color: var(--flow-ink); white-space: normal; text-align: start; }
+.flow-grid .ff-appr > .ff-when { font-size: inherit; }
+.flow-grid .ff-appr > * + * { border-inline-start: 1px solid var(--pf-line); }
+.flow-grid .ff-hands { gap: 0; border: 1px solid var(--pf-line); }
+.flow-grid .ff-hand { padding: 1.4mm 1.9mm; font-size: 10pt; }
+.flow-grid .ff-hand + .ff-hand { border-inline-start: 1px solid var(--pf-line); }
+.flow-grid .ff-hand em, .flow-grid .ff-hand-lines span { color: var(--flow-ink); }
+.ff-tight.pf-row .pf-c { padding-block: .5mm; }
+.flow-grid .ff-tight.ff-title-boxed { margin-block: 1mm 2mm; padding: 1mm; }
+.flow-grid .ff-tight.ff-title-boxed h1 { font-size: 15pt; }
+.flow-grid .ff-tight.ff-dec { padding: 0; margin: 2mm 0; line-height: 1.2; }
+.flow-grid .ff-tight.ff-dec dl { margin: 0; gap: 0; font-size: 9pt; }
+.flow-grid .ff-tight.ff-dec dt, .flow-grid .ff-tight.ff-dec dd { padding-block: .5mm; }
+.flow-grid .ff-tight .ff-appr { font-size: 9pt; padding: 0; }
+.flow-grid .ff-tight .ff-appr > * { padding-block: .5mm; }

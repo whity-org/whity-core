@@ -177,7 +177,7 @@ export function withFormPart(tokens: ThemeTokens, key: string, value: unknown): 
   return { ...tokens, form };
 }
 
-/** Set one form's own part (`print` is `form:<key>`); a form with none left is taken away. */
+/** Set one document's own part (`print` is its key in `form.prints`); one with none left is taken away. */
 export function withPrintPart(tokens: ThemeTokens, print: string, key: keyof PrintOwn, value: unknown): ThemeTokens {
   const prints = { ...(tokens.form?.prints ?? {}) };
   const own: Record<string, unknown> = { ...prints[print] };

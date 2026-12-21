@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Form\Print;
 
+use Whity\Core\Document\Theme\OfficialFrame;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
 
@@ -70,6 +71,7 @@ final class FormPrintout
      *   names?: callable(string, int): ?string,
      *   timezone?: ?string,
      *   certificate?: ?array<string, mixed>,
+     *   certificateStyle?: array<string, mixed>,
      * } $in `certificate`: the route's certificate options; when given and the
      *        response is approved, a certificate page prints in front
      *        ({@see ApprovalCertificate}); `link`: where the small QR points when
@@ -155,6 +157,7 @@ final class FormPrintout
         }
 
         $cover = [];
+        $framed = OfficialFrame::applies($this->style);
         if (is_array($in['certificate'] ?? null) && $decision !== null) {
             $cover = (new ApprovalCertificate())->build([
                 'config' => $in['certificate'],
@@ -166,6 +169,8 @@ final class FormPrintout
                 'submittedBy' => $in['submission']['submittedBy'] ?? null,
                 'decision' => $decision,
                 'verify' => $verify,
+                'frame' => $framed,
+                'boxed' => $boxed,
             ], $t, fn (array $field, mixed $answer): string => $this->line($field, $answer));
         }
         if ($cover !== []) {
@@ -177,7 +182,14 @@ final class FormPrintout
         $payload = $this->page($content, $title, $reference, $workspace, $in['theme'] ?? [], $in['marks'] ?? [], $verify, $in['link'] ?? null);
         if ($cover !== []) {
             $payload['coverPages'] = 1;
-            if ($payload['page']['margin']['topMm'] !== 22) {
+            if ($framed) {
+                // The frame on the certificate as well, with its own control
+                // lines and stamp, never the form's. Its code is on the page.
+                $own = $in['certificateStyle'] ?? ['control' => [], 'stamp' => null] + $this->style;
+                $payload['coverHeader'] = OfficialFrame::header($own, $workspace, $t);
+                $payload['coverFooter'] = OfficialFrame::footer(['marks' => $in['marks'] ?? []] + $own, $t);
+                $payload['theme'] = ($payload['theme'] ?? []) + ['grid' => true];
+            } elseif ($payload['page']['margin']['bottomMm'] !== 22) {
                 // No bands on the certificate, so it keeps its own margins.
                 $payload['coverMargin'] = ['topMm' => 22, 'bottomMm' => 22];
             }
@@ -250,11 +262,13 @@ final class FormPrintout
         $officialHeader = $this->style['header'] === 'official';
         $officialFooter = $officialHeader || $this->style['control'] !== [] || $this->style['stamp'] !== null;
         if ($officialHeader) {
-            $header = $this->officialHeader($workspace);
+            $header = OfficialFrame::header($this->style, $workspace, $this->t);
         }
         $running = ['start' => $this->style['pageNumbers'] === 'short' ? str_replace($pageOf, '{{page}}-{{pages}}', $start) : $start] + ($end !== [] ? ['end' => $end] : []);
         if ($officialFooter) {
-            $running = $this->officialFooter($marks, $pageOf, $qr, $verify !== null);
+            $running = OfficialFrame::footer(['marks' => $marks] + $this->style, $this->t, $qr !== null && $qr !== ''
+                ? ['value' => $qr, 'caption' => $this->t->get($verify !== null ? 'scanToVerify' : 'scanToOpen')]
+                : null);
         }
         $side = $this->style['questions'] === 'paper' ? 20 : 16;
 
@@ -280,12 +294,7 @@ final class FormPrintout
         }
         // WHIT-1708: sent only when set, so an older Whity Render keeps
         // printing every theme that uses none of them.
-        $paper = array_filter([
-            'face' => $this->style['font'] === 'serif' ? 'serif' : null,
-            'answerStyle' => $this->style['answerStyle'] === 'italic' ? 'italic' : null,
-            'answerColor' => $this->style['answerColor'],
-            'fillColor' => $this->style['fillColor'],
-        ], static fn (?string $v): bool => $v !== null);
+        $paper = OfficialFrame::theme($this->style);
         if ($paper !== []) {
             $payload['theme'] = ($payload['theme'] ?? []) + $paper;
         }
@@ -317,52 +326,6 @@ final class FormPrintout
         }
 
         return ['type' => 'letterhead', 'start' => $start, 'end' => ['lines' => $lines === [] ? [] : [implode(' · ', array_slice($lines, 0, 3))]]];
-    }
-
-    /**
-     * The header of an official form (WHIT-1708), on every page: the name in
-     * this printout's language where its text starts, the logo in the middle
-     * with the department under it, and the name in the other language.
-     *
-     * @param array<string, mixed> $workspace
-     * @return array<string, mixed>
-     */
-    private function officialHeader(array $workspace): array
-    {
-        $names = [(string) $workspace['name'], trim((string) ($workspace['nameAr'] ?? ''))];
-        if ($this->t->lang === 'ar' && $names[1] !== '') {
-            $names = array_reverse($names);
-        }
-        $header = ['layout' => 'official', 'startName' => $names[0], 'endName' => $names[1], 'department' => $this->t->pick($this->style['department'])];
-        $logo = $this->style['logo']['src'] ?? $workspace['logo'] ?? null;
-        if ($logo !== null) {
-            $header['logo'] = ['src' => $logo, 'alt' => ($this->style['logo']['alt'] ?? '') ?: (string) $workspace['name']];
-        }
-
-        return $header;
-    }
-
-    /**
-     * Its footer: the marks, the document control lines, the QR code, the
-     * stamp, and the page number in the middle under them.
-     *
-     * @param list<array{src: string, alt?: string}> $marks
-     * @return array<string, mixed>
-     */
-    private function officialFooter(array $marks, string $pageOf, ?string $qr, bool $verifies): array
-    {
-        $footer = ['layout' => 'official', 'lines' => $this->style['control'], 'page' => $this->style['pageNumbers'] === 'short' ? '{{page}}-{{pages}}' : $pageOf];
-        if ($this->style['footer']['marks'] && $marks !== []) {
-            $footer['marks'] = array_map(static fn (array $m): array => ['src' => $m['src'], 'alt' => (string) ($m['alt'] ?? '')], array_slice($marks, 0, 3));
-        }
-        if ($qr !== null && $qr !== '') {
-            $footer['qr'] = ['value' => $qr, 'caption' => $this->t->get($verifies ? 'scanToVerify' : 'scanToOpen')];
-        }
-        if ($this->style['stamp'] !== null) {
-            $footer['stamp'] = $this->style['stamp'];
-        }
-
-        return $footer;
     }
 
     /**
