@@ -22330,10 +22330,11 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/tasks', 'tasks:write', [
                 'summary' => 'Create a task on a board',
+                'description' => 'Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task\'s short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created.',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskCreateRequest',
-                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 422 => self::errorResponse('A missing title or board, or someone outside the workspace')] + $taskaat + self::authErrors(),
+                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/{task}', 'tasks:read', [
                 'summary' => 'Read a task with its check, evidence and review',

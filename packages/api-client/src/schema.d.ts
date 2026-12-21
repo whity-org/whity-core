@@ -20568,7 +20568,10 @@ export interface paths {
         /** List tasks: mine, assigned by me, agents' or all */
         get: operations["get_api_v1_tasks"];
         put?: never;
-        /** Create a task on a board */
+        /**
+         * Create a task on a board
+         * @description Taskaat refuses a task whose title matches an open task on the same board. That answers 409 with code `task_duplicate` and, when Taskaat names it, the open task's short id in `details.existing_task` (readable at `GET /api/v1/tasks/{task}`); nothing is created.
+         */
         post: operations["post_api_v1_tasks"];
         delete?: never;
         options?: never;
@@ -153573,7 +153576,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not found */
+            /** @description No such board */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -153591,7 +153594,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The workspace is not connected to Taskaat, or the connection lapsed */
+            /** @description The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -153600,7 +153603,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A missing title or board, or someone outside the workspace */
+            /** @description A missing title or board, someone outside the workspace, or Taskaat's reason */
             422: {
                 headers: {
                     [name: string]: unknown;
