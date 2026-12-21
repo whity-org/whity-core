@@ -33,6 +33,8 @@ export interface FormSettings {
   /** WHIT-1017: when the reference is given. */
   reference_assign: "submit" | "approval"
   sections: FormSectionDef[]
+  /** WHIT-1713: the workspace's own words in the approval email. */
+  approved_email: LocalizedMap
 }
 
 export function FormSettingsTab({
@@ -50,6 +52,7 @@ export function FormSettingsTab({
   onUploadBanner,
   finalTemplates,
   onFinalDocument,
+  onSentBackEmail,
   documentFit,
 }: {
   form: FormRow
@@ -74,6 +77,8 @@ export function FormSettingsTab({
   onFinalDocument?: (changes: { final_template_id?: number | null; final_document_to_applicant?: boolean }) => void
   /** How the chosen template and the form fit, and making a template from the form. */
   documentFit?: ReactNode
+  /** WHIT-1713: whether a send-back is emailed to the person who sent it. */
+  onSentBackEmail?: (on: boolean) => void
 }) {
   const t = useTranslation("forms")
   const { enabled, setEnabled } = useFormLanguages()
@@ -400,6 +405,55 @@ export function FormSettingsTab({
                   {t("builder.settings.final.applicant.body", "They find it in My submissions once it is made.")}
                 </p>
               </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {form.sent_back_email !== undefined && onSentBackEmail !== undefined && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("builder.settings.emails", "Emails to the person who sent it")}</CardTitle>
+            <CardDescription>
+              {t("builder.settings.emails.body", "For people who sign in to send this form. They go out in this workspace's name and language.")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="form-sent-back-email"
+                  checked={form.sent_back_email}
+                  disabled={readOnly || publicBusy}
+                  onCheckedChange={onSentBackEmail}
+                />
+                <label htmlFor="form-sent-back-email" className="text-sm font-medium">
+                  {t("builder.settings.emails.sentBack", "Email them when it is sent back for changes")}
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t("builder.settings.emails.sentBack.body", "The email carries the note and a link that opens the form to change it. It doesn't name who wrote the note.")}
+              </p>
+            </div>
+            <BilingualField
+              id="form-approved-email"
+              label={t("builder.settings.emails.approved", "What the approval email says")}
+              description={t(
+                "builder.settings.emails.approved.body",
+                "Optional, for example that it is ready to collect and where. Leave it empty for the standard sentence. A blank line starts a new paragraph."
+              )}
+              value={settings.approved_email}
+              onChange={(approved_email) => onChange({ ...settings, approved_email })}
+              disabled={readOnly}
+              rows={4}
+              maxLength={2000}
+            />
+            {form.final_document_to_applicant !== undefined && (
+              <p className="text-xs text-muted-foreground">
+                {form.final_document_to_applicant
+                  ? t("builder.settings.emails.attached", "The final document is attached to the approval email when there is one. To keep it in the office, turn off “The person who sent it can open the final document” above.")
+                  : t("builder.settings.emails.notAttached", "The approval email has no document attached, because the person who sent it can't open the final document.")}
+              </p>
             )}
           </CardContent>
         </Card>

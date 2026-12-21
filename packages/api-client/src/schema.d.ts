@@ -32137,6 +32137,11 @@ export interface components {
             public_requires_sign_in?: boolean;
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
+            sent_back_email?: boolean;
+            approved_email?: {
+                ar?: string;
+                en?: string;
+            } | null;
             document_left_out?: string[];
             /** @enum {string|null} */
             guided_fill?: "off" | "offered" | "test" | null;
@@ -32831,6 +32836,13 @@ export interface components {
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
+            sent_back_email?: boolean;
+            /** @description The workspace's own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence. */
+            approved_email?: {
+                ar?: string;
+                en?: string;
+            } | null;
             /** @description Questions, by key, accepted as staying out of the final document. Emptied when the template changes. */
             document_left_out?: string[];
             /**

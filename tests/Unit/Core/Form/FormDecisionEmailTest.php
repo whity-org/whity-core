@@ -127,6 +127,50 @@ final class FormDecisionEmailTest extends TestCase
         self::assertSame('%PDF-1.7 approval', $mail->attachments[0]->content);
     }
 
+    /** WHIT-1713: the workspace's own words, and no document when the form keeps it in the office. */
+    public function testAnApprovalCanSayTheWorkspacesOwnWordsWithNoFile(): void
+    {
+        $this->pdo->exec("UPDATE forms SET final_document_to_applicant = FALSE, approved_email = '{\"en\":\"It is ready to collect.\\n\\nRoom 12, 9:00 to 14:00.\",\"ar\":\"\\u062c\\u0627\\u0647\\u0632\"}'");
+        $submission = (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $this->formId, 1, $this->profileId, null, [], 'R-7');
+        $this->pdo->exec("INSERT INTO documents (tenant_id, template_name, title, created_by, created_at) VALUES (1, 'Approval', 'Approval', NULL, CURRENT_TIMESTAMP)");
+        $documentId = (int) $this->pdo->lastInsertId();
+        $stored = $this->store->put(self::TENANT, $documentId, '%PDF-1.7 approval', 'application/pdf');
+        $artifactId = (new DocumentArtifactRepository($this->pdo))->create(self::TENANT, [
+            'document_id' => $documentId,
+            'storage_key' => $stored->storageKey,
+            'content_type' => 'application/pdf',
+            'byte_size' => $stored->byteSize,
+            'checksum_sha256' => $stored->checksumSha256,
+        ]);
+
+        self::assertTrue($this->email->onFinalised([
+            'tenant_id' => self::TENANT, 'document_id' => $documentId, 'artifact_id' => $artifactId,
+            'route_id' => 0, 'subject_type' => FormSubmissionRouteSubject::TYPE, 'subject_id' => $submission,
+        ]));
+
+        $mail = $this->sent[0];
+        self::assertSame([], $mail->attachments);
+        self::assertStringContainsString('Hello Ahmad Khalil,', $mail->textBody);
+        self::assertStringContainsString('It is ready to collect.', $mail->textBody);
+        self::assertStringContainsString('Room 12, 9:00 to 14:00.', $mail->textBody);
+        self::assertStringContainsString('Reference: R-7', $mail->textBody);
+        self::assertStringNotContainsString('decided on your', $mail->textBody);
+        self::assertStringNotContainsString('Download', $mail->textBody);
+        self::assertStringNotContainsString('attached', $mail->textBody);
+    }
+
+    public function testTheWorkspacesWordsAreOnlyForAnApproval(): void
+    {
+        $this->pdo->exec("UPDATE forms SET approved_email = '{\"en\":\"It is ready to collect.\"}'");
+        $submission = (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $this->formId, 1, $this->profileId, null, []);
+        self::assertTrue($this->email->onCompleted([
+            'tenant_id' => self::TENANT, 'route_id' => 0, 'outcome' => 'rejected',
+            'subject_type' => FormSubmissionRouteSubject::TYPE, 'subject_id' => $submission,
+        ]));
+        self::assertStringNotContainsString('ready to collect', $this->sent[0]->textBody);
+        self::assertStringContainsString('decided on your', $this->sent[0]->textBody);
+    }
+
     public function testANotApprovedRouteSendsOnCompletionWithNoFile(): void
     {
         $submission = (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $this->formId, 1, $this->profileId, null, []);

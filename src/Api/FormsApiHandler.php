@@ -74,6 +74,8 @@ use Whity\Storage\StorageDriverInterface;
 final class FormsApiHandler
 {
     /** What a button or a step title can sensibly say, in characters. */
+    /** The workspace's own words in the approval email (WHIT-1713), in each language. */
+    private const APPROVED_EMAIL_MAX = 2000;
     private const SUBMIT_LABEL_MAX = 200;
 
     /** The heading a person filling in the form reads (WHIT-944). */
@@ -387,6 +389,17 @@ final class FormsApiHandler
                     return Response::error('final_document_to_applicant must be true or false', 422);
                 }
                 $changes['final_document_to_applicant'] = $body['final_document_to_applicant'];
+            }
+
+            // WHIT-1713: what the form writes to the person who sent it.
+            if (array_key_exists('sent_back_email', $body)) {
+                if (!is_bool($body['sent_back_email'])) {
+                    return Response::error('sent_back_email must be true or false', 422);
+                }
+                $changes['sent_back_email'] = $body['sent_back_email'];
+            }
+            if (array_key_exists('approved_email', $body)) {
+                $changes['approved_email'] = LocalizedText::optionalLabel($body['approved_email'], 'approved_email', self::APPROVED_EMAIL_MAX);
             }
 
             // WHIT-1707: the guided way on this form. People already given a version
