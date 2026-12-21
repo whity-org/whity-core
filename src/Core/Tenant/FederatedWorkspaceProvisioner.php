@@ -7,6 +7,7 @@ namespace Whity\Core\Tenant;
 use PDO;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\FederatedProviderContext;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Sdk\Hooks\Events;
@@ -281,7 +282,7 @@ final class FederatedWorkspaceProvisioner
                 'details'      => $details,
             ]);
         } catch (\Throwable $e) {
-            error_log('[sso-workspace] workspace.self_provisioned listeners failed for tenant ' . $tenantId . ': ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[sso-workspace] workspace.self_provisioned listeners failed for tenant ' . $tenantId, $e);
         }
     }
 
