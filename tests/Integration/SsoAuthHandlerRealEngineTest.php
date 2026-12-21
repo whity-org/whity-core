@@ -1137,7 +1137,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     /** A handler with the email-domain policy wired and `auth.sso_email_domain_join` read from settings. */
     private function domainJoinHandler(): SsoAuthHandler
     {
-        $handler = ($this->makeHandler)();
+        $handler = ($this->makeHandler)(null);
         $args = [];
         foreach ((new \ReflectionClass($handler))->getConstructor()?->getParameters() ?? [] as $param) {
             $args[$param->getName()] = (new \ReflectionProperty($handler, $param->getName()))->getValue($handler);
