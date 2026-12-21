@@ -98,6 +98,8 @@ final class RoutingPresenter
             'created_by' => $route['created_by'],
             'template_id' => $route['template_id'] ?? null,
             'template_name' => $route['template_name'] ?? null,
+            // WHIT-1714: the route the office moved this one to, or null.
+            'superseded_by_route_id' => $route['superseded_by_route_id'] ?? null,
             'created_at' => (string) $route['created_at'],
             'steps' => array_map(
                 static fn (array $step): array => self::step(

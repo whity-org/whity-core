@@ -10889,6 +10889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forms/{id}/route-moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move forms already sent to another route
+         * @description Shows what would move unless `apply` is true, and then moves only the responses it names. Each starts at the new route's first step; one waiting for changes from the person who sent it goes on waiting for them. The old route stays in the record. Nobody is notified or emailed. Finished, withdrawn and finalising responses never move. Needs forms:read as well.
+         */
+        post: operations["post_api_v1_forms_id_route_moves"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/short-link": {
         parameters: {
             query?: never;
@@ -30751,6 +30771,8 @@ export interface components {
             created_by?: number | null;
             template_id?: number | null;
             template_name?: string | null;
+            /** @description The route the office moved this one to. It decides nothing any more; its trail stays. */
+            superseded_by_route_id?: number | null;
             created_at: string;
             steps: components["schemas"]["DocumentRouteStep"][];
             edges: components["schemas"]["DocumentRouteEdge"][];
@@ -32612,6 +32634,45 @@ export interface components {
                         count: number;
                     }[];
                 }[];
+            };
+        };
+        FormRouteMoveItem: {
+            submission_id: number;
+            reference: string | null;
+            /** @description The name of the route it is on. */
+            from: string | null;
+            from_step: string | null;
+            /** @description Where it starts on the new route. */
+            to_step: string | null;
+            /** @description How many people get it there. */
+            people: number;
+            /** @description It was waiting for changes from the person who sent it, and still is. */
+            waits_for_sender: boolean;
+            /** @description Or was moved, when applied. */
+            can_move: boolean;
+            /**
+             * @description Why it stays.
+             * @enum {string|null}
+             */
+            reason: "not_found" | "withdrawn" | "no_route" | "has_document" | "several_routes" | "finalising" | "finished" | "same_route" | "nobody" | "template" | null;
+            /** @description What is wrong with the route, when that is why. */
+            message: string | null;
+        };
+        FormRouteMoveRequest: {
+            /** @description The route to move to. The form's own when left out. */
+            route_template_id?: number;
+            /** @description The responses to look at or move. Every open one when left out of a preview; required to move. */
+            submission_ids?: number[];
+            /** @description True moves them. False, the default, only shows what would happen. */
+            apply?: boolean;
+        };
+        FormRouteMoveResponse: {
+            data: {
+                applied: boolean;
+                route_template_id: number;
+                items: components["schemas"]["FormRouteMoveItem"][];
+                /** @description Open responses past the first 100, not looked at yet. */
+                left: number;
             };
         };
         FormSection: {
@@ -102278,6 +102339,95 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_forms_id_route_moves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormRouteMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description What moved, or what would */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormRouteMoveResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No route chosen, or no response named to move */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

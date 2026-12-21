@@ -233,6 +233,28 @@ export interface SubmissionRow {
   form_name?: LocalizedMap | null
 }
 
+/** `POST /api/v1/forms/{id}/route-moves` (WHIT-1714): one response, and where it goes. */
+export interface RouteMoveItem {
+  submission_id: number
+  reference: string | null
+  from: string | null
+  from_step: string | null
+  to_step: string | null
+  people: number
+  waits_for_sender: boolean
+  can_move: boolean
+  reason: string | null
+  message: string | null
+}
+
+export interface RouteMoveResult {
+  applied: boolean
+  route_template_id: number
+  items: RouteMoveItem[]
+  /** Open responses past the first 100. */
+  left: number
+}
+
 /** `GET /api/v1/me/form-drafts`: what somebody started and has not sent. */
 export interface FormDraftRow {
   form_id: number

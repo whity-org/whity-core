@@ -731,7 +731,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
         </TabsContent>
 
         <TabsContent value="responses" className="pt-4">
-          <ResponsesTab env={env} formId={form.id} />
+          <ResponsesTab env={env} formId={form.id} canManage={canManage} />
         </TabsContent>
 
         <TabsContent value="settings" className="pt-4">
