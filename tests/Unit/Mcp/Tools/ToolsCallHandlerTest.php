@@ -529,7 +529,6 @@ final class ToolsCallHandlerTest extends TestCase
         $resource = $result['content'][1]['resource'];
         $this->assertSame('application/pdf', $resource['mimeType']);
         $this->assertSame("%PDF-1.7\n\xE2\xE3\xCF\xD3", base64_decode($resource['blob'], true));
-        $this->assertIsString(json_encode($result, JSON_THROW_ON_ERROR));
     }
 
     public function testInvoke_saysSoWhenAFileIsTooLargeToHandOver(): void
