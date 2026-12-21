@@ -176,6 +176,7 @@ function blockLayout(block) {
   if (block.breakBefore === true) attrs.push(' data-break-before="1"');
   if (block.keepWithNext === true) attrs.push(' data-keep-with-next="1"');
   if (block.keepTogether === true) attrs.push(' data-keep-together="1"');
+  if (block.type === 'divider' && block.onlyIfFits === true) attrs.push(' data-only-if-fits="1"');
 
   return {
     cls: classes.length > 0 ? ` ${classes.join(' ')}` : '',

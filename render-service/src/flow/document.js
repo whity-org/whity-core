@@ -601,6 +601,10 @@ function validateFormBlock(block, i) {
   if (block.type === 'divider' && !optionalString(block.text)) {
     return `"${at}.text" must be a string`;
   }
+  // A divider only: leaving out any other block would lose content silently.
+  if (block.type === 'divider' && block.onlyIfFits !== undefined && typeof block.onlyIfFits !== 'boolean') {
+    return `"${at}.onlyIfFits" must be true or false`;
+  }
   if (block.type === 'letterhead') {
     for (const side of ['start', 'end']) {
       const part = block[side];
