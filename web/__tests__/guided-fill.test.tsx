@@ -9,8 +9,10 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Answer } from '@/components/forms/form-fields';
 import { FormFill, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
-import { optionIcon, questionIcon } from '@/components/forms/guided-fill';
+import { MOVE_ON_AFTER_MS, optionIcon, questionIcon } from '@/components/forms/guided-fill';
 import type { RefusalBody } from '@/components/forms/form-refusals';
+
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
 
 function field(key: string, overrides: Partial<FillableField> = {}): FillableField {
   return {
@@ -126,10 +128,12 @@ describe('the guided way', () => {
     await userEvent.type(screen.getByRole('textbox'), 'Example Mill');
     await userEvent.click(button('Next'));
     await userEvent.click(screen.getByRole('radio', { name: /Yes/ }));
-    await userEvent.click(button('Next'));
-    // Next moves focus to the new heading on the next frame. On a busy runner
+    // A tapped choice moves on by itself, and that moves focus to the new heading on the next frame. On a busy runner
     // that frame can land while typing, sending the keys to the heading.
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('guided-heading')));
+    await waitFor(() => {
+      expect(screen.getByTestId('guided-heading').textContent).toContain('Crates');
+      expect(document.activeElement).toBe(screen.getByTestId('guided-heading'));
+    });
     await userEvent.type(screen.getByRole('spinbutton'), '12');
     await userEvent.click(button('Next'));
 
@@ -146,6 +150,18 @@ describe('the guided way', () => {
 
     render(<Harness submit={jest.fn()} />);
     expect(screen.getByTestId('guided-fill')).toBeTruthy();
+  });
+
+  it('does not move on from a choice picked with the keyboard, which may only be passing by', async () => {
+    render(<Harness submit={jest.fn()} />);
+    await userEvent.click(button('Try the guided way (beta)'));
+    await userEvent.type(screen.getByRole('textbox'), 'Example Mill');
+    await userEvent.click(button('Next'));
+
+    screen.getByRole('radio', { name: /Yes/ }).focus();
+    await userEvent.keyboard(' ');
+    await new Promise((resolve) => setTimeout(resolve, MOVE_ON_AFTER_MS + 100));
+    expect(screen.getByTestId('guided-heading').textContent).toContain('Organic flour');
   });
 
   it('picks icons from the kind of question and what a choice means', () => {

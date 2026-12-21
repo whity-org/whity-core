@@ -29,7 +29,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import { FormHeader, type FormBannerValue } from '@whity/features/forms';
+import type { FormBannerValue } from '@whity/features/forms';
 import { Button } from '@whity/ui/button';
 import { useDirection } from '@/lib/direction-context';
 import { api } from '@/lib/api/client';
@@ -41,7 +41,10 @@ import { useDateDisplay } from '@whity/features/datetime';
 import {
   type Answer, type KnownFiles, type LocalizedText, type ReferenceOption, type UploadedFileRef
 } from '@/components/forms/form-fields';
+import type { TableRow } from '@/components/forms/form-field-kinds';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
+import { FormHeading } from '@/components/forms/form-heading';
+import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useFormDraft } from '@/components/forms/use-form-draft';
@@ -86,15 +89,36 @@ function positiveId(raw: string | null): number | null {
   return raw !== null && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
 }
 
-/** Earlier answers as the fill page holds them; anything it cannot hold is left out. */
-function answersFrom(data: Record<string, unknown> | [], fileKeys: Set<string>): Record<string, Answer> {
+/** A table answer as its rows hold it: text and ticks, with a person's id as text. */
+function rowsFrom(value: unknown[]): TableRow[] {
+  return value
+    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null && !Array.isArray(row))
+    .map((row) =>
+      Object.fromEntries(
+        Object.entries(row).flatMap(([column, cell]) =>
+          typeof cell === 'string' || typeof cell === 'boolean' ? [[column, cell]] : typeof cell === 'number' ? [[column, String(cell)]] : []
+        )
+      )
+    );
+}
+
+/**
+ * Earlier answers as the fill page holds them. A signature is left out: whoever signed
+ * signs the changed answers again. A file is `true` on an edit, which the server reads
+ * as the one already attached, and left out of a new submission.
+ */
+function answersFrom(data: Record<string, unknown> | [], fileKeys: Set<string>, editing: boolean): Record<string, Answer> {
   const out: Record<string, Answer> = {};
   if (Array.isArray(data)) return out;
   for (const [key, value] of Object.entries(data)) {
-    if (fileKeys.has(key)) continue;
+    if (fileKeys.has(key)) {
+      if (editing && value === true) out[key] = true;
+      continue;
+    }
     if (typeof value === 'string' || typeof value === 'boolean') out[key] = value;
     else if (typeof value === 'number') out[key] = String(value);
     else if (Array.isArray(value) && value.every((item) => typeof item === 'string')) out[key] = value as string[];
+    else if (Array.isArray(value)) out[key] = rowsFrom(value);
   }
   return out;
 }
@@ -143,6 +167,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | null>(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  // The title and description show in full at the form's start only.
+  const [atStart, setAtStart] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [unitRows, setUnitRows] = useState<UnitRow[]>([]);
@@ -279,7 +305,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
             return;
           }
           const fileKeys = new Set(body.data.fields.filter((f) => f.field_type === 'file').map((f) => f.field_key));
-          Object.assign(seed, answersFrom(ownBody.data.data, fileKeys));
+          Object.assign(seed, answersFrom(ownBody.data.data, fileKeys, editId !== null));
           const asked = (ownBody.data.progress?.notes ?? []).filter((note) => note.kind === 'sent_back');
           setChangesAsked(asked.length > 0 ? asked[asked.length - 1].note : null);
         }
@@ -483,8 +509,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
-      <Card>
-        <FormHeader title={title} description={description} banner={rendered.form.banner} content={content} />
+      {/* Clipped, not hidden: a hidden edge would stop the form's bars from sticking. */}
+      <Card className="overflow-clip">
+        <FormHeading atStart={atStart} title={title} description={description} banner={rendered.form.banner} content={content} />
 
         <CardContent>
           {!rendered.accepts_submissions ? (
@@ -542,6 +569,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   references={{ ou_ref: units, profile_ref: people }}
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
+                  onAtStart={setAtStart}
+                  leave={{ href: MY_SUBMISSIONS_PATH, saved: seedId === null }}
                   guidedAvailable={rendered.guided_mode === true}
                   version={guidedTest.version}
                   onVersionChange={guidedTest.switched}

@@ -11,6 +11,8 @@ import type { Answer } from '@/components/forms/form-fields';
 import { FormFill, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { IDLE_AFTER_MS, useGuidedTest, type FormVersion, type GuidedReport } from '@/components/forms/use-guided-test';
 
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
+
 function field(key: string, label: string, position: number, required = false): FillableField {
   return {
     field_key: key, field_type: 'text', label: { en: label }, help_text: null, is_required: required,

@@ -28,7 +28,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { FormHeader, type FormBannerValue } from '@whity/features/forms';
+import type { FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
@@ -45,6 +45,7 @@ import {
   type Answer, type KnownFiles, type LocalizedText, type UploadedFileRef
 } from '@/components/forms/form-fields';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
+import { FormHeading } from '@/components/forms/form-heading';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
@@ -149,6 +150,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   // Names and sizes of this visit's uploads, so moving between steps still shows them.
   const [knownFiles, setKnownFiles] = useState<KnownFiles>({});
+  // The title and description show in full at the form's start only.
+  const [atStart, setAtStart] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [ssoOutcome, setSsoOutcome] = useState<SsoOutcome | null>(null);
@@ -425,9 +428,10 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const domainsNote = (form.allowed_domains ?? []).length > 0 ? 'form-sign-in-domains' : undefined;
 
   return shell(
-    // A banner leads in place of the brand-coloured top edge.
-    <Card className={form.banner ? undefined : 'border-t-4 border-t-primary'}>
-      <FormHeader title={title} description={description} banner={form.banner} content={content} />
+    // A banner leads in place of the brand-coloured top edge. Clipped, not hidden: a
+    // hidden edge would stop the form's bars from sticking.
+    <Card className={form.banner ? 'overflow-clip' : 'overflow-clip border-t-4 border-t-primary'}>
+      <FormHeading atStart={atStart} title={title} description={description} banner={form.banner} content={content} />
 
       <CardContent>
         {form.accepts_submissions && form.sign_in_required === true && typeof form.form_id === 'number' ? (
@@ -559,7 +563,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
               knownFiles={knownFiles}
               submitLabel={submitLabel}
               submit={submitAnswers}
-              guidedAvailable={form.guided_mode === true}
+              onAtStart={setAtStart}
+                  guidedAvailable={form.guided_mode === true}
               version={guidedTest.version ?? (kiosk && form.guided_test === true ? 'normal' : null)}
               onVersionChange={guidedTest.switched}
               onPlaceChange={guidedTest.placed}
