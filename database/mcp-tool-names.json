@@ -2296,6 +2296,10 @@
     "en": "Publish a form",
     "ar": "نشر نموذج"
   },
+  "post_api_forms_id_route_moves": {
+    "en": "Move open responses to another route",
+    "ar": "نقل الردود المفتوحة إلى مسار آخر"
+  },
   "post_api_forms_id_submissions": {
     "ar": "إرسال نموذج بعد تعبئته"
   },

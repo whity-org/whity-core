@@ -541,7 +541,7 @@ final class DocumentRouter
      *
      * @param array{version: ?int, content_hash: ?string} $version
      */
-    private function waitForAuthor(int $tenantId, ?int $documentId, int $routeId, int $stepId, int $movedBy, int $authorId, array $version): void
+    private function waitForAuthor(int $tenantId, ?int $documentId, int $routeId, int $stepId, ?int $movedBy, int $authorId, array $version): void
     {
         $eventId = $this->events->append($tenantId, $documentId, [
             'route_id' => $routeId,
