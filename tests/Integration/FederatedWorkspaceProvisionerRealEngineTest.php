@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\FederatedProviderContext;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Plan\PlanRepository;
@@ -15,6 +16,7 @@ use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\FederatedWorkspaceProvisioner;
+use Whity\Sdk\Hooks\Events;
 
 /**
  * The provisioner's own guards, exercised directly rather than through the
@@ -241,5 +243,68 @@ final class FederatedWorkspaceProvisionerRealEngineTest extends TestCase
     {
         self::assertSame('Amro Saleh', $this->provisioner->suggestedName($this->profile("Amro\u{200F} Saleh", 'amro@example.test')));
         self::assertSame('', $this->provisioner->suggestedName($this->profile('', 'john.doe@example.test')));
+    }
+
+    /**
+     * SDK 1.233: what a plugin's "No workspace yet" page asked reaches the
+     * plugin after the commit, with the verified profile and address, never
+     * the browser's word for who is asking.
+     */
+    public function testTheNewWorkspaceIsAnnouncedWithWhatThePageAsked(): void
+    {
+        $hooks = new HookManager();
+        $heard = [];
+        $hooks->listen(Events::WORKSPACE_SELF_PROVISIONED, function (array $payload) use (&$heard): array {
+            // The workspace is already committed when the plugin hears of it.
+            $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM tenants WHERE id = :id');
+            $stmt->execute([':id' => $payload['tenant_id']]);
+            $payload['exists'] = (int) $stmt->fetchColumn();
+            $heard[] = $payload;
+            return $payload;
+        });
+        $provisioner = new FederatedWorkspaceProvisioner($this->pdo, $this->settings, $hooks);
+        $pid = $this->profile('Amro Saleh', 'amro@example.test');
+
+        $tenantId = $provisioner->provisionFor($pid, 'amro@example.test', self::global(), 'Example Bakery', ['country' => 'JO', 'role' => 'dean']);
+
+        self::assertNotNull($tenantId);
+        self::assertCount(1, $heard);
+        self::assertSame($tenantId, $heard[0]['tenant_id']);
+        self::assertSame($pid, $heard[0]['profile_id']);
+        self::assertSame('amro@example.test', $heard[0]['email']);
+        self::assertSame('oidc', $heard[0]['provider_key']);
+        self::assertSame('active', $heard[0]['status']);
+        self::assertSame(['country' => 'JO', 'role' => 'dean'], $heard[0]['details']);
+        self::assertSame(1, $heard[0]['exists']);
+    }
+
+    public function testAListenerThatFailsNeverUndoesTheWorkspace(): void
+    {
+        $hooks = new HookManager();
+        $hooks->listen(Events::WORKSPACE_SELF_PROVISIONED, static function (): never {
+            throw new \RuntimeException('plugin down');
+        });
+        $provisioner = new FederatedWorkspaceProvisioner($this->pdo, $this->settings, $hooks);
+        $pid = $this->profile('Awss Haddad', 'awss@example.test');
+
+        $tenantId = $provisioner->provisionFor($pid, 'awss@example.test', self::global(), 'Example Bakery');
+
+        self::assertNotNull($tenantId);
+        self::assertSame('Example Bakery', $this->tenantOf($tenantId)['name']);
+    }
+
+    public function testNothingIsAnnouncedWhenNothingIsMade(): void
+    {
+        $hooks = new HookManager();
+        $heard = 0;
+        $hooks->listen(Events::WORKSPACE_SELF_PROVISIONED, static function (array $payload) use (&$heard): array {
+            $heard++;
+            return $payload;
+        });
+        $provisioner = new FederatedWorkspaceProvisioner($this->pdo, $this->settings, $hooks);
+        $pid = $this->profile('Ahmad Khalil', 'ahmad@example.test', 'inactive');
+
+        self::assertNull($provisioner->provisionFor($pid, 'ahmad@example.test', self::global(), 'Example Bakery', ['country' => 'JO']));
+        self::assertSame(0, $heard);
     }
 }

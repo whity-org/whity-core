@@ -154,6 +154,86 @@ export interface WebExtensionOverlay {
   permission?: string;
 }
 
+/** Which "No workspace yet" screen the backend says applies. */
+export type WelcomeState = 'create' | 'waiting' | 'needs_invite';
+
+/** A workspace the person already has a place in that isn't active yet. */
+export interface WelcomeWaitingWorkspace {
+  name: string;
+  /** `invited` (waiting for an administrator) or `suspended`. */
+  status: string;
+}
+
+/**
+ * What a plugin's "No workspace yet" page receives. The person has no session
+ * yet, only the short-lived sign-in the identity provider left, so there is no
+ * {@link WhityHost} here: the props are all the host gives.
+ */
+export interface WelcomeSlotProps {
+  /** Which screen applies now. The page renders only for the states it asked for. */
+  state: WelcomeState;
+  /** The address the identity provider verified. */
+  email: string;
+  /** A name to start the workspace's name with (the person's own), when creating. */
+  suggestedName: string;
+  /** Places still waiting, for `waiting`. */
+  workspaces: readonly WelcomeWaitingWorkspace[];
+  /** The reading language's code, such as `en` or `ar`. */
+  language: string;
+  /** The page's direction. */
+  direction: 'ltr' | 'rtl';
+  /** The text of a bilingual value in the reading language. */
+  text: (value: LocalizedText | string | null | undefined) => string;
+  /** The address of a file from the plugin's `web/public/` folder. */
+  asset: (file: string) => string;
+  /**
+   * Create the workspace through core's `POST /api/v1/auth/sso/workspace`,
+   * which re-checks every gate itself. `details` is what the product asks of
+   * a new workspace besides its name (at most 4 KB of JSON); core keeps none of
+   * it and hands it to the plugin's PHP in `workspace.self_provisioned`, with
+   * the profile and the address the provider verified.
+   *
+   * On success the host signs the person in and takes them on, and the promise
+   * resolves to `{ ok: true }`. When the workspace waits for approval it
+   * resolves to `{ ok: true, waiting: true }` and the page shows `waiting`.
+   * Otherwise it resolves to `{ ok: false, code }`: `name_required`,
+   * `name_too_long`, `invalid_details`, `invalid_locale`, `invalid_colour`,
+   * `expired`, `not_allowed` or `busy`.
+   */
+  create: (input: WelcomeCreateInput) => Promise<WelcomeCreateResult>;
+  /** Ask the backend again which screen applies (after a change elsewhere). */
+  reload: () => Promise<void>;
+  /** Leave: back to sign-in, for another account or to start over. */
+  signInAgain: () => void;
+}
+
+/** What {@link WelcomeSlotProps.create} sends. */
+export interface WelcomeCreateInput {
+  name: string;
+  /** The workspace's main language, `en` or `ar`. */
+  locale?: string;
+  /** `#rrggbb`, or empty for the default colour. */
+  mainColor?: string;
+  /** The product's own questions for a new workspace. */
+  details?: Readonly<Record<string, unknown>>;
+}
+
+/** What {@link WelcomeSlotProps.create} answers. */
+export type WelcomeCreateResult = { ok: true; waiting?: boolean } | { ok: false; code: string };
+
+/**
+ * A plugin's own "No workspace yet" page (`/welcome`), shown after a sign-in
+ * with the instance's identity provider that found no workspace. It replaces
+ * core's card for the states it names and core's card stays for the rest,
+ * and always for an expired sign-in. A build may have only one. If it throws,
+ * the host shows core's card instead.
+ */
+export interface WebExtensionWelcome {
+  component: ComponentType<WelcomeSlotProps>;
+  /** The states it renders. Default: `create` and `needs_invite`. */
+  states?: readonly WelcomeState[];
+}
+
 /** A plugin's web extension. */
 export interface WebExtension {
   /** The plugin's name, as its PHP `getName()` answers. */
@@ -164,7 +244,11 @@ export interface WebExtension {
   actions?: readonly WebExtensionAction[];
   /** Things shown over every page, such as tours (optional). */
   overlays?: readonly WebExtensionOverlay[];
+  /** The plugin's own "No workspace yet" page (optional, one per build). */
+  welcome?: WebExtensionWelcome;
 }
+
+const WELCOME_STATES: readonly WelcomeState[] = ['create', 'waiting', 'needs_invite'];
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
 
@@ -227,11 +311,25 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
   }
 
+  let welcome: WebExtensionWelcome | undefined;
+  if (extension.welcome !== undefined) {
+    const where = `defineWebExtension(${extension.plugin}) welcome`;
+    const { component, states = ['create', 'needs_invite'] } = extension.welcome ?? {};
+    if (typeof component !== 'function' && typeof component !== 'object') {
+      throw new Error(`${where}: component is not a component.`);
+    }
+    if (!Array.isArray(states) || states.length === 0 || states.some((state) => !WELCOME_STATES.includes(state))) {
+      throw new Error(`${where}: states must name some of ${WELCOME_STATES.join(', ')}.`);
+    }
+    welcome = Object.freeze({ component, states: Object.freeze([...new Set(states)]) });
+  }
+
   return Object.freeze({
     plugin: extension.plugin,
     screens: Object.freeze({ ...extension.screens }),
     actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
     overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
+    ...(welcome === undefined ? {} : { welcome }),
   });
 }
 

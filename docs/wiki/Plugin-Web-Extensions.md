@@ -124,6 +124,33 @@ export default defineWebExtension({
 - It hides for printing and on a screen in focus mode, with the rest of the shell.
 - If it throws, the host drops it and the page carries on.
 
+## The "No workspace yet" page (SDK 1.233)
+
+Somebody who signs in with the instance's own identity provider and belongs to no workspace lands on `/welcome`. A product that asks more of a new workspace than its name, or says it in its own words, fills that page with its own component:
+
+```tsx
+export default defineWebExtension({
+  plugin: 'Learnco',
+  screens: { 'learnco-home': HomeScreen },
+  welcome: {
+    component: RequestInstitution,
+    states: ['create', 'needs_invite'], // the default; 'waiting' is the third
+  },
+});
+
+function RequestInstitution({ state, email, suggestedName, create, text }: WelcomeSlotProps) {
+  // ...a form in the product's words, then:
+  const result = await create({ name, locale: 'ar', details: { country: 'JO', role: 'dean' } });
+  if (!result.ok) showWhy(result.code); // name_required, invalid_details, busy, ...
+}
+```
+
+- There is no session yet, so there is no `useWhityHost()`: the props are what the host gives (`state`, the verified `email`, `suggestedName`, `workspaces` still waiting, `language`, `direction`, `text`, `asset`, `create`, `reload`, `signInAgain`).
+- `create()` goes through core's own `POST /api/v1/auth/sso/workspace`, so every gate stays core's (the setting, a deactivated profile, somebody already a member). On success the host signs the person in and takes them on; while new workspaces wait for approval it answers `{ ok: true, waiting: true }` and the page shows `waiting`.
+- `details` is at most 4 KB of JSON. Core keeps none of it: the plugin's PHP hears it in `workspace.self_provisioned` (`Hooks\Events::WORKSPACE_SELF_PROVISIONED`), after the workspace is committed, with `tenant_id`, `profile_id`, the `email` the provider verified, `provider_key` and `status`. Store it there, not from the browser, and validate it like any outside input.
+- Only one plugin in a build may fill the page; a second one stops the build's registrations with both names.
+- Core's card stays for the states the plugin leaves out, for an expired sign-in, and whenever the plugin's page throws.
+
 ## Layout, focus and printing
 
 A screen sits in the content area at the reading width, under the top bar and

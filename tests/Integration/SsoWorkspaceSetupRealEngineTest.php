@@ -329,6 +329,10 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
             [['name' => str_repeat('x', SsoWorkspaceSetupHandler::NAME_MAX + 1)], 'name_too_long'],
             [['name' => 'Example Bakery', 'locale' => 'english'], 'invalid_locale'],
             [['name' => 'Example Bakery', 'main_color' => 'red'], 'invalid_colour'],
+            // SDK 1.233: details are an object of at most 4 KB, never a list or a scalar.
+            [['name' => 'Example Bakery', 'details' => 'JO'], 'invalid_details'],
+            [['name' => 'Example Bakery', 'details' => ['JO', 'dean']], 'invalid_details'],
+            [['name' => 'Example Bakery', 'details' => ['note' => str_repeat('x', SsoWorkspaceSetupHandler::DETAILS_MAX_BYTES)]], 'invalid_details'],
         ] as [$body, $code]) {
             $res = $this->create($body);
             self::assertSame(422, $res['status'], json_encode($body) ?: '');

@@ -261,6 +261,20 @@ final class Events
      */
     public const WORKSPACE_OWNERSHIP_TRANSFERRED = 'workspace.ownership_transferred';
 
+    /**
+     * Somebody who signed in with the instance's own identity provider and
+     * belonged to no workspace made one from the "No workspace yet" page
+     * (SDK 1.233). Fired after the workspace is committed, once.
+     *
+     * Payload: `tenant_id`, `profile_id`, `email` (the address the provider
+     * verified), `provider_key`, `status` (`active`, or `invited` while the
+     * instance approves new workspaces by hand) and `details`: what the page
+     * sent besides the name, as a JSON object of at most 4 KB, `[]` when it
+     * sent none. The host checks only its size and shape, so treat its values
+     * as untrusted input.
+     */
+    public const WORKSPACE_SELF_PROVISIONED = 'workspace.self_provisioned';
+
     // ---- documents (SDK 1.49; DOCUMENT-AUTOMATION.md) ----
     // Before a document is issued: a listener may veto with HookVetoException,
     // and nothing is written. Payload: tenant_id, source_id, version, record,
