@@ -176,7 +176,7 @@ final class AccountEventsHandler
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
-            error_log('[identity] an account event could not be applied: ' . $e::class);
+            \Whity\Core\Log\ScrubbedErrorLog::write('[identity] an account event could not be applied: ' . $e::class);
 
             // Not the issuer's fault: it tries again.
             return Response::error('Service unavailable', 503)->withHeaders(['Cache-Control' => 'no-store']);
@@ -281,7 +281,7 @@ final class AccountEventsHandler
         try {
             $this->hooks->dispatch($hook, ['profile_id' => $applied['profile_id'], 'tenant_ids' => $applied['tenant_ids']]);
         } catch (\Throwable $e) {
-            error_log('[identity] ' . $hook . ' listeners failed: ' . $e::class);
+            \Whity\Core\Log\ScrubbedErrorLog::write('[identity] ' . $hook . ' listeners failed: ' . $e::class);
         }
     }
 
