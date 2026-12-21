@@ -201,7 +201,7 @@ final class RouteOpinionsRealEngineTest extends TestCase
     {
         [, $route] = $this->flow->send();
         $routeId = (int) $route['id'];
-        $ask = fn (array $people, ?int $days = null): \Closure => fn () => $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, $routeId, $people, $days, null);
+        $ask = fn (array $people, ?int $days = null): \Closure => fn () => $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, $routeId, array_map(intval(...), array_values($people)), $days, null);
 
         $this->refused($ask([]), 'at least one');
         $this->refused($ask(range(1, 21)), 'at most 20');
@@ -410,7 +410,7 @@ final class RouteOpinionsRealEngineTest extends TestCase
         self::assertTrue($chat(Flow::COORDINATOR));
 
         $api = new FormPrintoutsApiHandler($this->flow->pdo, $this->printouts(), null, null, null, fn (Request $request, int $tenantId, int $id): bool
-            => $this->flow->opinions->isOnlyReviewer($tenantId, 'form_submission', $id, $request->user->profile_id));
+            => $this->flow->opinions->isOnlyReviewer($tenantId, 'form_submission', $id, (int) ($request->user->profile_id ?? 0)));
         $status = static fn (int $who): int => $api->submission(Flow::request('GET', '/x', $who), ['id' => (string) $submission])->getStatusCode();
         self::assertSame(404, $status(Flow::REVIEWER));
         self::assertNotSame(404, $status(Flow::COORDINATOR));

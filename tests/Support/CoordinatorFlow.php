@@ -226,7 +226,11 @@ final class CoordinatorFlow
         return $id;
     }
 
-    /** Send the form. @return array{0: int, 1: array<string, mixed>} The submission's id and its route. */
+    /**
+     * Send the form.
+     *
+     * @return array{0: int, 1: array<string, mixed>} The submission's id and its route.
+     */
     public function send(int $by = self::APPLICANT): array
     {
         $form = $this->forms->find(self::TENANT, $this->formId) ?? throw new \LogicException('no form');
@@ -323,7 +327,9 @@ final class CoordinatorFlow
     /** @return list<array{type: string, to: int, subject: string, data: array<string, mixed>}> */
     public function notices(): array
     {
-        $rows = $this->pdo->query('SELECT type, recipient_profile_id, subject, data FROM notifications ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $statement = $this->pdo->query('SELECT type, recipient_profile_id, subject, data FROM notifications ORDER BY id');
+        assert($statement !== false);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         return array_values(array_map(static fn (array $row): array => [
             'type' => (string) $row['type'],
