@@ -142516,6 +142516,187 @@
                 ]
             }
         },
+        "/api/v1/settings/desktop-modules": {
+            "get": {
+                "operationId": "get_api_v1_settings_desktop_modules",
+                "summary": "Where each desktop module starts on people's computers",
+                "tags": [
+                    "settings"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The workspace's desktop modules",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DesktopModuleSettingsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No workspace is open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "operationId": "put_api_v1_settings_desktop_modules",
+                "summary": "Change where desktop modules start",
+                "tags": [
+                    "settings"
+                ],
+                "description": "A starting point, not a permission: a person who chose on their own computer keeps their choice.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DesktopModuleSettingsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The workspace's desktop modules",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DesktopModuleSettingsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No workspace is open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value other than off, ask_first, allowed or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/settings/global": {
             "get": {
                 "operationId": "get_api_v1_settings_global",
@@ -185606,6 +185787,81 @@
                     "signature"
                 ]
             },
+            "DesktopModuleSettingsRequest": {
+                "type": "object",
+                "properties": {
+                    "modules": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                                "off",
+                                "ask_first",
+                                "allowed",
+                                null
+                            ]
+                        },
+                        "description": "Plugin name => where it starts, or null for the app's own default. A module left out keeps its setting; a name that is not one of the workspace's desktop modules is ignored."
+                    }
+                },
+                "required": [
+                    "modules"
+                ]
+            },
+            "DesktopModuleSettingsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "modules": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/DesktopModuleStart"
+                                }
+                            }
+                        },
+                        "required": [
+                            "modules"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "DesktopModuleStart": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "What people read, per language code; the plugin name when it declares none."
+                    },
+                    "start": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "off",
+                            "ask_first",
+                            "allowed",
+                            null
+                        ],
+                        "description": "Null for the app's own default, Ask first."
+                    }
+                },
+                "required": [
+                    "name",
+                    "label",
+                    "start"
+                ]
+            },
             "DesktopPluginCatalogueEntry": {
                 "type": "object",
                 "properties": {
@@ -185614,6 +185870,17 @@
                     },
                     "latestVersion": {
                         "type": "string"
+                    },
+                    "moduleDefault": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "off",
+                            "ask_first",
+                            "allowed",
+                            null
+                        ],
+                        "description": "WHIT-1699: where the caller's workspace starts this module's own work on a computer, until the person there chooses. Null when the workspace never set one."
                     },
                     "versions": {
                         "type": "array",
@@ -185625,6 +185892,7 @@
                 "required": [
                     "name",
                     "latestVersion",
+                    "moduleDefault",
                     "versions"
                 ]
             },

@@ -2878,11 +2878,21 @@ $router->register('GET', '/api/plugins/store/licences/{slug}', [$installFromStor
 // PLUGINS_READ, which is the server's own installed-plugin list). Global
 // catalog in v1 (no tenant scoping); per-tenant entitlement is a deferred
 // follow-up.
-$desktopPluginsHandler = new \Whity\Api\DesktopPluginsApiHandler(__DIR__ . '/../storage/desktop-plugins', $db->getPdo());
+$desktopModuleDefaults = new \Whity\Core\DesktopPlugins\DesktopModuleDefaults($settingsService);
+$desktopPluginsHandler = new \Whity\Api\DesktopPluginsApiHandler(__DIR__ . '/../storage/desktop-plugins', $db->getPdo(), $desktopModuleDefaults);
 $router->register('GET', '/api/desktop-plugins', [$desktopPluginsHandler, 'catalog'], null, null, CorePermissions::DESKTOP_PLUGINS_READ);
 // WHIT-1420: the signed revocation list this instance accepted, for devices.
 $router->register('GET', '/api/desktop-plugins/revocations', [$desktopPluginsHandler, 'revocations'], null, null, CorePermissions::DESKTOP_PLUGINS_READ);
 $router->register('GET', '/api/desktop-plugins/{name}/versions/{version}/download', [$desktopPluginsHandler, 'download'], null, null, CorePermissions::DESKTOP_PLUGINS_READ);
+// Settings › Desktop app (WHIT-1699): where each module starts on people's computers.
+$desktopModuleSettingsHandler = new \Whity\Api\DesktopModuleSettingsApiHandler(
+    $db->getPdo(),
+    $desktopModuleDefaults,
+    static fn (string $name): bool => $codePluginActivation->stateFor($name)['state'] !== \Whity\Core\Plugin\Workspace\CodePluginActivation::STATE_OFF,
+    static fn (): array => $pluginLoader->getDisplayNames(),
+);
+$router->register('GET', '/api/settings/desktop-modules', [$desktopModuleSettingsHandler, 'show'], null, null, CorePermissions::SETTINGS_READ);
+$router->register('PUT', '/api/settings/desktop-modules', [$desktopModuleSettingsHandler, 'update'], null, null, CorePermissions::SETTINGS_WRITE);
 
 // Desktop app self-update manifest (WC-app-self-update). Same authenticated-
 // endpoint posture as the desktop-plugins routes above (device bearer token,

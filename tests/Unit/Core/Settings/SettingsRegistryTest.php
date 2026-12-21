@@ -195,6 +195,7 @@ final class SettingsRegistryTest extends TestCase
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar',
              // WHIT-1438: plugin customer screens turned off.
              'customer_area.hidden_screens',
+             'desktop.module_defaults',
              // WHIT-1607: whether phone pushes say what they are about.
              'notifications.push_show_content'],
             SettingsRegistry::keys()
@@ -581,7 +582,8 @@ final class SettingsRegistryTest extends TestCase
         // 199 since WHIT-1611: signup.unlisted_domains.
         // 201: workspaces.first_trial.
         // 202 since WHIT-1688: forms.guided_mode.
-        self::assertCount(202, $describe);
+        // 203 since WHIT-1699: desktop.module_defaults.
+        self::assertCount(203, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

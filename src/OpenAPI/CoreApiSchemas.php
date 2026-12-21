@@ -5849,8 +5849,23 @@ final class CoreApiSchemas
             'DesktopPluginCatalogueEntry' => self::object([
                 'name' => self::str(),
                 'latestVersion' => self::str(),
+                'moduleDefault' => ['type' => 'string', 'nullable' => true, 'enum' => [...\Whity\Core\Settings\SettingsRegistry::DESKTOP_MODULE_STARTS, null], 'description' => "WHIT-1699: where the caller's workspace starts this module's own work on a computer, until the person there chooses. Null when the workspace never set one."],
                 'versions' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopPluginVersion')],
-            ], ['name', 'latestVersion', 'versions']),
+            ], ['name', 'latestVersion', 'moduleDefault', 'versions']),
+            // WHIT-1699: Settings › Desktop app.
+            'DesktopModuleStart' => self::object([
+                'name' => self::str(),
+                'label' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What people read, per language code; the plugin name when it declares none.'],
+                'start' => ['type' => 'string', 'nullable' => true, 'enum' => [...\Whity\Core\Settings\SettingsRegistry::DESKTOP_MODULE_STARTS, null], 'description' => "Null for the app's own default, Ask first."],
+            ], ['name', 'label', 'start']),
+            'DesktopModuleSettingsResponse' => self::object([
+                'data' => self::object([
+                    'modules' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopModuleStart')],
+                ], ['modules']),
+            ], ['data']),
+            'DesktopModuleSettingsRequest' => self::object([
+                'modules' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'nullable' => true, 'enum' => [...\Whity\Core\Settings\SettingsRegistry::DESKTOP_MODULE_STARTS, null]], 'description' => "Plugin name => where it starts, or null for the app's own default. A module left out keeps its setting; a name that is not one of the workspace's desktop modules is ignored."],
+            ], ['modules']),
             'DesktopPluginCatalogueResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('DesktopPluginCatalogueEntry')],
             ], ['data']),
@@ -15002,6 +15017,27 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => ['description' => 'The package zip; its SHA-256 is the catalogue\'s', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
                     404 => self::errorResponse('No such release'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('GET', '/api/settings/desktop-modules', 'settings:read', [
+                'summary' => 'Where each desktop module starts on people\'s computers',
+                'tags' => ['settings'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s desktop modules', 'DesktopModuleSettingsResponse'),
+                    404 => self::errorResponse('No workspace is open'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/settings/desktop-modules', 'settings:write', [
+                'summary' => 'Change where desktop modules start',
+                'description' => 'A starting point, not a permission: a person who chose on their own computer keeps their choice.',
+                'tags' => ['settings'],
+                'mcp' => ['expose' => false],
+                'request' => 'DesktopModuleSettingsRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The workspace\'s desktop modules', 'DesktopModuleSettingsResponse'),
+                    404 => self::errorResponse('No workspace is open'),
+                    422 => self::errorResponse('A value other than off, ask_first, allowed or null'),
                 ] + self::authErrors(),
             ]),
         ];
