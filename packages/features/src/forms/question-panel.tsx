@@ -13,7 +13,8 @@ import { Switch } from "@whity/ui/switch"
 import { useTranslation } from "../i18n"
 import { useCurrentLanguage } from "./language"
 import { ChoiceSelect } from "./choice-select"
-import { blankOption, canControl, CHOICE_KINDS, conditionOperator, controllersFor, optionValueFrom } from "./builder-model"
+import { blankOption, canControl, CHOICE_KINDS, conditionOperator, controllersFor, GUIDED_OPTION_ICONS, optionValueFrom } from "./builder-model"
+import { SuggestionsPanel } from "./suggestions-panel"
 import { useKindLabel } from "./kind-labels"
 import { asMap } from "./text"
 import type { ConditionOperator, FieldColumn, FieldDraft, FieldKind, FieldValidation, FormSectionDef } from "./types"
@@ -75,6 +76,25 @@ export function QuestionPanel({
   onRelabel: (label: BilingualValue) => void
 }) {
   const t = useTranslation("forms")
+  // Each picture in plain words, for the picker and for screen readers.
+  const iconWords: Record<(typeof GUIDED_OPTION_ICONS)[number], string> = {
+    check: t("builder.panel.icon.check", "Tick"),
+    close: t("builder.panel.icon.close", "Cross"),
+    minus: t("builder.panel.icon.minus", "Dash"),
+    ban: t("builder.panel.icon.ban", "Not allowed"),
+    help: t("builder.panel.icon.help", "Question mark"),
+    star: t("builder.panel.icon.star", "Star"),
+    flag: t("builder.panel.icon.flag", "Flag"),
+    user: t("builder.panel.icon.user", "Person"),
+    users: t("builder.panel.icon.users", "People"),
+    calendar: t("builder.panel.icon.calendar", "Calendar"),
+    clock: t("builder.panel.icon.clock", "Clock"),
+    money: t("builder.panel.icon.money", "Money"),
+    document: t("builder.panel.icon.document", "Document"),
+    mail: t("builder.panel.icon.mail", "Email"),
+    phone: t("builder.panel.icon.phone", "Phone"),
+    world: t("builder.panel.icon.world", "Globe"),
+  }
   const { currentLanguage } = useCurrentLanguage()
   const kindLabel = useKindLabel()
   const validation = rules(field)
@@ -215,6 +235,30 @@ export function QuestionPanel({
                 onChange={(label) => setOptionLabel(i, label)}
                 disabled={readOnly}
               />
+              {/* WHIT-1688: the picture the guided way shows on this choice. Optional. */}
+              <label className="grid gap-1 text-xs text-muted-foreground" htmlFor={`q-option-${i}-icon`}>
+                {t("builder.panel.optionIcon", "Picture in the guided way")}
+                <ChoiceSelect
+                  id={`q-option-${i}-icon`}
+                  value={option.icon ?? "none"}
+                  disabled={readOnly}
+                  options={[
+                    { value: "none", label: t("builder.panel.optionIcon.auto", "Chosen for you") },
+                    ...GUIDED_OPTION_ICONS.map((name) => ({ value: name, label: iconWords[name] })),
+                  ]}
+                  onChange={(next) =>
+                    onChange({
+                      ...field,
+                      options: field.options.map((o, j) => {
+                        if (j !== i) return o
+                        const rest = { ...o }
+                        delete rest.icon
+                        return next === "none" ? rest : { ...rest, icon: next }
+                      }),
+                    })
+                  }
+                />
+              </label>
             </div>
           ))}
           {!readOnly && (
@@ -516,6 +560,12 @@ export function QuestionPanel({
       )}
 
       </Section>
+
+      {field.audience !== "staff" && (
+        <Section title={t("builder.suggest.title", "Suggested answers")}>
+          <SuggestionsPanel field={field} fields={fields} readOnly={readOnly} onChange={(suggestions) => onChange({ ...field, suggestions })} />
+        </Section>
+      )}
 
       {sections.length > 0 && (
         <Section title={t("builder.panel.section.where", "Where it sits")}>

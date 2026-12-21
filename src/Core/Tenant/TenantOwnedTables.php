@@ -58,6 +58,9 @@ final class TenantOwnedTables
         'resource_role_assignments' => '088_create_resource_role_assignments.php',
         'permission_delegations' => '014_create_permission_delegations.php',
         'assistant_tasks' => '450_create_assistant_tasks.php',
+        'remote_pair_codes' => '461_create_remote_pairings.php',
+        'remote_pairings' => '461_create_remote_pairings.php',
+        'remote_frames' => '461_create_remote_pairings.php',
         'audit_log' => '016_create_audit_log.php',
         'away_periods' => '251_add_two_admin_resets_and_away.php',
         'persons' => '018_create_persons.php',
@@ -404,6 +407,9 @@ final class TenantOwnedTables
         'route_subject_versions'     => '226_add_route_send_back_and_versions.php',
         // WHIT-1016: values a person entered at a route step (migration 267).
         'route_step_values'          => '267_add_route_step_inputs.php',
+        // WHIT-1712: opinions asked for at a route step, and their notes.
+        'route_opinions'             => '465_create_route_opinions.php',
+        'route_opinion_notes'        => '465_create_route_opinions.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
         'saved_signatures'           => '232_add_route_signatures.php',
@@ -680,6 +686,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
+        // `form_guided_runs` (migration 463) — who was given which version of a form
+        // while it tests the guided way. Every statement binds the tenant.
+        'form_guided_runs' => '463_create_form_guided_test.php',
         // `plugin_document_links` (migration 214, SDK 1.63) — which plugin issued
         // each document. Every statement binds `tenant_id` and the plugin slug,
         // so one plugin's tracking never answers for another plugin's document.
@@ -771,8 +780,13 @@ final class TenantOwnedTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // KPI period calendars (#2863). Every query binds tenant_id.
+        'kpi_period_calendars' => '448_add_kpi_period_calendars_and_ou_scope.php',
+        'kpi_periods' => '448_add_kpi_period_calendars_and_ou_scope.php',
         // AI model usage (WHIT-1631). Every query binds tenant_id.
         'ai_usage' => '447_create_ai_usage.php',
+        // AI apps people connected over MCP (WHIT-1670). Every query binds tenant_id.
+        'mcp_connected_apps' => '460_create_mcp_connected_apps.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
         // published option versions and price checks never change (triggers).
         'prop_catalogs' => '382_create_proposal_catalog.php',

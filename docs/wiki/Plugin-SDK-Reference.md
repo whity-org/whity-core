@@ -30,13 +30,14 @@ $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
 $ctx->http(AddressPolicy::publicOnly())->send('GET', $urlSomeoneTyped, []);
 $ctx->themes()->current()['light']['primary'] ?? null;   // 1.125: Theme\WorkspaceTheme, read-only
-$ctx->database()->select('keyhub_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
+$ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
-$ctx->contacts()->findByField('keyhub.supplier_code', 'DK-0042');   // 1.161: Contacts\WorkspaceContacts
-$ctx->timeOff()->byExternalRef('keyhub.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
+$ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161: Contacts\WorkspaceContacts
+$ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
+$ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
 ```
 
@@ -169,6 +170,7 @@ $entry = $books->ledger()->post(new EntryRequest(
 | `Accounting\Invoice::$claimantProfileId`, `accounting.expense.claimed` | An expense claim is a bill from the person who paid; `claimantProfileId` says who. The event fires when a person files one. | current | 1.158 |
 | `Contribute\WorkspaceEInvoicing` | Report issued invoices to a tax authority (JoFotara first): `country()`, `isOn()`, `submit()` answering an `EInvoiceResult`. One is bound in the container; it runs after commit and never blocks issuing. | current | 1.155 |
 | `Contribute\WorkspaceMetrics`, `Metrics\Metric`, `Metrics\MetricRequest`, `Metrics\MetricValue` | Offer numbers the workspace can watch as KPIs: a key, a name and description in English and Arabic, a unit, whether more or less is better, and the permission of the data behind it. Core counts each one every night for the workspace's own week, month or quarter, keeps the values and targets, and shows the number only to people who hold the permission. Answer null when there is nothing to count; throw when it can't be counted now and the last number stays. | current | 1.221 |
+| `Metrics\PeriodCalendars`, `Metrics\PluginPeriodCalendars`, `Metrics\CalendarPeriod`, `Metrics\PeriodCalendarRejected`, `Metrics\CountsByOu`, `Metric::PERIOD` | KPIs by the workspace's own periods and for a unit's tree. A metric offers `Metric::PERIOD` in `cadences()` to be counted for each period of one of the workspace's calendars (terms, semesters, fiscal years), and the request names the period (`periodId`, `periodKey`). A plugin with its own table of terms keeps a calendar in step with `\Whity\app(PeriodCalendars::class)?->for($this)->sync(...)`. A metric that also implements `CountsByOu` with `byOu()` true can be counted for a unit and every unit beneath it (`ouId`, `ouIds`). See [KPI period calendars](KPI-Period-Calendars.md). | current | 1.224 |
 | `Contribute\FeedDatasets`, `Feed\Dataset`, `Feed\Field`, `Feed\Condition`, `Feed\Request` | Add row-level datasets to the workspace's data feed, which Power BI, Excel and other OData tools read: a name, labels, a permission and typed fields; `rows()` answers one keyset page of the workspace's rows for a request, `count()` how many match. Core adds `id`, `updated_at` and `deleted`, names the set under the plugin's namespace (`loyalty_plus_Rewards`) and lists it only while the plugin is on. `Testing\FeedDatasetContractTestCase` checks a dataset. | current | 1.202 |
 | `Contribute\WorkspaceReports`, `Accounting\ReportQuery`, `ReportSheet` | Add money reports to the workspace's Reports: `keys()`, `label()`, `permission()`, `queryKeys()`, and `sheet()` answering a `ReportSheet` for a `ReportQuery` (dates, branch, aged basis). Listed beside core's own, printed to PDF and written to Excel like them. One is bound; it adds, never replaces. | current | 1.183 |
 
@@ -189,6 +191,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginRolesInterface`, `PluginCustomerPermissionsInterface` | Roles and their permissions; what customers may do | Plugin-Development |
 | `PluginCustomerScreensInterface` (1.174) | Screens in the customer area at /@handle, on routes declared `customer` | Plugin-Development |
 | `PluginFrontendInterface` | Screens: crud, action, blocks, embed | [Plugin-UI-Blocks](Plugin-UI-Blocks.md) |
+| `Contribute\PluginLiveTopicsInterface` (1.223) | Live-updates topics and the permission needed to hear each; blocks follow them with `liveTopic` | [Plugin-UI-Blocks](Plugin-UI-Blocks.md#live-data-livetopic-refreshseconds-and-how-old-the-data-is-sdk-1223-2862) |
 | `PluginDashboardInterface`, `PluginHomeCardInterface` | Dashboard setup points and widgets; the older single home card (deprecated 1.124, D5: use a `stat` widget) | [Plugin-Dashboard](Plugin-Dashboard.md) |
 | `PluginOnboardingInterface` | A guided setup | sdk/README |
 | `PluginWorkspaceTemplatesInterface` | Workspace templates | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |

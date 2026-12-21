@@ -69,6 +69,24 @@ RUN npm ci
 COPY packages packages
 COPY templates templates
 COPY web web
+# Plugin web extensions (@whity/plugin-sdk/web): each plugin's web/ folder and
+# nothing else of it (Dockerfile.dockerignore keeps the PHP out). `prebuild`
+# regenerates web/lib/generated/plugin-web-extensions.tsx from what is here, so
+# a product image built with its own plugins in plugins/ compiles their screens
+# in, and the plain Whity image compiles the reference plugins this repo tracks.
+COPY plugins plugins
+# A plugin web extension's own libraries (plugins/<P>/web/package.json and its
+# lockfile): npm ci beside the plugin's code, without peers, so the host's React
+# stays the only one. Nothing to do for plugins without a package.json.
+# A plugin whose libraries come from a private registry (GitHub Packages, say)
+# names it in plugins/<P>/web/.npmrc with `_authToken=${NODE_AUTH_TOKEN}`, and
+# the build passes the token as the optional BuildKit secret `plugin_npm_token`:
+#   docker build --secret id=plugin_npm_token,env=PLUGIN_NPM_TOKEN -f web/Dockerfile .
+# A secret mount is never written to a layer, and the variable lives only for
+# this one RUN. Without the secret the token is empty: public registries work.
+RUN --mount=type=secret,id=plugin_npm_token,required=false \
+    NODE_AUTH_TOKEN="$(cat /run/secrets/plugin_npm_token 2>/dev/null || true)" \
+    node web/scripts/plugin-web-extensions.mjs --install
 
 # The bundle's IDENTITY, baked in at build time (WHIT-587).
 #

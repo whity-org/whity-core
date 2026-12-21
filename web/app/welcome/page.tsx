@@ -304,7 +304,7 @@ export default function WelcomePage() {
           <p className="text-center text-muted-foreground">
             {t(
               'welcome.invite.body',
-              'This Whity doesn’t let people make their own workspace. Ask your company’s Whity administrator to invite this address:'
+              'This Whity doesn’t let people make their own workspace. Ask your company’s {product} administrator to invite this address:'
             )}
           </p>
           <CopyAddress
@@ -418,7 +418,7 @@ export default function WelcomePage() {
           {t('welcome.create.inviteInstead', 'Waiting for an invitation instead? Ask for it at {email}.', {
             email: setup.email,
           })}{' '}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href="/login" className="font-medium text-link hover:underline">
             {t('welcome.signOut', 'Sign out')}
           </Link>
         </p>

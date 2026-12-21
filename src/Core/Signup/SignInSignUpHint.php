@@ -33,16 +33,61 @@ final class SignInSignUpHint
     ) {
     }
 
-    /** @return array{workspace: bool, join_slug: string|null} */
-    public function forSignInPage(): array
+    /**
+     * `domains` is the sign-in page's workspace's public `allowed_domains`
+     * (never the unlisted ones, WHIT-1611), so the page can say which address
+     * to use, as the join and form pages already do (WHIT-1686).
+     *
+     * `email_code`: a newcomer's emailed code from this page creates their
+     * account in that workspace (WHIT-1687), so the page can say so instead
+     * of sending them to a password sign-up.
+     *
+     * @param int|null $hostTenantId The workspace the request's host belongs to, if any.
+     * @return array{workspace: bool, join_slug: string|null, domains: list<string>, email_code: bool}
+     */
+    public function forSignInPage(?int $hostTenantId = null): array
     {
-        $global = $this->settings->getGlobal();
-        $workspace = ($global[SettingsRegistry::SELF_REGISTRATION_ENABLED] ?? 'false') === 'true';
+        $workspace = $this->workspaceSignUpOpen();
+        $tenantId = $this->signInWorkspace($hostTenantId);
+        $signups = new WorkspaceSignupSettings($this->db);
+        $domains = [];
+        $open = false;
+        if ($tenantId !== null) {
+            $settings = $signups->get($tenantId);
+            $open = $settings['mode'] !== WorkspaceSignupSettings::MODE_OFF && $settings['role_id'] !== null;
+            if ($open) {
+                $domains = $settings['allowed_domains'];
+            }
+        }
 
-        return ['workspace' => $workspace, 'join_slug' => $workspace ? null : $this->onlyOpenJoinSlug()];
+        return [
+            'workspace' => $workspace,
+            'join_slug' => $workspace || $tenantId === null ? null : $signups->openJoinSlug($tenantId),
+            'domains' => $domains,
+            'email_code' => $open && \Whity\Auth\EmailSignInCodes::allowed($this->settings),
+        ];
     }
 
-    private function onlyOpenJoinSlug(): ?string
+    /**
+     * The one workspace a sign-in page stands for: the one its host belongs
+     * to, else, while workspace sign-up is closed, the only workspace taking
+     * sign-ups. Null when that would be a guess.
+     */
+    public function signInWorkspace(?int $hostTenantId): ?int
+    {
+        if ($hostTenantId !== null && $hostTenantId > 0) {
+            return $hostTenantId;
+        }
+
+        return $this->workspaceSignUpOpen() ? null : $this->onlyOpenWorkspace();
+    }
+
+    private function workspaceSignUpOpen(): bool
+    {
+        return ($this->settings->getGlobal()[SettingsRegistry::SELF_REGISTRATION_ENABLED] ?? 'false') === 'true';
+    }
+
+    private function onlyOpenWorkspace(): ?int
     {
         // @tenant-guard-ignore: public, install-wide question ("which workspaces take customer sign-ups?"); reads only the sign-up mode key and the public slug
         $stmt = $this->db->prepare(
@@ -58,6 +103,6 @@ final class SignInSignUpHint
             return null;
         }
 
-        return (new WorkspaceSignupSettings($this->db))->openJoinSlug((int) $rows[0]['id']);
+        return (int) $rows[0]['id'];
     }
 }

@@ -258,6 +258,13 @@ export function roleName(role: string, t: TranslateFn): string {
   if (role === 'brand') return t('theme.role.brand', 'The brand panel');
   if (role === 'highlight') return t('theme.role.highlight', 'Highlights');
   if (role === 'heading') return t('theme.role.heading', 'Headings');
+  // Brand roles (30-themes §15).
+  if (role === 'link') return t('theme.role.link', 'Links');
+  if (role === 'primary-hover') return t('theme.role.primaryHover', 'The main button, pointed at');
+  if (role === 'primary-pressed') return t('theme.role.primaryPressed', 'The main button, pressed');
+  if (role === 'highlighter') return t('theme.role.highlighter', 'The highlighter');
+  if (role === 'on-highlighter') return t('theme.role.onHighlighter', 'Text on the highlighter');
+  if (role === 'float-border') return t('theme.role.floatBorder', 'Menu and dialog outlines');
   if (role.endsWith('-foreground') && (role.startsWith('primary') || role.startsWith('brand'))) return t('theme.role.buttonText', 'Button text');
   if (role === 'ring') return t('theme.role.ring', 'The focus outline');
   if (role === 'muted-foreground') return t('theme.role.muted', 'Secondary text');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Sdk\Frontend\Blocks;
 
+use Whity\Sdk\Live\LiveTopic;
+
 /**
  * Validates a platform-neutral block tree against {@see BlockContract} (WC-225, WC-229, WC-233).
  *
@@ -331,6 +333,11 @@ final class BlockValidator
 
         self::validateProps($node, $type, $rule['props'], $path, $errors);
 
+        // SDK 1.223 (#2862): the live facet's shapes beyond string / int.
+        if (BlockContract::isLiveData($type)) {
+            self::validateLiveFacet($node, $type, $path, $errors);
+        }
+
         // #868: an `inbox` action's `scopedPermission` is a PER-RECORD predicate,
         // so the block must say which kind of record its items are. Without a
         // `resourceType` the host would have no resource to scope the question
@@ -369,6 +376,11 @@ final class BlockValidator
         }
         if ($type === 'timeInput' && \is_string($node['default'] ?? null) && !self::isClockTime($node['default'], true)) {
             $errors[] = "{$path}: 'timeInput.default' must be a time written HH:MM";
+        }
+
+        // #2861: a cascading selector's own cross-prop rules.
+        if ($type === 'selector') {
+            self::validateSelectorCascade($node, $path, $errors);
         }
 
         // #883: `record` is the host's binding for the record a ROUTE is about
@@ -485,6 +497,32 @@ final class BlockValidator
         return $slots === []
             ? 'no child lists'
             : "'" . implode("' and '", $slots) . "'";
+    }
+
+    /**
+     * `liveTopic` is a topic name, bare as a plugin writes it (`results`) or
+     * qualified as the host serves it (`exam_board:results`); the host loader
+     * refuses a qualified one from a plugin and qualifies the bare one itself.
+     * `refreshSeconds` polls no more than once a minute: a screen left open all
+     * day must not become load, and a minute is already fresher than a person
+     * rereads a number.
+     *
+     * @param array<mixed> $node
+     * @param list<string> $errors by reference
+     */
+    private static function validateLiveFacet(array $node, string $type, string $path, array &$errors): void
+    {
+        $topic = $node['liveTopic'] ?? null;
+        if (\is_string($topic) && !LiveTopic::isName($topic) && !LiveTopic::isQualified($topic)) {
+            $errors[] = "{$path}.liveTopic: '{$type}.liveTopic' must be one of the plugin's topics: lowercase "
+                . 'letters, digits and underscores, starting with a letter, got ' . self::describeScalar($topic);
+        }
+
+        $seconds = $node['refreshSeconds'] ?? null;
+        if (\is_int($seconds) && ($seconds < LiveTopic::MIN_REFRESH_SECONDS || $seconds > LiveTopic::MAX_REFRESH_SECONDS)) {
+            $errors[] = "{$path}.refreshSeconds: '{$type}.refreshSeconds' must be between "
+                . LiveTopic::MIN_REFRESH_SECONDS . ' and ' . LiveTopic::MAX_REFRESH_SECONDS . ", got {$seconds}";
+        }
     }
 
     /**
@@ -1357,6 +1395,55 @@ final class BlockValidator
             ) {
                 $errors[] = "{$path}[{$i}]: each '{$type}.{$prop}' entry must be a "
                     . '{param: non-empty string, from: a selector name or "{targetId}.{field}"} object';
+            }
+        }
+    }
+
+    /**
+     * `selector` (#2861): the rules that span its props.
+     *
+     * - `default` and `defaultField` are two answers to one question ("which
+     *   option is chosen before the first click?"), so naming both is refused
+     *   rather than resolved by a precedence nobody would guess. Neither may be
+     *   empty: an empty default selects nothing, and an empty field name reads
+     *   nothing.
+     * - A selector's `params` may not read its OWN selection. Its options would
+     *   be filtered by the value chosen from them, so choosing one would empty
+     *   the list it was chosen from. A loop through other selectors is harmless
+     *   at runtime (a parent's change only clears what depends on it, once) and
+     *   is not chased through the tree here.
+     *
+     * The per-prop shapes were already checked by the contract walk; this only
+     * reads values that have the right type.
+     *
+     * @param array<mixed>  $node
+     * @param list<string>  $errors by reference
+     */
+    private static function validateSelectorCascade(array $node, string $path, array &$errors): void
+    {
+        $hasDefault = \array_key_exists('default', $node);
+        $hasDefaultField = \array_key_exists('defaultField', $node);
+
+        if ($hasDefault && $hasDefaultField) {
+            $errors[] = "{$path}: 'selector' takes 'default' or 'defaultField', not both — "
+                . "'default' is a fixed value, 'defaultField' names the row field that marks the default";
+        }
+        if ($hasDefault && $node['default'] === '') {
+            $errors[] = "{$path}.default: 'selector.default' may not be empty";
+        }
+        if ($hasDefaultField && $node['defaultField'] === '') {
+            $errors[] = "{$path}.defaultField: 'selector.defaultField' may not be empty";
+        }
+
+        $name = $node['name'] ?? null;
+        $params = $node['params'] ?? null;
+        if (!\is_string($name) || $name === '' || !\is_array($params)) {
+            return;
+        }
+        foreach ($params as $i => $param) {
+            if (\is_array($param) && ($param['from'] ?? null) === $name) {
+                $errors[] = "{$path}.params[{$i}].from: a 'selector' may not filter its own options by its own "
+                    . "selection ('{$name}')";
             }
         }
     }

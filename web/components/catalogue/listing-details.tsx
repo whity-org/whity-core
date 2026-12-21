@@ -141,7 +141,7 @@ export function ListingDetails({ listing, basics, canWrite, onSaved }: { listing
             <CardDescription className="flex flex-wrap gap-x-2">
               {listing.on_hand !== null && <span>{t('catalogue.details.stock', 'In stock: {quantity} {unit}', { quantity: quantityText(listing.on_hand), unit })}</span>}
               {has(INVENTORY_READ) && (
-                <Link href={`/inventory/items/${listing.item_id}`} className="font-medium text-primary hover:underline">
+                <Link href={`/inventory/items/${listing.item_id}`} className="font-medium text-link hover:underline">
                   {t('catalogue.details.inventory', 'Stock, units and costs')}
                 </Link>
               )}
@@ -224,7 +224,7 @@ export function ListingDetails({ listing, basics, canWrite, onSaved }: { listing
             <p className="m-0 flex flex-wrap gap-x-2 text-sm text-muted-foreground">
               <span>{t('catalogue.addons.empty', 'No add-ons yet')}</span>
               {canWrite && (
-                <Link href="/catalogue?tab=addons" className="font-medium text-primary hover:underline">
+                <Link href="/catalogue?tab=addons" className="font-medium text-link hover:underline">
                   {t('catalogue.addons.first', 'Make the first group')}
                 </Link>
               )}

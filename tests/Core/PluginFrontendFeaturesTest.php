@@ -457,6 +457,21 @@ PHP);
             // INVALID: a blocks screen with no blocks key at all.
             ['id' => 'blk-missing', 'label' => 'Missing tree', 'screen' => 'blocks',
              'requiredPermission' => 'featblk:view'],
+            // #2864: VALID, printed on landscape paper.
+            ['id' => 'blk-wide', 'label' => 'Wide board', 'screen' => 'blocks',
+             'requiredPermission' => 'featblk:view', 'printOrientation' => 'landscape',
+             'blocks' => [['type' => 'text', 'value' => 'Wide.']]],
+            // #2864: VALID, opted out of printing.
+            ['id' => 'blk-private', 'label' => 'Private board', 'screen' => 'blocks',
+             'requiredPermission' => 'featblk:view', 'printable' => false,
+             'blocks' => [['type' => 'text', 'value' => 'Private.']]],
+            // #2864: INVALID print options drop the descriptor.
+            ['id' => 'blk-bad-printable', 'label' => 'Bad printable', 'screen' => 'blocks',
+             'requiredPermission' => 'featblk:view', 'printable' => 'no',
+             'blocks' => [['type' => 'text', 'value' => 'x']]],
+            ['id' => 'blk-bad-orientation', 'label' => 'Bad orientation', 'screen' => 'blocks',
+             'requiredPermission' => 'featblk:view', 'printOrientation' => 'sideways',
+             'blocks' => [['type' => 'text', 'value' => 'x']]],
         ];
     }
 PHP);
@@ -739,7 +754,11 @@ PHP);
         $byId = array_column($loader->getFrontendFeatures(), null, 'id');
         $ids = array_keys($byId);
 
-        $this->assertSame(['blk-valid'], $ids, 'Only the single valid blocks descriptor survives');
+        $this->assertSame(['blk-valid', 'blk-wide', 'blk-private'], $ids, 'Only the valid blocks descriptors survive');
+        $this->assertNotContains('blk-bad-printable', $ids, 'printable must be a boolean (#2864)');
+        $this->assertNotContains('blk-bad-orientation', $ids, 'printOrientation must be portrait or landscape (#2864)');
+        $this->assertSame(['printable' => true, 'orientation' => 'landscape'], $byId['blk-wide']['print']);
+        $this->assertSame(['printable' => false, 'orientation' => 'portrait'], $byId['blk-private']['print']);
         $this->assertNotContains('blk-bad-type', $ids, 'A tree with an unknown block type fails contract validation');
         $this->assertNotContains('blk-non-array', $ids, "screen='blocks' with a non-array blocks must drop");
         $this->assertNotContains('blk-missing', $ids, "screen='blocks' with no blocks key must drop");
@@ -762,6 +781,8 @@ PHP);
                     ['type' => 'text', 'value' => 'A declarative block screen.'],
                 ]],
             ],
+            // #2864: a screen that says nothing prints, portrait.
+            'print' => ['printable' => true, 'orientation' => 'portrait'],
         ], $byId['blk-valid'], 'The validated tree is carried through verbatim under blocks');
     }
 

@@ -572,7 +572,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
               <p className="text-xs font-semibold text-foreground">
                 {dropzonePrompt ?? (
                   <>
-                    <span className="text-primary hover:underline">Click to browse</span> or drag
+                    <span className="text-link hover:underline">Click to browse</span> or drag
                     and drop files
                   </>
                 )}

@@ -405,7 +405,16 @@ final class RouteFinaliser implements RouteFinaliseService
         $evidence = new \Whity\Core\Document\Signing\SignatureEvidence($this->db);
 
         [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $footnote, $evidence): ?array {
-            $payload = $printouts->payload($tenantId, $subjectId, [
+            $closing = static function (string $lang) use ($tenantId, $routeId, $footnote, $evidence): array {
+                return [
+                    // WHIT-921: which version a final document was made from.
+                    ...($footnote !== '' ? [['type' => 'paragraph', 'text' => $footnote]] : []),
+                    // #1730: a submission route that still carries a document can be signed.
+                    ...$evidence->blocksForRoute($tenantId, $routeId, $lang),
+                ];
+            };
+
+            return $printouts->payload($tenantId, $subjectId, [
                 'answers' => $answers,
                 'routeId' => $routeId,
                 'approved' => true,
@@ -413,20 +422,8 @@ final class RouteFinaliser implements RouteFinaliseService
                 // the printout after it keeps its own page numbers).
                 'certificate' => true,
                 'verify' => $stamp !== null ? ['url' => $stamp->url, 'reference' => $stamp->reference] : null,
+                'closing' => $closing,
             ]);
-            if ($payload !== null && $footnote !== '') {
-                // WHIT-921: which version a final document was made from.
-                $payload['content'][] = ['type' => 'paragraph', 'text' => $footnote];
-            }
-            if ($payload !== null) {
-                // #1730: a submission route that still carries a document can be signed.
-                $lang = is_string($payload['lang'] ?? null) ? $payload['lang'] : 'en';
-                foreach ($evidence->blocksForRoute($tenantId, $routeId, $lang) as $block) {
-                    $payload['content'][] = $block;
-                }
-            }
-
-            return $payload;
         });
         if ($artifact !== null) {
             return [self::DONE, '', $documentId, (int) $artifact['id']];

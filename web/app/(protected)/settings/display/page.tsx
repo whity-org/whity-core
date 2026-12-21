@@ -20,7 +20,7 @@ export default function DisplaySettingsPage() {
     <div className="space-y-6">
       <MySettingsHeader
         title={t('settings.tab.preferences', 'Language and display')}
-        description={t('settings.display.pageDescription', 'The language Whity speaks to you, and how it looks.')}
+        description={t('settings.display.pageDescription', 'The language {product} speaks to you, and how it looks.')}
         scope="account"
       />
       {/* Language also sets the direction: Arabic mirrors the interface (lib/direction-context.tsx). */}

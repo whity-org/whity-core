@@ -454,9 +454,9 @@
         "workspaceNew.disabled": "This Whity doesn’t let people make their own workspaces. Ask its administrator.",
         "workspaceNew.error.busy": "We couldn’t make the workspace. Nothing was saved. Try again in a minute.",
         "workspaceNew.error.choice": "Pick a language and a colour from the choices.",
-        "workspaceNew.error.notAllowed": "Creating workspaces isn’t possible on this Whity right now.",
+        "workspaceNew.error.notAllowed": "Creating workspaces isn’t possible on this {product} right now.",
         "workspaceNew.language.label": "Main language",
-        "workspaceNew.limit": "You already own {limit} workspaces, the most this Whity allows. Hand one over to someone else to make room.",
+        "workspaceNew.limit": "You already own {limit} workspaces, the most this {product} allows. Hand one over to someone else to make room.",
         "workspaceNew.name.hint": "The company’s or team’s name. You can change it later.",
         "workspaceNew.name.label": "Workspace name",
         "workspaceNew.name.required": "Type a name for the workspace.",
@@ -500,6 +500,6 @@
         "workspaceSwitch.refused.paused": "That workspace is paused until an owner pays.",
         "workspaceSwitch.refused.signedOut": "Your sign-in has ended. Sign in again, then open the workspace.",
         "workspaceSwitch.refused.tooMany": "Too many tries in a row. Wait a minute, then try again.",
-        "workspaceSwitch.refused.unreachable": "Whity couldn’t be reached. Check your connection, then try again."
+        "workspaceSwitch.refused.unreachable": "{product} couldn’t be reached. Check your connection, then try again."
     }
 }

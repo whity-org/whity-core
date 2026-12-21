@@ -190,4 +190,44 @@ describe('renewing a session', () => {
     expect(server.stats.refreshes).toBe(2);
     expect(server.stats.refused).toBe(0);
   });
+
+  // WHIT-1686: a race the session survives is a 409 with retry, not a sign-out.
+  it('tries once more when the server says another request renewed first', async () => {
+    const answers = [409, 200];
+    const send = jest.fn(async () => new Response('{"retry":true}', { status: answers.shift() ?? 200 }));
+
+    await expect(refreshSession(send)).resolves.toBe('renewed');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up for now, without signing out, when the retry is a 409 too', async () => {
+    const api = createApiClient({
+      baseUrl: 'http://localhost',
+      fetch: async (request) => new Response('{}', { status: request.url.endsWith(REFRESH) ? 409 : 401 }),
+    });
+
+    await api.GET('/api/v1/me' as never);
+
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('tries once more when the refresh got no reply', async () => {
+    let calls = 0;
+    const send = jest.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw new TypeError('connection dropped');
+
+      return new Response('{}', { status: 200 });
+    });
+
+    await expect(refreshSession(send)).resolves.toBe('renewed');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not retry a real refusal', async () => {
+    const send = jest.fn(async () => new Response('{}', { status: 401 }));
+
+    await expect(refreshSession(send)).resolves.toBe('refused');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });

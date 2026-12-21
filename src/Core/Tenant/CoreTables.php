@@ -59,6 +59,9 @@ final class CoreTables
         // WHIT-1606: the newest and minimum version of each app build, per platform.
         'app_versions' => '440_create_app_versions.php',
         'assistant_tasks' => '450_create_assistant_tasks.php',
+        'remote_pair_codes' => '461_create_remote_pairings.php',
+        'remote_pairings' => '461_create_remote_pairings.php',
+        'remote_frames' => '461_create_remote_pairings.php',
         'audit_log' => '016_create_audit_log.php',
         // WHIT-1339: the audit trail's hash chain. Install-wide, like the chain it seals.
         'audit_log_chain' => '348_make_audit_log_append_only.php',
@@ -252,8 +255,13 @@ final class CoreTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // KPI period calendars (#2863). Every query binds tenant_id.
+        'kpi_period_calendars' => '448_add_kpi_period_calendars_and_ou_scope.php',
+        'kpi_periods' => '448_add_kpi_period_calendars_and_ou_scope.php',
         // AI model usage (WHIT-1631). Every query binds tenant_id.
         'ai_usage' => '447_create_ai_usage.php',
+        // AI apps people connected over MCP (WHIT-1670). Every query binds tenant_id.
+        'mcp_connected_apps' => '460_create_mcp_connected_apps.php',
         // Proposals (WHIT-1472, design section 44 §4, §9). Every query binds tenant_id;
         // published option versions and price checks never change (triggers).
         'prop_catalogs' => '382_create_proposal_catalog.php',
@@ -308,6 +316,7 @@ final class CoreTables
         'form_submissions' => '127_create_forms.php',
         'form_uploads' => '133_create_form_uploads.php',
         'form_drafts' => '210_create_form_drafts.php',
+        'form_guided_runs' => '463_create_form_guided_test.php',
         'plugin_document_links' => '214_create_plugin_document_links.php',
         'forms' => '127_create_forms.php',
         'health_samples' => '085_create_health_samples.php',
@@ -366,6 +375,8 @@ final class CoreTables
         'revoked_tokens' => '011_create_revoked_tokens.php',
         'role_permissions' => '002_create_permissions.php',
         'roles' => '001_create_users_roles.php',
+        'route_opinion_notes' => '465_create_route_opinions.php',
+        'route_opinions' => '465_create_route_opinions.php',
         'route_signatures' => '232_add_route_signatures.php',
         'route_finalisations' => '234_add_route_finalise.php',
         'route_subject_versions' => '226_add_route_send_back_and_versions.php',

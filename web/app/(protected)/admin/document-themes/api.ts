@@ -112,6 +112,31 @@ export async function createTheme(
   return { ref: `tenant.${theme.key}` };
 }
 
+/** What can carry printed details of its own (WHIT-1708): a form, the certificate or a template. */
+export interface PrintTarget {
+  /** Its key in `form.prints`: `form:<key>`, `certificate` or `template:<id>`. */
+  key: string;
+  name: string;
+}
+
+/** The workspace's forms and document templates; none of a kind the person can't read. */
+export async function loadPrintTargets(apiClient: ApiClient): Promise<{ forms: PrintTarget[]; templates: PrintTarget[] }> {
+  const rows = async <T>(url: string): Promise<T[]> => {
+    const response = await apiClient(url).catch(() => null);
+    if (!response?.ok) return [];
+    const body = (await response.json().catch(() => null)) as { data?: T[] } | null;
+    return Array.isArray(body?.data) ? body.data : [];
+  };
+  const [forms, templates] = await Promise.all([
+    rows<{ form_key?: string; name?: string }>('/api/v1/forms'),
+    rows<{ id?: number; title?: string }>('/api/v1/document-sources?kind=template'),
+  ]);
+  return {
+    forms: forms.flatMap((f) => (f.form_key ? [{ key: `form:${f.form_key}`, name: f.name || f.form_key }] : [])),
+    templates: templates.flatMap((d) => (d.id ? [{ key: `template:${d.id}`, name: d.title || String(d.id) }] : [])),
+  };
+}
+
 /** The server answers an empty token set as `{}`; anything else that isn't an object reads as empty. */
 function normaliseTokens(tokens: unknown): ThemeTokens {
   return tokens !== null && typeof tokens === 'object' && !Array.isArray(tokens) ? (tokens as ThemeTokens) : {};

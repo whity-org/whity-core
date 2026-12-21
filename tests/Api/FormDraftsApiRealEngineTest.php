@@ -12,6 +12,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Form\FormDraftRepository;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRepository;
+use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
@@ -33,6 +34,7 @@ final class FormDraftsApiRealEngineTest extends TestCase
     private FormFieldRepository $fields;
     private FormDraftRepository $drafts;
     private FormDraftsApiHandler $api;
+    private FormUploadRepository $uploads;
     private int $formId;
 
     protected function setUp(): void
@@ -65,7 +67,8 @@ final class FormDraftsApiRealEngineTest extends TestCase
             static fn (int $profile, string $permission): bool => $profile === self::SUBMITTER
                 && $permission === CorePermissions::FORMS_SUBMIT
         );
-        $this->api = new FormDraftsApiHandler($this->pdo, $this->forms, $this->fields, $this->drafts, $roles);
+        $this->uploads = new FormUploadRepository($this->pdo);
+        $this->api = new FormDraftsApiHandler($this->pdo, $this->forms, $this->fields, $this->drafts, $roles, $this->uploads);
 
         $this->formId = $this->publishedForm('supplier_request');
     }
@@ -143,13 +146,95 @@ final class FormDraftsApiRealEngineTest extends TestCase
         self::assertSame(200, $this->save(self::SUBMITTER, ['data' => []])->getStatusCode());
     }
 
-    public function testFileAnswersAndUnknownKeysAreNotKept(): void
+    public function testUnknownKeysAreNotKept(): void
     {
-        $this->save(self::SUBMITTER, ['data' => [
-            'supplier' => 'Example Mill',
-            'paper' => 'tenants/1/form-uploads/7/x.pdf',
-            'invented' => 'x',
-        ]]);
+        $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Example Mill', 'invented' => 'x']]);
+
+        self::assertSame(
+            ['supplier' => 'Example Mill'],
+            ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null,
+        );
+    }
+
+    // ── files in a draft (WHIT-1684) ─────────────────────────────────────────
+
+    private function uploadRecord(int $profileId, ?int $formId = null, string $name = 'paper.pdf'): string
+    {
+        $key = 'tenants/1/form-uploads/' . ($formId ?? $this->formId) . '/' . bin2hex(random_bytes(8)) . '.pdf';
+        $this->uploads->record(self::TENANT, [
+            'form_id' => $formId ?? $this->formId,
+            'storage_key' => $key,
+            'content_type' => 'application/pdf',
+            'byte_size' => 2048,
+            'checksum_sha256' => str_repeat('a', 64),
+            'client_filename' => $name,
+            'uploaded_by_profile_id' => $profileId,
+        ]);
+
+        return $key;
+    }
+
+    public function testADraftKeepsTheirOwnUploadAndNamesItOnReload(): void
+    {
+        $key = $this->uploadRecord(self::SUBMITTER, null, 'signed.pdf');
+
+        $saved = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Example Mill', 'paper' => $key]]);
+
+        self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
+        $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
+        // Order-free: PostgreSQL's JSONB keeps its own key order.
+        self::assertEquals(['supplier' => 'Example Mill', 'paper' => $key], $read['data']);
+        self::assertSame([$key => ['filename' => 'signed.pdf', 'byte_size' => 2048]], $read['files']);
+    }
+
+    public function testAListOfFilesIsKept(): void
+    {
+        $first = $this->uploadRecord(self::SUBMITTER);
+        $second = $this->uploadRecord(self::SUBMITTER);
+
+        self::assertSame(200, $this->save(self::SUBMITTER, ['data' => ['paper' => [$first, $second]]])->getStatusCode());
+
+        $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
+        self::assertSame([$first, $second], $read['data']['paper']);
+    }
+
+    public function testSomebodyElsesUploadIsRefused(): void
+    {
+        $theirs = $this->uploadRecord(self::MEMBER);
+
+        $response = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Example Mill', 'paper' => $theirs]]);
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame('bad_file_reference', json_decode((string) $response->getBody(), true)['details']['reason']);
+        self::assertNull($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId));
+    }
+
+    public function testAnUploadForAnotherFormOrAnInventedKeyIsRefused(): void
+    {
+        $otherForm = $this->publishedForm('northwind_request');
+        $elsewhere = $this->uploadRecord(self::SUBMITTER, $otherForm);
+
+        self::assertSame(422, $this->save(self::SUBMITTER, ['data' => ['paper' => $elsewhere]])->getStatusCode());
+        self::assertSame(422, $this->save(self::SUBMITTER, ['data' => ['paper' => 'tenants/1/form-uploads/7/x.pdf']])->getStatusCode());
+        self::assertSame(422, $this->save(self::SUBMITTER, ['data' => ['paper' => ['nested' => 'x']]])->getStatusCode());
+    }
+
+    public function testAnUploadAlreadySubmittedIsDroppedOnReload(): void
+    {
+        $key = $this->uploadRecord(self::SUBMITTER);
+        $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Example Mill', 'paper' => $key]]);
+
+        // Sent with another submission, so the draft can no longer hold it.
+        $this->pdo->exec("UPDATE form_uploads SET claimed_at = NOW()");
+
+        $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
+        self::assertSame(['supplier' => 'Example Mill'], $read['data']);
+        self::assertSame([], (array) $read['files']);
+    }
+
+    public function testAnEmptyFileAnswerIsNotKept(): void
+    {
+        self::assertSame(200, $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Example Mill', 'paper' => '']])->getStatusCode());
 
         self::assertSame(
             ['supplier' => 'Example Mill'],

@@ -166,7 +166,7 @@ function ReadOnlyWords({
     ? t('billing.trial.readOnly.askOwner', 'Ask an owner to pay so changes can be made again.')
     : payOnline
       ? t('billing.trial.readOnly.pay', 'Pay {price} a month to make changes again.')
-      : t('billing.trial.readOnly.offline', 'Ask the people who run this Whity how to pay.');
+      : t('billing.trial.readOnly.offline', 'Ask the people who run this {product} how to pay.');
 
   return (
     <>
@@ -198,7 +198,7 @@ function ReminderWords({
       ? t('billing.trial.reminder.titleOne', 'The free trial of {workspace} ends tomorrow.', { workspace })
       : t('billing.trial.reminder.title', 'The free trial of {workspace} ends in {days} days.', { workspace, days });
   const next = !payOnline
-    ? t('billing.trial.reminder.offline', 'To keep making changes after it, ask the people who run this Whity how to pay.')
+    ? t('billing.trial.reminder.offline', 'To keep making changes after it, ask the people who run this {product} how to pay.')
     : endDate !== null
       ? t('billing.trial.reminder.next', 'Add a card to keep making changes after {date}; it’s {price} a month.', { date: endDate })
       : t('billing.trial.reminder.nextNoDate', 'Add a card to keep making changes after the trial; it’s {price} a month.');

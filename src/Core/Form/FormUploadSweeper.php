@@ -65,6 +65,12 @@ final class FormUploadSweeper
     /** How long an unclaimed upload is kept before it is swept: 24 hours. */
     public const DEFAULT_TTL_SECONDS = 86400;
 
+    /**
+     * How long a draft holds its files after it was last saved (WHIT-1684). Past
+     * this, a draft nobody came back to stops protecting its uploads.
+     */
+    public const DRAFT_TTL_SECONDS = 30 * 86400;
+
     public function __construct(
         private readonly FormUploadRepository $uploads,
         private readonly StorageDriverInterface $storage,

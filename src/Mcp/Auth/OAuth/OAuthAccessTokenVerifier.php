@@ -251,6 +251,9 @@ final class OAuthAccessTokenVerifier
             allWorkspaces: $allWorkspaces,
             workspaceChosen: $chosen,
             clientKey: $clientKey,
+            // WHIT-1670: which app, and since when, for the connected-apps list.
+            clientId: is_string($claims['client_id'] ?? $claims['azp'] ?? null) && ($claims['client_id'] ?? $claims['azp']) !== '' ? (string) ($claims['client_id'] ?? $claims['azp']) : null,
+            issuedAt: is_int($claims['iat'] ?? null) ? $claims['iat'] : null,
         );
     }
 

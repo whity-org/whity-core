@@ -13,7 +13,7 @@ use Whity\Sdk\PluginNamespace;
  *
  * ```php
  * [
- *     'key' => 'supplier_code',            // becomes keyhub.supplier_code
+ *     'key' => 'supplier_code',            // becomes northwind.supplier_code
  *     'label' => ['en' => 'Supplier code', 'ar' => 'رمز المورّد'],
  *     'type' => 'text',
  *     'inList' => true,
@@ -41,7 +41,7 @@ final class ContactFieldValidator
     }
 
     /**
-     * The field's full key under this plugin (`keyhub.supplier_code`), or
+     * The field's full key under this plugin (`northwind.supplier_code`), or
      * null when the key can't be one of this plugin's.
      */
     public static function qualifiedKey(string $pluginName, mixed $key): ?string
@@ -102,7 +102,7 @@ final class ContactFieldValidator
         }
         if (array_key_exists('editPermission', $field)
             && (!is_string($field['editPermission']) || preg_match('/^[a-z0-9_.-]+:[a-z0-9_.-]+$/', $field['editPermission']) !== 1)) {
-            $errors[] = 'editPermission must be a permission such as keyhub:purchasing';
+            $errors[] = 'editPermission must be a permission such as northwind:purchasing';
         }
 
         return $errors;

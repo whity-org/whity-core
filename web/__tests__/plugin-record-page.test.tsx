@@ -42,6 +42,7 @@ jest.mock('@/hooks/useCapabilities', () => ({
 }));
 jest.mock('next/navigation', () => ({
   useParams: () => params,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push }),
 }));
 

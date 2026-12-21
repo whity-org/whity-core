@@ -20,7 +20,20 @@ import { LanguageProvider } from '@whity/features/i18n';
 jest.mock('next/navigation', () => ({ useRouter: jest.fn() }));
 
 // The federated-login buttons fetch their own provider list; irrelevant here.
-jest.mock('@/components/sso-login-buttons', () => ({ SsoLoginButtons: () => null }));
+jest.mock('@/components/sso-login-buttons', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { useEffect } = require('react');
+  // The page waits for the providers list before drawing a form (WHIT-1686):
+  // report a password-only server at once.
+  return {
+    SsoLoginButtons: ({ onLoaded }: { onLoaded?: (info: unknown) => void }) => {
+      useEffect(() => {
+        onLoaded?.({ providers: [], passwordSignIn: true, signUp: { workspace: false, joinSlug: null }, emailCode: false, botCheck: null });
+      }, [onLoaded]);
+      return null;
+    },
+  };
+});
 
 const LANGUAGES = [
   { code: 'en', name: 'English', direction: 'ltr' },

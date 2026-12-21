@@ -184,10 +184,26 @@ final class RateLimits
         return RateLimitRule::keyed('public_platform.page', 240, self::HOUR);
     }
 
-    /** Signed-in form uploads, per person (per workspace for a service principal). */
+    /**
+     * Signed-in form uploads, per person. Sized so a long checklist (20 questions,
+     * several files each) fits in one sitting; {@see formUploadsPerPersonDaily()}
+     * bounds the storage one person can fill in a day.
+     */
     public static function formUploadsPerPerson(): RateLimitRule
     {
-        return RateLimitRule::keyed('form_uploads.person', 20, self::HOUR);
+        return RateLimitRule::keyed('form_uploads.person', 120, self::HOUR);
+    }
+
+    /** Signed-in form uploads, per person, over a day. */
+    public static function formUploadsPerPersonDaily(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_uploads.person_daily', 400, self::DAY);
+    }
+
+    /** Form uploads by a service principal, per workspace: scripted callers keep the old limit. */
+    public static function formUploadsPerPrincipal(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_uploads.principal', 20, self::HOUR);
     }
 
     /** Provider webhooks delivering inbound messages, per address. */
@@ -344,6 +360,21 @@ final class RateLimits
     public static function publicFormUploadPerAddress(): RateLimitRule
     {
         return RateLimitRule::keyed('public_forms.upload', 10, self::HOUR);
+    }
+
+    /**
+     * Reports from pages open on a form that tests the guided way, per address
+     * (WHIT-1707). About one a minute per person, and an office shares one address.
+     */
+    public static function publicFormGuidedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.guided', 1200, self::HOUR);
+    }
+
+    /** New visitors one public form's test takes in, from every address. */
+    public static function publicFormGuidedPerForm(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_forms.guided_form', 1000, self::HOUR);
     }
 
     /** Submissions to one public form from every address. */

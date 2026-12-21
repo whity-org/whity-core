@@ -385,12 +385,6 @@ parameters:
 			path: src/Database/Database.php
 
 		-
-			message: '#^Offset ''requiredPermission'' does not exist on array\{method\: string, path\: string, requiredRole\: null, schema\: array\<string, mixed\>\|null\}\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: src/OpenAPI/SchemaGenerator.php
-
-		-
 			message: '#^Right side of && is always true\.$#'
 			identifier: booleanAnd.rightAlwaysTrue
 			count: 1

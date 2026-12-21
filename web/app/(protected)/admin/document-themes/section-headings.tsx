@@ -6,7 +6,7 @@ import { cn } from '@whity/ui/utils';
 import type { OptionValue } from './model';
 
 /**
- * The six section heading styles (FP.4) as tiles with a tiny preview in the
+ * The six section heading styles (FP.4), and the paper form's plain line in capitals (WHIT-1708), as tiles with a tiny preview in the
  * print colour: A number and rule, B the Whity mark, C mono eyebrow, D
  * progress rail, E sheet tab, F sheet on its plane. A radio group: arrow
  * keys move the choice.
@@ -38,6 +38,7 @@ const PREVIEWS: Record<string, () => React.ReactNode> = {
     </span>
   ),
   plane: () => <span className="rounded-md bg-(--print-tint) px-2.5 py-0.5 font-semibold text-(--print)">4</span>,
+  capitals: () => <span className="font-semibold text-foreground">SECTION 4:</span>,
 };
 
 /** The Whity mark's two offset squares carrying the number (B). */

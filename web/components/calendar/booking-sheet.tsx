@@ -489,7 +489,7 @@ function BookingFacts({
         booking.attendance === 'attended'
           ? t('booking.attendance.came', 'Came')
           : booking.attendance_auto
-            ? t('booking.attendance.noShowAuto', 'Didn’t come (marked by Whity at the end of the day)')
+            ? t('booking.attendance.noShowAuto', 'Didn’t come (marked by {product} at the end of the day)')
             : t('booking.attendance.noShowAt', 'Didn’t come (marked at {time})', { time: at }),
       testId: 'booking-attendance',
     });

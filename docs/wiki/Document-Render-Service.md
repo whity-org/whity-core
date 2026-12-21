@@ -609,8 +609,56 @@ fit fails the render rather than overflowing:
 | `divider` | `text?` | a rule, with words in the middle if given |
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
 
+**Paper form blocks** (WHIT-1708), for a printout that follows an
+organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),
+`paperTable` and `formNote` (`text`, `centred?`), with `theme.face` (`sans`, `serif`),
+`theme.answerStyle`, `theme.answerColor`, `theme.fillColor`, and bands with
+`layout: "official"`: names, logo and department in the header; marks, control
+lines, QR code, stamp and page number in the footer. `coverMargin` gives a cover
+page its own top and bottom margins, and `coverHeader` and `coverFooter` official
+bands of its own, numbered within the cover. `theme.grid` draws tables, facts, the
+decision block and the place to sign as bordered cells. A long row breaks between its lines, a
+question's row stays with the start of its answer, and a table's heading prints
+again on the next page. The serif face is Liberation Serif from the image's
+`/app/fonts`. A service older than the app answers 422 for these, so update
+Whity Render before the theme uses them.
+
 `render-service/scripts/generate-flow-form-fixture.js` builds a document using
 all of them but `signByHand` (that one is in `generate-flow-cover-fixture.js`); CI renders it in both directions.
+
+### Charts on paper: `barChart`
+
+A chart prints the way the decision register says a chart prints on paper:
+**grey, the one bar that matters in ink, values on the bars, no legend**
+(section 6, because 6.3 keeps the tenant colour on the title only). The block
+takes no colour at all, so a caller cannot get this wrong.
+
+```json
+{ "type": "barChart", "title": "Orders by week", "valueLabel": "Orders",
+  "bars": [ { "label": "Week 50", "value": 30 },
+            { "label": "Week 51", "value": 42, "display": "42" } ],
+  "highlight": 1 }
+```
+
+| Field | Rule |
+|---|---|
+| `bars` | 1-40 `{label, value, display?}`. `value` is a finite number and only sizes the bar; `display` is the text printed on it (a currency, a percentage), else the number. A negative value draws no bar and still prints its value. |
+| `highlight` | Optional: the index of the one bar printed in ink. |
+| `title`, `valueLabel`, `note` | Optional strings of at most 200 characters. |
+
+Bars run along the line, so a label of any length sits beside its bar and an
+Arabic chart mirrors with the page. The chart is one unit the paginator keeps
+together; one chart is one series, and its title names it. Styles:
+`src/flow/assets/chart.css`; code: `src/flow/chart.js`; tests:
+`test/flow-bar-chart.test.js`.
+
+### Screen snapshots
+
+Core's `POST /api/v1/screens/{featureId}/print` prints a plugin's blocks screen
+as a dated PDF snapshot through this mode (#2864): a title, "Made by ... on
+... at ...", the screen's selections as key facts, then what the screen
+showed as headings, paragraphs, `facts`, `table`, `list` and `barChart`. See
+[Plugin UI Blocks](Plugin-UI-Blocks.md#print-or-save-as-pdf).
 
 ### Flowing-mode configuration
 

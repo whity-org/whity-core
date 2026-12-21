@@ -389,14 +389,14 @@ function DealDetails({ deal }: { deal: CrmDeal }) {
         <h2 className="font-semibold">{t('deals.customer', 'Customer')}</h2>
         {deal.company_id !== null && (
           <p>
-            <Link href={`/contacts/${deal.company_id}`} className="text-primary underline-offset-4 hover:underline">
+            <Link href={`/contacts/${deal.company_id}`} className="text-link underline-offset-4 hover:underline">
               <UserText>{deal.company_name ?? ''}</UserText>
             </Link>
           </p>
         )}
         {deal.contact_id !== null && deal.contact_id !== deal.company_id && (
           <p>
-            <Link href={`/contacts/${deal.contact_id}`} className="text-primary underline-offset-4 hover:underline">
+            <Link href={`/contacts/${deal.contact_id}`} className="text-link underline-offset-4 hover:underline">
               <UserText>{deal.contact_name ?? ''}</UserText>
             </Link>
           </p>
@@ -408,7 +408,7 @@ function DealDetails({ deal }: { deal: CrmDeal }) {
             <ul className="space-y-2">
               {(deal.people ?? []).map((p) => (
                 <li key={p.contact_id} className="flex flex-wrap items-center gap-2">
-                  <Link href={`/contacts/${p.contact_id}`} className="text-primary underline-offset-4 hover:underline">
+                  <Link href={`/contacts/${p.contact_id}`} className="text-link underline-offset-4 hover:underline">
                     <UserText>{p.name}</UserText>
                   </Link>
                   {p.role !== '' && <UserText className="text-sm text-muted-foreground">{p.role}</UserText>}

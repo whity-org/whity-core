@@ -9,7 +9,7 @@ namespace Whity\Sdk\Contacts;
  * decision D2). Get it from {@see \Whity\Sdk\Context\PluginScope::contacts()}:
  *
  *     $ctx = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this);
- *     $supplier = $ctx->contacts()->findByField('keyhub.supplier_code', 'DK-0042');
+ *     $supplier = $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');
  *
  * The same service as {@see Contacts}, without the workspace argument: the
  * host uses the workspace the request or job runs in, so a call can't name

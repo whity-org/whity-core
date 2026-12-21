@@ -52,7 +52,7 @@ export function WebhooksSection({ main }: { main: boolean }) {
         <div className="min-w-0 max-w-2xl space-y-1">
           <h2 id="webhooks-title" className="text-lg font-semibold">{t('webhooks.title', 'Webhooks')}</h2>
           <p className="text-sm text-muted-foreground">
-            {t('webhooks.description', 'Whity tells another program as soon as something happens here, such as a deal you win or an invoice that gets paid.')}
+            {t('webhooks.description', '{product} tells another program as soon as something happens here, such as a deal you win or an invoice that gets paid.')}
           </p>
         </div>
         {list.length > 0 && newWebhook}
@@ -68,7 +68,7 @@ export function WebhooksSection({ main }: { main: boolean }) {
         <EmptyState
           icon={<Icon name="send" size={24} />}
           title={t('webhooks.empty.title', 'No webhooks yet')}
-          description={t('webhooks.empty.description', 'Make one for each program that should hear from Whity. It needs an address from that program.')}
+          description={t('webhooks.empty.description', 'Make one for each program that should hear from {product}. It needs an address from that program.')}
           action={newWebhook}
           data-testid="webhooks-empty"
         />
@@ -89,7 +89,7 @@ export function WebhooksSection({ main }: { main: boolean }) {
                   <tr key={webhook.id} className="h-12">
                     <td className="px-4 py-2">
                       <span className="inline-flex flex-wrap items-center gap-2">
-                        <Link href={`/admin/settings/connections/webhooks/${webhook.id}`} className="font-medium text-primary hover:underline">
+                        <Link href={`/admin/settings/connections/webhooks/${webhook.id}`} className="font-medium text-link hover:underline">
                           {webhook.name}
                         </Link>
                         <WebhookStatus status={webhook.status} t={t} />

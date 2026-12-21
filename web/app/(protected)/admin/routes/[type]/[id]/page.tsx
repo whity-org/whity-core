@@ -33,7 +33,8 @@ import { useDirection } from '@/lib/direction-context';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
-import { RouteActPanel } from '@/components/documents/route-act-panel';
+import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
+import { MyOpinions, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
 
 type Localized = Record<string, string> | string | null | undefined;
@@ -98,6 +99,8 @@ interface SubjectView {
   };
   routes: SubjectRoute[];
   people: Record<string, string>;
+  /** WHIT-1712: what the viewer was asked an opinion on, newest first (absent on an older server). */
+  my_opinions?: MyOpinion[];
 }
 
 function text(value: Localized, preferArabic: boolean): string {
@@ -200,11 +203,14 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
             : undefined
         }
         action={
-          view.subject.type === 'form_submission' ? (
+          // Somebody only asked for an opinion is not in the chat about it (WHIT-1712).
+          view.subject.type === 'form_submission' && !(view.routes.length === 0 && (view.my_opinions ?? []).length > 0) ? (
             <DiscussInChat link={recordLink('form_submission', id, view.subject.title ?? t('subject.untitled', 'Request'))} />
           ) : undefined
         }
       />
+
+      <MyOpinions opinions={view.my_opinions ?? []} onSent={() => setVersion((current) => current + 1)} />
 
       {form !== null && (
         <Card>
@@ -219,7 +225,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
               <dl className="space-y-4">
                 {form.fields.map((field) => {
                   const files = form.files.filter((file) => file.field_key === field.field_key);
-                  const routeId = view.routes[0]?.id;
+                  const routeId = view.routes[0]?.id ?? view.my_opinions?.[0]?.route_id;
                   return (
                     <div key={field.field_key} className="space-y-0.5">
                       <dt className="text-sm font-medium">{labelOf(field.field_key)}</dt>
@@ -252,6 +258,9 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         <Card key={route.id}>
           <CardHeader>
             <CardTitle>{route.title}</CardTitle>
+            {isMoved(route) && (
+              <CardDescription>{t('subject.moved', 'Moved to another route. Nobody works on this one any more, and what happened on it stays here.')}</CardDescription>
+            )}
           </CardHeader>
           <CardContent className="space-y-6">
             {route.changes.changes.length > 0 && (
@@ -280,20 +289,12 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
               </section>
             )}
 
-            <RouteActPanel
-              documentId={route.document_id ?? 0}
-              route={route}
-              recipients={route.recipients}
-              viewerProfileId={viewerProfileId}
-              actionsUrl={`/api/v1/routes/${route.id}/actions`}
-              onActed={() => setVersion((current) => current + 1)}
-            />
-
-            <SendBack
+            <RouteWork
               route={route}
               viewerProfileId={viewerProfileId}
               canSendBack={route.can_send_back ?? view.subject.can_send_back}
-              onSent={() => setVersion((current) => current + 1)}
+              version={version}
+              onActed={() => setVersion((current) => current + 1)}
             />
 
             <EnteredValues route={route} preferArabic={preferArabic} nameOf={nameOf} />
@@ -306,7 +307,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     key={entry.id}
                     title={
                       <span className="font-sans">
-                        {trailWord(t, entry)}
+                        {trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
                         {entry.verdict !== null && (
                           <Badge variant={entry.verdict === 'approved' ? 'success' : 'secondary'} className="ms-2">
                             {entry.verdict === 'approved' ? t('subject.approved', 'Approved') : t('subject.rejected', 'Not approved')}
@@ -332,7 +333,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                             : t('subject.final.waiting', 'Final document waiting')}
                       </span>
                     }
-                    meta={`${t('subject.final.by', 'Whity')} · ${
+                    meta={`${t('subject.final.by', '{product}')} · ${
                       dateTime(route.finalisation.finalised_at ?? route.finalisation.reached_at) ?? ''
                     }`}
                     detail={
@@ -357,7 +358,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     href={`/api/v1/routes/${route.id}/final-document`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-primary underline-offset-4 hover:underline"
+                    className="text-link underline-offset-4 hover:underline"
                   >
                     {t('subject.final.open', 'Open the final document')}
                   </a>
@@ -368,6 +369,50 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         </Card>
       ))}
     </div>
+  );
+}
+
+/**
+ * What the viewer can do on one route: the opinions they asked for (WHIT-1712),
+ * the act, and sending it back with the notes they kept.
+ */
+function RouteWork({
+  route,
+  viewerProfileId,
+  canSendBack,
+  version,
+  onActed,
+}: {
+  route: SubjectRoute;
+  viewerProfileId: number | null;
+  canSendBack: boolean;
+  version: number;
+  onActed: () => void;
+}) {
+  const opinions = useRouteOpinions(route, viewerProfileId, version);
+
+  if (isMoved(route)) return <RouteOpinionsPanel routeId={route.id} state={opinions} />;
+
+  return (
+    <>
+      <RouteOpinionsPanel routeId={route.id} state={opinions} />
+      <RouteActPanel
+        documentId={route.document_id ?? 0}
+        route={route}
+        recipients={route.recipients}
+        viewerProfileId={viewerProfileId}
+        actionsUrl={`/api/v1/routes/${route.id}/actions`}
+        onActed={onActed}
+      />
+      <SendBack
+        route={route}
+        viewerProfileId={viewerProfileId}
+        canSendBack={canSendBack}
+        suggestedNote={opinions.data?.note ?? ''}
+        undecided={opinions.data?.undecided ?? 0}
+        onSent={onActed}
+      />
+    </>
   );
 }
 
@@ -422,10 +467,15 @@ function EnteredValues({
   );
 }
 
-function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEntry): string {
+/** WHIT-1714: another route took over from this one. */
+function isMoved(route: SubjectRoute): boolean {
+  return typeof route.superseded_by_route_id === 'number';
+}
+
+function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEntry, movedHere: boolean): string {
   switch (entry.action) {
     case 'issued':
-      return t('subject.trail.issued', 'Sent');
+      return movedHere ? t('subject.trail.movedHere', 'Moved here from another route') : t('subject.trail.issued', 'Sent');
     case 'forwarded':
       return t('record.trail.action.forwarded', 'Forwarded');
     case 'acknowledged':
@@ -435,6 +485,8 @@ function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEn
     case 'noted':
       return entry.to_author ? t('subject.trail.notedToAuthor', 'Note for the sender') : t('record.trail.action.noted', 'Note added');
     case 'sent_back':
+      // The note is on the route it came from; this one only goes on waiting.
+      if (movedHere && entry.note === null) return t('subject.trail.stillWaiting', 'Still waiting for changes from the sender');
       return t('subject.trail.sentBack', 'Sent back for changes');
     case 'resubmitted':
       return t('subject.trail.resubmitted', 'Sent again with changes');
@@ -452,17 +504,25 @@ function SendBack({
   route,
   viewerProfileId,
   canSendBack,
+  suggestedNote,
+  undecided,
   onSent,
 }: {
   route: SubjectRoute;
   viewerProfileId: number | null;
   canSendBack: boolean;
+  /** WHIT-1712: the opinions' notes the viewer kept, to start from. */
+  suggestedNote: string;
+  /** WHIT-1712: opinions that came in and are in no note yet. */
+  undecided: number;
   onSent: () => void;
 }) {
   const t = useTranslation('documents');
   const { addToast } = useToast();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
+  /** What the note was started from, so words the viewer typed are never replaced. */
+  const [startedFrom, setStartedFrom] = useState('');
   const [resume, setResume] = useState<'sender' | 'start'>('sender');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -475,6 +535,14 @@ function SendBack({
   }, [route, viewerProfileId]);
 
   if (!canSendBack || myStep === null || myStep.allow_send_back === false) return null;
+
+  function start() {
+    if (note.trim() === '' || note === startedFrom) {
+      setNote(suggestedNote);
+      setStartedFrom(suggestedNote);
+    }
+    setOpen(true);
+  }
 
   async function send() {
     setBusy(true);
@@ -500,7 +568,7 @@ function SendBack({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="outline" onClick={start}>
         {t('subject.sendBack', 'Send back for changes')}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -516,8 +584,26 @@ function SendBack({
               <label htmlFor="send-back-note" className="text-sm font-medium">
                 {t('subject.sendBack.note', 'What needs to change')}
               </label>
-              <Textarea id="send-back-note" value={note} onChange={(event) => setNote(event.target.value)} rows={4} />
+              <Textarea id="send-back-note" value={note} onChange={(event) => setNote(event.target.value)} rows={suggestedNote === '' ? 4 : 8} />
               <p className="text-xs text-muted-foreground">{t('subject.sendBack.noteHint', 'The person who sent it reads this.')}</p>
+              {suggestedNote !== '' && (
+                <p className="text-xs text-muted-foreground">
+                  {t('subject.sendBack.fromOpinions', 'It starts with the opinions you kept, without anybody’s name. Change it as you like.')}
+                </p>
+              )}
+              {undecided > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t('subject.sendBack.undecided', 'Opinions you have not kept, edited or removed yet: {count}. They are not in this note.', { count: undecided })}
+                </p>
+              )}
+              {note.length > MAX_NOTE_LENGTH && (
+                <p className="text-xs text-destructive">
+                  {t('subject.sendBack.tooLong', 'This is {used} characters long. At most {max} fit, so make it shorter.', {
+                    used: note.length,
+                    max: MAX_NOTE_LENGTH,
+                  })}
+                </p>
+              )}
             </div>
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">{t('subject.sendBack.resume', 'When it comes back')}</legend>
@@ -538,7 +624,7 @@ function SendBack({
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('subject.cancel', 'Cancel')}
             </Button>
-            <Button onClick={() => void send()} disabled={busy || note.trim() === ''}>
+            <Button onClick={() => void send()} disabled={busy || note.trim() === '' || note.length > MAX_NOTE_LENGTH}>
               {t('subject.sendBack', 'Send back for changes')}
             </Button>
           </DialogFooter>
@@ -587,9 +673,9 @@ function TryFinalAgain({ routeId, onQueued }: { routeId: number; onQueued: () =>
 function finalReason(t: (key: string, fallback?: string) => string, reason: string): string {
   switch (reason) {
     case 'render_unavailable':
-      return t('subject.final.reason.renderUnavailable', "PDFs can't be made right now. Whity will try again.");
+      return t('subject.final.reason.renderUnavailable', "PDFs can't be made right now. {product} will try again.");
     case 'error':
-      return t('subject.final.reason.error', 'Something went wrong. Whity will try again.');
+      return t('subject.final.reason.error', 'Something went wrong. {product} will try again.');
     case 'pdfs_off':
       return t('subject.final.reason.pdfsOff', 'PDFs are turned off for this workspace.');
     case 'limit':
@@ -599,11 +685,11 @@ function finalReason(t: (key: string, fallback?: string) => string, reason: stri
     case 'template_unpublished':
       return t('subject.final.reason.templateUnpublished', 'The template for the final document has not been published.');
     case 'render_refused':
-      return t('subject.final.reason.renderRefused', 'Whity could not lay out the PDF. Try again; if it happens again, tell your workspace administrator.');
+      return t('subject.final.reason.renderRefused', '{product} could not lay out the PDF. Try again; if it happens again, tell your workspace administrator.');
     case 'refused_by_plugin':
       return t('subject.final.reason.refusedByPlugin', 'An add-on stopped the final document from being made.');
     case 'gave_up':
-      return t('subject.final.reason.gaveUp', 'Whity tried many times and stopped.');
+      return t('subject.final.reason.gaveUp', '{product} tried many times and stopped.');
     case 'withdrawn':
       return t('subject.final.reason.withdrawn', 'It was withdrawn.');
     default:

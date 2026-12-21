@@ -271,7 +271,7 @@ function ActionProposal({
           type="button"
           aria-expanded={showAll}
           onClick={() => setShowAll(!showAll)}
-          className="justify-self-start border-0 bg-transparent p-0 text-[0.8125rem] font-medium text-primary outline-none focus-visible:underline"
+          className="justify-self-start border-0 bg-transparent p-0 text-[0.8125rem] font-medium text-link outline-none focus-visible:underline"
         >
           {showAll ? L.showLess : L.showAll.replace("{count}", String(changes.length))}
         </button>

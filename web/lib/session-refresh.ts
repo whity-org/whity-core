@@ -15,10 +15,15 @@
  * The lock is only in secure contexts (https and localhost). Without one, tabs can
  * still race, and only this tab's sharing applies.
  *
- * NOT COVERED: a refresh whose response never arrives, such as a page closed mid-call.
- * The server has rotated and the browser still holds the old cookie, so the next
- * refresh is refused and the person signs in again. Only a server-side grace window
- * could soften that, and it would weaken reuse detection.
+ * WHIT-1686: when a refresh lost a race the session survives (another context
+ * renewed it first, inside the server's 30-second grace), the server answers 409
+ * with `retry: true`, not 401. That is tried once more, with the cookie the browser
+ * now holds, instead of signing out. A refresh that got no reply at all (a dropped
+ * connection) is also tried once more before giving up for now.
+ *
+ * NOT COVERED: a refresh the server rotated whose response never arrived, such as a
+ * page closed mid-call. The browser still holds the old cookie; the retry above
+ * gets a 409 inside the grace, and a refresh after it is refused.
  */
 
 export type RefreshOutcome = 'renewed' | 'refused' | 'unreachable';
@@ -36,17 +41,35 @@ const postRefresh = (): Promise<Response> =>
     headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
 
-async function attempt(send: () => Promise<Response>): Promise<RefreshOutcome> {
+/** How long to wait before the one retry, so the winning response can land its cookie. */
+export const RETRY_AFTER_MS = 400;
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function attempt(send: () => Promise<Response>, retries = 1): Promise<RefreshOutcome> {
   try {
     const response = await send();
     if (response.ok) return 'renewed';
+
+    // Another request renewed the session first: try again with its cookie.
+    if (response.status === 409) {
+      if (retries > 0) {
+        await pause(RETRY_AFTER_MS);
+        return attempt(send, retries - 1);
+      }
+      return 'unreachable';
+    }
 
     // Only 401 and 403 are the server saying no. The refresh route also answers 429
     // when throttled, and a deploy answers 502 or 503, and neither says anything about
     // the session, so neither should sign somebody out.
     return response.status === 401 || response.status === 403 ? 'refused' : 'unreachable';
   } catch {
-    // Never reached the server, so it says nothing about the session.
+    // Never reached the server, so it says nothing about the session. Once more.
+    if (retries > 0) {
+      await pause(RETRY_AFTER_MS);
+      return attempt(send, retries - 1);
+    }
     return 'unreachable';
   }
 }

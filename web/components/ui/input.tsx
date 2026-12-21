@@ -38,7 +38,7 @@ export function Input(props: React.ComponentProps<typeof BaseInput>) {
       dropzonePrompt={
         <>
           {before}
-          <span className="text-primary hover:underline">{browse}</span>
+          <span className="text-link hover:underline">{browse}</span>
           {after}
         </>
       }

@@ -9,6 +9,10 @@ use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Theme\DocumentThemeRepository;
 use Whity\Core\Document\Theme\DocumentThemeResolver;
+use Whity\Core\Document\Theme\FormPrintStyle;
+use Whity\Core\Document\Theme\OfficialFrame;
+use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Storage\StorageException;
@@ -43,6 +47,9 @@ final class SourceDocumentPrinter
         // The workspace's own name, for a letterhead with no company or site
         // name of its own (it printed Whity's default otherwise).
         private readonly ?WorkspaceName $workspace = null,
+        // Whether the workspace may set how its documents print (FP.2), for the
+        // official page frame (WHIT-1708). Without it, it may.
+        private readonly ?EntitlementService $entitlements = null,
     ) {
         $this->printLabels = $printLabels ?? new PrintLabels();
         $this->themes = new DocumentThemeResolver($settings, $themes);
@@ -107,21 +114,61 @@ final class SourceDocumentPrinter
      * @param array{title: string, lang: string, page: mixed, blocks: mixed} $doc
      * @param array<string, ?string>                                        $values
      * @param array<string, mixed>                                          $theme  a resolved theme
+     * @param int|null $sourceId the template or document printed: its own control lines and stamp
      * @return array<string, mixed>
      */
-    public function payload(WhityDocumentPrinter $printer, int $tenantId, array $doc, ?string $recordLabel, array $values, array $theme): array
+    public function payload(WhityDocumentPrinter $printer, int $tenantId, array $doc, ?string $recordLabel, array $values, array $theme, ?int $sourceId = null): array
     {
         $page = is_array($doc['page']) ? $doc['page'] : [];
         /** @var array<string, mixed> $tokens */
         $tokens = is_array($theme['tokens'] ?? null) ? $theme['tokens'] : [];
 
-        return $printer->payload(
+        $letterhead = ($page['letterhead'] ?? true) === false ? null : $this->printedLetterhead($tenantId, $tokens);
+        $reference = $recordLabel !== null && $recordLabel !== '' ? $recordLabel : null;
+        $payload = $printer->payload(
             ['title' => $doc['title'], 'lang' => $doc['lang'], 'page' => $page, 'blocks' => $doc['blocks']],
-            ($page['letterhead'] ?? true) === false ? null : $this->printedLetterhead($tenantId, $tokens),
-            $recordLabel !== null && $recordLabel !== '' ? $recordLabel : null,
+            $letterhead,
+            $reference,
             $values['today'] ?? null,
             $tokens,
         );
+        // A document that prints without the letterhead has none of the frame
+        // either: its paper already carries one.
+        if ($letterhead === null) {
+            return $payload;
+        }
+
+        return $this->framed($tenantId, $payload, $tokens, $doc['lang'], $sourceId === null ? null : 'template:' . $sourceId, [
+            'reference' => $reference,
+            'date' => $values['today'] ?? null,
+            'lines' => $letterhead['lines'],
+        ]);
+    }
+
+    /**
+     * A flowing payload in the workspace's official page frame (WHIT-1708)
+     * when its theme has one ({@see OfficialFrame}); otherwise as it came.
+     *
+     * @param array<string, mixed>      $payload
+     * @param array<string, mixed>|null $tokens the theme's tokens; null for the workspace's theme now
+     * @param array{reference?: ?string, date?: ?string, lines?: list<string>} $details
+     * @return array<string, mixed>
+     */
+    public function framed(int $tenantId, array $payload, ?array $tokens, string $lang, ?string $print = null, array $details = []): array
+    {
+        $tokens ??= $this->theme($tenantId, null, null)['tokens'];
+        $form = is_array($tokens['form'] ?? null) ? $tokens['form'] : null;
+        if (($form['header'] ?? null) !== 'official') {
+            return $payload;
+        }
+        $allowed = $this->entitlements?->isGranted($tenantId, EntitlementRegistry::DOCUMENTS_FORM_PRINTOUTS) ?? true;
+        $letterhead = $this->printedLetterhead($tenantId, $tokens);
+
+        return OfficialFrame::around($payload, FormPrintStyle::resolve($form, $allowed, $print), [
+            'name' => $letterhead['name'],
+            'nameAr' => trim((string) ($this->settings->effective($tenantId)[SettingsRegistry::COMPANY_NAME_AR] ?? '')),
+            'logo' => $letterhead['logo'],
+        ], $lang, $details);
     }
 
     /**
@@ -150,7 +197,7 @@ final class SourceDocumentPrinter
         $email = trim((string) ($effective[SettingsRegistry::COMPANY_EMAIL] ?? ''));
 
         return ['name' => $name, 'parts' => [
-            'address' => $address !== '' ? (preg_replace('/\s*\R\s*/', ', ', $address) ?? $address) : null,
+            'address' => $address !== '' ? (preg_replace('/\s*\R\s*/u', ', ', $address) ?? $address) : null,
             'taxId' => $tax !== '' ? $tax : null,
             'phone' => $phone !== '' ? $phone : null,
             'email' => $email !== '' ? $email : null,

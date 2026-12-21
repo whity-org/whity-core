@@ -74,6 +74,8 @@ use Whity\Storage\StorageDriverInterface;
 final class FormsApiHandler
 {
     /** What a button or a step title can sensibly say, in characters. */
+    /** The workspace's own words in the approval email (WHIT-1713), in each language. */
+    private const APPROVED_EMAIL_MAX = 2000;
     private const SUBMIT_LABEL_MAX = 200;
 
     /** The heading a person filling in the form reads (WHIT-944). */
@@ -389,6 +391,32 @@ final class FormsApiHandler
                 $changes['final_document_to_applicant'] = $body['final_document_to_applicant'];
             }
 
+            // WHIT-1713: what the form writes to the person who sent it.
+            if (array_key_exists('sent_back_email', $body)) {
+                if (!is_bool($body['sent_back_email'])) {
+                    return Response::error('sent_back_email must be true or false', 422);
+                }
+                $changes['sent_back_email'] = $body['sent_back_email'];
+            }
+            if (array_key_exists('approved_email', $body)) {
+                $changes['approved_email'] = LocalizedText::optionalLabel($body['approved_email'], 'approved_email', self::APPROVED_EMAIL_MAX);
+            }
+
+            // WHIT-1707: the guided way on this form. People already given a version
+            // in a test keep it, whatever the share becomes.
+            if (array_key_exists('guided_fill', $body)) {
+                if ($body['guided_fill'] !== null && !in_array($body['guided_fill'], \Whity\Core\Form\GuidedMode::MODES, true)) {
+                    return Response::error('guided_fill must be off, offered, test, or null to follow the workspace', 422);
+                }
+                $changes['guided_fill'] = $body['guided_fill'];
+            }
+            if (array_key_exists('guided_share', $body)) {
+                if (!is_int($body['guided_share']) || $body['guided_share'] < 1 || $body['guided_share'] > 99) {
+                    return Response::error('guided_share must be a whole number from 1 to 99', 422);
+                }
+                $changes['guided_share'] = $body['guided_share'];
+            }
+
             if ($changes === []) {
                 return Response::error('No updatable fields supplied', 422);
             }
@@ -468,7 +496,7 @@ final class FormsApiHandler
             // and not another.
             $rendered['form'] = $this->present($form);
 
-            return Response::json(['data' => $rendered]);
+            return Response::json(['data' => $this->withSuggestions($rendered, $tenantId, self::actorProfileId($request), $form)]);
         } catch (\Exception $e) {
             error_log('[FormsApiHandler] render failed: ' . $e->getMessage());
 
@@ -584,12 +612,30 @@ final class FormsApiHandler
             $rendered = $this->renderer->render($tenantId, self::actorProfileId($request), $form);
             $rendered['form'] = $this->present($form);
 
-            return Response::json(['data' => $rendered + ['preview' => true]]);
+            return Response::json(['data' => $this->withSuggestions($rendered, $tenantId, self::actorProfileId($request), $form) + ['preview' => true]]);
         } catch (\Exception $e) {
             error_log('[FormsApiHandler] preview failed: ' . $e->getMessage());
 
             return Response::error('Failed to preview form', 500);
         }
+    }
+
+    /**
+     * WHIT-1710: the suggested answers worked out for this person, in place of how they
+     * were set up.
+     *
+     * @param array<string, mixed> $rendered
+     * @param array<string, mixed> $form
+     * @return array<string, mixed>
+     */
+    private function withSuggestions(array $rendered, int $tenantId, ?int $profileId, array $form): array
+    {
+        $fields = $rendered['fields'];
+
+        return [
+            'fields' => FormRenderer::withoutSetup($fields),
+            'suggestions' => $this->renderer->suggestions($tenantId, $profileId, $form, $fields),
+        ] + $rendered;
     }
 
     /**

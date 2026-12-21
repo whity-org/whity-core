@@ -16,6 +16,7 @@ use Whity\Mcp\JsonRpc\Dispatcher;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\Tools\Discovery\DiscoveryTools;
+use Whity\Mcp\Tools\ToolSurfaceRequest;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Mcp\Tools\ToolsListHandler;
@@ -289,6 +290,59 @@ final class DiscoveryToolsTest extends TestCase
             ['search_operations', 'call_operation'],
             array_column(json_decode($response->getBody(), true)['result']['tools'], 'name'),
         );
+    }
+
+    public function testAGuidedSplitWithALimitListsReadsFirstAndCountsTheRest(): void
+    {
+        $this->grantAll();
+        $full   = ($this->toolsList)(null, self::BEARER)['tools'];
+        self::assertGreaterThan(2, count($full), 'the fixture needs more tools than the limit');
+        $params = ['_meta' => [ToolSurfaceRequest::META_KEY => ['mode' => 'guided', 'toolsets' => [], 'split' => 'acme']]];
+
+        $capped = ($this->discovery()->guidedListHandler($this->toolsList, static fn (string $split): ?int => $split === 'acme' ? 2 : null))($params, self::BEARER);
+
+        self::assertCount(4, $capped['tools'], 'init_session, search_operations and two operations');
+        self::assertSame(count($full) - 2, $capped['_meta'][DiscoveryTools::META_UNLISTED]);
+
+        $uncapped = ($this->discovery()->guidedListHandler($this->toolsList, static fn (): ?int => null))($params, self::BEARER);
+        self::assertCount(count($full) + 2, $uncapped['tools']);
+        self::assertArrayNotHasKey('_meta', $uncapped);
+    }
+
+    public function testCappedKeepsReadsBeforeWrites(): void
+    {
+        $read  = static fn (string $n): array => ['name' => $n, 'annotations' => ['readOnlyHint' => true]];
+        $write = static fn (string $n): array => ['name' => $n, 'annotations' => ['readOnlyHint' => false]];
+
+        self::assertSame(
+            ['r1', 'r2', 'w1'],
+            array_column(DiscoveryTools::capped([$write('w1'), $read('r1'), $write('w2'), $read('r2')], 3), 'name'),
+        );
+        self::assertSame([], DiscoveryTools::capped([$read('r1')], 0));
+    }
+
+    public function testGuidedListsInitSearchAndEveryOperationButNoCallOperation(): void
+    {
+        $this->grantAll();
+        $full   = array_column(($this->toolsList)(null, self::BEARER)['tools'], 'name');
+        $guided = array_column(($this->discovery()->guidedListHandler($this->toolsList))(null, self::BEARER)['tools'], 'name');
+
+        self::assertSame(['init_session', 'search_operations', ...$full], $guided);
+        self::assertNotContains('call_operation', $guided);
+        self::assertStringNotContainsString('call_operation', DiscoveryTools::guidedSearchDefinition()['description']);
+        self::assertTrue(DiscoveryTools::guidedSearchDefinition()['annotations']['readOnlyHint']);
+    }
+
+    public function testGuidedRefusesCallOperation(): void
+    {
+        foreach (['call_operation', 'call_tool'] as $name) {
+            try {
+                ($this->discovery()->guidedCallHandler())(['name' => $name, 'arguments' => ['operationId' => 'x']], self::BEARER);
+                self::fail("{$name} should be refused");
+            } catch (McpException $e) {
+                self::assertSame(ErrorCode::INVALID_PARAMS, $e->getCode());
+            }
+        }
     }
 
     private function discovery(): DiscoveryTools

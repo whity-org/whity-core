@@ -49,6 +49,11 @@ export interface CachedTranslations {
 }
 
 export interface LanguageContextValue {
+  /**
+   * The installation's product name, filled into `{product}` in every string
+   * (register PI.1). Whity unless the installation names its own product.
+   */
+  productName?: string
   currentLanguage: string | null
   availableLanguages: Language[]
   /** The resolved language's direction; 'ltr' until a language resolves. */

@@ -176,7 +176,7 @@ final class FormDecisionEmail
         }
         $stmt = $this->db->prepare(
             'SELECT s.submitted_by_profile_id, s.reference, f.name AS form_name,
-                    f.final_document_to_applicant, p.display_name
+                    f.final_document_to_applicant, f.approved_email, p.display_name
                FROM form_submissions s
                JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
                LEFT JOIN profiles p ON p.id = s.submitted_by_profile_id
@@ -214,6 +214,18 @@ final class FormDecisionEmail
         $when = $this->now($tenantId, $ar);
         ['address' => $address, 'replyTo' => $replyTo] = $this->sender->workspaceContact($tenantId, $lang);
 
+        // WHIT-1713: the workspace's own words for an approval, in the email's language.
+        $own = $approved ? LocalizedText::decode($row['approved_email'] ?? null, languages: LocalizedText::BILINGUAL) : [];
+        $own = ($own[$lang] ?? '') !== '' ? $own[$lang] : LocalizedText::resolve($own);
+        $paragraphs = $own !== ''
+            ? array_values(array_filter(array_merge(
+                [$name !== '' ? ($ar ? 'مرحباً ' . $name . '،' : 'Hello ' . $name . ',') : ''],
+                array_map(trim(...), preg_split('/\R\s*\R/u', $own) ?: [$own]),
+            ), static fn (string $paragraph): bool => $paragraph !== ''))
+            : [$ar
+                ? ($name !== '' ? 'مرحباً ' . $name . '، ' : '') . 'أصدرت ' . $workspace . ' قرارها بشأن ' . $form . ' في ' . $when . '.'
+                : ($name !== '' ? 'Hello ' . $name . ', ' : '') . $workspace . ' decided on your ' . $form . ' on ' . $when . '.'];
+
         $rows = [[$ar ? 'القرار' : 'Decision', $decision]];
         if ($reference !== '') {
             $rows[] = [$ar ? 'المرجع' : 'Reference', $reference];
@@ -236,13 +248,12 @@ final class FormDecisionEmail
         $owed = $kind === self::PENDING && $toApplicant;
 
         $greeting = $ar ? ($name !== '' ? 'مرحباً ' . $name . '، ' : '') : ($name !== '' ? 'Hello ' . $name . ', ' : '');
-        $paragraphs = $kind === self::READY
-            ? [$ar
+        // The decision keeps the workspace's own words (WHIT-1713); the owed document has its own line.
+        if ($kind === self::READY) {
+            $paragraphs = [$ar
                 ? $greeting . 'وثيقة الموافقة على ' . $form . ' جاهزة الآن.'
-                : $greeting . 'the approval letter for your ' . $form . ' is ready now.']
-            : [$ar
-                ? $greeting . 'أصدرت ' . $workspace . ' قرارها بشأن ' . $form . ' في ' . $when . '.'
-                : $greeting . $workspace . ' decided on your ' . $form . ' on ' . $when . '.'];
+                : $greeting . 'the approval letter for your ' . $form . ' is ready now.'];
+        }
         if ($owed) {
             $paragraphs[] = $ar ? 'ستصلك وثيقة الموافقة لاحقاً؛ وقد أُبلغ الموظفون.' : 'Your approval letter will follow; staff have been told.';
         }

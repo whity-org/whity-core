@@ -726,6 +726,7 @@ final class DocumentIssuing
             $values,
             // The theme frozen with the version: an issue and a correction print alike.
             $this->print->versionTheme($tenantId, $version, (string) $source['kind']),
+            (int) $source['id'],
         );
         if ($footnote !== null && $footnote !== '') {
             // WHIT-921: which version a final document was made from.
@@ -737,7 +738,7 @@ final class DocumentIssuing
         }
         $stamp = $this->stamp($tenantId, $callerId, (int) $document['id'], $effective);
         if ($stamp !== null) {
-            $payload['content'][] = ['type' => 'qr', 'value' => $stamp->url, 'reference' => $stamp->reference];
+            $payload = \Whity\Core\Document\Theme\OfficialFrame::withQr($payload, $stamp->url, $stamp->reference);
         }
 
         $metered = false;
@@ -793,7 +794,20 @@ final class DocumentIssuing
             $this->print,
             new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($db)),
             $this->settings,
+            \Whity\Core\Http\FrontendUrls::fromEnv()->link(\Whity\Core\Http\FrontendUrls::FORM_RESPONSE),
         );
+    }
+
+    /**
+     * A payload built in code, such as a screen's snapshot, in the workspace's
+     * official page frame when its theme has one (WHIT-1708).
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    public function framed(int $tenantId, array $payload): array
+    {
+        return $this->print->framed($tenantId, $payload, null, (string) ($payload['lang'] ?? 'en'));
     }
 
     /**

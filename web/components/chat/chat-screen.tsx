@@ -1904,7 +1904,7 @@ function systemText(m: ChatMessage, t: TranslateFn): string {
     case 'closed':
       return t('sys.closed', 'This conversation was closed. Guests can read it for 30 days.');
     case 'news_changed':
-      return t('sys.newsChanged', '{by} changed what Whity posts here.', { by });
+      return t('sys.newsChanged', '{by} changed what {product} posts here.', { by });
     case 'webhook_added':
       return t('sys.webhookAdded', '{by} let {title} post here.', { by, title: e.title ?? '' });
     case 'joined':
@@ -2598,7 +2598,7 @@ function Composer({
                 <DropdownMenuItem onSelect={() => setBlockDialog('record')}>
                   <Icon name="invoice" size={16} />
                   <span className="grid">
-                    {t('attach.record', 'A Whity record')}
+                    {t('attach.record', 'A {product} record')}
                     <small className="text-xs text-muted-foreground">{t('attach.recordHint', 'Booking or document')}</small>
                   </span>
                 </DropdownMenuItem>

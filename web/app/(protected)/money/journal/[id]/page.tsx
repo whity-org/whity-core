@@ -129,7 +129,7 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
         <Alert>
           <AlertDescription>
             {t('money.journal.reversedBy', 'This entry was reversed.')}{' '}
-            <Link href={`/money/journal/${entry.reversed_by_entry_id}`} className="text-primary hover:underline">
+            <Link href={`/money/journal/${entry.reversed_by_entry_id}`} className="text-link hover:underline">
               {t('money.journal.openReversal', 'Open the reversal')}
             </Link>
           </AlertDescription>
@@ -139,7 +139,7 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
         <Alert>
           <AlertDescription>
             {t('money.journal.reverses', 'This entry reverses another.')}{' '}
-            <Link href={`/money/journal/${entry.reverses_entry_id}`} className="text-primary hover:underline">
+            <Link href={`/money/journal/${entry.reverses_entry_id}`} className="text-link hover:underline">
               {t('money.journal.openOriginal', 'Open the original')}
             </Link>
           </AlertDescription>
@@ -148,7 +148,7 @@ export default function EntryPage({ params }: { params: Promise<{ id: string }> 
       {href && (
         <p className="text-sm">
           {t('money.journal.from', 'Made by')}{' '}
-          <Link href={href} className="text-primary hover:underline">
+          <Link href={href} className="text-link hover:underline">
             {t('money.journal.openSource', 'the record it came from')}
           </Link>
         </p>

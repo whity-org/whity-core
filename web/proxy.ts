@@ -83,6 +83,6 @@ export const config = {
   // Pages only. The API, MCP, build files and Next's own assets have no menu
   // id, so they never go through the guard.
   matcher: [
-    '/((?!api/|mcp|odata/|_next/|\\.well-known/|web-build|sw\\.js|manifest\\.webmanifest|openapi\\.json|app-icon/|push-icon/|favicon).*)',
+    '/((?!api/|mcp|odata/|_next/|\\.well-known/|web-build|sw\\.js|manifest\\.webmanifest|openapi\\.json|app-icon/|push-icon/|plugin-assets/|favicon).*)',
   ],
 };

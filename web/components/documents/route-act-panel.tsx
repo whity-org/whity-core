@@ -354,6 +354,16 @@ export function RouteActPanel({
       return { forwarded: denied, acknowledged: denied, returned: denied };
     }
 
+    // WHIT-1712: a step that prepares somebody else's decision. It is passed on, or
+    // sent back for changes with a note; it never ends here, and it never goes back
+    // to the person who applied without that note.
+    const passesOn =
+      (myStep.first_act_closes === true || (myStep.opinion_role_id ?? null) !== null) &&
+      route.steps.some((s) => s.position > myStep.position && s.kind !== 'finalise');
+    const passOnReason = t('routing.act.denied.passOn', 'Pass it on to the next step, or send it back for changes. Somebody after this step decides.');
+    const cameFrom = recipients.find((r) => r.id === myOpenItem.parent_recipient_id);
+    const fromSomebodyAtAStep = cameFrom !== undefined && cameFrom.role !== 'author';
+
     return {
       // A gate refuses a forward outright, and the reason is the engine's own
       // sentence: choosing the destination is precisely what the step exists to
@@ -384,9 +394,13 @@ export function RouteActPanel({
       // still the act — it is what Approve and Reject post — but it is never
       // offered on its own there, because the engine refuses it without a
       // verdict.
-      acknowledged: { allowed: true, reason: null },
+      // WHIT-1712: except where one person settles the step for all, or asks for
+      // opinions, and somebody still has to decide after it.
+      acknowledged: passesOn ? { allowed: false, reason: passOnReason } : { allowed: true, reason: null },
       returned:
-        myOpenItem.parent_recipient_id !== null
+        passesOn && !fromSomebodyAtAStep
+          ? { allowed: false, reason: passOnReason }
+          : myOpenItem.parent_recipient_id !== null
           ? { allowed: true, reason: null }
           : {
               allowed: false,
@@ -396,7 +410,7 @@ export function RouteActPanel({
               ),
             },
     };
-  }, [myOpenItem, myStep, hasNextStep, noOpenItemReason, t]);
+  }, [myOpenItem, myStep, route.steps, recipients, hasNextStep, noOpenItemReason, t]);
 
   /**
    * What to say about a decision that has been recorded.

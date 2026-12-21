@@ -139,7 +139,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
         title={data?.name ?? t('products.title', 'Connected products')}
         description={data === null ? undefined : stateText(data, t, dates)}
         breadcrumb={
-          <Link href="/admin/settings/connections" className="text-sm text-primary hover:underline max-sm:hidden">
+          <Link href="/admin/settings/connections" className="text-sm text-link hover:underline max-sm:hidden">
             {t('connections.title', 'Connections')}
           </Link>
         }
@@ -182,15 +182,15 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 {data.preview === null || Object.keys(data.preview).length === 0 ? (
-                  <p className="text-muted-foreground">{t('products.preview.waiting', 'Whity is looking at what would sync. This takes a minute; reload the page to see it.')}</p>
+                  <p className="text-muted-foreground">{t('products.preview.waiting', '{product} is looking at what would sync. This takes a minute; reload the page to see it.')}</p>
                 ) : (
                   <ul className="space-y-2">
                     {Object.entries(data.preview).map(([key, counts]) => (
                       <li key={key}>
                         <span className="font-medium">
                           {counts.direction === 'in'
-                            ? t('products.preview.in', '{records} into Whity', { records: recordTypeText(counts.record_type, t) })
-                            : t('products.preview.out', '{records} from Whity', { records: recordTypeText(counts.record_type, t) })}
+                            ? t('products.preview.in', '{records} into {product}', { records: recordTypeText(counts.record_type, t) })
+                            : t('products.preview.out', '{records} from {product}', { records: recordTypeText(counts.record_type, t) })}
                         </span>
                         {': '}
                         {counts.direction === 'in'
@@ -268,7 +268,7 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
         open={asking === 'disconnect'}
         onOpenChange={() => setAsking(null)}
         title={t('products.disconnect.title', 'Disconnect {name}?', { name: data?.name ?? '' })}
-        description={t('products.disconnect.description', 'Syncing stops and Whity forgets the sign-in. Everything already synced stays in both products. You can connect it again later.')}
+        description={t('products.disconnect.description', 'Syncing stops and {product} forgets the sign-in. Everything already synced stays in both products. You can connect it again later.')}
         confirmLabel={t('products.disconnect', 'Disconnect')}
         cancelLabel={t('connections.cancel', 'Cancel')}
         onConfirm={() => run('disconnect', t('products.disconnect.done', 'Disconnected'), t('products.disconnect.failed', 'It could not be disconnected. Try again.'))}

@@ -98,7 +98,7 @@ export default function DataFeedPage() {
         title={t('dataFeed.title', 'Connect a tool')}
         breadcrumb={
           has(API_KEYS_USE) ? (
-            <Link href="/admin/settings/connections" className="text-sm text-primary hover:underline max-sm:hidden">
+            <Link href="/admin/settings/connections" className="text-sm text-link hover:underline max-sm:hidden">
               {t('connections.title', 'Connections')}
             </Link>
           ) : undefined
@@ -181,7 +181,7 @@ export default function DataFeedPage() {
                 {list.map((key) => (
                   <tr key={key.id} className="h-12">
                     <td className="px-4 py-2">
-                      <Link href={`/admin/settings/data-feed/${key.id}`} className="font-medium text-primary hover:underline">
+                      <Link href={`/admin/settings/data-feed/${key.id}`} className="font-medium text-link hover:underline">
                         {key.name}
                       </Link>
                       <code dir="ltr" className="ms-2 text-xs text-muted-foreground">{key.prefix}…</code>

@@ -124,7 +124,7 @@ export function TakePaymentDialog({
           <p className="text-sm text-muted-foreground" data-testid="taking-no-gateway">
             {t('takings.noGateway', 'No way of paying is turned on for {currency}.', { currency })}{' '}
             {canSet ? (
-              <Link href="/money/settings" className="text-primary hover:underline">
+              <Link href="/money/settings" className="text-link hover:underline">
                 {t('takings.openSettings', 'Open Money settings')}
               </Link>
             ) : (
@@ -397,7 +397,7 @@ export function SettleRefundDialog({
         <DialogHeader>
           <DialogTitle>{t('takings.settleTitle', 'Did the refund of {amount} happen?', { amount: isolated(refund.amount_minor, taking.currency) })}</DialogTitle>
           <DialogDescription>
-            {t('takings.settleHint', 'The provider hasn’t confirmed it, and Whity asks again by itself for a day. Look at the payment there before you answer.')}
+            {t('takings.settleHint', 'The provider hasn’t confirmed it, and {product} asks again by itself for a day. Look at the payment there before you answer.')}
           </DialogDescription>
         </DialogHeader>
         <Problem text={problem} />

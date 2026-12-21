@@ -29,7 +29,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import { FormHeader, type FormBannerValue } from '@whity/features/forms';
+import type { FormBannerValue } from '@whity/features/forms';
 import { Button } from '@whity/ui/button';
 import { useDirection } from '@/lib/direction-context';
 import { api } from '@/lib/api/client';
@@ -39,12 +39,17 @@ import { useTranslation } from '@whity/features/i18n';
 import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
 import {
-  type Answer, type LocalizedText, type ReferenceOption, type UploadedFileRef
+  type Answer, type KnownFiles, type LocalizedText, type ReferenceOption, type UploadedFileRef
 } from '@/components/forms/form-fields';
+import type { TableRow } from '@/components/forms/form-field-kinds';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
+import { FormHeading } from '@/components/forms/form-heading';
+import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useFormDraft } from '@/components/forms/use-form-draft';
+import { useGuidedTest } from '@/components/forms/use-guided-test';
+import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
@@ -69,6 +74,12 @@ interface RenderedForm {
   prefill: Record<string, unknown>;
   unresolved_prefill: Array<{ field_key: string }>;
   accepts_submissions: boolean;
+  /** WHIT-1688: the guided way (beta) is offered. */
+  guided_mode?: boolean;
+  /** WHIT-1707: the server says which version this person gets. */
+  guided_test?: boolean;
+  /** WHIT-1710: suggested and quick answers in the guided way. */
+  suggestions?: Suggestions;
 }
 
 /** WHIT-920: the parts of the person's own submission that seed the answers. */
@@ -81,15 +92,36 @@ function positiveId(raw: string | null): number | null {
   return raw !== null && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
 }
 
-/** Earlier answers as the fill page holds them; anything it cannot hold is left out. */
-function answersFrom(data: Record<string, unknown> | [], fileKeys: Set<string>): Record<string, Answer> {
+/** A table answer as its rows hold it: text and ticks, with a person's id as text. */
+function rowsFrom(value: unknown[]): TableRow[] {
+  return value
+    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null && !Array.isArray(row))
+    .map((row) =>
+      Object.fromEntries(
+        Object.entries(row).flatMap(([column, cell]) =>
+          typeof cell === 'string' || typeof cell === 'boolean' ? [[column, cell]] : typeof cell === 'number' ? [[column, String(cell)]] : []
+        )
+      )
+    );
+}
+
+/**
+ * Earlier answers as the fill page holds them. A signature is left out: whoever signed
+ * signs the changed answers again. A file is `true` on an edit, which the server reads
+ * as the one already attached, and left out of a new submission.
+ */
+function answersFrom(data: Record<string, unknown> | [], fileKeys: Set<string>, editing: boolean): Record<string, Answer> {
   const out: Record<string, Answer> = {};
   if (Array.isArray(data)) return out;
   for (const [key, value] of Object.entries(data)) {
-    if (fileKeys.has(key)) continue;
+    if (fileKeys.has(key)) {
+      if (editing && value === true) out[key] = true;
+      continue;
+    }
     if (typeof value === 'string' || typeof value === 'boolean') out[key] = value;
     else if (typeof value === 'number') out[key] = String(value);
     else if (Array.isArray(value) && value.every((item) => typeof item === 'string')) out[key] = value as string[];
+    else if (Array.isArray(value)) out[key] = rowsFrom(value);
   }
   return out;
 }
@@ -103,6 +135,16 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
   const { time } = useDateDisplay();
   const draft = useFormDraft(id);
+  const guidedTest = useGuidedTest(async (report, keepalive) => {
+    const { data, response } = await api.POST('/api/v1/me/forms/{id}/guided-test', {
+      params: { path: { id: Number(id) } },
+      body: report,
+      keepalive,
+    });
+    if (!response.ok) throw new Error(String(response.status));
+
+    return data?.data?.version ?? null;
+  });
   // WHIT-920: which submission seeds the answers, and whether this sends it again.
   const searchParams = useSearchParams();
   // Null outside the app router (a test rendering the page on its own).
@@ -128,6 +170,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | null>(null);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [marks, setMarks] = useState<SuggestedMarks>({});
+  // The title and description show in full at the form's start only.
+  const [atStart, setAtStart] = useState(true);
   const [submitted, setSubmitted] = useState(false);
   const [reference, setReference] = useState<string | null>(null);
   const [unitRows, setUnitRows] = useState<UnitRow[]>([]);
@@ -139,6 +184,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     [localizedUnits]
   );
   const [restored, setRestored] = useState(false);
+  // Names and sizes of attached files, from the draft and from this visit's uploads.
+  const [knownFiles, setKnownFiles] = useState<KnownFiles>({});
   const [startStep, setStartStep] = useState(0);
   // Bumped by Start over, so the steps begin again too.
   const [attempt, setAttempt] = useState(0);
@@ -262,7 +309,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
             return;
           }
           const fileKeys = new Set(body.data.fields.filter((f) => f.field_type === 'file').map((f) => f.field_key));
-          Object.assign(seed, answersFrom(ownBody.data.data, fileKeys));
+          Object.assign(seed, answersFrom(ownBody.data.data, fileKeys, editId !== null));
           const asked = (ownBody.data.progress?.notes ?? []).filter((note) => note.kind === 'sent_back');
           setChangesAsked(asked.length > 0 ? asked[asked.length - 1].note : null);
         }
@@ -270,9 +317,15 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         prefilled.current = seed;
         // Prefill first, then whatever was already typed — a draft is a
         // later statement of intent than a default, so it wins.
-        const saved = body.data.accepts_submissions && seedId === null ? await draft.load() : null;
+        const accepts = body.data.accepts_submissions;
+        const [saved] = await Promise.all([
+          accepts && seedId === null ? draft.load() : null,
+          accepts && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
+        ]);
         if (cancelled) return;
         setAnswers({ ...seed, ...(saved?.answers ?? {}) });
+        setMarks(saved?.marks ?? {});
+        setKnownFiles(saved?.files ?? {});
         setRestored(saved !== null);
         stepRef.current = saved?.step ?? 0;
         setStartStep(stepRef.current);
@@ -294,31 +347,32 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   }, [id, capabilitiesKnown]);
 
   // Keep the draft current, but only once they have changed something: opening a form
-  // isn't starting one. File answers are deliberately EXCLUDED: an upload reference is
-  // single-use, so restoring one would hand the server a reference it has already spent
-  // and refuse the submission for a reason nobody can see.
-  function keepDraft(next: Record<string, Answer>, step: number) {
+  // isn't starting one. File answers go in too (WHIT-1684): an upload is spent only when
+  // a submission claims it, the server keeps only this person's unsent uploads on this
+  // form, and the daily sweep leaves alone the files a draft still names.
+  function keepDraft(next: Record<string, Answer>, step: number, nextMarks: SuggestedMarks) {
     // Seeded from a submission (WHIT-920): the answers already live on it.
     if (seedId !== null) return;
-    const fileKeys = new Set(
-      (rendered?.fields ?? []).filter((f) => f.field_type === 'file').map((f) => f.field_key)
-    );
-    draft.schedule(Object.fromEntries(Object.entries(next).filter(([key]) => !fileKeys.has(key))), step);
+    draft.schedule(next, step, nextMarks);
   }
 
-  function changeAnswers(next: Record<string, Answer>) {
+  function changeAnswers(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson: boolean) {
+    if (byPerson) guidedTest.answered();
     setAnswers(next);
-    keepDraft(next, stepRef.current);
+    setMarks(nextMarks);
+    keepDraft(next, stepRef.current, nextMarks);
   }
 
   function changeStep(step: number) {
     stepRef.current = step;
-    keepDraft(answers, step);
+    keepDraft(answers, step, marks);
   }
 
   function startOver() {
     void draft.discard();
     setAnswers(prefilled.current);
+    setMarks({});
+    setKnownFiles({});
     setRestored(false);
     stepRef.current = 0;
     setStartStep(0);
@@ -368,14 +422,17 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
       );
     }
 
-    return payload.data;
+    const stored = payload.data;
+    setKnownFiles((known) => ({ ...known, [stored.reference]: { filename: stored.filename, byte_size: stored.byte_size } }));
+
+    return stored;
   }
 
   /** Resolves with a refusal, or null once the server has the answers. */
-  async function submitAnswers(toSend: Record<string, Answer>): Promise<RefusalBody | null> {
+  async function submitAnswers(toSend: Record<string, Answer>, suggested?: { kept: number; changed: number }): Promise<RefusalBody | null> {
     // No save may land after this and bring the draft back. The server drops the draft
     // as it takes the answers.
-    await draft.pause();
+    await Promise.all([draft.pause(), guidedTest.beforeSubmit(suggested)]);
     // WHIT-920: an edit sends the sent-back submission again rather than a new one.
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
     const payload = { body: { data: toSend } as never };
@@ -395,6 +452,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
 
     setReference(body.data?.reference ?? null);
     draft.forget();
+    guidedTest.finished();
     setSubmitted(true);
 
     return null;
@@ -458,8 +516,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
-      <Card>
-        <FormHeader title={title} description={description} banner={rendered.form.banner} content={content} />
+      {/* Clipped, not hidden: a hidden edge would stop the form's bars from sticking. */}
+      <Card className="overflow-clip">
+        <FormHeading atStart={atStart} title={title} description={description} banner={rendered.form.banner} content={content} />
 
         <CardContent>
           {!rendered.accepts_submissions ? (
@@ -513,9 +572,20 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   sections={rendered.sections ?? []}
                   answers={answers}
                   onAnswersChange={changeAnswers}
+                  // An earlier submission's answers are the person's own: nothing is suggested over them.
+                  suggestions={seedId === null ? rendered.suggestions : undefined}
+                  suggestedMarks={marks}
                   preferArabic={preferArabic}
                   references={{ ou_ref: units, profile_ref: people }}
                   upload={uploadAttachment}
+                  knownFiles={knownFiles}
+                  onAtStart={setAtStart}
+                  leave={{ href: MY_SUBMISSIONS_PATH, saved: seedId === null }}
+                  guidedAvailable={rendered.guided_mode === true}
+                  version={guidedTest.version}
+                  onVersionChange={guidedTest.switched}
+                  onPlaceChange={guidedTest.placed}
+                  resuming={restored}
                   submitLabel={submitLabel}
                   submit={submitAnswers}
                   initialStep={startStep}

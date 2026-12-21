@@ -410,7 +410,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
           {!info.emailSignup ? (
             <p className="text-center text-sm text-muted-foreground">
-              <Link href={signInHref} className="font-medium text-primary hover:underline">
+              <Link href={signInHref} className="font-medium text-link hover:underline">
                 {t('join.signIn', 'Already have access? Sign in')}
               </Link>
             </p>
@@ -477,7 +477,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
 
             <p className="text-center text-sm text-muted-foreground">
               {t('join.alreadyJoined', 'Already joined?')}{' '}
-              <Link href={signInHref} className="font-medium text-primary hover:underline">
+              <Link href={signInHref} className="font-medium text-link hover:underline">
                 {t('join.signInLink', 'Sign in')}
               </Link>
             </p>

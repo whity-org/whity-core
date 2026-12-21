@@ -101,7 +101,8 @@ type Transport = (request: Request) => Promise<Response>;
 function appFetch(send: Transport): Transport {
   return async (request) => {
     if (request.method === 'POST' && pathOf(request.url).endsWith(REFRESH_PATH)) {
-      const outcome = await refreshSession(() => send(request));
+      // A clone each time: the refresh may be sent twice (WHIT-1686).
+      const outcome = await refreshSession(() => send(request.clone()));
       if (outcome === 'refused') {
         announceSessionExpired();
         return new Response(null, { status: 401 });

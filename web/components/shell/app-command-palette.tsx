@@ -60,6 +60,13 @@ import { SETTINGS_HOME_HREF } from '@/lib/settings/my-settings';
 const NEVER_HIDDEN = (): boolean => false;
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
 import { useCurrentWorkspace } from '@/components/settings/scope';
+import { useOptionalPluginFeatures } from '@/lib/plugin-features-context';
+import {
+  registeredWebExtensionActions,
+  visibleWebExtensionActions,
+  webExtensionActionHref,
+} from '@/lib/plugin-web-extensions';
+import { resolveText } from '@whity/plugin-sdk';
 
 
 type SearchGroup = components['schemas']['SearchGroup'];
@@ -96,6 +103,18 @@ export function AppCommandPalette() {
   const canCreateWorkspace = useCanOfferWorkspaceCreate();
   const { has } = useCapabilities();
   const { addToast } = useToast();
+  // Plugin web extensions' own actions ("New exam"), for the features this
+  // person was given (the server's permission-filtered list).
+  const pluginFeatures = useOptionalPluginFeatures()?.features;
+  const pluginActions = useMemo(
+    () =>
+      visibleWebExtensionActions(
+        registeredWebExtensionActions(),
+        new Set((pluginFeatures ?? []).map((feature) => feature.id)),
+        has
+      ),
+    [pluginFeatures, has]
+  );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   // Every setting by name (WHIT-1084), asked for only while the palette is open.
@@ -449,6 +468,27 @@ export function AppCommandPalette() {
       },
     ].filter((action) => action.id !== 'action-account' || !settingsHidden);
 
+    // A plugin's actions sit with core's, in the reader's language, and answer
+    // to both languages' words. Like core's, they only open a page.
+    actions.push(
+      ...pluginActions.map((action) => {
+        const label = resolveText(action.label, currentLanguage ?? 'en') ?? '';
+        const hint = resolveText(action.hint, currentLanguage ?? 'en') ?? undefined;
+        const ActionIcon = navIcon(action.icon);
+        const href = webExtensionActionHref(action);
+        const id = `plugin-action-${action.plugin}-${action.id}`;
+        return {
+          id,
+          group: t('palette.group.actions', 'Actions'),
+          label,
+          hint,
+          keywords: [action.label.en, action.label.ar, ...(action.keywords ?? [])].filter(Boolean).join(' '),
+          icon: <ActionIcon size={16} />,
+          onSelect: () => openPlace({ id, label, href }),
+        };
+      }),
+    );
+
     // Typing "invite" without the slash still finds the command; its names
     // in both languages are what it matches on. Hidden on an empty box, which
     // would otherwise list every command twice over.
@@ -533,7 +573,7 @@ export function AppCommandPalette() {
       : [];
 
     return [...recentRows, ...settingRows, ...records, ...chatRows, ...pages, ...actions, ...commandRows, ...agent];
-  }, [groups, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace]);
+  }, [groups, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace, pluginActions]);
 
   const commandMode = commandItems !== null;
 

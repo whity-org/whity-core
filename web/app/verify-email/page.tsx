@@ -266,7 +266,7 @@ function VerifyEmailInner() {
               )}
 
               <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-primary hover:underline">
+                <Link href="/login" className="font-medium text-link hover:underline">
                   {t('verifyEmail.backToSignIn', 'Back to sign in')}
                 </Link>
               </p>

@@ -108,7 +108,7 @@ function OverviewBody({ o }: { o: Overview }) {
             strong
           />
         </dl>
-        <Link href="/money/reports" className="text-sm text-primary hover:underline">
+        <Link href="/money/reports" className="text-sm text-link hover:underline">
           {t('money.overview.openReport', 'Open profit and loss')}
         </Link>
       </section>

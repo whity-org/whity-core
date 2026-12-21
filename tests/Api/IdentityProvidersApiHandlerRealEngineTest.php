@@ -230,13 +230,13 @@ final class IdentityProvidersApiHandlerRealEngineTest extends TestCase
         // WHIT-1595.
         $res = $this->post($this->validBody([
             'provider_key' => 'oidc',
-            'display_name' => 'Nuqta',
-            'display_names' => ['AR' => ' نقطة ', 'en' => 'Nuqta', 'fr' => ''],
+            'display_name' => 'Orbit',
+            'display_names' => ['AR' => ' مدار ', 'en' => 'Orbit', 'fr' => ''],
             'icon_url' => 'https://id.example.org/icon.svg',
         ]));
         self::assertSame(201, $res->getStatusCode(), $res->getBody());
         $data = $this->decode($res)['data'];
-        self::assertSame(['ar' => 'نقطة', 'en' => 'Nuqta'], $data['display_names']);
+        self::assertSame(['ar' => 'مدار', 'en' => 'Orbit'], $data['display_names']);
         self::assertSame('https://id.example.org/icon.svg', $data['icon_url']);
 
         // Clearing both goes back to the built-in look.
@@ -253,8 +253,8 @@ final class IdentityProvidersApiHandlerRealEngineTest extends TestCase
     public function testABadBrandIsRefusedWith422(): void
     {
         foreach ([
-            ['display_names' => ['Nuqta']],
-            ['display_names' => ['english' => 'Nuqta']],
+            ['display_names' => ['Orbit']],
+            ['display_names' => ['english' => 'Orbit']],
             ['display_names' => ['en' => str_repeat('a', 256)]],
             ['icon_url' => 'javascript:alert(1)'],
             ['icon_url' => 'http://id.example.org/icon.svg'],

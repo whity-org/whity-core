@@ -128,7 +128,7 @@ export default function ConnectionsPage() {
                       <tr key={key.id} className="h-12">
                         <td className="px-4 py-2">
                           <span className="inline-flex flex-wrap items-center gap-2">
-                            <Link href={`/admin/settings/connections/keys/${key.id}`} className="font-medium text-primary hover:underline">
+                            <Link href={`/admin/settings/connections/keys/${key.id}`} className="font-medium text-link hover:underline">
                               {key.name}
                             </Link>
                             <KeyStatus status={key.status} t={t} />

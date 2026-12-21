@@ -226,7 +226,7 @@ export default function PublicFormsPage() {
                 )
               : t(
                   'settings.publicForms.closed.memberKeys',
-                  'This Whity has no bot check. Ask the operator to set one up. Keys keep working once it’s back.'
+                  'This {product} has no bot check. Ask the operator to set one up. Keys keep working once it’s back.'
                 )}
           </AlertDescription>
         </Alert>
@@ -771,7 +771,7 @@ function BotCheckCard({ onSaved }: { onSaved: () => void }) {
   return (
     <Card className="border border-border bg-card shadow-sm" data-testid="public-forms-bot-check">
       <CardHeader>
-        <CardTitle>{t('settings.publicForms.bot.titleWhity', 'Bot check for this Whity')}</CardTitle>
+        <CardTitle>{t('settings.publicForms.bot.titleWhity', 'Bot check for this {product}')}</CardTitle>
         <CardDescription>
           {t(
             'settings.publicForms.bot.operatorsOnly',
@@ -911,7 +911,7 @@ function BotCheckForm({ settings, onSaved }: { settings: BotSettings; onSaved: (
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.publicForms.bot.allowNone.riskAll',
-              'Off: public forms, public chat and online booking close while no bot check is set. Turning it on lets spam through, unless something else in front of this Whity stops bots.'
+              'Off: public forms, public chat and online booking close while no bot check is set. Turning it on lets spam through, unless something else in front of this {product} stops bots.'
             )}
           </p>
         </div>

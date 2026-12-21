@@ -28,6 +28,7 @@ import { api } from '@/lib/api/client';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-path';
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
+import { parseProductName } from '@/lib/product-name';
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -65,6 +66,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       logoWideDarkUrl: url(r.logoWideDarkUrl),
       logoSquareDarkUrl: url(r.logoSquareDarkUrl),
       logoWideSize: parseLogoWideSize(r.logoWideSize),
+      productName: parseProductName(r.productName),
     },
     themeCss: brandThemeCss(r.theme, r.themeHigh),
   };
