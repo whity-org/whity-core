@@ -11,9 +11,9 @@ use Closure;
  *
  * Taskaat's API is its MCP endpoint (`/api/mcp`, JSON-RPC over plain HTTP, stateless: no
  * initialize or session needed for `tools/call`). Its tools answer in text written for a model,
- * which is what an agent calling through Whity's MCP wants. There is no machine-readable shape
- * yet, so nothing here parses that text: Whity's own pages wait for Taskaat to return JSON
- * (notes: A10-taskaat-api-gaps).
+ * which is what an agent calling through Whity's MCP wants. Whity's own pages use the record tools,
+ * which answer with JSON (notes: A10-taskaat-api-gaps). The one exception is a task's activity,
+ * which Taskaat answers only in text; TaskActivityText reads that.
  */
 final class TaskaatClient
 {
@@ -88,6 +88,28 @@ final class TaskaatClient
      */
     public function callJson(int $tenantId, string $tool, array $arguments): array
     {
+        $answer = $this->callJsonOrText($tenantId, $tool, $arguments);
+        if ($answer['structured'] !== null) {
+            return $answer['structured'];
+        }
+
+        // A record tool that answered only in text: a refusal Taskaat wrote for a person (a
+        // gate, a missing task). Pass it on as it came.
+        throw new TaskaatException($answer['text'] !== '' ? self::plain($answer['text']) : 'Taskaat refused the request.', 422);
+    }
+
+    /**
+     * Call a Taskaat tool that answers with `structuredContent` where it can and in plain text
+     * where it cannot (`get_task_activity` answers in text). A successful text answer comes back
+     * as text for the caller to read; an error, a refusal or an unknown tool throws as in
+     * callJson.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array{structured: array<string, mixed>|null, text: string}
+     * @throws TaskaatException When not connected, unreachable, refused, or Taskaat is too old to know the tool.
+     */
+    public function callJsonOrText(int $tenantId, string $tool, array $arguments): array
+    {
         $token = $this->connection->accessToken($tenantId);
         if ($token === null) {
             throw new TaskaatException($this->connection->isConnected($tenantId)
@@ -111,7 +133,7 @@ final class TaskaatClient
         $structured = is_array($result['structuredContent'] ?? null) ? $result['structuredContent'] : null;
         if ($result !== null && ($result['isError'] ?? false) !== true && $structured !== null) {
             /** @var array<string, mixed> $structured */
-            return $structured;
+            return ['structured' => $structured, 'text' => ''];
         }
 
         $text = '';
@@ -129,8 +151,12 @@ final class TaskaatClient
             error_log('[Taskaat] ' . $tool . ' unavailable: ' . (is_array($response['error'] ?? null) ? (string) ($response['error']['message'] ?? '') : $text));
             throw new TaskaatException('Taskaat needs an update before tasks can show here. Open them in Taskaat meanwhile.', 501, TaskaatException::UPDATE_NEEDED);
         }
-        // A refusal Taskaat wrote for a person (a gate, a missing task): pass it on as it came.
-        throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422);
+        if ($rpcError !== null || $result === null || ($result['isError'] ?? false) === true) {
+            // A refusal Taskaat wrote for a person (a gate, a missing task): pass it on as it came.
+            throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422);
+        }
+
+        return ['structured' => null, 'text' => $text];
     }
 
     /** Taskaat prefixes its refusals with "Error: "; the person doesn't need that. */
