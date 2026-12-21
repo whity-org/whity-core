@@ -17,6 +17,8 @@
  */
 
 import { useRef, useState } from 'react';
+import { Button } from '@whity/ui/button';
+import { Icon } from '@whity/ui/icon';
 import { Input } from '@whity/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -146,6 +148,11 @@ export function drawsAsButtons(options: Array<{ label: string }>): boolean {
   );
 }
 
+/** What was typed decides its direction, so a phone number on an Arabic page isn't shown back to front. */
+function typedDirection(value: unknown): 'auto' | undefined {
+  return typeof value === 'string' && value !== '' ? 'auto' : undefined;
+}
+
 export interface LocalizedText {
   ar?: string;
   en?: string;
@@ -249,6 +256,23 @@ const ACCEPTED_FILE_TYPES =
 
 /** Mirrors the server's ceiling, for a form that sets no limit of its own. */
 const ROWS_MAX = 200;
+
+/** The file already on a submission somebody is changing, which stays unless they replace it. */
+function KeptFile({ onReplace }: { onReplace: () => void }) {
+  const t = useTranslation('forms');
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="inline-flex items-center gap-1.5 text-sm">
+        <Icon name="check" size={16} className="text-primary" aria-hidden />
+        {t('field.fileKept', 'Attached earlier. It stays as it is.')}
+      </span>
+      <Button type="button" variant="outline" size="sm" onClick={onReplace}>
+        {t('field.fileReplace', 'Attach another instead')}
+      </Button>
+    </div>
+  );
+}
 
 /**
  * A `file` field: a file input that UPLOADS, then holds the reference it got
@@ -373,6 +397,7 @@ export function FormField({
   references,
   upload,
   knownFiles,
+  labelShown = true,
 }: {
   field: FormFieldSpec;
   value: Answer | undefined;
@@ -399,6 +424,8 @@ export function FormField({
   upload?: FileUploader;
   /** Names and sizes of files already attached, so a draft's files show what they are. */
   knownFiles?: KnownFiles;
+  /** False when the page already shows the question and its help; the label is then only read out. */
+  labelShown?: boolean;
 }) {
   const t = useTranslation('forms');
   const label = localizedText(field.label, preferArabic ? 'ar' : 'en') || field.field_key;
@@ -410,7 +437,7 @@ export function FormField({
 
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className={labelShown ? 'text-sm font-medium' : 'sr-only'}>
         {label}
         {field.is_required && (
           <span className="ms-1 text-destructive" aria-hidden>
@@ -419,7 +446,7 @@ export function FormField({
         )}
       </label>
 
-      {help !== null && help !== '' && <p className="text-xs text-muted-foreground">{help}</p>}
+      {labelShown && help !== null && help !== '' && <p className="text-xs text-muted-foreground">{help}</p>}
 
       {field.field_type === 'repeating' ? (
         <RepeatingField
@@ -457,6 +484,9 @@ export function FormField({
           drawing={typeof value === 'object' && value !== null && 'drawing' in value ? (value.drawing as SignatureAppearance | null) : null}
           onChange={(name, drawing) => onChange(drawing !== null && drawing.strokes.length > 0 ? { name, drawing } : { name })}
         />
+      ) : field.field_type === 'file' && value === true && upload !== undefined ? (
+        // Already on the submission they are changing (WHIT-920).
+        <KeptFile onReplace={() => onChange('')} />
       ) : field.field_type === 'file' && (field.validation?.maxFiles ?? 1) > 1 ? (
         <SeveralFilesField
           id={id}
@@ -485,6 +515,7 @@ export function FormField({
           id={id}
           rows={4}
           required={field.is_required}
+          dir={typedDirection(value)}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
         />
@@ -598,6 +629,7 @@ export function FormField({
           // Not `required`: Input draws its own star for that, and the label above
           // already has one.
           aria-required={field.is_required}
+          dir={typedDirection(value)}
           value={typeof value === 'string' ? value : ''}
           onChange={(e) => onChange(e.target.value)}
         />

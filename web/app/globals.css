@@ -623,6 +623,52 @@ body:has([data-whity-focus]) [data-shell-root] {
 body:has([data-whity-focus]) [data-shell-content] {
   max-width: none;
 }
+
+/* Filling in a form (WHIT-1709): the page's bars give their room to the questions.
+   Search has nothing for somebody answering questions, so the top bar goes; a customer's
+   header scrolls away instead, and the notifications ask waits for the next page. "full" is a form whose own top row holds Finish later, so
+   the bottom bar and the menu button of a small screen go too. */
+@media (width < 40rem) or (width >= 48rem) {
+  body:has([data-form-filling]) [data-top-bar] {
+    display: none;
+  }
+  body:has([data-form-filling]) [data-shell-root] main {
+    --shell-top: 0px;
+  }
+}
+body:has([data-form-filling]) [data-push-offer] {
+  display: none;
+}
+body:has([data-form-filling]) [data-customer-shell] {
+  --shell-top: 0px;
+}
+body:has([data-form-filling]) [data-customer-shell] > header {
+  position: static;
+}
+@media (width < 48rem) {
+  body:has([data-form-filling="full"]) [data-top-bar],
+  body:has([data-form-filling="full"]) [data-shell-root] > [data-shell-chrome],
+  body:has([data-form-filling="full"]) [data-shell-root] > nav {
+    display: none;
+  }
+  body:has([data-form-filling="full"]) [data-shell-root] {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  body:has([data-form-filling="full"]) [data-shell-root] main {
+    --shell-top: 0px;
+  }
+}
+@media (width < 40rem) {
+  body:has([data-form-filling="full"]) [data-customer-shell] {
+    --shell-bottom: env(safe-area-inset-bottom);
+  }
+  body:has([data-form-filling="full"]) [data-customer-shell] > nav {
+    display: none;
+  }
+  body:has([data-form-filling="full"]) [data-customer-shell] > main {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+}
 @media print {
   [data-shell-chrome],
   [data-shell-root] > nav {

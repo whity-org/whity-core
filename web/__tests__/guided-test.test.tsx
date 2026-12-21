@@ -5,11 +5,13 @@
  */
 
 import React, { useState } from 'react';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Answer } from '@/components/forms/form-fields';
 import { FormFill, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { IDLE_AFTER_MS, useGuidedTest, type FormVersion, type GuidedReport } from '@/components/forms/use-guided-test';
+
+jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
 
 function field(key: string, label: string, position: number, required = false): FillableField {
   return {
@@ -78,6 +80,8 @@ describe('the two versions of a form', () => {
     render(<Harness version="normal" onVersionChange={onVersionChange} />);
     await userEvent.type(screen.getByLabelText(/Supplier/), 'Example Mill');
     await userEvent.click(button('Continue'));
+    // The heading takes focus a frame later; typing before that would lose the letters.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('step-heading')));
     await userEvent.type(screen.getByLabelText(/Crates/), '12');
 
     await userEvent.click(button('Try the guided way (beta)'));
