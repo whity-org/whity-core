@@ -127,6 +127,9 @@ describe('the guided way', () => {
     await userEvent.click(button('Next'));
     await userEvent.click(screen.getByRole('radio', { name: /Yes/ }));
     await userEvent.click(button('Next'));
+    // Next moves focus to the new heading on the next frame. On a busy runner
+    // that frame can land while typing, sending the keys to the heading.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('guided-heading')));
     await userEvent.type(screen.getByRole('spinbutton'), '12');
     await userEvent.click(button('Next'));
 

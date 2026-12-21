@@ -415,4 +415,176 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame(404, $this->api->updateBoard($this->request('PATCH', '/x', ['name' => 'Ovens']), ['board' => '../x'])->getStatusCode());
         self::assertSame([], $this->calls);
     }
+
+    private const SECTION = '5d1c9a2e-7b3f-4e8a-9c6d-1a2b3c4d5e6f';
+    private const LABEL = '8e2f4a6b-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
+
+    /** @param list<array<string, string>> $sections */
+    private function board(array $sections): void
+    {
+        $this->json('get_board', ['project' => ['id' => 'p-1', 'slug' => 'bakery', 'name' => 'Bakery'], 'columns' => [], 'sections' => $sections, 'labels' => [], 'tasks' => []]);
+    }
+
+    private function text(string $tool, string $text, bool $error = false): void
+    {
+        $this->results[$tool][] = ['content' => [['type' => 'text', 'text' => $text]]] + ($error ? ['isError' => true] : []);
+    }
+
+    public function testANewSectionIsCreatedOnTheBoardAndComesBackWithItsId(): void
+    {
+        $this->text('create_section', "Created section \"Shelves\" in \"Bakery\"\nid: " . self::SECTION);
+        $this->board([['id' => self::SECTION, 'name' => 'Shelves']]);
+
+        $response = $this->api->createSection($this->request('POST', '/x', ['name' => ' Shelves ']), ['board' => 'BAKE']);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(['project_id' => 'BAKE', 'name' => 'Shelves'], $this->call('create_section')['arguments']);
+        $data = self::body($response)['data'];
+        self::assertSame(['id' => self::SECTION, 'name' => 'Shelves'], $data['section']);
+        self::assertSame('p-1', $data['board']['project']['id']);
+    }
+
+    public function testASectionNameTheBoardAlreadyHasIsRefused(): void
+    {
+        $this->text('create_section', 'Nothing created: "Bakery" already has "Shelves".');
+
+        $response = $this->api->createSection($this->request('POST', '/x', ['name' => 'Shelves']), ['board' => 'BAKE']);
+
+        self::assertSame(422, $response->getStatusCode());
+        self::assertSame(['code' => 'section_exists'], self::body($response)['details']);
+        self::assertNotContains('get_board', array_column($this->calls, 'name'));
+    }
+
+    public function testASectionOnAnUnknownBoardIsNotFoundAndANameIsNeeded(): void
+    {
+        $this->text('create_section', 'Project "NOPE" not found.');
+        self::assertSame(404, $this->api->createSection($this->request('POST', '/x', ['name' => 'Shelves']), ['board' => 'NOPE'])->getStatusCode());
+
+        $this->calls = [];
+        self::assertSame(422, $this->api->createSection($this->request('POST', '/x', ['name' => '  ']), ['board' => 'BAKE'])->getStatusCode());
+        self::assertSame(422, $this->api->createSection($this->request('POST', '/x', ['name' => str_repeat('a', 201)]), ['board' => 'BAKE'])->getStatusCode());
+        self::assertSame(404, $this->api->createSection($this->request('POST', '/x', ['name' => 'Shelves']), ['board' => '../x'])->getStatusCode());
+        self::assertSame([], $this->calls);
+    }
+
+    public function testRenamingASectionChecksItIsOnTheBoardFirst(): void
+    {
+        $this->board([['id' => self::SECTION, 'name' => 'Shelves']]);
+        $this->text('rename_section', 'Renamed section "Shelves" → "Top shelves" in "Bakery".');
+        $this->board([['id' => self::SECTION, 'name' => 'Top shelves']]);
+
+        $response = $this->api->updateSection($this->request('PATCH', '/x', ['name' => 'Top shelves']), ['board' => 'BAKE', 'section' => self::SECTION]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['project_id' => 'BAKE', 'section_id' => self::SECTION, 'name' => 'Top shelves'], $this->call('rename_section')['arguments']);
+        self::assertSame('Top shelves', self::body($response)['data']['section']['name']);
+    }
+
+    public function testASectionOfAnotherBoardIsNotFoundAndNothingIsWritten(): void
+    {
+        $this->board([['id' => 'aaaaaaaa-0000-4000-8000-000000000000', 'name' => 'Elsewhere']]);
+
+        self::assertSame(404, $this->api->updateSection($this->request('PATCH', '/x', ['name' => 'Top']), ['board' => 'BAKE', 'section' => self::SECTION])->getStatusCode());
+        $this->board([]);
+        self::assertSame(404, $this->api->deleteSection($this->request('DELETE', '/x'), ['board' => 'BAKE', 'section' => self::SECTION])->getStatusCode());
+        self::assertSame(404, $this->api->deleteSection($this->request('DELETE', '/x'), ['board' => 'BAKE', 'section' => 'not-a-uuid'])->getStatusCode());
+        self::assertSame(['get_board', 'get_board'], array_column($this->calls, 'name'));
+    }
+
+    public function testDeletingASectionWithTasksIsRefusedUnlessTheTasksGoToo(): void
+    {
+        $this->board([['id' => self::SECTION, 'name' => 'Shelves']]);
+        $this->text('delete_section', 'Section "Shelves" still has 2 tasks. Move them to another section first, or pass delete_tasks: true to delete the section together with its tasks.');
+
+        $refused = $this->api->deleteSection($this->request('DELETE', '/x'), ['board' => 'BAKE', 'section' => self::SECTION]);
+
+        self::assertSame(422, $refused->getStatusCode());
+        self::assertSame(['code' => 'section_not_empty'], self::body($refused)['details']);
+        self::assertSame(['project_id' => 'BAKE', 'section_id' => self::SECTION], $this->call('delete_section')['arguments']);
+
+        $this->board([['id' => self::SECTION, 'name' => 'Shelves']]);
+        $this->text('delete_section', 'Deleted section "Shelves" and its 2 tasks.');
+        $this->board([]);
+
+        $response = $this->api->deleteSection($this->request('DELETE', '/x?with_tasks=true'), ['board' => 'BAKE', 'section' => self::SECTION]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['project_id' => 'BAKE', 'section_id' => self::SECTION, 'delete_tasks' => true], $this->call('delete_section')['arguments']);
+        self::assertSame([], self::body($response)['data']['sections']);
+    }
+
+    public function testLabelsAreSentToTaskaatOnPatchAndOnCreate(): void
+    {
+        $this->json('get_task_record', ['id' => 'u1']);
+
+        $response = $this->api->update($this->request('PATCH', '/x', ['labels' => [strtoupper(self::LABEL), self::LABEL]]), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['task_id' => 'BAKE-3', 'labels' => [self::LABEL]], $this->call('update_task')['arguments']);
+
+        $this->api->update($this->request('PATCH', '/x', ['labels' => []]), ['task' => 'BAKE-3']);
+        self::assertSame(['task_id' => 'BAKE-3', 'labels' => []], $this->call('update_task')['arguments']);
+
+        self::assertSame(201, $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour', 'labels' => [self::LABEL]]))->getStatusCode());
+        self::assertSame([self::LABEL], $this->call('create_task')['arguments']['labels']);
+    }
+
+    public function testMalformedLabelsAreRefusedBeforeTaskaat(): void
+    {
+        foreach ([self::LABEL, ['urgent'], [1], array_fill(0, 21, self::LABEL), ['a' => self::LABEL]] as $labels) {
+            self::assertSame(422, $this->api->update($this->request('PATCH', '/x', ['labels' => $labels]), ['task' => 'BAKE-3'])->getStatusCode());
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    public function testATaskaatThatCannotSetLabelsYetSaysItNeedsAnUpdate(): void
+    {
+        $this->text('update_task', 'Error: Unknown argument(s) provided: labels. Allowed arguments are: task_id, text.', true);
+
+        $response = $this->api->update($this->request('PATCH', '/x', ['labels' => [self::LABEL], 'title' => 'Count']), ['task' => 'BAKE-3']);
+
+        self::assertSame(501, $response->getStatusCode());
+        self::assertStringContainsString('before labels can be set', self::body($response)['error']);
+        self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+    }
+
+    public function testDeletingATaskSendsItToTaskaatsRecycleBin(): void
+    {
+        $this->text('delete_task', 'Deleted "Count the flour".');
+
+        $response = $this->api->delete($this->request('DELETE', '/x'), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(['task_id' => 'BAKE-3'], $this->call('delete_task')['arguments']);
+        self::assertSame(['deleted' => true, 'task' => 'BAKE-3'], self::body($response)['data']);
+    }
+
+    public function testDeletingAMissingOrRefusedTaskSaysSo(): void
+    {
+        $this->text('delete_task', 'Task not found.');
+        self::assertSame(404, $this->api->delete($this->request('DELETE', '/x'), ['task' => 'BAKE-99'])->getStatusCode());
+
+        $this->text('delete_task', 'Failed to delete "Count the flour": permission denied');
+        $refused = $this->api->delete($this->request('DELETE', '/x'), ['task' => 'BAKE-3']);
+        self::assertSame(422, $refused->getStatusCode());
+        self::assertStringContainsString('permission denied', self::body($refused)['error']);
+
+        self::assertSame(404, $this->api->delete($this->request('DELETE', '/x'), ['task' => '../x'])->getStatusCode());
+    }
+
+    public function testArchivingABoardIsAProjectUpdateAndAnOlderTaskaatSaysItNeedsAnUpdate(): void
+    {
+        $this->board([]);
+        self::assertSame(200, $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => true]), ['board' => 'BAKE'])->getStatusCode());
+        self::assertSame(['project_id' => 'BAKE', 'archived' => true], $this->call('update_project')['arguments']);
+
+        $this->text('update_project', 'Error: Unknown argument(s) provided: archived. Allowed arguments are: project_id, name.', true);
+        $response = $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => false]), ['board' => 'BAKE']);
+        self::assertSame(501, $response->getStatusCode());
+        self::assertStringContainsString('before boards can be archived', self::body($response)['error']);
+
+        $this->calls = [];
+        self::assertSame(422, $this->api->updateBoard($this->request('PATCH', '/x', ['archived' => 'yes']), ['board' => 'BAKE'])->getStatusCode());
+        self::assertSame([], $this->calls);
+    }
 }
