@@ -33,7 +33,8 @@ import { useDirection } from '@/lib/direction-context';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
-import { RouteActPanel } from '@/components/documents/route-act-panel';
+import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
+import { MyOpinions, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
 
 type Localized = Record<string, string> | string | null | undefined;
@@ -98,6 +99,8 @@ interface SubjectView {
   };
   routes: SubjectRoute[];
   people: Record<string, string>;
+  /** WHIT-1712: what the viewer was asked an opinion on, newest first (absent on an older server). */
+  my_opinions?: MyOpinion[];
 }
 
 function text(value: Localized, preferArabic: boolean): string {
@@ -200,11 +203,14 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
             : undefined
         }
         action={
-          view.subject.type === 'form_submission' ? (
+          // Somebody only asked for an opinion is not in the chat about it (WHIT-1712).
+          view.subject.type === 'form_submission' && !(view.routes.length === 0 && (view.my_opinions ?? []).length > 0) ? (
             <DiscussInChat link={recordLink('form_submission', id, view.subject.title ?? t('subject.untitled', 'Request'))} />
           ) : undefined
         }
       />
+
+      <MyOpinions opinions={view.my_opinions ?? []} onSent={() => setVersion((current) => current + 1)} />
 
       {form !== null && (
         <Card>
@@ -219,7 +225,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
               <dl className="space-y-4">
                 {form.fields.map((field) => {
                   const files = form.files.filter((file) => file.field_key === field.field_key);
-                  const routeId = view.routes[0]?.id;
+                  const routeId = view.routes[0]?.id ?? view.my_opinions?.[0]?.route_id;
                   return (
                     <div key={field.field_key} className="space-y-0.5">
                       <dt className="text-sm font-medium">{labelOf(field.field_key)}</dt>
@@ -280,20 +286,12 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
               </section>
             )}
 
-            <RouteActPanel
-              documentId={route.document_id ?? 0}
-              route={route}
-              recipients={route.recipients}
-              viewerProfileId={viewerProfileId}
-              actionsUrl={`/api/v1/routes/${route.id}/actions`}
-              onActed={() => setVersion((current) => current + 1)}
-            />
-
-            <SendBack
+            <RouteWork
               route={route}
               viewerProfileId={viewerProfileId}
               canSendBack={route.can_send_back ?? view.subject.can_send_back}
-              onSent={() => setVersion((current) => current + 1)}
+              version={version}
+              onActed={() => setVersion((current) => current + 1)}
             />
 
             <EnteredValues route={route} preferArabic={preferArabic} nameOf={nameOf} />
@@ -368,6 +366,48 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         </Card>
       ))}
     </div>
+  );
+}
+
+/**
+ * What the viewer can do on one route: the opinions they asked for (WHIT-1712),
+ * the act, and sending it back with the notes they kept.
+ */
+function RouteWork({
+  route,
+  viewerProfileId,
+  canSendBack,
+  version,
+  onActed,
+}: {
+  route: SubjectRoute;
+  viewerProfileId: number | null;
+  canSendBack: boolean;
+  version: number;
+  onActed: () => void;
+}) {
+  const opinions = useRouteOpinions(route, viewerProfileId, version);
+
+  return (
+    <>
+      <RouteOpinionsPanel routeId={route.id} state={opinions} />
+      <RouteActPanel
+        documentId={route.document_id ?? 0}
+        route={route}
+        recipients={route.recipients}
+        viewerProfileId={viewerProfileId}
+        actionsUrl={`/api/v1/routes/${route.id}/actions`}
+        onActed={onActed}
+      />
+      <SendBack
+        route={route}
+        viewerProfileId={viewerProfileId}
+        canSendBack={canSendBack}
+        suggestedNote={opinions.data?.note ?? ''}
+        undecided={opinions.data?.undecided ?? 0}
+        onSent={onActed}
+      />
+    </>
   );
 }
 
@@ -452,17 +492,25 @@ function SendBack({
   route,
   viewerProfileId,
   canSendBack,
+  suggestedNote,
+  undecided,
   onSent,
 }: {
   route: SubjectRoute;
   viewerProfileId: number | null;
   canSendBack: boolean;
+  /** WHIT-1712: the opinions' notes the viewer kept, to start from. */
+  suggestedNote: string;
+  /** WHIT-1712: opinions that came in and are in no note yet. */
+  undecided: number;
   onSent: () => void;
 }) {
   const t = useTranslation('documents');
   const { addToast } = useToast();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
+  /** What the note was started from, so words the viewer typed are never replaced. */
+  const [startedFrom, setStartedFrom] = useState('');
   const [resume, setResume] = useState<'sender' | 'start'>('sender');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -475,6 +523,14 @@ function SendBack({
   }, [route, viewerProfileId]);
 
   if (!canSendBack || myStep === null || myStep.allow_send_back === false) return null;
+
+  function start() {
+    if (note.trim() === '' || note === startedFrom) {
+      setNote(suggestedNote);
+      setStartedFrom(suggestedNote);
+    }
+    setOpen(true);
+  }
 
   async function send() {
     setBusy(true);
@@ -500,7 +556,7 @@ function SendBack({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="outline" onClick={start}>
         {t('subject.sendBack', 'Send back for changes')}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -516,8 +572,26 @@ function SendBack({
               <label htmlFor="send-back-note" className="text-sm font-medium">
                 {t('subject.sendBack.note', 'What needs to change')}
               </label>
-              <Textarea id="send-back-note" value={note} onChange={(event) => setNote(event.target.value)} rows={4} />
+              <Textarea id="send-back-note" value={note} onChange={(event) => setNote(event.target.value)} rows={suggestedNote === '' ? 4 : 8} />
               <p className="text-xs text-muted-foreground">{t('subject.sendBack.noteHint', 'The person who sent it reads this.')}</p>
+              {suggestedNote !== '' && (
+                <p className="text-xs text-muted-foreground">
+                  {t('subject.sendBack.fromOpinions', 'It starts with the opinions you kept, without anybody’s name. Change it as you like.')}
+                </p>
+              )}
+              {undecided > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t('subject.sendBack.undecided', 'Opinions you have not kept, edited or removed yet: {count}. They are not in this note.', { count: undecided })}
+                </p>
+              )}
+              {note.length > MAX_NOTE_LENGTH && (
+                <p className="text-xs text-destructive">
+                  {t('subject.sendBack.tooLong', 'This is {used} characters long. At most {max} fit, so make it shorter.', {
+                    used: note.length,
+                    max: MAX_NOTE_LENGTH,
+                  })}
+                </p>
+              )}
             </div>
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium">{t('subject.sendBack.resume', 'When it comes back')}</legend>
@@ -538,7 +612,7 @@ function SendBack({
             <Button variant="outline" onClick={() => setOpen(false)}>
               {t('subject.cancel', 'Cancel')}
             </Button>
-            <Button onClick={() => void send()} disabled={busy || note.trim() === ''}>
+            <Button onClick={() => void send()} disabled={busy || note.trim() === '' || note.length > MAX_NOTE_LENGTH}>
               {t('subject.sendBack', 'Send back for changes')}
             </Button>
           </DialogFooter>

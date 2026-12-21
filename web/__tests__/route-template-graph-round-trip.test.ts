@@ -38,6 +38,9 @@ describe('the route-template graph round trip', () => {
     allow_send_back: true,
     inputs: [],
     exclude_named_in: [],
+    opinion_role_id: null,
+    opinion_days: 7,
+    first_act_closes: false,
     canvas_x: 120,
     canvas_y: 40,
     ...overrides,
@@ -56,6 +59,7 @@ describe('the route-template graph round trip', () => {
     // that dropped one and let the server re-supply it would still fail here.
     const steps = [
       step({ position: 1, satisfied_by: 'delivery', label: 'Circulate' }),
+      step({ position: 3, opinion_role_id: 9, opinion_days: 12, first_act_closes: true }),
       step({
         position: 2,
         rule_kind: 'role_below_actor',
@@ -169,6 +173,23 @@ describe('the route-template graph round trip', () => {
     const legacy = step();
     delete (legacy as Partial<RouteTemplateStepWire>).exclude_named_in;
     expect(toGraphRequest(toFlowGraph(graph([legacy]))).steps[0].exclude_named_in).toEqual([]);
+  });
+
+  it('keeps who may be asked for an opinion, for how long, and that one person is enough (WHIT-1712)', () => {
+    // The server reads the missing ones as nobody, 7 days and off, so a save
+    // that dropped them would quietly take the reviewers away.
+    const saved = toGraphRequest(toFlowGraph(graph([step({ opinion_role_id: 9, opinion_days: 3, first_act_closes: true })])));
+    expect(saved.steps[0]).toMatchObject({ opinion_role_id: 9, opinion_days: 3, first_act_closes: true });
+
+    const legacy = step();
+    delete (legacy as Partial<RouteTemplateStepWire>).opinion_role_id;
+    delete (legacy as Partial<RouteTemplateStepWire>).opinion_days;
+    delete (legacy as Partial<RouteTemplateStepWire>).first_act_closes;
+    expect(toGraphRequest(toFlowGraph(graph([legacy]))).steps[0]).toMatchObject({
+      opinion_role_id: null,
+      opinion_days: 7,
+      first_act_closes: false,
+    });
   });
 
   it('does not send back the two facts the tenant owns', () => {

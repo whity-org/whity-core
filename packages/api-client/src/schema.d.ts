@@ -19603,6 +19603,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/route-opinions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send your opinion
+         * @description By the person who was asked, once. Only the people handling the submission read it.
+         */
+        post: operations["post_api_v1_route_opinions_id_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/route-opinions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take a request for an opinion back */
+        post: operations["post_api_v1_route_opinions_id_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/route-opinions/{id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep, edit or remove an opinion's note
+         * @description The original stays. Each choice is added beside it with who made it and when, and the newest one counts.
+         */
+        post: operations["post_api_v1_route_opinions_id_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -19694,6 +19751,30 @@ export interface paths {
          * @description For a failed or waiting final document. The caller may read the route and either started it, or may route documents (a document) or manage forms (a form submission). The queue makes it.
          */
         post: operations["post_api_v1_routes_routeid_final_document_retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/opinions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The opinions asked for on a route
+         * @description For people who hold or held a step that collects opinions (`opinion_role_id`). Everybody else gets a 404, the person who sent the form and the reviewers included: a reviewer reads their own with the submission (`my_opinions` on GET /api/routes).
+         */
+        get: operations["get_api_v1_routes_routeid_opinions"];
+        put?: never;
+        /**
+         * Ask people for an opinion
+         * @description By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.
+         */
+        post: operations["post_api_v1_routes_routeid_opinions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -30730,6 +30811,9 @@ export interface components {
                 inputs?: components["schemas"]["RouteStepInput"][];
                 /** @description The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this step leaves out: not asked, not counted in the quorum, not printed among the approvals. */
                 exclude_named_in?: string[];
+                opinion_role_id?: number | null;
+                opinion_days?: number;
+                first_act_closes?: boolean;
                 /** @enum {string|null} */
                 kind?: "sign" | "stamp" | "finalise" | null;
                 /** @description On a stamp step: one of the company stamps of the workspace (GET /api/document-stamps). */
@@ -30806,6 +30890,9 @@ export interface components {
             stamp_id?: number | null;
             inputs?: components["schemas"]["RouteStepInput"][];
             exclude_named_in?: string[];
+            opinion_role_id?: number | null;
+            opinion_days?: number;
+            first_act_closes?: boolean;
             rejection_count: number;
         };
         DocumentSignature: {
@@ -35890,6 +35977,20 @@ export interface components {
             marketing: boolean;
             share: boolean;
         };
+        MyRouteOpinion: {
+            id: number;
+            route_id: number;
+            /** @enum {string} */
+            status: "waiting" | "answered";
+            /** @description The name of whoever asked. */
+            requested_by: string;
+            requested_at: string;
+            message: string | null;
+            due_at: string;
+            late: boolean;
+            answered_at: string | null;
+            text: string | null;
+        };
         NativePushDevice: {
             id: number;
             /** @enum {string} */
@@ -40931,6 +41032,76 @@ export interface components {
         RouteFinalisationResponse: {
             data: components["schemas"]["RouteFinalisation"];
         };
+        RouteOpinion: {
+            id: number;
+            reviewer: components["schemas"]["RouteOpinionPerson"];
+            requested_by: components["schemas"]["RouteOpinionPerson"];
+            requested_at: string;
+            message: string | null;
+            due_at: string;
+            late: boolean;
+            /**
+             * @description `moved_on`: the submission left the step before an answer came.
+             * @enum {string}
+             */
+            status: "waiting" | "answered" | "cancelled" | "moved_on";
+            answered_at: string | null;
+            /** @description The version of the submission the reviewer had read. */
+            subject_version: number | null;
+            /** @description It went into an earlier send-back, so its note no longer changes. */
+            used: boolean;
+            can_cancel: boolean;
+            can_decide: boolean;
+            /** @enum {string|null} */
+            decision: "kept" | "edited" | "removed" | null;
+            /** @description The note as it stands; null when removed or not answered. */
+            text: string | null;
+            /** @description The original first, then every choice made about it. Entries are only ever added. */
+            history: {
+                /** @enum {string} */
+                kind: "original" | "kept" | "edited" | "removed";
+                text: string | null;
+                by: components["schemas"]["RouteOpinionPerson"];
+                at: string;
+            }[];
+        };
+        RouteOpinionAnswerRequest: {
+            text: string;
+        };
+        RouteOpinionAskRequest: {
+            reviewers: number[];
+            /** @description Days to answer in. The step's own number when absent. */
+            days?: number;
+            message?: string | null;
+        };
+        RouteOpinionDoneResponse: {
+            data: {
+                ok: boolean;
+            };
+        };
+        RouteOpinionNoteRequest: {
+            /** @enum {string} */
+            decision: "kept" | "edited" | "removed";
+            /** @description The new wording, with `edited`. */
+            text?: string | null;
+        };
+        RouteOpinionPerson: {
+            profile_id: number;
+            name: string;
+        };
+        RouteOpinionsResponse: {
+            data: {
+                can_ask: boolean;
+                default_days: number;
+                /** @description Who may be asked now. */
+                reviewers: components["schemas"]["RouteOpinionPerson"][];
+                opinions: components["schemas"]["RouteOpinion"][];
+                /** @description Answered opinions nobody kept, edited or removed yet. */
+                undecided: number;
+                /** @description The kept notes joined, to start the note to the applicant from. */
+                note: string;
+            };
+        };
         RouteStepInput: {
             /** @description Small letters, digits and _, up to 40 characters. Templates print it as `route.value.<key>`. */
             key: string;
@@ -41039,6 +41210,9 @@ export interface components {
             inputs?: components["schemas"]["RouteStepInput"][];
             /** @description The subject's people questions (a form's people pickers, such as `supervisor`) whose answers this stage leaves out: not asked, not counted in the quorum, not printed among the approvals. */
             exclude_named_in?: string[];
+            opinion_role_id?: number | null;
+            opinion_days?: number;
+            first_act_closes?: boolean;
             canvas_x?: number;
             canvas_y?: number;
         };
@@ -41081,6 +41255,8 @@ export interface components {
                 people: {
                     [key: string]: string;
                 };
+                /** @description What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people. */
+                my_opinions: components["schemas"]["MyRouteOpinion"][];
             };
         };
         RoutingRule: {
@@ -148143,6 +148319,260 @@ export interface operations {
             };
         };
     };
+    post_api_v1_route_opinions_id_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a request the caller was sent */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No text, or it is no longer waiting for an opinion */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_route_opinions_id_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It already ended, or the step is no longer theirs */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_route_opinions_id_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing answered yet, used already, or the step is no longer theirs */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_routes: {
         parameters: {
             query?: {
@@ -148522,6 +148952,162 @@ export interface operations {
             };
             /** @description There is no final document to try again */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_opinions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked and answered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_opinions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteOpinionAskRequest"];
+            };
+        };
+        responses: {
+            /** @description What was asked and answered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionsResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody who cannot be asked, or the step is no longer theirs */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

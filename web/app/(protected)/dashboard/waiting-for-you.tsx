@@ -26,7 +26,7 @@ import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { proposalsInboxHref } from '@/lib/proposals/api';
 import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
-import { routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
+import { opinionInboxHref, routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
 const MAX_ROWS = 6;
@@ -108,7 +108,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                 ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
                 : row.item.meta?.text === 'stock_no_cost'
                   ? '/money/settings'
-                  : (proposalsInboxHref(row.item) ?? platformInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
+                  : (proposalsInboxHref(row.item) ?? platformInboxHref(row.item) ?? opinionInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

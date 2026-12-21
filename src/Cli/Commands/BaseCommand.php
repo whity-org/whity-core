@@ -313,6 +313,11 @@ abstract class BaseCommand implements CliCommand, CommandHelp
                 )
             )
         );
+        // WHIT-1712: opinions the person was asked for.
+        $inboxSourceRegistry->registerCoreSource(
+            \Whity\Core\Document\Opinion\OpinionsInboxSource::KEY,
+            new \Whity\Core\Document\Opinion\OpinionsInboxSource(new \Whity\Core\Document\Opinion\RouteOpinionRepository($db->getPdo()))
+        );
         // Messages (ADR 0016): open conversations assigned to the person.
         $inboxSourceRegistry->registerCoreSource(
             \Whity\Core\Messaging\MessagesInboxSource::KEY,

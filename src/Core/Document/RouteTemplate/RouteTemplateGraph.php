@@ -10,6 +10,7 @@ use Whity\Core\Document\Routing\RouteSatisfaction;
 use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepInputs;
 use Whity\Core\Document\Routing\RouteStepKind;
+use Whity\Core\Document\Routing\RouteStepOpinions;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Form\Print\ApprovalCertificate;
@@ -109,7 +110,7 @@ final class RouteTemplateGraph
      * @param mixed $edges    The raw `edges` value from the request body.
      * @param int   $maxSteps The tenant's effective `documents.routing_max_steps`.
      * @param int   $tenantId Whose design it is, for whether it may end with a final document.
-     * @return array{steps: list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, canvas_x: int, canvas_y: int}>, edges: list<array{from: int, to: int, verdict: string}>}
+     * @return array{steps: list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, canvas_x: int, canvas_y: int}>, edges: list<array{from: int, to: int, verdict: string}>}
      */
     public function validate(mixed $steps, mixed $edges, int $maxSteps, int $tenantId = 0): array
     {
@@ -133,7 +134,7 @@ final class RouteTemplateGraph
     }
 
     /**
-     * @return list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, canvas_x: int, canvas_y: int}>
+     * @return list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, canvas_x: int, canvas_y: int}>
      */
     private function validateSteps(mixed $steps, int $maxSteps, int $tenantId): array
     {
@@ -324,6 +325,8 @@ final class RouteTemplateGraph
                 RouteStepInputs::assertAllowed($inputs, $satisfiedBy, null);
                 // WHIT-1018: people named in these questions are left out here.
                 $excludeNamedIn = RouteStepExclusions::parse($step['exclude_named_in'] ?? null);
+                // WHIT-1712: whose opinion may be asked for here.
+                $opinions = RouteStepOpinions::parse($step, $decision, $satisfiedBy, null);
             } catch (InvalidArgumentException $e) {
                 throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage());
             }
@@ -344,7 +347,7 @@ final class RouteTemplateGraph
                 'exclude_named_in' => $excludeNamedIn,
                 'canvas_x' => self::coordinate($step['canvas_x'] ?? 0, $position, 'canvas_x'),
                 'canvas_y' => self::coordinate($step['canvas_y'] ?? 0, $position, 'canvas_y'),
-            ];
+            ] + $opinions;
         }
 
         // WHIT-921: one final document stage at most, and it comes last.
@@ -372,7 +375,7 @@ final class RouteTemplateGraph
      * template to render with.
      *
      * @param array<string, mixed> $step
-     * @return array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back: bool, kind: string, final_template_id: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, canvas_x: int, canvas_y: int}
+     * @return array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back: bool, kind: string, final_template_id: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, canvas_x: int, canvas_y: int}
      */
     private function finaliseStage(array $step, int $position, int $tenantId): array
     {
@@ -419,6 +422,7 @@ final class RouteTemplateGraph
         }
         try {
             $certificate = ApprovalCertificate::config($config['certificate'] ?? null);
+            $opinions = RouteStepOpinions::parse($step, false, RouteSatisfaction::ACT, RouteStepKind::FINALISE);
         } catch (InvalidArgumentException $e) {
             throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage());
         }
@@ -445,7 +449,7 @@ final class RouteTemplateGraph
             'exclude_named_in' => [],
             'canvas_x' => self::coordinate($step['canvas_x'] ?? 0, $position, 'canvas_x'),
             'canvas_y' => self::coordinate($step['canvas_y'] ?? 0, $position, 'canvas_y'),
-        ];
+        ] + $opinions;
     }
 
     /**

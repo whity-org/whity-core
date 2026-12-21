@@ -216,7 +216,8 @@ final class RoutingPresenter
             'inputs' => RouteStepInputs::decode($step['inputs'] ?? null),
             // WHIT-1018: the subject's people questions whose answers are left out here.
             'exclude_named_in' => RouteStepExclusions::decode($step['exclude_named_in'] ?? null),
-        ];
+            // WHIT-1712: whose opinion may be asked here, and whether one act settles it for all.
+        ] + RouteStepOpinions::of($step);
     }
 
     /**

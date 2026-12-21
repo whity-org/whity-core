@@ -230,6 +230,10 @@ final class MigrationSchemaTest extends TestCase
             451 => 'reserved 19-20 Dec 2026 and never used',
             452 => 'reserved 19-20 Dec 2026 and never used',
             453 => 'reserved 19-20 Dec 2026 and never used',
+            // Confirmed by the orchestrator (2026-12-21): no branch, worktree or pull request has them.
+            455 => 'reserved 20 Dec 2026 and never used',
+            456 => 'reserved 20 Dec 2026 and never used',
+            457 => 'reserved 20 Dec 2026 and never used',
             462 => 'reserved 19-20 Dec 2026 and never used',
         ];
 

@@ -375,6 +375,8 @@ final class CoreTables
         'revoked_tokens' => '011_create_revoked_tokens.php',
         'role_permissions' => '002_create_permissions.php',
         'roles' => '001_create_users_roles.php',
+        'route_opinion_notes' => '465_create_route_opinions.php',
+        'route_opinions' => '465_create_route_opinions.php',
         'route_signatures' => '232_add_route_signatures.php',
         'route_finalisations' => '234_add_route_finalise.php',
         'route_subject_versions' => '226_add_route_send_back_and_versions.php',

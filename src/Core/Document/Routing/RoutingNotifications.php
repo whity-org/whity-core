@@ -177,7 +177,7 @@ final class RoutingNotifications
             return;
         }
 
-        $channels = $this->channels($tenantId);
+        $channels = self::channelsFor($this->settings, $tenantId);
         if ($channels === []) {
             // The operator turned routing notifications off. Returned BEFORE the
             // dispatcher is called rather than handing it an empty list, because
@@ -269,9 +269,9 @@ final class RoutingNotifications
      *
      * @return list<string>
      */
-    private function channels(int $tenantId): array
+    public static function channelsFor(SettingsService $settings, int $tenantId): array
     {
-        $effective = $this->settings->effective($tenantId);
+        $effective = $settings->effective($tenantId);
         $configured = $effective[SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS] ?? null;
 
         if (is_string($configured)) {

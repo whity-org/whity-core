@@ -92,6 +92,7 @@ import type { RoutingRule } from '@/components/documents/routing-wire';
 import { AudienceGroupPicker, type AudienceGroupPreview } from '@whity/ui/audience-group-picker';
 import { ExplicitPeopleInspector, PluginRuleSummary } from './stage-rule-inspectors';
 import {
+  DEFAULT_OPINION_DAYS,
   audiencePreviewRequest,
   toAudienceGroupPreview,
   toFlowGraph,
@@ -1165,6 +1166,106 @@ function StageExclusionsEditor({
   );
 }
 
+const NO_OPINION_ROLE = 'none';
+const MAX_OPINION_DAYS = 90;
+
+/**
+ * What a stage that prepares the decision may do (WHIT-1712): whether the first
+ * person to pass it on settles it for everybody, and which role's holders they
+ * may ask for an opinion, with how many days to answer.
+ */
+function StageOpinionsEditor({
+  step,
+  roles,
+  readOnly,
+  onChange,
+  t,
+}: {
+  step: RouteFlowStep;
+  roles: RoleOption[];
+  readOnly: boolean;
+  onChange: (patch: Partial<RouteFlowStep>) => void;
+  t: ReturnType<typeof useTranslation>;
+}) {
+  const roleId = step.opinionRoleId ?? null;
+  const known = roleId === null || roles.some((role) => role.id === roleId);
+
+  return (
+    <section className="space-y-2" aria-labelledby="stage-opinions-heading">
+      <label className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">
+          {t('routeTemplates.inspector.firstActCloses', 'One person is enough')}
+        </span>
+        <Switch
+          checked={step.firstActCloses === true}
+          disabled={readOnly}
+          onCheckedChange={(checked) => onChange({ firstActCloses: checked })}
+        />
+      </label>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'routeTemplates.inspector.firstActClosesHelp',
+          'When one person here passes it on, it leaves the others’ lists too. Off: everybody here passes it on for themselves.'
+        )}
+      </p>
+      <h3 id="stage-opinions-heading" className="pt-1 text-sm font-medium">
+        {t('routeTemplates.inspector.opinions', 'Ask for opinions')}
+      </h3>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'routeTemplates.inspector.opinionsHelp',
+          'Whoever holds a form here may ask people with this role what they think. Only they read the answers: not the applicant, not the next stage, and nothing is printed.'
+        )}
+      </p>
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">{t('routeTemplates.inspector.opinionRole', 'Who may be asked')}</span>
+        <Select
+          value={roleId === null ? NO_OPINION_ROLE : String(roleId)}
+          disabled={readOnly}
+          onValueChange={(value) => onChange({ opinionRoleId: value === NO_OPINION_ROLE ? null : Number(value) })}
+        >
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_OPINION_ROLE}>{t('routeTemplates.inspector.opinionNobody', 'Nobody')}</SelectItem>
+            {!known && roleId !== null && (
+              <SelectItem value={String(roleId)}>
+                {t('routeTemplates.inspector.opinionRoleGone', 'A role that is no longer here')}
+              </SelectItem>
+            )}
+            {roles.map((role) => (
+              <SelectItem key={role.id} value={String(role.id)}>
+                {roleLabel(role.name)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </label>
+      {roleId !== null && (
+        <label className="block space-y-1">
+          <span className="text-sm font-medium">{t('routeTemplates.inspector.opinionDays', 'Days to answer')}</span>
+          <span className="block max-w-40">
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_OPINION_DAYS}
+              dir="ltr"
+              disabled={readOnly}
+              value={step.opinionDays ?? DEFAULT_OPINION_DAYS}
+              onChange={(e) => {
+                const days = Math.trunc(Number(e.target.value));
+                if (Number.isFinite(days)) onChange({ opinionDays: Math.min(MAX_OPINION_DAYS, Math.max(1, days)) });
+              }}
+            />
+          </span>
+        </label>
+      )}
+    </section>
+  );
+}
+
 function StageInspector({
   step,
   graph,
@@ -1414,7 +1515,12 @@ function StageInspector({
             // stage that asks for no verdict can never be consulted, and the
             // server refuses to store one. Clearing it here means the refusal is
             // never reached rather than reported.
-            onChange({ decision: checked, decisionQuorum: checked ? step.decisionQuorum : null })
+            onChange({
+              decision: checked,
+              decisionQuorum: checked ? step.decisionQuorum : null,
+              // WHIT-1712: opinions are asked for before a decision, never at one.
+              ...(checked ? { opinionRoleId: null, firstActCloses: false } : {}),
+            })
           }
         />
       </label>
@@ -1427,7 +1533,10 @@ function StageInspector({
           checked={step.satisfiedBy === 'delivery'}
           disabled={readOnly || step.decision}
           onCheckedChange={(checked) =>
-            onChange({ satisfiedBy: checked ? 'delivery' : 'act' })
+            onChange({
+              satisfiedBy: checked ? 'delivery' : 'act',
+              ...(checked ? { opinionRoleId: null, firstActCloses: false } : {}),
+            })
           }
         />
       </label>
@@ -1444,6 +1553,11 @@ function StageInspector({
           onCheckedChange={(checked) => onChange({ allowSendBack: checked })}
         />
       </label>
+
+      {/* WHIT-1712: a stage that prepares the decision: whose opinion may be asked. */}
+      {!step.decision && step.satisfiedBy !== 'delivery' && (
+        <StageOpinionsEditor step={step} roles={roles} readOnly={readOnly} onChange={onChange} t={t} />
+      )}
 
       {/* WHIT-1016: values the person letting it through fills in, such as a
           committee meeting number. Nobody acts on a stage that only tells. */}

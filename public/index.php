@@ -5397,6 +5397,15 @@ $formPrintoutsHandler = new \Whity\Api\FormPrintoutsApiHandler(
 
         return $profileId !== null && $roleChecker->hasPermissionForProfile($profileId, CorePermissions::FORMS_READ, $tenantId);
     },
+    // WHIT-1712: somebody only asked for an opinion doesn't read what the office recorded.
+    static function (\Whity\Core\Request $request, int $tenantId, int $submissionId) use (&$routeOpinions): bool {
+        $profileId = is_object($request->user) && isset($request->user->profile_id) && is_int($request->user->profile_id)
+            ? $request->user->profile_id
+            : null;
+
+        return $profileId === null
+            || ($routeOpinions?->isOnlyReviewer($tenantId, \Whity\Core\Form\FormSubmissionRouteSubject::TYPE, $submissionId, $profileId) ?? true);
+    },
 );
 $router->register('GET', '/api/form-submissions/{id:\d+}/printout', [$formPrintoutsHandler, 'submission'], null, null, CorePermissions::FORMS_READ);
 $router->register('POST', '/api/document-themes/form-printout-preview', [$formPrintoutsHandler, 'themePreview'], null, null, CorePermissions::DOCUMENTS_THEMES);
@@ -5468,6 +5477,19 @@ $router->register('PUT', '/api/me/form-submissions/{id:\d+}', [$formSubmissionsH
 // route whatever it travels on. Session-gated with no permission, like the
 // document routes: being reached by the route is the authorization, and the
 // handler 404s everybody else. The document routes are unchanged.
+// WHIT-1712: opinions a coordinator asks for while a form submission is on their step.
+$routeOpinionRepository = new \Whity\Core\Document\Opinion\RouteOpinionRepository($db->getPdo());
+$routeOpinions = new \Whity\Core\Document\Opinion\RouteOpinions(
+    $db->getPdo(),
+    $routeOpinionRepository,
+    $routeRepository,
+    $routeStepRepository,
+    $routeRecipientRepository,
+    $routeSubjectRegistry,
+    new \Whity\Core\Document\Routing\RouteSubjectVersionRepository($db->getPdo()),
+    null,
+    $auditLogger,
+);
 $routesHandler = new \Whity\Api\RoutesApiHandler(
     $db->getPdo(),
     $routeRepository,
@@ -5485,9 +5507,18 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeFinalisationRepository,
     $routeFinalDocumentFile,
     $routeFinaliser,
+    $routeOpinions,
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
+// WHIT-1712: session-gated the same way: holding the step lets a person ask,
+// being asked lets a person answer, and everybody else gets a 404.
+$routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions);
+$router->register('GET',  '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'list'],   null);
+$router->register('POST', '/api/routes/{routeId:\d+}/opinions',                [$routeOpinionsHandler, 'ask'],    null);
+$router->register('POST', '/api/route-opinions/{id:\d+}/cancel',               [$routeOpinionsHandler, 'cancel'], null);
+$router->register('POST', '/api/route-opinions/{id:\d+}/note',                 [$routeOpinionsHandler, 'note'],   null);
+$router->register('POST', '/api/route-opinions/{id:\d+}/answer',               [$routeOpinionsHandler, 'answer'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/files/{fileId:\d+}',      [$routesHandler, 'file'],      null);
 // WHIT-921: the PDF a route's finalise step made, for somebody who may read the route.
 $router->register('GET',  '/api/routes/{routeId:\d+}/final-document',           [$routesHandler, 'finalDocument'], null);
@@ -5633,6 +5664,11 @@ $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Inbox\InboxSourceRegistry::CORE_DOCUMENT_ROUTING,
     // WHIT-920: the settings say whether a form's sender sees who reviewed it.
     new \Whity\Core\Document\Routing\DocumentRoutingInboxSource($routeRecipientRepository, $settingsService)
+);
+// WHIT-1712: opinions the person was asked for.
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Document\Opinion\OpinionsInboxSource::KEY,
+    new \Whity\Core\Document\Opinion\OpinionsInboxSource($routeOpinionRepository)
 );
 $meInboxHandler = new \Whity\Api\MeInboxApiHandler(
     $tokenValidator,
@@ -5985,6 +6021,13 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     $db->getPdo(),
 );
 $routingNotifications->subscribe($hookManager);
+$routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
+    $notificationDispatcher,
+    $settingsService,
+    $brandedEmailSender,
+    $profileEmailRepository,
+    $frontendUrls->base(),
+));
 // E2 `EmailForms`: "Please sign this" to people a route asks to sign, and
 // "We received it" to a signed-in person who sends a form.
 (new \Whity\Core\Document\Routing\SignRequestEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base()))->subscribe($hookManager);
