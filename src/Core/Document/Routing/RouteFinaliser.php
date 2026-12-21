@@ -81,6 +81,15 @@ final class RouteFinaliser implements RouteFinaliseService
     public const REASON_GAVE_UP = 'gave_up';
     public const REASON_ERROR = 'error';
 
+    /**
+     * Core's own event (WHIT-1625), not part of the SDK: a route's final
+     * document failed for good. Fired once each time the step is marked failed,
+     * with `tenant_id`, `route_id`, `subject_type`, `subject_id`, `reason` and
+     * `document_id` (null when none was raised). A route whose last word was a
+     * rejection makes no final document and fires nothing.
+     */
+    public const FINALISE_FAILED = 'route.finalise_failed';
+
     /** How long the first retry waits (seconds); the queue doubles it after each failure. */
     private const RETRY_DELAY = 60;
 
@@ -214,8 +223,12 @@ final class RouteFinaliser implements RouteFinaliseService
             $reason = self::REASON_GAVE_UP;
         }
         if ($outcome === self::FAILED) {
-            $this->finalisations->fail($tenantId, (int) $row['id'], $token, $reason, $documentId);
+            // False when a slower attempt was overtaken: the other one says what happened.
+            $failed = $this->finalisations->fail($tenantId, (int) $row['id'], $token, $reason, $documentId);
             $this->reprintOwedNumber($tenantId, $row);
+            if ($failed) {
+                $this->announceFailed($tenantId, $row, $reason, $documentId);
+            }
 
             return self::FAILED;
         }
@@ -562,6 +575,31 @@ final class RouteFinaliser implements RouteFinaliseService
             $this->hooks->dispatchAsync(Events::DOCUMENT_FINALISED_ASYNC, $payload);
         } catch (Throwable $e) {
             error_log('[RouteFinaliser] could not record document.finalised: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * {@see self::FINALISE_FAILED}: after the row says failed, so the person
+     * waiting for the document and the people who can try again hear of it.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function announceFailed(int $tenantId, array $row, string $reason, ?int $documentId): void
+    {
+        if ($this->hooks === null) {
+            return;
+        }
+        try {
+            $this->hooks->dispatch(self::FINALISE_FAILED, [
+                'tenant_id' => $tenantId,
+                'route_id' => (int) $row['route_id'],
+                'subject_type' => (string) $row['subject_type'],
+                'subject_id' => (int) $row['subject_id'],
+                'reason' => $reason,
+                'document_id' => $documentId,
+            ]);
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[RouteFinaliser] a listener on ' . self::FINALISE_FAILED . ' failed', $e);
         }
     }
 

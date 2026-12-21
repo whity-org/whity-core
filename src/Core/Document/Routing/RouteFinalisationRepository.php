@@ -217,7 +217,8 @@ final class RouteFinalisationRepository
         return $stmt->rowCount() === 1;
     }
 
-    public function fail(int $tenantId, int $id, string $token, string $reason, ?int $documentId): void
+    /** False when this attempt was overtaken and failed nothing. */
+    public function fail(int $tenantId, int $id, string $token, string $reason, ?int $documentId): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE route_finalisations
@@ -234,6 +235,8 @@ final class RouteFinalisationRepository
             ':waiting' => self::WAITING,
             ':token' => $token,
         ]);
+
+        return $stmt->rowCount() === 1;
     }
 
     /**
