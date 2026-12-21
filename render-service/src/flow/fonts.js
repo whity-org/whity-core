@@ -66,9 +66,39 @@ function fontFaces(dir = fontDir()) {
   return { css: rules.join('\n'), missing };
 }
 
+/**
+ * Liberation Serif (OFL, the metrics of Times New Roman) for a form printed in
+ * serif (WHIT-1708): the unmodified TrueType files the image takes from
+ * Debian's fonts-liberation2. Some two megabytes, so they are embedded only in
+ * the documents that ask for them. Outside the image, where they are missing,
+ * the stack falls back to an installed serif.
+ */
+const SERIF_FACES = [
+  { weight: 400, style: 'normal', file: 'LiberationSerif-Regular.ttf' },
+  { weight: 600, style: 'normal', file: 'LiberationSerif-Bold.ttf' },
+  { weight: 400, style: 'italic', file: 'LiberationSerif-Italic.ttf' },
+  { weight: 600, style: 'italic', file: 'LiberationSerif-BoldItalic.ttf' },
+];
+const serifCss = new Map();
+
+function serifFaces(dir = fontDir()) {
+  if (!serifCss.has(dir)) {
+    serifCss.set(dir, SERIF_FACES.map((face) => {
+      try {
+        const bytes = fs.readFileSync(path.join(dir, face.file)).toString('base64');
+        return `@font-face { font-family: 'Liberation Serif'; font-style: ${face.style}; font-weight: ${face.weight}; font-display: block; src: url(data:font/ttf;base64,${bytes}) format('truetype'); }`;
+      } catch {
+        console.warn(`[flow] ${face.file} not found in ${dir}, serif forms fall back to an installed serif`);
+        return '';
+      }
+    }).join('\n'));
+  }
+  return serifCss.get(dir);
+}
+
 const loaded = fontFaces();
 if (loaded.missing.length > 0) {
   console.warn(`[flow] document fonts not found in ${fontDir()}, falling back: ${loaded.missing.join(', ')}`);
 }
 
-module.exports = { FONT_FACES: loaded.css, fontFaces, FACES };
+module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES };

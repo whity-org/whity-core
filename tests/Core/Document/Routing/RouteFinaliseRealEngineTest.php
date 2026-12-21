@@ -1033,6 +1033,37 @@ final class RouteFinaliseRealEngineTest extends TestCase
             self::assertSame($calls, count($this->render->flowCalls), 'a refused preview renders nothing');
     }
 
+    /**
+     * WHIT-1708: a printout like the paper form shows every stage's own
+     * questions, empty until somebody answers them, and its QR code opens the
+     * response, which asks for a sign-in.
+     */
+    public function testAPaperPrintoutShowsTheStagesAndLinksToTheResponse(): void
+    {
+        $printouts = new \Whity\Core\Form\Print\FormPrintoutService(
+            $this->pdo,
+            new \Whity\Core\Document\Print\SourceDocumentPrinter(new \Whity\Core\Document\Fields\DocumentFieldRegistry(), new \Whity\Core\Document\Embed\DocumentEmbedRegistry(), $this->settings),
+            null,
+            $this->settings,
+            'https://app.example/forms/responses/',
+        );
+        $formId = $this->form($this->clerkThenFinalise(null, [
+            ['key' => 'meeting_no', 'label' => 'Committee meeting number'],
+            ['key' => 'outcome', 'label' => 'Outcome', 'type' => 'choice', 'options' => [['value' => 'yes', 'label' => 'Accepted'], ['value' => 'no', 'label' => 'Refused']]],
+        ]), null);
+        $submission = $this->send($formId, ['supplier' => 'Northwind Trading']);
+
+        $payload = $printouts->payload(self::TENANT, (int) $submission['id'], ['lang' => 'en', 'theme' => ['form' => ['questions' => 'paper', 'header' => 'official', 'footer' => ['qrEveryPage' => true]]]]);
+        self::assertNotNull($payload);
+        self::assertSame('https://app.example/forms/responses/' . $submission['id'], $payload['footer']['qr']['value']);
+        $cells = array_merge(...array_map(static fn (array $b): array => $b['cells'] ?? [], $payload['content']));
+        $texts = array_column($cells, 'text');
+        self::assertContains('Clerk check', $texts);
+        self::assertContains('Committee meeting number', $texts);
+        $options = array_merge(...array_column($cells, 'options'));
+        self::assertSame(['Accepted' => false, 'Refused' => false], array_column($options, 'chosen', 'text'));
+    }
+
     public function testTheTemplateDefaultsToTheFormSettingAndIsRequiredSomewhere(): void
     {
         $other = $this->editor->published(self::TENANT, self::APPLICANT, 'Other letter', [

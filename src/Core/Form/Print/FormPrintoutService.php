@@ -44,6 +44,13 @@ final class FormPrintoutService
         private readonly SourceDocumentPrinter $print,
         private readonly ?EntitlementService $entitlements = null,
         private readonly ?SettingsService $settings = null,
+        /**
+         * Where one response opens in the app (FrontendUrls::FORM_RESPONSE), for
+         * the small QR on a printout that has no verification code yet. The page
+         * asks for a sign-in and checks who may read the response, so a scan
+         * shows a stranger nothing. Null or empty: no such QR.
+         */
+        private readonly ?string $responseUrl = null,
     ) {
     }
 
@@ -68,11 +75,13 @@ final class FormPrintoutService
      *   theme?: ?array<string, mixed>,
      *   preview?: bool,
      *   certificate?: bool,
+     *   closing?: callable(string): list<array<string, mixed>>,
      * } $options `answers` are the approved version's when a route finishes;
      *            `theme` the tokens to use instead of the workspace's (a preview
      *            of unsaved settings); `certificate` prints the approval
      *            certificate in front when the route approved it (a final
-     *            document).
+     *            document); `closing` blocks print after the form, except on a
+     *            paper form, which carries nothing its original doesn't.
      * @return array<string, mixed>|null
      */
     public function payload(int $tenantId, int $submissionId, array $options = []): ?array
@@ -94,13 +103,13 @@ final class FormPrintoutService
         if (is_array($options['theme'] ?? null)) {
             $tokens = array_replace($tokens, $options['theme']);
         }
-        $style = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId));
+        $style = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId), 'form:' . ($form['form_key'] ?? ''));
         $letterhead = $this->print->printedLetterhead($tenantId, $tokens);
         $routeId = $options['routeId'] ?? $this->routeId($tenantId, $submissionId);
         $arabic = $this->arabic($tenantId);
 
         /** @phpstan-ignore argument.type (the shapes are checked where they are built) */
-        return (new FormPrintout())->build([
+        $payload = (new FormPrintout())->build([
             'lang' => (string) $lang,
             'style' => $style,
             'theme' => $tokens,
@@ -118,6 +127,7 @@ final class FormPrintoutService
                 'fields' => $fields,
             ],
             'answers' => $answers,
+            'stages' => $routeId === null || $style['questions'] !== 'paper' ? [] : $this->stages($tenantId, $routeId, (string) $lang),
             'office' => $routeId === null ? [] : $this->office($tenantId, $routeId, (string) $lang),
             'submission' => [
                 'reference' => isset($submission['reference']) ? (string) $submission['reference'] : null,
@@ -126,11 +136,17 @@ final class FormPrintoutService
             ],
             'decision' => $routeId === null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang),
             'verify' => $options['verify'] ?? null,
+            'link' => ($this->responseUrl ?? '') !== '' ? rtrim((string) $this->responseUrl, '/') . '/' . $submissionId : null,
             'marks' => $style['marks'],
             'names' => fn (string $type, int $id): ?string => $this->name($tenantId, $type, $id),
             'timezone' => $this->timezone($tenantId),
             'certificate' => ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null,
         ]);
+        if ($style['questions'] !== 'paper') {
+            array_push($payload['content'], ...(isset($options['closing']) ? $options['closing']((string) $lang) : []));
+        }
+
+        return $payload;
     }
 
     /**
@@ -291,6 +307,53 @@ final class FormPrintoutService
 
             return $e;
         }, $out);
+    }
+
+    /**
+     * The route's stages that ask for values, each with everything it asks and
+     * what was entered so far, for the paper layout's committee blocks
+     * (WHIT-1708): a stage nobody reached yet prints with empty cells.
+     *
+     * @return list<array{title: string, rows: list<array{key: string, label: string, value: string, options: list<array{text: string, chosen: bool}>}>, by: ?string, at: ?string}>
+     */
+    private function stages(int $tenantId, int $routeId, string $lang): array
+    {
+        $labels = new FormPrintLabels($lang);
+        $values = (new RouteStepValueRepository($this->db))->currentForRoute($tenantId, $routeId);
+        $out = [];
+        foreach ((new RouteStepRepository($this->db))->listForRoute($routeId, $tenantId) as $step) {
+            $rows = [];
+            $by = null;
+            $at = null;
+            foreach (RouteStepInputs::decode($step['inputs'] ?? []) as $input) {
+                $entry = $values[$input['key']] ?? null;
+                // The latest entry of a value may be a later stage's.
+                $value = $entry !== null && $entry['step_id'] === (int) $step['id'] ? trim($entry['value']) : '';
+                if ($value !== '') {
+                    $by = $entry['entered_by'] !== null ? $this->name($tenantId, 'profile', $entry['entered_by']) : $by;
+                    $at = $entry['entered_at'];
+                }
+                $options = [];
+                if ($input['type'] === RouteStepInputs::TYPE_CHOICE) {
+                    foreach ($input['options'] ?? [] as $option) {
+                        $options[] = ['text' => RouteStepInputs::display($input, $option['value'], $lang), 'chosen' => $option['value'] === $value];
+                    }
+                } elseif ($input['type'] === RouteStepInputs::TYPE_PERSON && ctype_digit($value)) {
+                    $value = $this->name($tenantId, 'profile', (int) $value) ?? '—';
+                }
+                $rows[] = [
+                    'key' => $input['key'],
+                    'label' => $labels->pick(array_filter(['en' => $input['label'], 'ar' => (string) $input['label_ar']], static fn (string $l): bool => $l !== '')),
+                    'value' => $value,
+                    'options' => $options,
+                ];
+            }
+            if ($rows !== []) {
+                $out[] = ['title' => trim((string) ($step['label'] ?? '')), 'rows' => $rows, 'by' => $by, 'at' => $at];
+            }
+        }
+
+        return $out;
     }
 
     /** A stage value that records the decision: `decision`, or a key ending `_decision`. */

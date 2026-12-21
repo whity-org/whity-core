@@ -112,6 +112,20 @@ export async function createTheme(
   return { ref: `tenant.${theme.key}` };
 }
 
+/** A form whose own printed details can be set (WHIT-1708). */
+export interface PrintForm {
+  key: string;
+  name: string;
+}
+
+/** The workspace's forms, or none when the person can't read them. */
+export async function loadPrintForms(apiClient: ApiClient): Promise<PrintForm[]> {
+  const response = await apiClient('/api/v1/forms').catch(() => null);
+  if (!response?.ok) return [];
+  const body = (await response.json().catch(() => null)) as { data?: { form_key?: string; name?: string }[] } | null;
+  return (Array.isArray(body?.data) ? body.data : []).flatMap((f) => (f.form_key ? [{ key: f.form_key, name: f.name || f.form_key }] : []));
+}
+
 /** The server answers an empty token set as `{}`; anything else that isn't an object reads as empty. */
 function normaliseTokens(tokens: unknown): ThemeTokens {
   return tokens !== null && typeof tokens === 'object' && !Array.isArray(tokens) ? (tokens as ThemeTokens) : {};

@@ -43,8 +43,10 @@ final class FormPrintout
     private const NO_WORDS = ['no', 'لا', 'false'];
 
     private FormPrintLabels $t;
-    /** Attachments numbered through one printout (WHIT-1164). */
-    private int $attachments = 0;
+    /** Attachments numbered through one printout (WHIT-1164). The paper layout shares the count. */
+    public int $attachments = 0;
+    /** The questions carry numbers of their own ("1.3a"), so one without a number has none. */
+    public bool $ownNumbers = false;
     /** @var array<string, mixed> */
     private array $style;
     /** @var callable(string, int): ?string */
@@ -62,13 +64,17 @@ final class FormPrintout
      *   submission: array{reference?: ?string, submittedAt?: ?string, submittedBy?: ?string},
      *   decision?: ?array{status: string, word?: string, decidedAt?: ?string, approvals?: list<array{name: string, role?: ?string, at?: ?string}>, notCounted?: list<array{name: string, question?: ?string}>},
      *   verify?: ?array{url: string, reference?: ?string},
+     *   link?: ?string,
+     *   stages?: list<array<string, mixed>>,
      *   marks?: list<array{src: string, alt?: string}>,
      *   names?: callable(string, int): ?string,
      *   timezone?: ?string,
      *   certificate?: ?array<string, mixed>,
      * } $in `certificate`: the route's certificate options; when given and the
      *        response is approved, a certificate page prints in front
-     *        ({@see ApprovalCertificate})
+     *        ({@see ApprovalCertificate}); `link`: where the small QR points when
+     *        there is no verification code; `stages`: the route's stages that ask
+     *        for values, for the paper layout ({@see PaperFormLayout})
      * @return array<string, mixed>
      */
     public function build(array $in): array
@@ -85,18 +91,23 @@ final class FormPrintout
         $decision = $in['decision'] ?? null;
         $verify = $in['verify'] ?? null;
 
-        $content = [$this->letterhead($workspace)];
+        $paper = $this->style['questions'] === 'paper';
+        // The official header prints on every page, so page 1 has no letterhead.
+        $content = $this->style['header'] === 'official' ? [] : [$this->letterhead($workspace)];
         $byline = ($in['submission']['submittedBy'] ?? '') !== ''
             ? $t->get('submittedBy', ['workspace' => $workspace['name'], 'name' => (string) $in['submission']['submittedBy'], 'date' => $t->date($in['submission']['submittedAt'] ?? null)])
             : $t->get('submittedAnon', ['workspace' => $workspace['name'], 'date' => $t->date($in['submission']['submittedAt'] ?? null)]);
-        $content[] = ['type' => 'formTitle', 'title' => $title, 'byline' => $byline];
+        $boxed = $this->style['titleStyle'] === 'boxed';
+        $content[] = $boxed ? ['type' => 'formTitle', 'title' => $title, 'style' => 'boxed'] : ['type' => 'formTitle', 'title' => $title, 'byline' => $byline];
 
         $atTop = in_array($this->style['decision'], ['topAndEnd', 'top'], true);
         // The full block is the certificate: only once there is a decision.
         $decided = $decision !== null && in_array($decision['status'], ['approved', 'conditional', 'rejected'], true);
         $atEnd = $decided && in_array($this->style['decision'], ['topAndEnd', 'end'], true);
         $office = $this->officeItems($reference, $in['submission']['submittedAt'] ?? null, $decision);
-        if ($this->style['officeDetails'] === 'strip') {
+        if ($this->style['officeDetails'] === 'box') {
+            $content[] = $this->officeBox($reference, $in['submission']['submittedAt'] ?? null, $decision);
+        } elseif ($this->style['officeDetails'] === 'strip') {
             $content[] = ['type' => 'officeStrip', 'title' => $t->get('officeStrip'), 'items' => array_slice($office, 0, 4)];
             if ($atTop && $decision !== null) {
                 $content[] = $this->decisionLine($decision, [], $atEnd);
@@ -106,13 +117,17 @@ final class FormPrintout
         }
 
         $description = $t->pick($in['form']['description'] ?? null);
-        if ($description !== '') {
+        // A paper form has no such notice; its guidance is in its questions.
+        if ($description !== '' && !$paper) {
             $content[] = ['type' => 'notice', 'text' => mb_substr($description, 0, 2000)];
         }
 
-        $fields = $in['form']['fields'];
-        $applicant = $fields;
-        $sections = $this->sections($in['form']['sections'] ?? [], $applicant);
+        $fields = array_values(array_filter(array_map($this->asPrinted(...), $in['form']['fields'])));
+        $this->ownNumbers = array_filter($fields, fn (array $f): bool => self::numbered($t->pick($f['label'] ?? null))[0] !== null) !== [];
+        $sections = $this->sections($in['form']['sections'] ?? [], $fields);
+        if ($paper) {
+            $sections = $this->joined($sections);
+        }
         $number = 0;
         $titled = count(array_filter($sections, static fn (array $s): bool => $s['title'] !== ''));
         foreach ($sections as $section) {
@@ -122,10 +137,15 @@ final class FormPrintout
             $number += $section['title'] !== '' ? 1 : 0;
             $this->section($content, $section, $section['fields'], $in['answers'], $number, $titled);
         }
-        if (($in['office'] ?? []) !== []) {
+        if ($paper) {
+            (new PaperFormLayout($this, $t, $this->style))->end($content, $in['stages'] ?? []);
+        } elseif (($in['office'] ?? []) !== []) {
             $this->officialUse($content, $in['office']);
         }
-        if ($atEnd) {
+        if ($boxed && !$paper) {
+            $content[] = ['type' => 'formNote', 'text' => rtrim($byline, '.') . ($reference !== '' ? ' · ' . $t->get('referenceIs', ['reference' => $reference]) : '')];
+        }
+        if ($atEnd && !$paper) {
             if ($this->style['decision'] !== 'top') {
                 $content[] = ['type' => 'pageBreak'];
             }
@@ -140,7 +160,7 @@ final class FormPrintout
                 'config' => $in['certificate'],
                 'workspace' => $workspace,
                 'formTitle' => $title,
-                'fields' => $fields,
+                'fields' => $in['form']['fields'],
                 'answers' => $in['answers'],
                 'reference' => $reference,
                 'submittedBy' => $in['submission']['submittedBy'] ?? null,
@@ -154,9 +174,13 @@ final class FormPrintout
             $content = [...$cover, ['type' => 'pageBreak'], ...$content];
         }
 
-        $payload = $this->page($content, $title, $reference, $workspace, $in['theme'] ?? [], $in['marks'] ?? [], $verify);
+        $payload = $this->page($content, $title, $reference, $workspace, $in['theme'] ?? [], $in['marks'] ?? [], $verify, $in['link'] ?? null);
         if ($cover !== []) {
             $payload['coverPages'] = 1;
+            if ($payload['page']['margin']['topMm'] !== 22) {
+                // No bands on the certificate, so it keeps its own margins.
+                $payload['coverMargin'] = ['topMm' => 22, 'bottomMm' => 22];
+            }
         }
 
         return $payload;
@@ -201,7 +225,7 @@ final class FormPrintout
      * @param array{url: string, reference?: ?string}|null $verify
      * @return array<string, mixed>
      */
-    private function page(array $content, string $title, string $reference, array $workspace, array $theme, array $marks, ?array $verify): array
+    private function page(array $content, string $title, string $reference, array $workspace, array $theme, array $marks, ?array $verify, ?string $link = null): array
     {
         $footer = $this->style['footer'];
         $pageOf = $this->t->lang === 'ar' ? 'صفحة {{page}} من {{pages}}' : 'Page {{page}} of {{pages}}';
@@ -209,8 +233,11 @@ final class FormPrintout
         if ($footer['marks'] && $marks !== []) {
             $end['marks'] = array_map(static fn (array $m): array => ['image' => ['src' => $m['src'], 'alt' => (string) ($m['alt'] ?? '')]], array_slice($marks, 0, 3));
         }
-        if ($footer['qrEveryPage'] && $verify !== null) {
-            $end['qr'] = ['value' => $verify['url']];
+        // The verification code once there is one, else a link to the response
+        // for the people who may read it (WHIT-1708).
+        $qr = $footer['qrEveryPage'] ? ($verify['url'] ?? $link) : null;
+        if ($qr !== null && $qr !== '') {
+            $end['qr'] = ['value' => $qr];
         }
         $start = $footer['reference'] && $reference !== '' ? $reference . '   ' . $pageOf : $pageOf;
         // The name at the start, the form's title in the middle, the reference at
@@ -220,15 +247,26 @@ final class FormPrintout
             $header['start']['image'] = ['src' => $workspace['logo'], 'alt' => $workspace['name'], 'heightMm' => 7];
         }
 
+        $officialHeader = $this->style['header'] === 'official';
+        $officialFooter = $officialHeader || $this->style['control'] !== [] || $this->style['stamp'] !== null;
+        if ($officialHeader) {
+            $header = $this->officialHeader($workspace);
+        }
+        $running = ['start' => $this->style['pageNumbers'] === 'short' ? str_replace($pageOf, '{{page}}-{{pages}}', $start) : $start] + ($end !== [] ? ['end' => $end] : []);
+        if ($officialFooter) {
+            $running = $this->officialFooter($marks, $pageOf, $qr, $verify !== null);
+        }
+        $side = $this->style['questions'] === 'paper' ? 20 : 16;
+
         $payload = [
             'title' => $title,
             'direction' => $this->t->lang === 'ar' ? 'rtl' : 'ltr',
             'lang' => $this->t->lang,
             // FP: A4 at 16 mm; the bottom margin holds the footer and its marks.
-            'page' => ['widthMm' => 210, 'heightMm' => 297, 'margin' => ['topMm' => 22, 'rightMm' => 16, 'bottomMm' => 22, 'leftMm' => 16]],
+            'page' => ['widthMm' => 210, 'heightMm' => 297, 'margin' => ['topMm' => $officialHeader ? 40 : 22, 'rightMm' => $side, 'bottomMm' => $officialFooter ? 34 : 22, 'leftMm' => $side]],
             'content' => $content,
             'header' => $header,
-            'footer' => ['start' => $start] + ($end !== [] ? ['end' => $end] : []),
+            'footer' => $running,
         ];
         $accent = $theme['accent'] ?? null;
         if (is_string($accent) && preg_match('/^#[0-9A-Fa-f]{6}$/', $accent) === 1) {
@@ -239,6 +277,17 @@ final class FormPrintout
         }
         if (($theme['largePrint'] ?? false) === true) {
             $payload['theme'] = ($payload['theme'] ?? []) + ['largePrint' => true];
+        }
+        // WHIT-1708: sent only when set, so an older Whity Render keeps
+        // printing every theme that uses none of them.
+        $paper = array_filter([
+            'face' => $this->style['font'] === 'serif' ? 'serif' : null,
+            'answerStyle' => $this->style['answerStyle'] === 'italic' ? 'italic' : null,
+            'answerColor' => $this->style['answerColor'],
+            'fillColor' => $this->style['fillColor'],
+        ], static fn (?string $v): bool => $v !== null);
+        if ($paper !== []) {
+            $payload['theme'] = ($payload['theme'] ?? []) + $paper;
         }
 
         return $payload;
@@ -268,6 +317,76 @@ final class FormPrintout
         }
 
         return ['type' => 'letterhead', 'start' => $start, 'end' => ['lines' => $lines === [] ? [] : [implode(' · ', array_slice($lines, 0, 3))]]];
+    }
+
+    /**
+     * The header of an official form (WHIT-1708), on every page: the name in
+     * this printout's language where its text starts, the logo in the middle
+     * with the department under it, and the name in the other language.
+     *
+     * @param array<string, mixed> $workspace
+     * @return array<string, mixed>
+     */
+    private function officialHeader(array $workspace): array
+    {
+        $names = [(string) $workspace['name'], trim((string) ($workspace['nameAr'] ?? ''))];
+        if ($this->t->lang === 'ar' && $names[1] !== '') {
+            $names = array_reverse($names);
+        }
+        $header = ['layout' => 'official', 'startName' => $names[0], 'endName' => $names[1], 'department' => $this->t->pick($this->style['department'])];
+        $logo = $this->style['logo']['src'] ?? $workspace['logo'] ?? null;
+        if ($logo !== null) {
+            $header['logo'] = ['src' => $logo, 'alt' => ($this->style['logo']['alt'] ?? '') ?: (string) $workspace['name']];
+        }
+
+        return $header;
+    }
+
+    /**
+     * Its footer: the marks, the document control lines, the QR code, the
+     * stamp, and the page number in the middle under them.
+     *
+     * @param list<array{src: string, alt?: string}> $marks
+     * @return array<string, mixed>
+     */
+    private function officialFooter(array $marks, string $pageOf, ?string $qr, bool $verifies): array
+    {
+        $footer = ['layout' => 'official', 'lines' => $this->style['control'], 'page' => $this->style['pageNumbers'] === 'short' ? '{{page}}-{{pages}}' : $pageOf];
+        if ($this->style['footer']['marks'] && $marks !== []) {
+            $footer['marks'] = array_map(static fn (array $m): array => ['src' => $m['src'], 'alt' => (string) ($m['alt'] ?? '')], array_slice($marks, 0, 3));
+        }
+        if ($qr !== null && $qr !== '') {
+            $footer['qr'] = ['value' => $qr, 'caption' => $this->t->get($verifies ? 'scanToVerify' : 'scanToOpen')];
+        }
+        if ($this->style['stamp'] !== null) {
+            $footer['stamp'] = $this->style['stamp'];
+        }
+
+        return $footer;
+    }
+
+    /**
+     * "Office use only" (WHIT-1708): the date received and the approval number,
+     * empty until there is one; any other outcome is said in a line of its own.
+     *
+     * @param array<string, mixed>|null $decision
+     * @return array<string, mixed>
+     */
+    private function officeBox(string $reference, ?string $receivedAt, ?array $decision): array
+    {
+        $t = $this->t;
+        $status = $decision['status'] ?? 'waiting';
+        $approved = in_array($status, ['approved', 'conditional'], true);
+        $rows = [
+            ['label' => $t->get('dateReceived'), 'value' => $t->date($receivedAt)],
+            ['label' => $t->pick($this->style['approvalLabel']) ?: $t->get('approvalNumber'), 'hint' => $t->get('filledOnApproval'), 'value' => $approved ? $reference : ''],
+        ];
+        // A paper form says it in the committee's own table.
+        if ($decision !== null && !in_array($status, ['approved', 'waiting'], true) && $this->style['questions'] !== 'paper') {
+            $rows[] = ['label' => $t->get('decision'), 'value' => (string) ($decision['word'] ?? $this->statusWord($status))];
+        }
+
+        return ['type' => 'officeBox', 'committee' => $t->pick($this->style['committee']), 'label' => $t->get('officeOnly'), 'rows' => $rows];
     }
 
     /* ------------------------------------------------------------ decision */
@@ -462,6 +581,11 @@ final class FormPrintout
     {
         $style = $this->style['sectionStyle'];
         $block = ['type' => 'formSection', 'style' => $style, 'number' => $number, 'title' => $title];
+        if ($style === 'capitals') {
+            // "SECTION 1: PROJECT DETAILS"; a title that says so itself stays.
+            $line = ctype_digit($number) && preg_match('/^\s*(section|القسم)\b/iu', $title) !== 1 ? $this->t->get('sectionN', ['n' => $number, 'title' => $title]) : $title;
+            $block['title'] = mb_strtoupper($line);
+        }
         if (ctype_digit($number) && $total !== null && $total >= (int) $number) {
             $of = $this->t->lang === 'ar' ? 'القسم %s من %s' : 'Section %s of %s';
             $block['eyebrow'] = $style === 'tab'
@@ -491,8 +615,12 @@ final class FormPrintout
     {
         $t = $this->t;
         $empty = $this->style['empty'];
-        // A question a condition hid and nobody answered was never asked.
-        $fields = array_values(array_filter($fields, fn (array $f): bool => ($f['visible_when'] ?? null) === null || !$this->isBlank($answers[(string) $f['field_key']] ?? null)));
+        $paper = $this->style['questions'] === 'paper' ? new PaperFormLayout($this, $t, $this->style) : null;
+        // A question a condition hid and nobody answered was never asked. A
+        // paper form that prints everything still shows it, with an empty cell.
+        $fields = $paper !== null && $empty === 'printAll'
+            ? $fields
+            : array_values(array_filter($fields, fn (array $f): bool => ($f['visible_when'] ?? null) === null || !$this->isBlank($answers[(string) $f['field_key']] ?? null)));
 
         // FP.9: a section whose every answered question says N/A (the rest left
         // empty, as their "if yes, …" follow-ups are) prints as one line.
@@ -515,6 +643,11 @@ final class FormPrintout
             $content[] = $this->sectionHeading((string) $number, $section['title'], $total, $section['description']);
         }
         $prefix = $section['title'] !== '' ? $number . '.' : '';
+        if ($paper !== null) {
+            $paper->section($content, $fields, $answers, $prefix);
+
+            return;
+        }
         $q = 0;
         /** @var list<array{block: array<string, mixed>, key: string, text: string, value: string, word: string}> $run */
         $run = [];
@@ -696,8 +829,69 @@ final class FormPrintout
         return $value;
     }
 
+    /**
+     * A question as it prints: in its printed words when it has some
+     * (`validation.printLabel` and `printHelp`), or null when it stays off the
+     * printout (`printOff`), such as one that only the screen needs.
+     *
+     * @param array<string, mixed> $field
+     * @return array<string, mixed>|null
+     */
+    private function asPrinted(array $field): ?array
+    {
+        $rules = is_array($field['validation'] ?? null) ? $field['validation'] : [];
+        if (($rules['printOff'] ?? false) === true) {
+            return null;
+        }
+        $label = $this->t->pick($rules['printLabel'] ?? null);
+        if ($label !== '') {
+            $field['label'] = $label;
+        }
+        if (isset($rules['printHelp'])) {
+            $field['help_text_i18n'] = null;
+            $field['help_text'] = $this->t->pick($rules['printHelp']);
+        }
+
+        return $field;
+    }
+
+    /**
+     * Sections split only for the screen ("Checklist (1 of 2)"): one whose
+     * first question carries on the print group that ended the section before
+     * it is the same section on paper.
+     *
+     * @param list<array{key: ?string, title: string, description: string, fields: list<array<string, mixed>>}> $sections
+     * @return list<array{key: ?string, title: string, description: string, fields: list<array<string, mixed>>}>
+     */
+    private function joined(array $sections): array
+    {
+        $out = [];
+        foreach ($sections as $section) {
+            $previous = array_pop($out);
+            if ($previous === null) {
+                $out[] = $section;
+                continue;
+            }
+            $ending = $previous['fields'] === [] ? null : $this->printGroup($previous['fields'][count($previous['fields']) - 1]);
+            if ($ending === null || $section['fields'] === [] || $this->printGroup($section['fields'][0]) !== $ending) {
+                $out[] = $previous;
+                $out[] = $section;
+                continue;
+            }
+            $out[] = [
+                'key' => $previous['key'],
+                'title' => preg_replace('/\s*\(\s*\d+\s*(?:of|من|\/)\s*\d+\s*\)\s*$/u', '', $previous['title']) ?? $previous['title'],
+                // What it says is about its own part only.
+                'description' => '',
+                'fields' => [...$previous['fields'], ...$section['fields']],
+            ];
+        }
+
+        return $out;
+    }
+
     /** @param array<string, mixed> $field */
-    private function printGroup(array $field): ?string
+    public function printGroup(array $field): ?string
     {
         $rules = is_array($field['validation'] ?? null) ? $field['validation'] : [];
         $group = $this->t->pick($rules['printGroup'] ?? null);
@@ -756,7 +950,7 @@ final class FormPrintout
      * @param array<string, mixed> $block
      * @return array<string, mixed>
      */
-    private function answer(array $field, mixed $answer, array &$block): array
+    public function answer(array $field, mixed $answer, array &$block): array
     {
         $t = $this->t;
         $type = (string) ($field['field_type'] ?? '');
@@ -955,7 +1149,7 @@ final class FormPrintout
 
     /* ------------------------------------------------------------- helpers */
 
-    private function isBlank(mixed $answer): bool
+    public function isBlank(mixed $answer): bool
     {
         return $answer === null || $answer === '' || $answer === [] || (is_string($answer) && trim($answer) === '');
     }
@@ -975,7 +1169,7 @@ final class FormPrintout
     }
 
     /** @param list<mixed> $options */
-    private function yesNoOptions(array $options): bool
+    public function yesNoOptions(array $options): bool
     {
         if (count($options) < 2 || count($options) > 3) {
             return false;
@@ -993,7 +1187,7 @@ final class FormPrintout
     }
 
     /** @param list<mixed> $options */
-    private function yesNoValue(mixed $answer, array $options): ?string
+    public function yesNoValue(mixed $answer, array $options): ?string
     {
         foreach ($options as $o) {
             if (is_array($o) && (string) ($o['value'] ?? '') === (string) $answer) {
@@ -1005,7 +1199,7 @@ final class FormPrintout
     }
 
     /** @param array<string, mixed> $option */
-    private function kindOf(array $option): ?string
+    public function kindOf(array $option): ?string
     {
         $words = [mb_strtolower(trim((string) ($option['value'] ?? '')))];
         $label = $option['label'] ?? null;
@@ -1042,7 +1236,7 @@ final class FormPrintout
     }
 
     /** @param array<string, mixed> $option */
-    private function optionLabel(array $option): string
+    public function optionLabel(array $option): string
     {
         return $this->t->pick($option['label'] ?? null) ?: (string) ($option['value'] ?? '');
     }
@@ -1074,7 +1268,7 @@ final class FormPrintout
      *
      * @return array{viewBox: array{0: int|float, 1: int|float}, paths: list<string>}|null
      */
-    private static function drawing(mixed $drawing): ?array
+    public static function drawing(mixed $drawing): ?array
     {
         if (!is_array($drawing)) {
             return null;

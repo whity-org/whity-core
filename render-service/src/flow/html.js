@@ -38,7 +38,9 @@ const ASSET_DIR = path.join(__dirname, 'assets');
 const FLOW_CSS = fs.readFileSync(path.join(ASSET_DIR, 'flow.css'), 'utf8')
   + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'form.css'), 'utf8')
   // chart.css (#2864) styles only the barChart block.
-  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'chart.css'), 'utf8');
+  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'chart.css'), 'utf8')
+  // paper.css (WHIT-1708) styles only the paper blocks, bands and theme keys.
+  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'paper.css'), 'utf8');
 const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8');
 /* The SAME module this file uses for its own escaping and isolation, shipped
  * into the page so the paginator's generated front matter and running heads
@@ -46,7 +48,7 @@ const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8')
 const BIDI_JS = fs.readFileSync(require.resolve('../flow/bidi.js'), 'utf8');
 /* Readex Pro for titles and Geist Mono for codes (WHIT-733 part 2), embedded
  * so --flow-display and --flow-mono resolve to the real faces. */
-const { FONT_FACES } = require('./fonts');
+const { FONT_FACES, serifFaces } = require('./fonts');
 
 /** The default stack: Noto Sans, with Noto Sans Arabic for Arabic (3.2, 3.3),
  * both in the image (Dockerfile: fonts-noto-core), so Arabic shapes rather
@@ -58,6 +60,7 @@ const DEFAULT_FONT_STACK =
 const { escapeHtml, isolateForeignRuns } = require('./bidi');
 const { renderFormBlock } = require('./form');
 const { renderChartBlock } = require('./chart');
+const { BAND_LAYOUT, renderPaperBlock, renderOfficialBand } = require('./paper');
 const { QR_SIZE_MM, MAX_FIELD_BOXES, MAX_ANSWER_LINES, BARCODE_SYMBOLOGIES } = require('./document');
 
 /* The one barcode encoder in this service: the verification code and every
@@ -470,9 +473,9 @@ function renderLetterhead(block, direction) {
 }
 
 /** The SVG of a QR code, or '' when it can't be encoded (see renderQr). */
-function qrSvg(value) {
+function qrSvg(value, eclevel = 'M') {
   try {
-    return bwipjs.toSVG({ bcid: 'qrcode', text: value, eclevel: 'M', scale: 3, includetext: false });
+    return bwipjs.toSVG({ bcid: 'qrcode', text: value, eclevel, scale: 3, includetext: false });
   } catch (err) {
     // eslint-disable-next-line no-console
     console.error('[whity_render] verification code could not be encoded:', err && err.message ? err.message : err);
@@ -536,6 +539,11 @@ function renderBlock(block, direction) {
     case 'officeStrip':
     case 'signByHand':
       return renderFormBlock(block, direction, (value) => `<div class="ff-qr">${qrSvg(value)}</div>`);
+    case 'officeBox':
+    case 'paperRow':
+    case 'paperTable':
+    case 'formNote':
+      return renderPaperBlock(block, direction);
     case 'barChart':
       return renderChartBlock(block, direction);
     case 'spacer':
@@ -563,6 +571,10 @@ function buildFlowHtml(doc) {
       // title stays ink rather than the transparent accent.
       `  --flow-title: ${doc.theme.accent};\n`
     : '';
+  // WHIT-1708: the answers' colour and the grid's grey (both checked as hex).
+  const paperTheme = (doc.theme && doc.theme.answerColor ? `  --pf-answer: ${doc.theme.answerColor};\n` : '')
+    + (doc.theme && doc.theme.fillColor ? `  --pf-fill: ${doc.theme.fillColor};\n` : '');
+  const serif = Boolean(doc.theme && doc.theme.face === 'serif');
   // E.45: a theme may put the print colour on the headings as well.
   const bodyClasses = [
     doc.theme && doc.theme.accent ? 'flow-themed' : '',
@@ -570,6 +582,9 @@ function buildFlowHtml(doc) {
     // E.46: the title in the body face; E.47: an 11pt body.
     doc.theme && doc.theme.titleFace === 'noto' ? 'flow-title-body-face' : '',
     doc.theme && doc.theme.largePrint === true ? 'flow-large-print' : '',
+    serif ? 'flow-serif' : '',
+    doc.theme && doc.theme.answerColor ? 'flow-answers' : '',
+    doc.theme && doc.theme.answerStyle === 'italic' ? 'flow-answers-italic' : '',
   ].filter(Boolean).join(' ');
 
   // Everything the browser-side paginator needs: geometry, the running
@@ -578,8 +593,12 @@ function buildFlowHtml(doc) {
   // printed with do not exist yet.
   // FP.10: a running band's QR is drawn here, where the encoder is, and
   // handed to the paginator as finished SVG markup.
-  const withQr = (spec) => {
+  const withQr = (spec, name) => {
     if (!spec) return spec;
+    if (spec.layout === BAND_LAYOUT) {
+      // The lowest correction level: at this size larger modules scan better.
+      return { html: renderOfficialBand(spec, name, doc.direction, (value) => qrSvg(value, 'L')) };
+    }
     const out = { ...spec };
     for (const key of ['start', 'center', 'end']) {
       if (out[key] && typeof out[key] === 'object' && out[key].qr) {
@@ -593,10 +612,11 @@ function buildFlowHtml(doc) {
     direction: doc.direction,
     labels: doc.labels,
     title: doc.title,
-    header: withQr(doc.header),
-    footer: withQr(doc.footer),
+    header: withQr(doc.header, 'header'),
+    footer: withQr(doc.footer, 'footer'),
     frontMatter: doc.frontMatter,
     coverPages: doc.coverPages || 0,
+    coverMargin: doc.coverMargin || null,
     index: doc.index,
   };
 
@@ -614,10 +634,10 @@ function buildFlowHtml(doc) {
   --flow-margin-bottom: ${mm(doc.page.margin.bottom)};
   --flow-margin-left: ${mm(doc.page.margin.left)};
   --flow-font: ${fontStack};
-${theme}}
+${theme}${paperTheme}}
 @page { size: ${mm(doc.page.widthMm)} ${mm(doc.page.heightMm)}; margin: 0; }
 </style>
-<style>${FONT_FACES}</style>
+<style>${FONT_FACES}${serif ? serifFaces() : ''}</style>
 <style>${FLOW_CSS}</style>
 </head>
 <body${bodyClasses ? ` class="${bodyClasses}"` : ''}>

@@ -50,6 +50,10 @@
    * the single most obvious sign of a document nobody paginated on purpose. */
   var HEADING_KEEP_MM = 14;
 
+  /* The room a row that may break across pages needs to start on one: its
+   * padding and two lines of an 11pt answer (WHIT-1708). */
+  var SPLIT_START_MM = 13;
+
   /* Orphan/widow control for split paragraphs, in lines. */
   var MIN_LINES = 2;
 
@@ -106,11 +110,22 @@
 
   var pagesRoot = document.getElementById('flow-pages');
 
-  function createPage() {
+  /** The height of a page's content box: the cover may have its own margins. */
+  function heightPx(cover) {
+    return cover && doc.coverMargin
+      ? mmToPx(doc.page.heightMm - doc.coverMargin.top - doc.coverMargin.bottom)
+      : state.contentHeightPx;
+  }
+
+  function createPage(cover) {
     var page = document.createElement('div');
     page.className = 'flow-page';
     var content = document.createElement('div');
     content.className = 'flow-page-content';
+    if (cover && doc.coverMargin) {
+      content.style.top = doc.coverMargin.top + 'mm';
+      content.style.height = heightPx(true) + 'px';
+    }
     page.appendChild(content);
     return { el: page, content: content };
   }
@@ -133,12 +148,17 @@
     var contentTop = 0;
     var limit = 0;
 
+    /** Still on the cover: before the body's first page break. */
+    function onCover() {
+      return doc.coverPages > 0 && host.id === 'flow-body-pages' && state.coverEnd === null;
+    }
+
     function openPage() {
-      current = createPage();
+      current = createPage(onCover());
       host.appendChild(current.el);
       pages.push(current);
       contentTop = current.content.getBoundingClientRect().top;
-      limit = contentTop + state.contentHeightPx;
+      limit = contentTop + heightPx(onCover());
     }
 
     /* A per-block layout hint (#1186), read off the unit the HTML emitted.
@@ -147,6 +167,26 @@
      * is advice Chromium is never asked for. */
     function hint(el, name) {
       return !!(el && el.getAttribute && el.getAttribute(name) === '1');
+    }
+
+    /** Whether a unit just placed fits, or can start here and go on overleaf. */
+    function fitsHere(el) {
+      if (bottomOf(el) <= limit + FIT_EPSILON) {
+        return true;
+      }
+      if (!hint(el, 'data-flow-splits') || el.getBoundingClientRect().top + mmToPx(SPLIT_START_MM) > limit) {
+        return false;
+      }
+      // Whether enough of it stays here is only known by trying it on a copy.
+      var parent = el.parentNode;
+      var copy = el.cloneNode(true);
+      parent.removeChild(el);
+      var starts = splitRow(copy, parent, limit, false) !== null;
+      if (starts) {
+        parent.removeChild(copy);
+      }
+      parent.appendChild(el);
+      return starts;
     }
 
     openPage();
@@ -207,7 +247,7 @@
       /* Taller than a whole page (WHIT-1370): moving it to the next page
        * cannot help, so "keep together" gives way and it is split where it
        * stands. Measured now, while it is in a page box. */
-      var tallerThanPage = overflows && node.getBoundingClientRect().height > state.contentHeightPx + FIT_EPSILON;
+      var tallerThanPage = overflows && node.getBoundingClientRect().height > heightPx(onCover()) + FIT_EPSILON;
 
       if (!overflows) {
         if (node.getAttribute && node.getAttribute('data-flow-unit') === 'heading') {
@@ -236,8 +276,19 @@
             follower.getAttribute && follower.getAttribute('data-flow-unit') === 'pageBreak';
           if (!followerIsBreak) {
             current.content.appendChild(follower);
-            var followerFits = bottomOf(follower) <= limit + FIT_EPSILON;
-            current.content.removeChild(follower);
+            var followerFits = fitsHere(follower);
+            /* WHIT-1708: on a paper form a section, its question and the
+             * answer chain: the whole chain has to have a place here, or its
+             * first link moves and takes the rest along. */
+            var chained = [follower];
+            for (var c = index + 1; hint(node, 'data-flow-chain') && followerFits && c + 1 < queue.length && hint(queue[c], 'data-flow-chain'); c += 1) {
+              current.content.appendChild(queue[c + 1]);
+              chained.push(queue[c + 1]);
+              followerFits = fitsHere(queue[c + 1]);
+            }
+            chained.forEach(function (el) {
+              current.content.removeChild(el);
+            });
             if (!followerFits && current.content.firstChild !== node) {
               current.content.removeChild(node);
               openPage();
@@ -268,7 +319,9 @@
        * single item is taller than what is left, inside that item's text. */
       var mustSplit = tallerThanPage || isFirstOnPage;
       if (!hint(node, 'data-keep-together') || mustSplit) {
-        if (unitType === 'paragraph') {
+        if (hint(node, 'data-flow-splits')) {
+          tail = splitRow(node, current.content, limit, isFirstOnPage);
+        } else if (unitType === 'paragraph') {
           tail = splitParagraph(node, current.content, limit, mustSplit);
         } else if (unitType === 'table') {
           tail = splitTable(node, current.content, limit, mustSplit);
@@ -736,6 +789,90 @@
     return null;
   }
 
+  /** How many lines of text an element shows. */
+  function lineCount(el) {
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var tops = [];
+    Array.prototype.forEach.call(range.getClientRects(), function (r) {
+      var seen = tops.some(function (top) {
+        return Math.abs(top - r.top) < r.height / 2;
+      });
+      if (r.height > 0.5 && !seen) {
+        tops.push(r.top);
+      }
+    });
+    return tops.length;
+  }
+
+  /**
+   * Split a grid row (WHIT-1708) where the page ends, cell by cell: each cell
+   * keeps the paragraphs and lines that fit and the rest goes to the same
+   * column of a copy of the row, returned. A label is not printed twice.
+   * Two lines at least stay on each side, unless the row has a page to itself.
+   */
+  function splitRow(node, container, limit, alone) {
+    container.appendChild(node);
+    var snapshot = node.cloneNode(true);
+    var minLines = alone ? 1 : MIN_LINES;
+    // The row's own padding and border sit under its last line.
+    var shrink = 6;
+    for (var attempt = 0; attempt < 5; attempt += 1) {
+      var tail = node.cloneNode(false);
+      var kept = false;
+      var moved = false;
+      Array.prototype.slice.call(node.children).forEach(function (cell) {
+        var copy = cell.cloneNode(false);
+        tail.appendChild(copy);
+        var items = Array.prototype.slice.call(cell.querySelectorAll('[data-flow-item]'));
+        if (items.length === 0) {
+          return;
+        }
+        var host = items[0].parentNode;
+        var target = host === cell ? copy : copy.appendChild(host.cloneNode(false));
+        var over = false;
+        items.forEach(function (item) {
+          if (over) {
+            target.appendChild(item);
+          } else if (item.getBoundingClientRect().bottom <= limit - shrink) {
+            kept = true;
+          } else {
+            over = true;
+            moved = true;
+            var lines = lineCount(item);
+            var whole = item.cloneNode(true);
+            var rest = lines >= minLines * 2 ? splitTextCells(item, limit - shrink) : null;
+            if (rest && lineCount(item) >= minLines && lines - lineCount(item) >= minLines) {
+              rest.setAttribute('data-flow-item', '1');
+              target.appendChild(rest);
+              kept = true;
+            } else {
+              item.parentNode.removeChild(item);
+              target.appendChild(whole);
+            }
+          }
+        });
+      });
+      var overBy = bottomOf(node) - limit;
+      if (kept && moved && overBy <= FIT_EPSILON) {
+        tail.setAttribute('data-flow-split', 'tail');
+        node.setAttribute('data-flow-split', 'head');
+        var carry = node.getAttribute('data-flow-tail-continued');
+        if (carry) {
+          tail.setAttribute('data-flow-continued', carry);
+        }
+        return tail;
+      }
+      restoreFrom(node, snapshot);
+      if (!kept) {
+        break;
+      }
+      shrink += Math.max(overBy, 0) + 1;
+    }
+    container.removeChild(node);
+    return null;
+  }
+
   /**
    * Where the text of `cell` crosses `limit`: {all: true} when it all fits,
    * null when none of it does, else the (text node, offset) to cut at,
@@ -1105,6 +1242,13 @@
   function runningBand(spec, className, values) {
     var band = document.createElement('div');
     band.className = 'flow-running ' + className;
+    if (spec && spec.html) {
+      // An official form's band (paper.js): markup built on the server from
+      // checked parts; only the page numbers are filled in here.
+      band.className += ' pf-band';
+      band.innerHTML = fillTokens(spec.html, { page: values.page, pages: values.pages });
+      return { el: band, any: true };
+    }
     var slots = ['start', 'center', 'end'];
     var any = false;
     for (var i = 0; i < slots.length; i += 1) {
@@ -1255,10 +1399,10 @@
 
     // Measured as paginate() does, in a page box, on copies.
     function runsOver() {
-      var page = createPage();
+      var page = createPage(true);
       pagesRoot.appendChild(page.el);
       cover.forEach(function (unit) { page.content.appendChild(unit.cloneNode(true)); });
-      var over = bottomOf(page.content.lastChild) > page.content.getBoundingClientRect().top + state.contentHeightPx;
+      var over = bottomOf(page.content.lastChild) > page.content.getBoundingClientRect().top + heightPx(true);
       pagesRoot.removeChild(page.el);
       return over;
     }

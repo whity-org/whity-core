@@ -885,13 +885,38 @@ final class FormFieldsApiHandler
         // (an applicant's name, ID and email; a checklist). Text, or {en, ar}.
         if (isset($raw['printGroup'])) {
             $group = $raw['printGroup'];
-            $ok = (is_string($group) && trim($group) !== '' && mb_strlen($group) <= 160)
+            $ok = (is_string($group) && trim($group) !== '' && mb_strlen($group) <= 600)
                 || (is_array($group) && $group !== [] && !array_is_list($group)
-                    && array_filter($group, static fn ($v, $k): bool => !in_array($k, ['en', 'ar'], true) || !is_string($v) || mb_strlen($v) > 160, ARRAY_FILTER_USE_BOTH) === []);
+                    && array_filter($group, static fn ($v, $k): bool => !in_array($k, ['en', 'ar'], true) || !is_string($v) || mb_strlen($v) > 600, ARRAY_FILTER_USE_BOTH) === []);
             if (!$ok) {
-                return Response::error('validation.printGroup must be text of up to 160 characters, or {en, ar}', 422);
+                return Response::error('validation.printGroup must be text of up to 600 characters, or {en, ar}', 422);
             }
             $rules['printGroup'] = is_string($group) ? trim($group) : $group;
+        }
+
+        // WHIT-1708: the words an official paper form uses, when the question
+        // asks in friendlier ones on screen, and a question that only the
+        // screen needs. An empty printHelp prints no guidance.
+        foreach (['printLabel' => 600, 'printHelp' => 6000] as $key => $max) {
+            if (!isset($raw[$key])) {
+                continue;
+            }
+            $words = $raw[$key];
+            $ok = (is_string($words) && mb_strlen($words) <= $max)
+                || (is_array($words) && $words !== [] && !array_is_list($words)
+                    && array_filter($words, static fn ($v, $k): bool => !in_array($k, ['en', 'ar'], true) || !is_string($v) || mb_strlen($v) > $max, ARRAY_FILTER_USE_BOTH) === []);
+            if (!$ok) {
+                return Response::error("validation.{$key} must be text of up to {$max} characters, or {en, ar}", 422);
+            }
+            $rules[$key] = $words;
+        }
+        if (isset($raw['printOff'])) {
+            if (!is_bool($raw['printOff'])) {
+                return Response::error('validation.printOff must be true or false', 422);
+            }
+            if ($raw['printOff']) {
+                $rules['printOff'] = true;
+            }
         }
 
         // HOW MANY files a `file` question takes. The ceiling is a stop on one

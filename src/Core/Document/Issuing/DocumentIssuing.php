@@ -793,6 +793,7 @@ final class DocumentIssuing
             $this->print,
             new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($db)),
             $this->settings,
+            \Whity\Core\Http\FrontendUrls::fromEnv()->link(\Whity\Core\Http\FrontendUrls::FORM_RESPONSE),
         );
     }
 

@@ -568,6 +568,8 @@
         "refusal.tooManyChoices": "يسمح {label} بـ {max} خيارات كحد أقصى.",
         "refusal.tooManyFiles": "يسمح {label} بـ {max} ملفات كحد أقصى.",
         "refusal.tooManyRows": "يسمح {label} بـ {max} صفوف كحد أقصى.",
+        "response.none.body": "قد يكون لمساحة عمل أخرى، أو لا يقرؤه إلا من أرسله ومن يراجعونه.",
+        "response.none.title": "لا يمكنك فتح هذا الرد",
         "responses.attached": "مرفق",
         "responses.attachedFile": "الملف المرفق",
         "responses.col.person": "من",

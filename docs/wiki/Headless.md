@@ -42,7 +42,7 @@ it. If your routes don't match the defaults (`/verify-email`, `/reset-password`,
 `/verify`, `/admin/errors`, `/join/confirm`, `/welcome`), override any single link with its full URL:
 `EMAIL_VERIFICATION_URL`, `PASSWORD_RESET_URL`, `TWO_FACTOR_RECOVERY_URL`,
 `INVITATION_ACCEPT_URL`, `SSO_SUCCESS_URL`, `SSO_LOGIN_URL`, `PUBLIC_FORM_URL`,
-`DOCUMENT_VERIFY_URL`, `ERROR_DETAILS_URL`, `SIGNUP_CONFIRM_URL`, `SSO_NO_WORKSPACE_URL`. See `.env.example` for each one.
+`DOCUMENT_VERIFY_URL`, `FORM_RESPONSE_URL`, `ERROR_DETAILS_URL`, `SIGNUP_CONFIRM_URL`, `SSO_NO_WORKSPACE_URL`. See `.env.example` for each one.
 
 What your pages receive:
 
