@@ -272,6 +272,8 @@ export interface DocumentRoute {
   id: number;
   /** Null on a route whose subject has no document yet (WHIT-920). */
   document_id: number | null;
+  /** WHIT-1714: the route that took over from this one. Absent from an older server. */
+  superseded_by_route_id?: number | null;
   title: string;
   /** Profile id of whoever raised it; null once that person is deleted. */
   created_by: number | null;

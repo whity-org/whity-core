@@ -288,18 +288,24 @@ final class CoordinatorFlow
             new DocumentRepository($this->pdo),
             // Only document subjects ask it, and these are submissions.
             (new \ReflectionClass(DocumentVisibilityPolicy::class))->newInstanceWithoutConstructor(),
-            new class ($readsForms) extends RoleChecker {
-                public function __construct(private readonly bool $answer)
-                {
-                }
-
-                public function hasPermissionForProfile(int $profileId, string $permission, int $tenantId, ?string $resourceType = null, ?int $resourceId = null): bool
-                {
-                    return $this->answer;
-                }
-            },
+            self::roles($readsForms),
             opinions: $this->opinions,
         );
+    }
+
+    /** Everybody holds every permission, or nobody does. */
+    public static function roles(bool $answer): RoleChecker
+    {
+        return new class ($answer) extends RoleChecker {
+            public function __construct(private readonly bool $answer)
+            {
+            }
+
+            public function hasPermissionForProfile(int $profileId, string $permission, int $tenantId, ?string $resourceType = null, ?int $resourceId = null): bool
+            {
+                return $this->answer;
+            }
+        };
     }
 
     public function opinionsApi(): RouteOpinionsApiHandler

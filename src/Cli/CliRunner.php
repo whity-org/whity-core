@@ -35,6 +35,8 @@ class CliRunner
         'calendar:overlaps' => 'Whity\Cli\Commands\CalendarOverlapsCommand',
         // WHIT-1707: the guided way on one form: off, offered or a test.
         'forms:guided' => 'Whity\\Cli\\Commands\\FormsGuidedCommand',
+        // WHIT-1714: forms already sent, moved to another route. A preview unless --apply.
+        'forms:move-route' => 'Whity\\Cli\\Commands\\FormsMoveRouteCommand',
         // WHIT-1710: suggested answers of one form, from a JSON file.
         'forms:suggestions' => 'Whity\\Cli\\Commands\\FormsSuggestionsCommand',
         // WHIT-1590: addresses held by more than one account, left for the operator by migration 432.

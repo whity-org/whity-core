@@ -1733,6 +1733,20 @@ final class CoreApiSchemas
                     422 => self::errorResponse('The form is not published, or asks what members cannot answer'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('POST', '/api/forms/{id:\d+}/route-moves', 'forms:manage', [
+                'summary' => 'Move forms already sent to another route',
+                'description' => 'Shows what would move unless `apply` is true, and then moves only the responses it '
+                    . 'names. Each starts at the new route\'s first step; one waiting for changes from the person who '
+                    . 'sent it goes on waiting for them. The old route stays in the record. Nobody is notified or '
+                    . 'emailed. Finished, withdrawn and finalising responses never move. Needs forms:read as well.',
+                'tags' => ['forms'],
+                'request' => 'FormRouteMoveRequest',
+                'responses' => [
+                    200 => self::jsonResponse('What moved, or what would', 'FormRouteMoveResponse'),
+                    404 => self::errorResponse('Form not found'),
+                    422 => self::errorResponse('No route chosen, or no response named to move'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('DELETE', '/api/forms/{id:\d+}/member-access', 'forms:manage', [
                 'summary' => 'Stop members filling in this form',
                 'description' => 'Idempotent. Submissions already made are untouched.',
@@ -7520,6 +7534,7 @@ final class CoreApiSchemas
                 // afterwards cannot change a circulation already under way.
                 'template_id' => self::int(true),
                 'template_name' => self::str(true),
+                'superseded_by_route_id' => self::int(true) + ['description' => 'The route the office moved this one to. It decides nothing any more; its trail stays.'],
                 'created_at' => self::str(),
                 'steps' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteStep')],
                 'edges' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentRouteEdge')],
@@ -11501,6 +11516,29 @@ final class CoreApiSchemas
                 'suggestions_kept' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How many suggested answers they are sending as suggested (WHIT-1710).'],
                 'suggestions_changed' => ['type' => 'integer', 'minimum' => 0, 'description' => 'How many they changed or cleared.'],
             ], []),
+            'FormRouteMoveRequest' => self::object([
+                'route_template_id' => self::int() + ['description' => 'The route to move to. The form\'s own when left out.'],
+                'submission_ids' => ['type' => 'array', 'items' => self::int(), 'maxItems' => 100, 'description' => 'The responses to look at or move. Every open one when left out of a preview; required to move.'],
+                'apply' => self::bool() + ['description' => 'True moves them. False, the default, only shows what would happen.'],
+            ], []),
+            'FormRouteMoveItem' => self::object([
+                'submission_id' => self::int(),
+                'reference' => self::str(true),
+                'from' => self::str(true) + ['description' => 'The name of the route it is on.'],
+                'from_step' => self::str(true),
+                'to_step' => self::str(true) + ['description' => 'Where it starts on the new route.'],
+                'people' => self::int() + ['description' => 'How many people get it there.'],
+                'waits_for_sender' => self::bool() + ['description' => 'It was waiting for changes from the person who sent it, and still is.'],
+                'can_move' => self::bool() + ['description' => 'Or was moved, when applied.'],
+                'reason' => ['type' => 'string', 'nullable' => true, 'enum' => ['not_found', 'withdrawn', 'no_route', 'has_document', 'several_routes', 'finalising', 'finished', 'same_route', 'nobody', 'template'], 'description' => 'Why it stays.'],
+                'message' => self::str(true) + ['description' => 'What is wrong with the route, when that is why.'],
+            ], ['submission_id', 'reference', 'from', 'from_step', 'to_step', 'people', 'waits_for_sender', 'can_move', 'reason', 'message']),
+            'FormRouteMoveResponse' => self::dataEnvelope(self::object([
+                'applied' => self::bool(),
+                'route_template_id' => self::int(),
+                'items' => ['type' => 'array', 'items' => SchemaBuilder::ref('FormRouteMoveItem')],
+                'left' => self::int() + ['description' => 'Open responses past the first 100, not looked at yet.'],
+            ], ['applied', 'route_template_id', 'items', 'left'])),
             'FormGuidedRunResponse' => self::dataEnvelope(self::object([
                 'version' => ['type' => 'string', 'nullable' => true, 'enum' => ['guided', 'normal'], 'description' => 'The version to show; null when the form is not testing.'],
             ], ['version'])),

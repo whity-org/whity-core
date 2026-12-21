@@ -258,6 +258,9 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         <Card key={route.id}>
           <CardHeader>
             <CardTitle>{route.title}</CardTitle>
+            {isMoved(route) && (
+              <CardDescription>{t('subject.moved', 'Moved to another route. Nobody works on this one any more, and what happened on it stays here.')}</CardDescription>
+            )}
           </CardHeader>
           <CardContent className="space-y-6">
             {route.changes.changes.length > 0 && (
@@ -304,7 +307,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     key={entry.id}
                     title={
                       <span className="font-sans">
-                        {trailWord(t, entry)}
+                        {trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
                         {entry.verdict !== null && (
                           <Badge variant={entry.verdict === 'approved' ? 'success' : 'secondary'} className="ms-2">
                             {entry.verdict === 'approved' ? t('subject.approved', 'Approved') : t('subject.rejected', 'Not approved')}
@@ -388,6 +391,8 @@ function RouteWork({
 }) {
   const opinions = useRouteOpinions(route, viewerProfileId, version);
 
+  if (isMoved(route)) return <RouteOpinionsPanel routeId={route.id} state={opinions} />;
+
   return (
     <>
       <RouteOpinionsPanel routeId={route.id} state={opinions} />
@@ -462,10 +467,15 @@ function EnteredValues({
   );
 }
 
-function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEntry): string {
+/** WHIT-1714: another route took over from this one. */
+function isMoved(route: SubjectRoute): boolean {
+  return typeof route.superseded_by_route_id === 'number';
+}
+
+function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEntry, movedHere: boolean): string {
   switch (entry.action) {
     case 'issued':
-      return t('subject.trail.issued', 'Sent');
+      return movedHere ? t('subject.trail.movedHere', 'Moved here from another route') : t('subject.trail.issued', 'Sent');
     case 'forwarded':
       return t('record.trail.action.forwarded', 'Forwarded');
     case 'acknowledged':
@@ -475,6 +485,8 @@ function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEn
     case 'noted':
       return entry.to_author ? t('subject.trail.notedToAuthor', 'Note for the sender') : t('record.trail.action.noted', 'Note added');
     case 'sent_back':
+      // The note is on the route it came from; this one only goes on waiting.
+      if (movedHere && entry.note === null) return t('subject.trail.stillWaiting', 'Still waiting for changes from the sender');
       return t('subject.trail.sentBack', 'Sent back for changes');
     case 'resubmitted':
       return t('subject.trail.resubmitted', 'Sent again with changes');

@@ -304,6 +304,7 @@ final class DocumentRouter
         array $steps,
         ?int $templateId = null,
         ?string $templateName = null,
+        ?RouteReplacement $replaces = null,
     ): array {
         $declared = $this->validateSteps($tenantId, $steps);
         $declared = $this->resolveFinalTemplate($tenantId, $declared, $subjectType, $subjectId);
@@ -423,7 +424,8 @@ final class DocumentRouter
             $eventId = $this->events->append($tenantId, $documentId, [
                 'route_id' => $routeId,
                 'step_id' => $stepIds[0],
-                'actor_profile_id' => $actorId,
+                // WHIT-1714: a moved route says who moved it, not that the sender sent it again.
+                'actor_profile_id' => $replaces !== null ? $replaces->movedBy : $actorId,
                 'action' => RouteAction::ISSUED,
                 'from_ou_id' => $actorOuId,
                 'to_ou_id' => $plan['destinationOuId'],
@@ -435,15 +437,20 @@ final class DocumentRouter
                 'content_hash' => $version['content_hash'],
             ]);
 
-            $outcome = $this->openChain(
-                $tenantId,
-                $documentId,
-                $routeId,
-                $plan['stops'],
-                parentRecipientId: null,
-                eventId: $eventId,
-            );
-            $this->reachFinalise($tenantId, $routeId, $plan, $subjectType, $subjectId, $version);
+            if ($replaces?->waitsForAuthor !== null) {
+                $this->waitForAuthor($tenantId, $documentId, $routeId, $stepIds[0], $replaces, $version);
+                $outcome = ['resolved' => 0, 'delivered' => 0, 'recipients' => []];
+            } else {
+                $outcome = $this->openChain(
+                    $tenantId,
+                    $documentId,
+                    $routeId,
+                    $plan['stops'],
+                    parentRecipientId: null,
+                    eventId: $eventId,
+                );
+                $this->reachFinalise($tenantId, $routeId, $plan, $subjectType, $subjectId, $version);
+            }
 
             $route = $this->routes->findById($routeId, $tenantId);
             $written = $this->steps->listForRoute($routeId, $tenantId);
@@ -464,6 +471,17 @@ final class DocumentRouter
             // mean the row vanished between insert and read, which is not a
             // state this method can report meaningfully.
             throw new \RuntimeException('Route was issued but could not be read back.');
+        }
+
+        // WHIT-1714: moved by the office, so nobody is told and nothing is announced.
+        if ($replaces !== null) {
+            return [
+                'route' => $route,
+                'steps' => $written,
+                'edges' => $writtenEdges,
+                'resolved' => $outcome['resolved'],
+                'delivered' => $outcome['delivered'],
+            ];
         }
 
         $this->broadcast(Events::DOCUMENT_ROUTED, $tenantId, $documentId, [
@@ -514,6 +532,42 @@ final class DocumentRouter
             'resolved' => $outcome['resolved'],
             'delivered' => $outcome['delivered'],
         ];
+    }
+
+    /**
+     * Open a moved route on its author's item (WHIT-1714): the old route was
+     * waiting for their changes, so this one does too, and sending the form again
+     * starts it at its first step.
+     *
+     * @param array{version: ?int, content_hash: ?string} $version
+     */
+    private function waitForAuthor(int $tenantId, ?int $documentId, int $routeId, int $stepId, RouteReplacement $replaces, array $version): void
+    {
+        $eventId = $this->events->append($tenantId, $documentId, [
+            'route_id' => $routeId,
+            'step_id' => $stepId,
+            'actor_profile_id' => $replaces->movedBy,
+            'action' => RouteAction::SENT_BACK,
+            'from_ou_id' => null,
+            'to_ou_id' => null,
+            // The note stays where it was written, on the old route.
+            'note' => null,
+            'verdict' => null,
+            'to_author' => true,
+            'resume_from' => RouteResume::START,
+            'subject_version' => $version['version'],
+            'content_hash' => $version['content_hash'],
+        ]);
+        $this->recipients->create($tenantId, [
+            'document_id' => $documentId,
+            'route_id' => $routeId,
+            'step_id' => $stepId,
+            'profile_id' => $replaces->waitsForAuthor,
+            'ou_id' => null,
+            'parent_recipient_id' => null,
+            'created_by_event_id' => $eventId,
+            'role' => RouteRecipientRepository::ROLE_AUTHOR,
+        ]);
     }
 
     /**
@@ -1355,6 +1409,8 @@ final class DocumentRouter
         }
 
         try {
+            // WHIT-1714: the office may be moving this form to another route right now.
+            $this->opinions->lockRoute($tenantId, $routeId);
             $this->assertOpen($tenantId, $documentId, $subjectType, $subjectId);
 
             // Inside the transaction, so the version and the act that made it
@@ -1375,7 +1431,9 @@ final class DocumentRouter
                 'content_hash' => $version['content_hash'],
             ]);
 
-            $this->recipients->close($tenantId, (int) $item['id'], $eventId);
+            if (!$this->recipients->close($tenantId, (int) $item['id'], $eventId)) {
+                throw RoutingRejectedException::because('This form moved while you were changing it. Open it again and send it.');
+            }
 
             $outcome = $this->openChain(
                 $tenantId,

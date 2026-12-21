@@ -5379,6 +5379,24 @@ $formSubmissionsHandler = new \Whity\Api\FormSubmissionsApiHandler(
     $routeFinalDocumentFile,
 );
 $router->register('POST', '/api/forms/{id:\d+}/submissions', [$formSubmissionsHandler, 'submit'], null, null, CorePermissions::FORMS_SUBMIT);
+// WHIT-1714: forms already sent, moved to another route: shown first, then moved.
+$formRouteMovesHandler = new \Whity\Api\FormRouteMovesApiHandler(
+    $formRepository,
+    new \Whity\Core\Form\SubmissionRouteMoves(
+        $db->getPdo(),
+        new \Whity\Core\Form\FormSubmissionRepository($db->getPdo()),
+        new \Whity\Core\Document\RouteTemplate\RouteTemplateRepository($db->getPdo()),
+        $documentRouter,
+        $routeRepository,
+        $routeStepRepository,
+        $routeEventRepository,
+        $routeRecipientRepository,
+        $settingsService,
+        $auditLogger,
+    ),
+    $roleChecker,
+);
+$router->register('POST', '/api/forms/{id:\d+}/route-moves', [$formRouteMovesHandler, 'move'], null, null, CorePermissions::FORMS_MANAGE);
 $router->register('GET', '/api/form-submissions', [$formSubmissionsHandler, 'list'], null, null, CorePermissions::FORMS_READ);
 $router->register('GET', '/api/form-submissions/{id:\d+}', [$formSubmissionsHandler, 'show'], null, null, CorePermissions::FORMS_READ);
 $router->register('GET', '/api/form-submissions/{id:\d+}/files/{fileId:\d+}', [$formSubmissionsHandler, 'fileContent'], null, null, CorePermissions::FORMS_READ);

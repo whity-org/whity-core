@@ -499,6 +499,58 @@ describe('FormBuilderScreen', () => {
   });
 });
 
+describe('Moving responses to another route (WHIT-1714)', () => {
+  const ROW = { id: 41, form_id: 7, form_version: 1, submitted_by_profile_id: 3, submitted_by_name: 'Sam Reed', document_id: null, reference: 'R-41', data: {}, submitted_at: '2026-12-01 09:00:00', state: 'in progress', current_step: 'Review' };
+  const item = (id: number, over: object) => ({ submission_id: id, reference: `R-${id}`, from: 'Old', from_step: 'Review', to_step: 'Coordinator', people: 2, waits_for_sender: false, can_move: true, reason: null, message: null, ...over });
+  const setup = (rows: object[] = [ROW]) => {
+    const posts: unknown[] = [];
+    const notify = jest.fn();
+    const env = {
+      notify,
+      navigate: jest.fn(),
+      transport: { request: async (_method: string, path: string, body?: unknown) => {
+        const ok = (data: unknown) => ({ status: 200, body: { data } });
+        if (path.startsWith('/api/v1/form-submissions')) return ok(rows);
+        if (path.startsWith('/api/v1/document-route-templates')) return ok([{ id: 4, name: 'New way' }, { id: 5, name: 'Third way' }]);
+        if (path === '/api/v1/forms/7') return ok({ ...FORM, route_template_id: 4 });
+        if (path.endsWith('/route-moves')) {
+          posts.push(body);
+          const applied = (body as { apply?: boolean }).apply === true;
+          return ok({ applied, route_template_id: 4, left: 0, items: applied ? [item(41, {}), item(42, {})] : [item(41, {}), item(42, { waits_for_sender: true }), item(43, { can_move: false, reason: 'finalising' })] });
+        }
+        return { status: 404, body: {} };
+      } },
+    } as unknown as Parameters<typeof ResponsesTab>[0]['env'];
+    return { env, posts, notify };
+  };
+
+  it('shows what would move, then moves only that', async () => {
+    const { env, posts, notify } = setup();
+    render(<ResponsesTab env={env} formId={7} canManage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Move to another route' }));
+    expect(await screen.findByText('Would move: 2')).toBeInTheDocument();
+    expect(screen.getByText('Now with Review. Goes to Coordinator, people: 2.')).toBeInTheDocument();
+    expect(screen.getByText(/Still waiting for changes from the person who sent it/)).toBeInTheDocument();
+    expect(screen.getByText('Its final document is made or being made')).toBeInTheDocument();
+    expect(posts).toEqual([{ route_template_id: 4 }]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Move 2' }));
+    await waitFor(() => expect(posts[1]).toEqual({ route_template_id: 4, submission_ids: [41, 42], apply: true }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Moved: 2.', 'success'));
+    expect(screen.queryByText('Would move: 2')).not.toBeInTheDocument();
+  });
+
+  it('is not offered to somebody who only reads, or when nothing is open', async () => {
+    const { unmount } = render(<ResponsesTab env={setup().env} formId={7} />);
+    expect(await screen.findByText('R-41')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move to another route' })).not.toBeInTheDocument();
+    unmount();
+    render(<ResponsesTab env={setup([{ ...ROW, state: 'completed' }]).env} formId={7} canManage />);
+    expect(await screen.findByText('R-41')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move to another route' })).not.toBeInTheDocument();
+  });
+});
+
 describe('ResponsesTab', () => {
   it('shows the counts and an export link above the table', async () => {
     const env: FormsScreenEnv = {

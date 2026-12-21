@@ -77139,6 +77139,123 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/route-moves": {
+            "post": {
+                "operationId": "post_api_v1_forms_id_route_moves",
+                "summary": "Move forms already sent to another route",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Shows what would move unless `apply` is true, and then moves only the responses it names. Each starts at the new route's first step; one waiting for changes from the person who sent it goes on waiting for them. The old route stays in the record. Nobody is notified or emailed. Finished, withdrawn and finalising responses never move. Needs forms:read as well.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormRouteMoveRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What moved, or what would",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormRouteMoveResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No route chosen, or no response named to move",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/short-link": {
             "put": {
                 "operationId": "put_api_v1_forms_id_short_link",
@@ -189457,6 +189574,11 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "superseded_by_route_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The route the office moved this one to. It decides nothing any more; its trail stays."
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -195092,6 +195214,134 @@
                             "per_week",
                             "routing",
                             "questions"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FormRouteMoveItem": {
+                "type": "object",
+                "properties": {
+                    "submission_id": {
+                        "type": "integer"
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "from": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The name of the route it is on."
+                    },
+                    "from_step": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "to_step": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Where it starts on the new route."
+                    },
+                    "people": {
+                        "type": "integer",
+                        "description": "How many people get it there."
+                    },
+                    "waits_for_sender": {
+                        "type": "boolean",
+                        "description": "It was waiting for changes from the person who sent it, and still is."
+                    },
+                    "can_move": {
+                        "type": "boolean",
+                        "description": "Or was moved, when applied."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "not_found",
+                            "withdrawn",
+                            "no_route",
+                            "has_document",
+                            "several_routes",
+                            "finalising",
+                            "finished",
+                            "same_route",
+                            "nobody",
+                            "template"
+                        ],
+                        "description": "Why it stays."
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What is wrong with the route, when that is why."
+                    }
+                },
+                "required": [
+                    "submission_id",
+                    "reference",
+                    "from",
+                    "from_step",
+                    "to_step",
+                    "people",
+                    "waits_for_sender",
+                    "can_move",
+                    "reason",
+                    "message"
+                ]
+            },
+            "FormRouteMoveRequest": {
+                "type": "object",
+                "properties": {
+                    "route_template_id": {
+                        "type": "integer",
+                        "description": "The route to move to. The form's own when left out."
+                    },
+                    "submission_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "maxItems": 100,
+                        "description": "The responses to look at or move. Every open one when left out of a preview; required to move."
+                    },
+                    "apply": {
+                        "type": "boolean",
+                        "description": "True moves them. False, the default, only shows what would happen."
+                    }
+                }
+            },
+            "FormRouteMoveResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "applied": {
+                                "type": "boolean"
+                            },
+                            "route_template_id": {
+                                "type": "integer"
+                            },
+                            "items": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/FormRouteMoveItem"
+                                }
+                            },
+                            "left": {
+                                "type": "integer",
+                                "description": "Open responses past the first 100, not looked at yet."
+                            }
+                        },
+                        "required": [
+                            "applied",
+                            "route_template_id",
+                            "items",
+                            "left"
                         ]
                     }
                 },
