@@ -599,7 +599,7 @@ final class RouteFinaliser implements RouteFinaliseService
                 'document_id' => $documentId,
             ]);
         } catch (Throwable $e) {
-            error_log('[RouteFinaliser] a listener on ' . self::FINALISE_FAILED . ' failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[RouteFinaliser] a listener on ' . self::FINALISE_FAILED . ' failed', $e);
         }
     }
 

@@ -46,7 +46,7 @@ final class FinalDocumentFailedNotice
             try {
                 $this->onFailed($data);
             } catch (Throwable $e) {
-                error_log('[routing] telling staff about a failed final document failed: ' . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[routing] telling staff about a failed final document failed', $e);
             }
 
             return $data;
