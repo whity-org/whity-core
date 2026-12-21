@@ -98,7 +98,7 @@ final class FormPrintoutsApiHandler
                 ['required' => 'forms:read']
             );
         }
-        $submissionId = is_int($body['submissionId'] ?? null) ? $body['submissionId'] : $this->latestSubmission($tenantId);
+        $submissionId = is_int($body['submissionId'] ?? null) ? $body['submissionId'] : $this->latestSubmission($tenantId, is_string($body['formKey'] ?? null) ? $body['formKey'] : null);
         if ($submissionId === null) {
             return Response::error('There is no form response to preview yet. Send one form first.', 404);
         }
@@ -147,12 +147,14 @@ final class FormPrintoutsApiHandler
         ]);
     }
 
-    private function latestSubmission(int $tenantId): ?int
+    private function latestSubmission(int $tenantId, ?string $formKey = null): ?int
     {
         $stmt = $this->db->prepare(
-            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1'
+            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND withdrawn_at IS NULL'
+            . ($formKey === null ? '' : ' AND form_id = (SELECT id FROM forms WHERE tenant_id = :form_tenant AND form_key = :form_key)')
+            . ' ORDER BY id DESC LIMIT 1'
         );
-        $stmt->execute([':tenant_id' => $tenantId]);
+        $stmt->execute([':tenant_id' => $tenantId] + ($formKey === null ? [] : [':form_tenant' => $tenantId, ':form_key' => $formKey]));
         $id = $stmt->fetchColumn();
 
         return $id === false ? null : (int) $id;

@@ -55,6 +55,7 @@ const FRONT_MATTER_KINDS = new Set(['contents', 'tables', 'figures']);
 
 const { FORM_BLOCK_TYPES, validateFormPrintBlock, validateLetterheadLayout } = require('./form');
 const { CHART_BLOCK_TYPES, validateChartBlock } = require('./chart');
+const { PAPER_BLOCK_TYPES, BAND_LAYOUT, validatePaperBlock, validateOfficialBand } = require('./paper');
 
 const BLOCK_TYPES = new Set([
   'heading',
@@ -91,6 +92,8 @@ const BLOCK_TYPES = new Set([
   ...FORM_BLOCK_TYPES,
   // #2864: a chart on paper (grey, one bar in ink, values on the bars).
   ...CHART_BLOCK_TYPES,
+  // WHIT-1708: the grid rows of a form printed like its paper original (./paper.js).
+  ...PAPER_BLOCK_TYPES,
 ]);
 
 /** E.40: the symbologies the editor offers, as bwip-js names them. */
@@ -107,7 +110,10 @@ const MAX_MATH_LENGTH = 2000;
  * of a document's look is the register's and is not the caller's to change,
  * so the greys and rules (ink, muted, line, tint) are no longer accepted.
  */
-const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint'];
+const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor'];
+/** WHIT-1708: a form printed like its paper original, in serif with styled answers. */
+const FACES = ['sans', 'serif'];
+const ANSWER_STYLES = ['plain', 'italic'];
 /** E.46: the title in Readex Pro (the default) or in the body face. */
 const TITLE_FACES = ['readex', 'noto'];
 const THEME_COLOURS = ['accent'];
@@ -435,6 +441,7 @@ function validateRunning(spec, name) {
       return `"${name}.fromPage" must be a whole number from 1`;
     }
   }
+  if (spec.layout === BAND_LAYOUT) return validateOfficialBand(spec, name, validateImage);
   for (const key of RUNNING_SLOTS) {
     const slot = spec[key];
     const at = `${name}.${key}`;
@@ -636,6 +643,10 @@ function validateBlocks(content, at) {
     if (formError !== null) {
       return formError;
     }
+    const paperError = validatePaperBlock(block, i);
+    if (paperError !== null) {
+      return paperError;
+    }
     const chartError = validateChartBlock(block, i);
     if (chartError !== null) {
       return chartError;
@@ -781,6 +792,13 @@ function validateFlowPayload(payload) {
         }
         continue;
       }
+      if (key === 'face' || key === 'answerStyle') {
+        const allowed = key === 'face' ? FACES : ANSWER_STYLES;
+        if (!allowed.includes(value)) {
+          return `"theme.${key}" must be one of ${allowed.join(', ')}`;
+        }
+        continue;
+      }
       if (key === 'largePrint') {
         if (typeof value !== 'boolean') {
           return '"theme.largePrint" must be true or false';
@@ -832,6 +850,15 @@ function validateFlowPayload(payload) {
     }
     if (n > 0 && !content.some((b) => isPlainObject(b) && b.type === 'pageBreak')) {
       return '"coverPages" needs a pageBreak after the cover';
+    }
+  }
+
+  // Its own top and bottom margins: a cover carries no bands, so it doesn't
+  // need the room the pages after it keep for theirs (WHIT-1708).
+  if (payload.coverMargin !== undefined) {
+    const m = payload.coverMargin;
+    if (!isPlainObject(m) || ![m.topMm, m.bottomMm].every((v) => Number.isFinite(v) && v >= 5 && v <= 100)) {
+      return '"coverMargin" must be {topMm, bottomMm} from 5 to 100';
     }
   }
 
@@ -1003,6 +1030,9 @@ function normaliseFlowDocument(payload) {
     title: typeof payload.title === 'string' ? payload.title : '',
     frontMatter,
     coverPages: Number.isInteger(payload.coverPages) ? Math.min(MAX_COVER_PAGES, Math.max(0, payload.coverPages)) : 0,
+    coverMargin: payload.coverPages > 0 && isPlainObject(payload.coverMargin)
+      ? { top: payload.coverMargin.topMm, bottom: payload.coverMargin.bottomMm }
+      : null,
     content,
     index: { headings, tables, figures },
   };
@@ -1011,7 +1041,7 @@ function normaliseFlowDocument(payload) {
 /** Only the known keys, only valid values: what reaches the stylesheet. */
 function normaliseTheme(theme) {
   const out = {};
-  for (const key of THEME_COLOURS) {
+  for (const key of [...THEME_COLOURS, 'answerColor', 'fillColor']) {
     if (typeof theme[key] === 'string' && HEX_COLOUR.test(theme[key])) {
       out[key] = theme[key];
     }
@@ -1026,6 +1056,12 @@ function normaliseTheme(theme) {
   if (theme.largePrint === true) {
     out.largePrint = true;
   }
+  if (theme.face === 'serif') {
+    out.face = 'serif';
+  }
+  if (theme.answerStyle === 'italic') {
+    out.answerStyle = 'italic';
+  }
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -1035,6 +1071,11 @@ function normaliseTheme(theme) {
  * into the page.
  */
 function normaliseRunning(spec) {
+  if (spec.layout === BAND_LAYOUT) {
+    // Checked whole; html.js turns it into markup before it reaches the page.
+    const { layout, startName, endName, department, logo, lines, page, marks, qr, stamp } = spec;
+    return { layout, startName, endName, department, logo, lines, page, marks, qr, stamp };
+  }
   const out = {};
   for (const key of RUNNING_SLOTS) {
     const slot = spec[key];

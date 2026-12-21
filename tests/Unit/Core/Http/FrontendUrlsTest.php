@@ -29,6 +29,7 @@ final class FrontendUrlsTest extends TestCase
             'sso login' => [FrontendUrls::SSO_LOGIN, '/login'],
             'public form' => [FrontendUrls::PUBLIC_FORM, '/f'],
             'document verify' => [FrontendUrls::DOCUMENT_VERIFY, '/verify'],
+            'form response' => [FrontendUrls::FORM_RESPONSE, '/forms/responses'],
             'error details' => [FrontendUrls::ERROR_DETAILS, '/admin/errors'],
             'taskaat connect' => [FrontendUrls::TASKAAT_CONNECT, '/tasks/connect'],
         ];

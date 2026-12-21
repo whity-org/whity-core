@@ -5380,7 +5380,7 @@ $router->register('GET', '/api/form-submissions/{id:\d+}/files/{fileId:\d+}', [$
 // Form printouts tab's live preview of unsaved theme options.
 $formPrintoutsHandler = new \Whity\Api\FormPrintoutsApiHandler(
     $db->getPdo(),
-    new \Whity\Core\Form\Print\FormPrintoutService($db->getPdo(), $sourceDocumentPrinter, $entitlementService, $settingsService),
+    new \Whity\Core\Form\Print\FormPrintoutService($db->getPdo(), $sourceDocumentPrinter, $entitlementService, $settingsService, $frontendUrls->link(\Whity\Core\Http\FrontendUrls::FORM_RESPONSE)),
     $flowDocumentRenderer,
     $documentRenderMeters,
     // #2243: the theme preview prints a real response, so it needs forms:read too.

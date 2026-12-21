@@ -1455,6 +1455,14 @@
       "since": "0.2.24"
     },
     {
+      "path": "/forms/responses/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.39"
+    },
+    {
       "path": "/goals",
       "kind": "page",
       "area": "protected",

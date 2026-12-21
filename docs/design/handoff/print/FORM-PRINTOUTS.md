@@ -12,11 +12,11 @@ A form response prints as a record; with an approval route it is also the certif
 
 | Key | Values | Standard |
 | --- | --- | --- |
-| `header` | `letterhead` · `centred` · `bilingual` | `letterhead` |
-| `officeDetails` | `decisionLine` · `strip` | `decisionLine` |
+| `header` | `letterhead` · `centred` · `bilingual` · `official` | `letterhead` |
+| `officeDetails` | `decisionLine` · `strip` · `box` | `decisionLine` |
 | `decision` | `topAndEnd` · `top` · `end` | `topAndEnd` |
-| `sectionStyle` | `number` (A) · `mark` (B) · `eyebrow` (C) · `rail` (D) · `tab` (E) · `plane` (F) | `mark`; free workspaces always `mark` |
-| `questions` | `stacked` · `twoColumns` (a template may set it per section) | `stacked` |
+| `sectionStyle` | `number` (A) · `mark` (B) · `eyebrow` (C) · `rail` (D) · `tab` (E) · `plane` (F) · `capitals` | `mark`; free workspaces always `mark` |
+| `questions` | `stacked` · `twoColumns` (a template may set it per section) · `paper` | `stacked` |
 | `longAnswers` | `countAndContinued` · `plain` | `countAndContinued` |
 | `choices` | `allOptions` · `chosenOnly` (more than 8 options always chosen only) | `allOptions` |
 | `yesNo` | `word` · `threeColumns` | `word` |
@@ -25,6 +25,35 @@ A form response prints as a record; with an approval route it is also the certif
 | `approvals` | `list` · `cards` | `list` |
 | `footer` | `{ reference: boolean; pageCount: true; marks: boolean; qrEveryPage: boolean }` | all on but `qrEveryPage` |
 | `marks` | theme images (max 3, 8 mm tall) shown at the footer's end side | none |
+
+### Following an organisation's own paper form (WHIT-1708)
+
+Some offices accept a printout only when it looks like their approved form. These options together print one: a letterhead on every page, a boxed title, an "Office use only" box, every question as a grey row over its answer in one bordered grid, and the document control footer. Each works on its own too, and none changes a theme that doesn't set it.
+
+| Key | Values | Prints |
+| --- | --- | --- |
+| `header: official` | | The name in English and in Arabic either side of the logo, the department under it and a rule, on every page |
+| `titleStyle` | `plain` · `boxed` | `boxed`: the title in a grey box |
+| `officeDetails: box` | | The committee's name, the date received and the approval number, empty until there is one |
+| `sectionStyle: capitals` | | "SECTION 1: PROJECT DETAILS" |
+| `questions: paper` | | The grid. Questions with one print group are label and answer cells under its row; three or more Yes / No questions, or ones with files, are a table; more than 6 options two ruled columns; the route's stages are the committee's blocks at the end |
+| `font` | `sans` · `serif` | `serif`: Liberation Serif, which has the metrics of Times New Roman, and Noto Naskh Arabic |
+| `answerStyle` | `plain` · `italic` | Arabic answers stay upright |
+| `pageNumbers` | `pageOf` · `short` | `short`: 1-12 |
+| `answerColor`, `fillColor` | `#rrggbb` | The answers, and the label cells |
+| `department` | `{en, ar}`, up to 160 each | Under the logo |
+| `stamp`, `logo` | one image each, as a mark | The approved document stamp, for the forms that switch it on; a logo for printed forms |
+| `prints` | `{"form:<form key>": {committee, approvalLabel, control, stamp}}` | What belongs to one controlled document: the committee and the name of its approval number, up to 3 control lines of 80 (code and revision, reference, date) and `stamp: true`. Nothing carries over: a form the theme says nothing about prints none of them |
+
+A paper form carries nothing its original doesn't, apart from the QR code: no byline, no decision line or block, no list of approvals, no "Confirmed in Whity". The reviewers' answers go in the committee's tables. A route with no stage that records a decision shows it only as the approval number in the office box.
+
+When the online form asks in friendlier words than the paper, a question's `validation` holds the paper's: `printLabel`, `printHelp`, `printGroup` for the row over several questions, and `printOff` for a question that only the screen needs. Two sections split for the screen print as one when the second carries on the first one's print group.
+
+With `empty: printAll` a paper form also prints the questions that were never asked, with empty cells, as the paper one does.
+
+`footer.qrEveryPage` prints a QR code beside the stamp. On the final document of a route it opens the public verification page, which names nobody and shows no answer. On any other printout it opens `/forms/responses/<id>`, which asks for a sign-in and shows the response only to its sender and to the people who may read responses.
+
+Whity Render has to be the same version or newer: an older one refuses these blocks.
 
 ## The approval certificate (`rule_config.certificate`)
 

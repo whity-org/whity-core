@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { isCustomerAreaPath } from '@/lib/customer-area-return';
+import { isResponsePath } from '@/lib/response-path';
 import { formIdFromPath, joinHref, MY_SUBMISSIONS_PATH, readFormSlug, readJoinSlug } from '@/lib/form-return';
 import { useAuth } from '@/lib/auth-context';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
@@ -132,7 +133,7 @@ function readReturnTo(search: string): ReturnTo {
     join: readJoinSlug(params.get('join')),
     // WHIT-1416: or back to a workspace's customer area, `/@handle/...`.
     next:
-      next !== null && (formIdFromPath(next) !== null || next === MY_SUBMISSIONS_PATH || isCustomerAreaPath(next))
+      next !== null && (formIdFromPath(next) !== null || next === MY_SUBMISSIONS_PATH || isCustomerAreaPath(next) || isResponsePath(next))
         ? next
         : null,
     choose: params.get('choose') === '1',

@@ -545,6 +545,8 @@
         "refusal.tooManyChoices": "{label} allows at most {max} choices.",
         "refusal.tooManyFiles": "{label} allows at most {max} files.",
         "refusal.tooManyRows": "{label} allows at most {max} rows.",
+        "response.none.body": "It may belong to another workspace, or only the person who sent it and the people who review it can read it.",
+        "response.none.title": "You can’t open this response",
         "responses.attached": "Attached",
         "responses.attachedFile": "attached file",
         "responses.col.person": "From",

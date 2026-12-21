@@ -51,6 +51,19 @@ export interface FormSchema {
   options: FormOptionSchema[];
   footer: FooterPartSchema[];
   marks: { max: number; heightMm: number };
+  /** What a paper form adds (WHIT-1708); missing on an older server. */
+  colours?: FormPartSchema[];
+  texts?: FormPartSchema[];
+  /** What is set for each form on its own: nothing carries over to another. */
+  prints?: { max: number; texts: FormPartSchema[]; control: { max: number; maxLength: number } };
+  images?: FormPartSchema[];
+}
+
+/** A paper form's colour, text or image: its key in `form`, and its name. */
+export interface FormPartSchema {
+  key: string;
+  label: string;
+  labelAr: string;
 }
 
 export interface ThemeSchema {
@@ -67,6 +80,15 @@ export interface FormTokens {
   [option: string]: unknown;
   footer?: Partial<Record<string, boolean>>;
   marks?: Mark[];
+  prints?: Record<string, PrintOwn>;
+}
+
+/** One form's committee, approval number name, control lines and stamp. */
+export interface PrintOwn {
+  committee?: { en?: string; ar?: string };
+  approvalLabel?: { en?: string; ar?: string };
+  control?: string[];
+  stamp?: boolean;
 }
 
 export interface Letterhead {
@@ -142,6 +164,35 @@ export function withMarks(tokens: ThemeTokens, marks: Mark[]): ThemeTokens {
   return { ...tokens, form };
 }
 
+/** Nothing worth storing: unset, false, or words that are all empty. */
+function isEmpty(value: unknown): boolean {
+  return !value || (typeof value === 'object' && Object.values(value).every((v) => v === ''));
+}
+
+/** Set a paper form's colour, text or image; an empty one is taken away. */
+export function withFormPart(tokens: ThemeTokens, key: string, value: unknown): ThemeTokens {
+  const form = { ...(tokens.form ?? {}) };
+  if (isEmpty(value)) delete form[key];
+  else form[key] = value;
+  return { ...tokens, form };
+}
+
+/** Set one form's own part (`print` is `form:<key>`); a form with none left is taken away. */
+export function withPrintPart(tokens: ThemeTokens, print: string, key: keyof PrintOwn, value: unknown): ThemeTokens {
+  const prints = { ...(tokens.form?.prints ?? {}) };
+  const own: Record<string, unknown> = { ...prints[print] };
+  if (isEmpty(value)) delete own[key];
+  else own[key] = value;
+  if (Object.keys(own).length === 0) delete prints[print];
+  else prints[print] = own;
+  return withFormPart(tokens, 'prints', prints);
+}
+
+/** The paper form's parts beside its option cards, for the save bar. */
+export function formParts(schema: FormSchema): FormPartSchema[] {
+  return [...(schema.colours ?? []), ...(schema.texts ?? []), ...(schema.images ?? [])];
+}
+
 /** Set (or, with undefined, clear) a Documents-tab token by its schema path. */
 export function withToken(tokens: ThemeTokens, path: string, value: unknown): ThemeTokens {
   const next: ThemeTokens = { ...tokens };
@@ -195,6 +246,10 @@ export function changedKeys(saved: ThemeTokens, draft: ThemeTokens, schema: Them
     const key = formKey(option.key);
     if (stable(saved.form?.[key]) !== stable(draft.form?.[key])) out.push(option.key);
   }
+  for (const { key } of formParts(schema.form)) {
+    if (stable(saved.form?.[key]) !== stable(draft.form?.[key])) out.push(`form.${key}`);
+  }
+  if (stable(saved.form?.prints ?? {}) !== stable(draft.form?.prints ?? {})) out.push('form.prints');
   if (stable(saved.form?.footer ?? {}) !== stable(draft.form?.footer ?? {})) out.push('form.footer');
   if (stable(saved.form?.marks ?? []) !== stable(draft.form?.marks ?? [])) out.push('form.marks');
   return out;
@@ -220,8 +275,9 @@ export function savePayload(theme: Pick<ThemeRow, 'ref' | 'version'>, draft: The
 }
 
 /** The live preview's body: the unsaved form, letterhead and print colour. */
-export function previewBody(draft: ThemeTokens, lang: 'en' | 'ar'): Record<string, unknown> {
+export function previewBody(draft: ThemeTokens, lang: 'en' | 'ar', formKey?: string): Record<string, unknown> {
   const body: Record<string, unknown> = { form: draft.form ?? {}, lang };
+  if (formKey) body.formKey = formKey;
   if (draft.letterhead) body.letterhead = draft.letterhead;
   if (draft.accent) body.accent = draft.accent;
   return body;

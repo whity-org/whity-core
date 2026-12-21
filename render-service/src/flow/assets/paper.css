@@ -1,0 +1,105 @@
+/*
+ * The paper form look (WHIT-1708). Every rule is scoped to a class only the
+ * paper blocks, the official bands or the paper theme keys emit (`pf-*`,
+ * `ff-title-boxed`, `ff-style-capitals`, `flow-serif`, `flow-answers*`), so a
+ * document without them prints as before. Weight 600 is Liberation Serif's
+ * bold (fonts.js).
+ */
+
+html {
+  --pf-line: #404040;
+  --pf-fill: #e6e6e6;
+  --pf-answer: var(--flow-ink);
+}
+
+/* Liberation Serif has the metrics of Times New Roman; Arabic falls through to
+ * the image's Noto Naskh Arabic. */
+.flow-serif {
+  --flow-font: 'Liberation Serif', 'Noto Naskh Arabic', 'Noto Serif', serif;
+  --flow-display: 'Liberation Serif', 'Noto Naskh Arabic', 'Noto Serif', serif;
+  font-family: var(--flow-font);
+}
+.flow-answers .ff-a, .flow-answers .ff-a-p, .flow-answers .ff-facts b { color: var(--pf-answer); }
+
+/* ---- Title in a box, section in capitals ---- */
+.ff-title.ff-title-boxed { width: 88%; margin: 3.4mm auto 3.6mm; border: 1px solid var(--pf-line); background: var(--pf-fill); padding: 2mm; text-align: center; }
+.ff-title.ff-title-boxed h1 { font: 600 18pt/1.2 var(--flow-font); color: var(--flow-ink); margin: 0; }
+.ff-title.ff-title-boxed p { margin: 1mm 0 0; }
+.ff-sec.ff-style-capitals { margin: 3mm 0 .6mm; }
+.ff-style-capitals b { font: 600 12pt/1.3 var(--flow-font); }
+.ff-style-capitals .ff-sG { display: flex; align-items: baseline; }
+.ff-style-capitals .ff-snote { padding-inline-start: 0; margin-top: .3mm; font-size: 9pt; color: var(--flow-ink); }
+
+/* ---- Office use only ---- */
+.pf-office { display: grid; grid-template-columns: 1fr 82mm; gap: 5mm; align-items: start; margin: 0 0 3mm; padding-inline-end: 8mm; }
+.pf-committee { text-align: end; font-size: 11pt; font-weight: 600; line-height: 1.3; padding-top: 2.5mm; }
+.pf-ob { display: grid; grid-template-columns: minmax(11mm, min-content) 1fr 32mm; border: 1px solid #a6a6a6; font-size: 8pt; line-height: 1.25; }
+.pf-ob-t { background: #bcd0f6; border-inline-end: 1px solid #a6a6a6; text-align: center; padding: 1mm .5mm; display: flex; align-items: center; justify-content: center; }
+.pf-ob-l, .pf-ob-v { min-height: 6.4mm; padding: .3mm 2mm; display: flex; flex-direction: column; justify-content: center; }
+.pf-ob-v { border-inline-start: 1px solid #a6a6a6; font-size: 9pt; overflow-wrap: anywhere; }
+.pf-ob-v ~ .pf-ob-l, .pf-ob-v ~ .pf-ob-v { border-top: 1px solid #a6a6a6; }
+
+/* ---- The grid: each row is a unit, and its top border is the last one's bottom ---- */
+.pf-row { display: grid; border: 1px solid var(--pf-line); line-height: 1.22; margin: 0; }
+.pf-row + .pf-row, .ff-q-carry + .pf-row { margin-top: -1px; }
+.pf-row + .pf-row.pf-start { margin-top: 3mm; }
+.pf-c { min-width: 0; padding: .9mm 1.9mm; min-height: 6.4mm; display: flex; flex-direction: column; justify-content: center; overflow-wrap: break-word; }
+.pf-c + .pf-c { border-inline-start: 1px solid var(--pf-line); }
+/* A row that may break across pages reads from its top. */
+.pf-row[data-flow-splits] .pf-c { justify-content: flex-start; }
+.pf-centre { align-items: center; text-align: center; }
+.pf-head, .pf-label { background: var(--pf-fill); }
+.pf-t { font-weight: 600; font-size: 10pt; }
+.pf-head .pf-t { font-size: 11pt; }
+.pf-guide { font-size: 9pt; text-align: justify; }
+.pf-label .pf-guide { font-size: 8.5pt; text-align: start; }
+.pf-answer { font-size: 11pt; color: var(--pf-answer); }
+.pf-tr .pf-answer { font-size: 10pt; }
+.pf-text { font-size: 10pt; }
+.pf-c:only-child.pf-answer, .pf-c:only-child.pf-text { padding-block: .9mm; }
+.pf-c p { margin: 0 0 1.2mm; text-align: start; }
+.pf-c p:last-child { margin-bottom: 0; }
+/* Arabic has no italic: its letters stay upright beside the slanted Latin ones. */
+.flow-answers-italic .pf-answer, .flow-answers-italic .ff-a, .flow-answers-italic .ff-a-p { font-style: italic; font-synthesis: weight; }
+.pf-wc { font-size: 8pt; font-style: normal; color: #595959; }
+.pf-small { font-size: 8pt; line-height: 1.2; }
+.pf-box { width: 3.3mm; height: 3.3mm; flex: none; position: relative; top: .4mm; }
+.pf-c.pf-box { width: auto; height: auto; top: 0; align-items: center; }
+.pf-c.pf-box .pf-box { top: 0; }
+.pf-options { font-size: 10pt; }
+.pf-opts { display: grid; gap: .8mm 4mm; }
+.pf-opts-line { display: flex; flex-wrap: wrap; gap: .8mm 7mm; }
+.pf-opt { display: flex; gap: 1.6mm; align-items: flex-start; }
+.pf-drawing { align-items: center; min-height: 11mm; }
+.pf-drawing svg { width: 100%; height: 10mm; }
+.pf-drawing p { text-align: center; white-space: pre-line; font-size: 10pt; }
+.ff-q-carry:has(.pf-row) { margin: 0; }
+.pf-cont .pf-t { font-size: 9pt; }
+
+.pf-note { font-size: 8pt; line-height: 1.35; color: #404040; margin-top: 2mm; }
+
+/* ---- Official header and footer, on every page ---- */
+.flow-running.pf-band { display: block; border: 0; padding: 0; color: var(--flow-ink); }
+.flow-running.pf-band::after { content: none; }
+.pf-band.flow-running-header { bottom: auto; top: 9mm; }
+.pf-band.flow-running-footer { top: calc(var(--flow-margin-top) + var(--flow-content-height) + 2.5mm); }
+.pf-hd { border-bottom: 2px solid #000000; padding-bottom: .3mm; }
+.pf-hd-names { display: grid; grid-template-columns: 1fr 24mm 1fr; align-items: center; height: 19.5mm; }
+.pf-hd-name { font-size: 10.5pt; font-weight: 600; line-height: 1.25; padding-inline: 2mm; }
+.pf-hd-end { text-align: end; font-size: 13pt; }
+[dir="rtl"] .pf-hd-name:first-child { font-size: 13pt; }
+[dir="rtl"] .pf-hd-name.pf-hd-end { font-size: 10.5pt; }
+.pf-hd-logo { display: flex; justify-content: center; }
+.pf-logo { height: 19mm; max-width: 40mm; width: auto; object-fit: contain; }
+.pf-hd-dept { text-align: center; font-size: 13pt; font-weight: 600; line-height: 1.25; min-height: 5.6mm; }
+.pf-ft-row { display: grid; grid-template-columns: auto 1fr auto; gap: 5mm; align-items: center; height: 17.5mm; }
+.pf-ft-marks { display: flex; gap: 2mm; align-items: center; padding-inline-start: 2mm; }
+.pf-fmark { height: 15mm; max-width: 34mm; width: auto; object-fit: contain; }
+.pf-ft-lines { font-size: 10pt; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+.pf-ft-end { display: flex; gap: 4mm; align-items: center; justify-content: flex-end; padding-inline-end: 2mm; }
+.pf-stamp { height: 17mm; max-width: 30mm; width: auto; object-fit: contain; }
+.pf-fqr { width: 19mm; height: 15.5mm; text-align: center; font-size: 6.5pt; line-height: 1; }
+/* Clear space of four modules around the code, or a phone may not find it. */
+.pf-fqr svg { width: 15.5mm; height: 15.5mm; display: block; margin: 0 auto 1.5mm; shape-rendering: crispEdges; }
+.pf-fqr span { display: block; white-space: nowrap; }
+.pf-ft-page { text-align: center; font-size: 10pt; line-height: 1.2; }

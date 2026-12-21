@@ -43,6 +43,21 @@ ENV WHITY_BUILD_COMMIT=$WHITY_BUILD_COMMIT
 COPY src/Core/CoreVersion.php /workspace/src/Core/CoreVersion.php
 RUN npm run build:info
 
+# Liberation Serif (OFL, the metrics of Times New Roman) for forms printed in
+# serif (WHIT-1708). Only these files cross into the runtime image, as files
+# src/flow/fonts.js embeds: installed as system fonts they would change what
+# every existing document falls back to.
+ARG APT_REFRESH=""
+RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
+    && apt-get install -y --no-install-recommends fonts-liberation2 \
+    && mkdir -p /fonts \
+    && cp -L /usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf \
+        /usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf \
+        /usr/share/fonts/truetype/liberation2/LiberationSerif-Italic.ttf \
+        /usr/share/fonts/truetype/liberation2/LiberationSerif-BoldItalic.ttf /fonts/ \
+    && cp /usr/share/doc/fonts-liberation2/copyright /fonts/LICENSE-liberation-serif.txt \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM node:24.23.0-bookworm-slim AS runtime
 
 # System Chromium + fonts baked into the image, including Arabic (Noto Naskh /
@@ -109,6 +124,7 @@ COPY render-service/src ./src
 # (WHIT-733 part 2). src/flow/fonts.js embeds them in every page; without them
 # titles and codes fall back to Noto Sans and DejaVu Sans Mono.
 COPY packages/tokens/fonts/readex-pro-*.woff2 packages/tokens/fonts/geist-mono-*.woff2 packages/tokens/fonts/LICENSE-readex-pro.txt packages/tokens/fonts/LICENSE-geist-mono.txt ./fonts/
+COPY --from=build /fonts/ ./fonts/
 ENV RENDER_FONT_DIR=/app/fonts
 COPY --from=build /workspace/render-service/dist ./dist
 

@@ -10208,6 +10208,7 @@ final class CoreApiSchemas
                 'letterhead' => ['type' => 'object', 'description' => 'Unsaved letterhead options, `layout` among them.'],
                 'accent' => self::str() + ['pattern' => '^#[0-9A-Fa-f]{6}$', 'description' => 'An unsaved print colour.'],
                 'submissionId' => self::int() + ['description' => 'The response to print. Left out, the workspace’s latest.'],
+                'formKey' => self::str() + ['description' => 'Print this form’s latest response instead of the workspace’s (WHIT-1708).'],
                 'lang' => ['type' => 'string', 'enum' => ['en', 'ar'], 'description' => 'The printout’s language. Left out, the language of the person who sent it.'],
             ], []),
             'DocumentThemeUsage' => self::object([
@@ -10993,6 +10994,9 @@ final class CoreApiSchemas
                 'maxRows' => self::int() + ['description' => 'Most rows a repeating question takes, up to 200.'],
                 'maxWords' => self::int() + ['description' => 'A long answer limit in words, 1 to 20000. Refused on submit above it; printed as "142 of 300 words" (WHIT-1164).'],
                 'printGroup' => ['description' => 'Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164).'],
+                'printLabel' => ['description' => 'The question as a printout words it, as text or {en, ar}, when an official form says it another way than the screen (WHIT-1708).'],
+                'printHelp' => ['description' => 'The guidance a printout shows instead of the help text, as text or {en, ar}. Empty prints none (WHIT-1708).'],
+                'printOff' => ['type' => 'boolean', 'description' => 'True leaves the question and its answer off the printout (WHIT-1708).'],
             ], []),
             // DERIVED from the fields' `section_key`, never stored. There is no
             // `form_sections` table, so a section cannot exist with no fields and
@@ -22091,7 +22095,7 @@ final class CoreApiSchemas
             'type' => 'array',
             'maxItems' => \Whity\Core\Document\Theme\FormPrintStyle::MAX_MARKS,
             'description' => 'Images printed at the end of the footer (ISO, accreditation), 8 mm tall, on every plan.',
-            'items' => [
+            'items' => $image = [
                 'type' => 'object',
                 'additionalProperties' => false,
                 'required' => ['src'],
@@ -22101,6 +22105,30 @@ final class CoreApiSchemas
                 ],
             ],
         ];
+        // WHIT-1708: what follows an organisation's own paper form.
+        $style = \Whity\Core\Document\Theme\FormPrintStyle::class;
+        foreach ($style::COLOURS as $key) {
+            $properties[$key] = ['type' => 'string', 'pattern' => '^#[0-9A-Fa-f]{6}$'];
+        }
+        foreach ($style::TEXTS as $key) {
+            $properties[$key] = [
+                'type' => 'object',
+                'additionalProperties' => false,
+                'properties' => [
+                    'en' => ['type' => 'string', 'maxLength' => $style::MAX_TEXT_LENGTH],
+                    'ar' => ['type' => 'string', 'maxLength' => $style::MAX_TEXT_LENGTH],
+                ],
+            ];
+        }
+        $properties['control'] = [
+            'type' => 'array',
+            'maxItems' => $style::MAX_CONTROL_LINES,
+            'description' => 'Document control lines in the footer: the form code and revision, its reference, its date.',
+            'items' => ['type' => 'string', 'maxLength' => $style::MAX_CONTROL_LENGTH],
+        ];
+        foreach ($style::IMAGES as $key) {
+            $properties[$key] = ['nullable' => true] + $image;
+        }
 
         return [
             'type' => 'object',

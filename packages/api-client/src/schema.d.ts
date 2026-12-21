@@ -31308,12 +31308,12 @@ export interface components {
                      * @description Standard: `letterhead`.
                      * @enum {string}
                      */
-                    header?: "letterhead" | "centred" | "bilingual";
+                    header?: "letterhead" | "centred" | "bilingual" | "official";
                     /**
                      * @description Standard: `decisionLine`.
                      * @enum {string}
                      */
-                    officeDetails?: "decisionLine" | "strip";
+                    officeDetails?: "decisionLine" | "strip" | "box";
                     /**
                      * @description Standard: `topAndEnd`.
                      * @enum {string}
@@ -31323,12 +31323,12 @@ export interface components {
                      * @description Standard: `mark`.
                      * @enum {string}
                      */
-                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                     /**
                      * @description Standard: `stacked`.
                      * @enum {string}
                      */
-                    questions?: "stacked" | "twoColumns";
+                    questions?: "stacked" | "twoColumns" | "paper";
                     /**
                      * @description Standard: `countAndContinued`.
                      * @enum {string}
@@ -31359,6 +31359,26 @@ export interface components {
                      * @enum {string}
                      */
                     approvals?: "list" | "cards";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    titleStyle?: "plain" | "boxed";
+                    /**
+                     * @description Standard: `sans`.
+                     * @enum {string}
+                     */
+                    font?: "sans" | "serif";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    answerStyle?: "plain" | "italic";
+                    /**
+                     * @description Standard: `pageOf`.
+                     * @enum {string}
+                     */
+                    pageNumbers?: "pageOf" | "short";
                     /** @description What the footer prints beside "Page x of y", which always prints. */
                     footer?: {
                         reference?: boolean;
@@ -31373,6 +31393,24 @@ export interface components {
                         src: string;
                         alt?: string;
                     }[];
+                    answerColor?: string;
+                    fillColor?: string;
+                    department?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                    control?: string[];
+                    stamp?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
+                    logo?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
                 };
             };
         };
@@ -31447,12 +31485,12 @@ export interface components {
                      * @description Standard: `letterhead`.
                      * @enum {string}
                      */
-                    header?: "letterhead" | "centred" | "bilingual";
+                    header?: "letterhead" | "centred" | "bilingual" | "official";
                     /**
                      * @description Standard: `decisionLine`.
                      * @enum {string}
                      */
-                    officeDetails?: "decisionLine" | "strip";
+                    officeDetails?: "decisionLine" | "strip" | "box";
                     /**
                      * @description Standard: `topAndEnd`.
                      * @enum {string}
@@ -31462,12 +31500,12 @@ export interface components {
                      * @description Standard: `mark`.
                      * @enum {string}
                      */
-                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                     /**
                      * @description Standard: `stacked`.
                      * @enum {string}
                      */
-                    questions?: "stacked" | "twoColumns";
+                    questions?: "stacked" | "twoColumns" | "paper";
                     /**
                      * @description Standard: `countAndContinued`.
                      * @enum {string}
@@ -31498,6 +31536,26 @@ export interface components {
                      * @enum {string}
                      */
                     approvals?: "list" | "cards";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    titleStyle?: "plain" | "boxed";
+                    /**
+                     * @description Standard: `sans`.
+                     * @enum {string}
+                     */
+                    font?: "sans" | "serif";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    answerStyle?: "plain" | "italic";
+                    /**
+                     * @description Standard: `pageOf`.
+                     * @enum {string}
+                     */
+                    pageNumbers?: "pageOf" | "short";
                     /** @description What the footer prints beside "Page x of y", which always prints. */
                     footer?: {
                         reference?: boolean;
@@ -31512,6 +31570,24 @@ export interface components {
                         src: string;
                         alt?: string;
                     }[];
+                    answerColor?: string;
+                    fillColor?: string;
+                    department?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                    control?: string[];
+                    stamp?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
+                    logo?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
                 };
             };
         };
@@ -31616,12 +31692,12 @@ export interface components {
                  * @description Standard: `letterhead`.
                  * @enum {string}
                  */
-                header?: "letterhead" | "centred" | "bilingual";
+                header?: "letterhead" | "centred" | "bilingual" | "official";
                 /**
                  * @description Standard: `decisionLine`.
                  * @enum {string}
                  */
-                officeDetails?: "decisionLine" | "strip";
+                officeDetails?: "decisionLine" | "strip" | "box";
                 /**
                  * @description Standard: `topAndEnd`.
                  * @enum {string}
@@ -31631,12 +31707,12 @@ export interface components {
                  * @description Standard: `mark`.
                  * @enum {string}
                  */
-                sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                 /**
                  * @description Standard: `stacked`.
                  * @enum {string}
                  */
-                questions?: "stacked" | "twoColumns";
+                questions?: "stacked" | "twoColumns" | "paper";
                 /**
                  * @description Standard: `countAndContinued`.
                  * @enum {string}
@@ -31667,6 +31743,26 @@ export interface components {
                  * @enum {string}
                  */
                 approvals?: "list" | "cards";
+                /**
+                 * @description Standard: `plain`.
+                 * @enum {string}
+                 */
+                titleStyle?: "plain" | "boxed";
+                /**
+                 * @description Standard: `sans`.
+                 * @enum {string}
+                 */
+                font?: "sans" | "serif";
+                /**
+                 * @description Standard: `plain`.
+                 * @enum {string}
+                 */
+                answerStyle?: "plain" | "italic";
+                /**
+                 * @description Standard: `pageOf`.
+                 * @enum {string}
+                 */
+                pageNumbers?: "pageOf" | "short";
                 /** @description What the footer prints beside "Page x of y", which always prints. */
                 footer?: {
                     reference?: boolean;
@@ -31681,6 +31777,24 @@ export interface components {
                     src: string;
                     alt?: string;
                 }[];
+                answerColor?: string;
+                fillColor?: string;
+                department?: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                control?: string[];
+                stamp?: {
+                    /** @description The image embedded as a data: URI, at most 300 KB. */
+                    src: string;
+                    alt?: string;
+                } | null;
+                logo?: {
+                    /** @description The image embedded as a data: URI, at most 300 KB. */
+                    src: string;
+                    alt?: string;
+                } | null;
             };
         };
         DocumentThemeUsage: {
@@ -32165,6 +32279,12 @@ export interface components {
             maxWords?: number;
             /** @description Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164). */
             printGroup?: unknown;
+            /** @description The question as a printout words it, as text or {en, ar}, when an official form says it another way than the screen (WHIT-1708). */
+            printLabel?: unknown;
+            /** @description The guidance a printout shows instead of the help text, as text or {en, ar}. Empty prints none (WHIT-1708). */
+            printHelp?: unknown;
+            /** @description True leaves the question and its answer off the printout (WHIT-1708). */
+            printOff?: boolean;
         };
         FormGuidedRunReport: {
             /**
@@ -32248,6 +32368,8 @@ export interface components {
             accent?: string;
             /** @description The response to print. Left out, the workspace’s latest. */
             submissionId?: number;
+            /** @description Print this form’s latest response instead of the workspace’s (WHIT-1708). */
+            formKey?: string;
             /**
              * @description The printout’s language. Left out, the language of the person who sent it.
              * @enum {string}
@@ -40389,12 +40511,12 @@ export interface components {
                      * @description Standard: `letterhead`.
                      * @enum {string}
                      */
-                    header?: "letterhead" | "centred" | "bilingual";
+                    header?: "letterhead" | "centred" | "bilingual" | "official";
                     /**
                      * @description Standard: `decisionLine`.
                      * @enum {string}
                      */
-                    officeDetails?: "decisionLine" | "strip";
+                    officeDetails?: "decisionLine" | "strip" | "box";
                     /**
                      * @description Standard: `topAndEnd`.
                      * @enum {string}
@@ -40404,12 +40526,12 @@ export interface components {
                      * @description Standard: `mark`.
                      * @enum {string}
                      */
-                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane";
+                    sectionStyle?: "mark" | "number" | "eyebrow" | "rail" | "tab" | "plane" | "capitals";
                     /**
                      * @description Standard: `stacked`.
                      * @enum {string}
                      */
-                    questions?: "stacked" | "twoColumns";
+                    questions?: "stacked" | "twoColumns" | "paper";
                     /**
                      * @description Standard: `countAndContinued`.
                      * @enum {string}
@@ -40440,6 +40562,26 @@ export interface components {
                      * @enum {string}
                      */
                     approvals?: "list" | "cards";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    titleStyle?: "plain" | "boxed";
+                    /**
+                     * @description Standard: `sans`.
+                     * @enum {string}
+                     */
+                    font?: "sans" | "serif";
+                    /**
+                     * @description Standard: `plain`.
+                     * @enum {string}
+                     */
+                    answerStyle?: "plain" | "italic";
+                    /**
+                     * @description Standard: `pageOf`.
+                     * @enum {string}
+                     */
+                    pageNumbers?: "pageOf" | "short";
                     /** @description What the footer prints beside "Page x of y", which always prints. */
                     footer?: {
                         reference?: boolean;
@@ -40454,6 +40596,24 @@ export interface components {
                         src: string;
                         alt?: string;
                     }[];
+                    answerColor?: string;
+                    fillColor?: string;
+                    department?: {
+                        en?: string;
+                        ar?: string;
+                    };
+                    /** @description Document control lines in the footer: the form code and revision, its reference, its date. */
+                    control?: string[];
+                    stamp?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
+                    logo?: {
+                        /** @description The image embedded as a data: URI, at most 300 KB. */
+                        src: string;
+                        alt?: string;
+                    } | null;
                 };
             };
             /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color` */

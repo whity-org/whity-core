@@ -190723,7 +190723,8 @@
                                         "enum": [
                                             "letterhead",
                                             "centred",
-                                            "bilingual"
+                                            "bilingual",
+                                            "official"
                                         ],
                                         "description": "Standard: `letterhead`."
                                     },
@@ -190731,7 +190732,8 @@
                                         "type": "string",
                                         "enum": [
                                             "decisionLine",
-                                            "strip"
+                                            "strip",
+                                            "box"
                                         ],
                                         "description": "Standard: `decisionLine`."
                                     },
@@ -190752,7 +190754,8 @@
                                             "eyebrow",
                                             "rail",
                                             "tab",
-                                            "plane"
+                                            "plane",
+                                            "capitals"
                                         ],
                                         "description": "Standard: `mark`."
                                     },
@@ -190760,7 +190763,8 @@
                                         "type": "string",
                                         "enum": [
                                             "stacked",
-                                            "twoColumns"
+                                            "twoColumns",
+                                            "paper"
                                         ],
                                         "description": "Standard: `stacked`."
                                     },
@@ -190814,6 +190818,38 @@
                                         ],
                                         "description": "Standard: `list`."
                                     },
+                                    "titleStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "boxed"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "font": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sans",
+                                            "serif"
+                                        ],
+                                        "description": "Standard: `sans`."
+                                    },
+                                    "answerStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "italic"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "pageNumbers": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pageOf",
+                                            "short"
+                                        ],
+                                        "description": "Standard: `pageOf`."
+                                    },
                                     "footer": {
                                         "type": "object",
                                         "additionalProperties": false,
@@ -190856,6 +190892,75 @@
                                                     "type": "string",
                                                     "maxLength": 80
                                                 }
+                                            }
+                                        }
+                                    },
+                                    "answerColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "fillColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "department": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "en": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            },
+                                            "ar": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            }
+                                        }
+                                    },
+                                    "control": {
+                                        "type": "array",
+                                        "maxItems": 3,
+                                        "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 80
+                                        }
+                                    },
+                                    "stamp": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
+                                            }
+                                        }
+                                    },
+                                    "logo": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
                                             }
                                         }
                                     }
@@ -191052,7 +191157,8 @@
                                         "enum": [
                                             "letterhead",
                                             "centred",
-                                            "bilingual"
+                                            "bilingual",
+                                            "official"
                                         ],
                                         "description": "Standard: `letterhead`."
                                     },
@@ -191060,7 +191166,8 @@
                                         "type": "string",
                                         "enum": [
                                             "decisionLine",
-                                            "strip"
+                                            "strip",
+                                            "box"
                                         ],
                                         "description": "Standard: `decisionLine`."
                                     },
@@ -191081,7 +191188,8 @@
                                             "eyebrow",
                                             "rail",
                                             "tab",
-                                            "plane"
+                                            "plane",
+                                            "capitals"
                                         ],
                                         "description": "Standard: `mark`."
                                     },
@@ -191089,7 +191197,8 @@
                                         "type": "string",
                                         "enum": [
                                             "stacked",
-                                            "twoColumns"
+                                            "twoColumns",
+                                            "paper"
                                         ],
                                         "description": "Standard: `stacked`."
                                     },
@@ -191143,6 +191252,38 @@
                                         ],
                                         "description": "Standard: `list`."
                                     },
+                                    "titleStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "boxed"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "font": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sans",
+                                            "serif"
+                                        ],
+                                        "description": "Standard: `sans`."
+                                    },
+                                    "answerStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "italic"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "pageNumbers": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pageOf",
+                                            "short"
+                                        ],
+                                        "description": "Standard: `pageOf`."
+                                    },
                                     "footer": {
                                         "type": "object",
                                         "additionalProperties": false,
@@ -191185,6 +191326,75 @@
                                                     "type": "string",
                                                     "maxLength": 80
                                                 }
+                                            }
+                                        }
+                                    },
+                                    "answerColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "fillColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "department": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "en": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            },
+                                            "ar": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            }
+                                        }
+                                    },
+                                    "control": {
+                                        "type": "array",
+                                        "maxItems": 3,
+                                        "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 80
+                                        }
+                                    },
+                                    "stamp": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
+                                            }
+                                        }
+                                    },
+                                    "logo": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
                                             }
                                         }
                                     }
@@ -191471,7 +191681,8 @@
                                 "enum": [
                                     "letterhead",
                                     "centred",
-                                    "bilingual"
+                                    "bilingual",
+                                    "official"
                                 ],
                                 "description": "Standard: `letterhead`."
                             },
@@ -191479,7 +191690,8 @@
                                 "type": "string",
                                 "enum": [
                                     "decisionLine",
-                                    "strip"
+                                    "strip",
+                                    "box"
                                 ],
                                 "description": "Standard: `decisionLine`."
                             },
@@ -191500,7 +191712,8 @@
                                     "eyebrow",
                                     "rail",
                                     "tab",
-                                    "plane"
+                                    "plane",
+                                    "capitals"
                                 ],
                                 "description": "Standard: `mark`."
                             },
@@ -191508,7 +191721,8 @@
                                 "type": "string",
                                 "enum": [
                                     "stacked",
-                                    "twoColumns"
+                                    "twoColumns",
+                                    "paper"
                                 ],
                                 "description": "Standard: `stacked`."
                             },
@@ -191562,6 +191776,38 @@
                                 ],
                                 "description": "Standard: `list`."
                             },
+                            "titleStyle": {
+                                "type": "string",
+                                "enum": [
+                                    "plain",
+                                    "boxed"
+                                ],
+                                "description": "Standard: `plain`."
+                            },
+                            "font": {
+                                "type": "string",
+                                "enum": [
+                                    "sans",
+                                    "serif"
+                                ],
+                                "description": "Standard: `sans`."
+                            },
+                            "answerStyle": {
+                                "type": "string",
+                                "enum": [
+                                    "plain",
+                                    "italic"
+                                ],
+                                "description": "Standard: `plain`."
+                            },
+                            "pageNumbers": {
+                                "type": "string",
+                                "enum": [
+                                    "pageOf",
+                                    "short"
+                                ],
+                                "description": "Standard: `pageOf`."
+                            },
                             "footer": {
                                 "type": "object",
                                 "additionalProperties": false,
@@ -191604,6 +191850,75 @@
                                             "type": "string",
                                             "maxLength": 80
                                         }
+                                    }
+                                }
+                            },
+                            "answerColor": {
+                                "type": "string",
+                                "pattern": "^#[0-9A-Fa-f]{6}$"
+                            },
+                            "fillColor": {
+                                "type": "string",
+                                "pattern": "^#[0-9A-Fa-f]{6}$"
+                            },
+                            "department": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "en": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                    },
+                                    "ar": {
+                                        "type": "string",
+                                        "maxLength": 160
+                                    }
+                                }
+                            },
+                            "control": {
+                                "type": "array",
+                                "maxItems": 3,
+                                "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                "items": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                }
+                            },
+                            "stamp": {
+                                "nullable": true,
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "src"
+                                ],
+                                "properties": {
+                                    "src": {
+                                        "type": "string",
+                                        "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                        "description": "The image embedded as a data: URI, at most 300 KB."
+                                    },
+                                    "alt": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                    }
+                                }
+                            },
+                            "logo": {
+                                "nullable": true,
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "src"
+                                ],
+                                "properties": {
+                                    "src": {
+                                        "type": "string",
+                                        "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                        "description": "The image embedded as a data: URI, at most 300 KB."
+                                    },
+                                    "alt": {
+                                        "type": "string",
+                                        "maxLength": 80
                                     }
                                 }
                             }
@@ -193328,6 +193643,16 @@
                     },
                     "printGroup": {
                         "description": "Questions that print together under one number and title, as text or {en, ar}. Consecutive questions sharing it print as one block (WHIT-1164)."
+                    },
+                    "printLabel": {
+                        "description": "The question as a printout words it, as text or {en, ar}, when an official form says it another way than the screen (WHIT-1708)."
+                    },
+                    "printHelp": {
+                        "description": "The guidance a printout shows instead of the help text, as text or {en, ar}. Empty prints none (WHIT-1708)."
+                    },
+                    "printOff": {
+                        "type": "boolean",
+                        "description": "True leaves the question and its answer off the printout (WHIT-1708)."
                     }
                 }
             },
@@ -193580,6 +193905,10 @@
                     "submissionId": {
                         "type": "integer",
                         "description": "The response to print. Left out, the workspace\u2019s latest."
+                    },
+                    "formKey": {
+                        "type": "string",
+                        "description": "Print this form\u2019s latest response instead of the workspace\u2019s (WHIT-1708)."
                     },
                     "lang": {
                         "type": "string",
@@ -221433,7 +221762,8 @@
                                         "enum": [
                                             "letterhead",
                                             "centred",
-                                            "bilingual"
+                                            "bilingual",
+                                            "official"
                                         ],
                                         "description": "Standard: `letterhead`."
                                     },
@@ -221441,7 +221771,8 @@
                                         "type": "string",
                                         "enum": [
                                             "decisionLine",
-                                            "strip"
+                                            "strip",
+                                            "box"
                                         ],
                                         "description": "Standard: `decisionLine`."
                                     },
@@ -221462,7 +221793,8 @@
                                             "eyebrow",
                                             "rail",
                                             "tab",
-                                            "plane"
+                                            "plane",
+                                            "capitals"
                                         ],
                                         "description": "Standard: `mark`."
                                     },
@@ -221470,7 +221802,8 @@
                                         "type": "string",
                                         "enum": [
                                             "stacked",
-                                            "twoColumns"
+                                            "twoColumns",
+                                            "paper"
                                         ],
                                         "description": "Standard: `stacked`."
                                     },
@@ -221524,6 +221857,38 @@
                                         ],
                                         "description": "Standard: `list`."
                                     },
+                                    "titleStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "boxed"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "font": {
+                                        "type": "string",
+                                        "enum": [
+                                            "sans",
+                                            "serif"
+                                        ],
+                                        "description": "Standard: `sans`."
+                                    },
+                                    "answerStyle": {
+                                        "type": "string",
+                                        "enum": [
+                                            "plain",
+                                            "italic"
+                                        ],
+                                        "description": "Standard: `plain`."
+                                    },
+                                    "pageNumbers": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pageOf",
+                                            "short"
+                                        ],
+                                        "description": "Standard: `pageOf`."
+                                    },
                                     "footer": {
                                         "type": "object",
                                         "additionalProperties": false,
@@ -221566,6 +221931,75 @@
                                                     "type": "string",
                                                     "maxLength": 80
                                                 }
+                                            }
+                                        }
+                                    },
+                                    "answerColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "fillColor": {
+                                        "type": "string",
+                                        "pattern": "^#[0-9A-Fa-f]{6}$"
+                                    },
+                                    "department": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "properties": {
+                                            "en": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            },
+                                            "ar": {
+                                                "type": "string",
+                                                "maxLength": 160
+                                            }
+                                        }
+                                    },
+                                    "control": {
+                                        "type": "array",
+                                        "maxItems": 3,
+                                        "description": "Document control lines in the footer: the form code and revision, its reference, its date.",
+                                        "items": {
+                                            "type": "string",
+                                            "maxLength": 80
+                                        }
+                                    },
+                                    "stamp": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
+                                            }
+                                        }
+                                    },
+                                    "logo": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                            "src"
+                                        ],
+                                        "properties": {
+                                            "src": {
+                                                "type": "string",
+                                                "pattern": "^data:image/(png|jpeg|webp);base64,",
+                                                "description": "The image embedded as a data: URI, at most 300 KB."
+                                            },
+                                            "alt": {
+                                                "type": "string",
+                                                "maxLength": 80
                                             }
                                         }
                                     }
