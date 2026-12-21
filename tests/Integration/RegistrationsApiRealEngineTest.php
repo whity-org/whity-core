@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\RegistrationsApiHandler;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
@@ -262,6 +263,36 @@ final class RegistrationsApiRealEngineTest extends TestCase
     }
 
     // ==================== helpers ====================
+
+    /** SDK 1.233: a decision names the workspace and the person it was about. */
+    public function testADecisionNamesTheWorkspaceAndTheOwner(): void
+    {
+        foreach (['approve' => 'registration.approved', 'reject' => 'registration.rejected'] as $verb => $event) {
+            $this->pdo = $this->makeSchema();
+            RoleChecker::clearCache();
+            $hooks = new HookManager();
+            $heard = [];
+            $hooks->listen($event, static function (array $payload) use (&$heard): array {
+                $heard[] = $payload;
+                return $payload;
+            });
+            $registry = new PermissionRegistry();
+            $registry->registerCorePermissions();
+            $handler = new RegistrationsApiHandler($this->pdo, new RoleChecker($this->databaseFor($this->pdo), $registry), $hooks);
+
+            TenantContext::setTenantId(self::SYSTEM_TENANT);
+            $request = $this->req('POST', '/api/registrations/x/' . $verb, null, self::SYS_ADMIN, self::SYSTEM_TENANT);
+            $params = ['id' => (string) self::MEM_PENDING_B];
+            $response = $verb === 'approve' ? $handler->approve($request, $params) : $handler->reject($request, $params);
+
+            self::assertSame(200, $response->getStatusCode(), $response->getBody());
+            self::assertCount(1, $heard, $event);
+            self::assertSame('owner@tenant-b.test', $heard[0]['email']);
+            self::assertSame(self::TENANT_B, $heard[0]['tenant_id']);
+            self::assertSame(12, $heard[0]['profile_id']);
+            self::assertSame(self::MEM_PENDING_B, $heard[0]['membership_id']);
+        }
+    }
 
     private function rejectedAtOf(int $membershipId): ?string
     {

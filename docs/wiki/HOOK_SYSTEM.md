@@ -152,8 +152,8 @@ The tables are generated from [`Whity\Sdk\Hooks\EventCatalogue`](../../sdk/src/H
 | Event | Constant | Kind | Since | Payload | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `registration.completed` | `REGISTRATION_COMPLETED` | observe | 1.89 | `email`, `name`, `tenant_name`, `approval_required`, `verification_required` | Fired after the change, the return value ignored. These carry the person's address, so treat the payload as personal data. Payload: `email`, `name`, `tenant_name`, `approval_required`, `verification_required`. |
-| `registration.approved` | `REGISTRATION_APPROVED` | observe | 1.89 | `email`, `name` | Payload: `email`, `name`. |
-| `registration.rejected` | `REGISTRATION_REJECTED` | observe | 1.89 | `email`, `name` | Payload: `email`, `name`. |
+| `registration.approved` | `REGISTRATION_APPROVED` | observe | 1.89 | `email`, `name`, `tenant_id`, `profile_id`, `membership_id` | Payload: `email`, `name`; since 1.233 also `tenant_id` (the workspace decided), `profile_id` (its owner) and `membership_id`. |
+| `registration.rejected` | `REGISTRATION_REJECTED` | observe | 1.89 | `email`, `name`, `tenant_id`, `profile_id`, `membership_id` | Payload: `email`, `name`; since 1.233 also `tenant_id` (the workspace decided), `profile_id` (its owner) and `membership_id`. |
 
 ### Federated sign-in
 

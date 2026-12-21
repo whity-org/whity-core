@@ -261,7 +261,8 @@ final class RegistrationsApiHandler
             // system tenant, so a tenant predicate would be wrong here.
             // @tenant-guard-ignore: system-tenant platform op — reads a pending registration's owner in another tenant to notify them (WC-email)
             $stmt = $this->db->prepare(
-                'SELECT p.display_name AS name, COALESCE(m.contact_email, pe.email) AS email
+                'SELECT p.display_name AS name, COALESCE(m.contact_email, pe.email) AS email,
+                        m.tenant_id, m.profile_id
                    FROM memberships m
                    JOIN profiles p ON p.id = m.profile_id
                    LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
@@ -275,9 +276,14 @@ final class RegistrationsApiHandler
                 return;
             }
 
+            // SDK 1.233: which workspace and person were decided, so a plugin
+            // that keeps more about a request can act on the right one.
             $this->hooks->dispatch('registration.' . $verb, [
-                'email' => $email,
-                'name'  => (string) ($row['name'] ?? ''),
+                'email'         => $email,
+                'name'          => (string) ($row['name'] ?? ''),
+                'tenant_id'     => (int) ($row['tenant_id'] ?? 0),
+                'profile_id'    => (int) ($row['profile_id'] ?? 0),
+                'membership_id' => $membershipId,
             ]);
         } catch (\Throwable $e) {
             error_log('[registrations] decision notify failed: ' . $e->getMessage());

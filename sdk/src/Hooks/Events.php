@@ -94,9 +94,9 @@ final class Events
     // person's address, so treat the payload as personal data.
     /** Payload: `email`, `name`, `tenant_name`, `approval_required`, `verification_required`. */
     public const REGISTRATION_COMPLETED = 'registration.completed';
-    /** Payload: `email`, `name`. */
+    /** Payload: `email`, `name`; since SDK 1.233 also `tenant_id`, `profile_id`, `membership_id`. */
     public const REGISTRATION_APPROVED = 'registration.approved';
-    /** Payload: `email`, `name`. */
+    /** Payload: `email`, `name`; since SDK 1.233 also `tenant_id`, `profile_id`, `membership_id`. */
     public const REGISTRATION_REJECTED = 'registration.rejected';
 
     // ---- federated sign-in (SDK 1.89) ----
