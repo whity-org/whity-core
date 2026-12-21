@@ -127,6 +127,27 @@ final class EmailGateTest extends TestCase
         self::assertStringContainsString('Leave request is waiting for you', (string) $html);
     }
 
+    /** «م» ends in the byte 0x85, which reads as a line break unless the pattern knows UTF-8 (WHIT-1713). */
+    public function testArabicWordsAreNotCutInTheMiddleOfALetter(): void
+    {
+        $mailer = new CapturingMailer();
+        $transport = new NotificationEmailTransport(
+            new BrandedEmailSender($mailer, new EmailLayout(), $this->settings),
+            new ProfileEmailRepository($this->pdo),
+        );
+
+        self::assertTrue($transport->send(new NotificationMessage(
+            channel: 'email',
+            recipient: (string) $this->profileId,
+            tenantId: self::TENANT,
+            type: 'documents.routing.awaiting',
+            subject: 'طلب معدات',
+            body: "الطلب مكتمل.\nيمكنك فتحه الآن.",
+        ))->success);
+        self::assertStringContainsString("الطلب مكتمل.\n\nيمكنك فتحه الآن.", $mailer->sent[0][2]);
+        self::assertStringContainsString('الطلب مكتمل.', (string) $mailer->sent[0][3]);
+    }
+
     public function testTheDispatcherQueuesNoEmailWhenTheWorkspaceTurnedItOff(): void
     {
         $repo = new NotificationRepository($this->pdo);

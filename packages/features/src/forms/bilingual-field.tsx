@@ -2,6 +2,7 @@
 
 import { Badge } from "@whity/ui/badge"
 import { Input } from "@whity/ui/input"
+import { Textarea } from "@whity/ui/textarea"
 
 import { useTranslation } from "../i18n"
 import { useFormLanguages, type FormLanguage } from "./form-languages"
@@ -25,6 +26,8 @@ export function BilingualField({
   onChange,
   disabled,
   className,
+  rows,
+  maxLength,
 }: {
   id: string
   label?: string
@@ -33,6 +36,9 @@ export function BilingualField({
   onChange: (next: BilingualValue) => void
   disabled?: boolean
   className?: string
+  /** A box of this many lines, for a text of several sentences. One line when absent. */
+  rows?: number
+  maxLength?: number
 }) {
   const t = useTranslation("forms")
   const { shown } = useFormLanguages()
@@ -56,14 +62,28 @@ export function BilingualField({
                 </label>
                 {text.trim() === "" && <span className="text-xs text-muted-foreground">{t("builder.lang.empty", "Empty")}</span>}
               </div>
-              <Input
-                id={`${id}-${language}`}
-                dir={language === "ar" ? "rtl" : "ltr"}
-                lang={language}
-                disabled={disabled}
-                value={text}
-                onChange={(event) => onChange({ ...value, [language]: event.target.value })}
-              />
+              {rows === undefined ? (
+                <Input
+                  id={`${id}-${language}`}
+                  dir={language === "ar" ? "rtl" : "ltr"}
+                  lang={language}
+                  disabled={disabled}
+                  maxLength={maxLength}
+                  value={text}
+                  onChange={(event) => onChange({ ...value, [language]: event.target.value })}
+                />
+              ) : (
+                <Textarea
+                  id={`${id}-${language}`}
+                  dir={language === "ar" ? "rtl" : "ltr"}
+                  lang={language}
+                  rows={rows}
+                  disabled={disabled}
+                  maxLength={maxLength}
+                  value={text}
+                  onChange={(event) => onChange({ ...value, [language]: event.target.value })}
+                />
+              )}
             </div>
           )
         })}

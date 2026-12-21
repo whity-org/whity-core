@@ -49,6 +49,10 @@ export interface FormRow {
   final_template_id?: number | null
   /** WHIT-921: whether the person who sent it can open its final document. */
   final_document_to_applicant?: boolean
+  /** WHIT-1713: email the person who sent it the note and a link when it is sent back. Absent from an older server. */
+  sent_back_email?: boolean
+  /** WHIT-1713: the workspace's own words in the approval email; null keeps the standard sentence. */
+  approved_email?: LocalizedMap | null
   /** Questions a person chose to keep out of that document. */
   document_left_out?: string[]
   submission_count?: number

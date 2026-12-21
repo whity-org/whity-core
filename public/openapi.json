@@ -193524,6 +193524,22 @@
                     "final_document_to_applicant": {
                         "type": "boolean"
                     },
+                    "sent_back_email": {
+                        "type": "boolean"
+                    },
+                    "approved_email": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        },
+                        "nullable": true
+                    },
                     "document_left_out": {
                         "type": "array",
                         "items": {
@@ -195811,6 +195827,24 @@
                     "final_document_to_applicant": {
                         "type": "boolean",
                         "description": "Whether the person who sent the form can open its final document from My submissions."
+                    },
+                    "sent_back_email": {
+                        "type": "boolean",
+                        "description": "Email the person who sent the form the note and a link to change it when it is sent back. Off by default."
+                    },
+                    "approved_email": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        },
+                        "nullable": true,
+                        "description": "The workspace's own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence."
                     },
                     "document_left_out": {
                         "type": "array",

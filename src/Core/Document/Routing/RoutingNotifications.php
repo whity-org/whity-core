@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Core\Document\Routing;
 
 use Throwable;
+use Whity\Core\Form\FormSentBackEmail;
+use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Notification\NotificationDispatcher;
 use Whity\Core\Settings\SettingsRegistry;
@@ -194,6 +196,13 @@ final class RoutingNotifications
             ? trim((string) $payload['title'])
             : 'A document';
 
+        // WHIT-1713: a form that emails its send-backs itself, with the note and
+        // the link, makes this the in-app notice only: one email, not two.
+        $emailedByTheForm = $this->signRequestsEmailed !== null
+            && ($payload['action'] ?? null) === RouteAction::SENT_BACK
+            && ($payload['subject_type'] ?? null) === FormSubmissionRouteSubject::TYPE
+            && FormSentBackEmail::isOnFor($this->signRequestsEmailed, $tenantId, (int) ($payload['subject_id'] ?? 0));
+
         foreach ($recipients as $recipient) {
             if (!is_array($recipient) || !isset($recipient['profile_id'])) {
                 continue;
@@ -207,6 +216,13 @@ final class RoutingNotifications
                 $recipientChannels = array_values(array_diff($channels, ['email']));
                 if ($recipientChannels === []) {
                     // Not handed over empty: the dispatcher reads that as "the defaults".
+                    continue;
+                }
+            }
+
+            if ($emailedByTheForm) {
+                $recipientChannels = array_values(array_diff($recipientChannels, ['email']));
+                if ($recipientChannels === []) {
                     continue;
                 }
             }

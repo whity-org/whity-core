@@ -357,6 +357,37 @@ describe('FormBuilderScreen', () => {
     expect(patch?.body).toMatchObject({ reference_format: 'IRB {SEQ}/{STEP:meeting_no}-X', reference_assign: 'approval' });
   });
 
+  it('turns on the send-back email and saves the approval email in both languages (WHIT-1713)', async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    const env = fakeEnv(calls, { ...FORM, sent_back_email: false, approved_email: null, final_document_to_applicant: false });
+    render(<FormBuilderScreen env={env} formId={7} canManage />);
+    await screen.findByText(/Supplier name/);
+    await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+
+    expect(await screen.findByText(/approval email has no document attached/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch', { name: 'Email them when it is sent back for changes' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ sent_back_email: true }));
+
+    const box = document.getElementById('form-approved-email-en') as HTMLTextAreaElement;
+    expect(box.tagName).toBe('TEXTAREA');
+    await userEvent.type(box, 'Ready to collect.');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2));
+    expect(calls.filter((c) => c.method === 'PATCH')[1]?.body).toMatchObject({ approved_email: { en: 'Ready to collect.' } });
+  });
+
+  it('leaves the emails out for a server that does not have them', async () => {
+    const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+    render(<FormBuilderScreen env={fakeEnv(calls, { ...FORM, reference_format: 'A' })} formId={7} canManage />);
+    await screen.findByText(/Supplier name/);
+    await userEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(screen.queryByText('Emails to the person who sent it')).not.toBeInTheDocument();
+    await userEvent.type(await screen.findByLabelText('Reference number'), '-X');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH')?.body).not.toHaveProperty('approved_email');
+  });
+
   it('does not show the switch while the server does not offer it', async () => {
     render(<FormBuilderScreen env={fakeEnv([])} formId={7} canManage />);
     await screen.findByText(/Supplier name/);

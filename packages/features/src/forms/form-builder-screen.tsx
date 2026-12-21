@@ -82,6 +82,7 @@ function settingsOf(
     reference_format: form.reference_format ?? "",
     reference_assign: form.reference_assign === "approval" ? "approval" : "submit",
     sections,
+    approved_email: asMap(form.approved_email ?? {}),
   }
 }
 
@@ -251,6 +252,8 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
           reference_format: settings.reference_format.trim() === "" ? null : settings.reference_format.trim(),
           reference_assign: settings.reference_assign,
           sections: settings.sections,
+          // Only to a server that keeps it (WHIT-1713).
+          ...(form.approved_email !== undefined ? { approved_email: hasText(settings.approved_email) ? settings.approved_email : null } : {}),
         },
         failed
       )
@@ -368,8 +371,8 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
     }
   }, [api, t])
 
-  /** WHIT-921: the form's final document template, and whether the applicant gets the final document. */
-  async function setFinalDocument(changes: { final_template_id?: number | null; final_document_to_applicant?: boolean; document_left_out?: string[] }) {
+  /** WHIT-921: the form's final document template, whether the applicant gets it, and the send-back email. */
+  async function setFinalDocument(changes: { final_template_id?: number | null; final_document_to_applicant?: boolean; document_left_out?: string[]; sent_back_email?: boolean }) {
     if (loaded === null) return
     setPublicBusy(true)
     const result = await api.updateForm(formId, changes, t("builder.action.failed", "That did not work. Try again."))
@@ -747,6 +750,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
             onUploadBanner={uploadBanner}
             finalTemplates={finalTemplates}
             onFinalDocument={(changes) => void setFinalDocument(changes)}
+            onSentBackEmail={(on) => void setFinalDocument({ sent_back_email: on })}
             documentFit={
               <>
                 {documentFit !== null && (

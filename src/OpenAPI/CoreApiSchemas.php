@@ -10911,6 +10911,9 @@ final class CoreApiSchemas
                 // the form can open the final document.
                 'final_template_id' => self::int(true),
                 'final_document_to_applicant' => self::bool(),
+                // WHIT-1713: what the form writes to the person who sent it.
+                'sent_back_email' => self::bool(),
+                'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
                 // WHIT-1707: the guided way on this form; null follows the workspace.
                 'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES],
@@ -11232,6 +11235,8 @@ final class CoreApiSchemas
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
+                'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
+                'approved_email' => self::localizedText() + ['nullable' => true, 'description' => 'The workspace\'s own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence.'],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Questions, by key, accepted as staying out of the final document. Emptied when the template changes.'],
                 'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES, 'description' => 'The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.'],
                 'guided_share' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 99, 'description' => 'In a test, how many of every 100 people start in the guided way. People already given a version keep it.'],
