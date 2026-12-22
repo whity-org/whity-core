@@ -449,10 +449,11 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
 
     private function join(int $profileId, int $tenantId, string $role, string $kind = 'member', string $status = 'active'): void
     {
+        $roleId = (int) $this->value('SELECT id FROM roles WHERE tenant_id IS NULL AND name = ?', $role);
         $this->pdo->prepare(
             'INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, is_primary, status, kind, created_at)
-             SELECT :p, :t, r.id, NULL, true, :s, :k, NOW() FROM roles r WHERE r.name = :r AND r.tenant_id IS NULL'
-        )->execute([':p' => $profileId, ':t' => $tenantId, ':s' => $status, ':k' => $kind, ':r' => $role]);
+             VALUES (?, ?, ?, NULL, true, ?, ?, NOW())'
+        )->execute([$profileId, $tenantId, $roleId, $status, $kind]);
         RoleChecker::clearCache();
     }
 
