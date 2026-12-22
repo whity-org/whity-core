@@ -24,6 +24,7 @@ use Whity\Core\Calendar\ServiceChoices;
 use Whity\Core\Calendar\ServiceRepository;
 use Whity\Core\Calendar\VisitRecords;
 use Whity\Core\Form\FormRejectedException;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\RBAC\CorePermissions;
@@ -1754,7 +1755,8 @@ final class CalendarApiHandler
     private function assertMayChangeTimeOff(int $tenantId, int $actor, int $profileId, string $kind): void
     {
         $write = $this->callerHas($actor, CorePermissions::CALENDAR_WRITE, $tenantId, false);
-        if ($actor > 0 && $actor === $profileId && ($write || ($kind === 'off' && $this->roleChecker->isActiveStaff($actor, $tenantId)))) {
+        if ($actor > 0 && $actor === $profileId && ($write || ($kind === 'off' && $this->roleChecker->isActiveStaff($actor, $tenantId)
+            && !PrivatePeople::includes($this->calendar->db(), $actor, $tenantId)))) {
             return;
         }
         if (!$write) {

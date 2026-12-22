@@ -54,11 +54,11 @@ final class WorkspaceOwnersApiHandler
             return $caller;
         }
         [$tenantId, $profileId] = $caller;
-        if (!$this->ownership->isStaff($tenantId, $profileId)) {
-            return Response::error('Only people in this workspace can see its owners', 403);
-        }
         $owners = $this->ownership->owners()->list($tenantId);
         $isOwner = in_array($profileId, array_column($owners, 'profile_id'), true);
+        if (!$isOwner && !$this->ownership->seesOwners($tenantId, $profileId)) {
+            return Response::error('Only the people who work in this workspace can see its owners', 403);
+        }
 
         return Response::json(['data' => [
             'owners' => array_map(static fn (array $o): array => [

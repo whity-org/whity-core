@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Delegation;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 
 /**
  * "I'm away" (OR.1, `TplAway`): while a person is away, someone they trust
@@ -277,6 +278,12 @@ final class AwayService
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 
         return $stmt->rowCount();
+    }
+
+    /** Whether this person may name a stand-in: not a private person. */
+    public function mayHandOver(int $tenantId, int $profileId): bool
+    {
+        return !PrivatePeople::includes($this->db, $profileId, $tenantId);
     }
 
     /**

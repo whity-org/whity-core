@@ -15542,7 +15542,7 @@ final class CoreApiSchemas
                 'summary' => 'Who owns this workspace; for owners, the open offers and who could be offered',
                 'responses' => [
                     200 => self::jsonResponse('Owners, offers and candidates', 'WorkspaceOwnersResponse'),
-                    403 => self::errorResponse('Not a staff member of this workspace'),
+                    403 => self::errorResponse('Not a staff member of this workspace, or a private person (one who holds only private roles)'),
                     422 => self::errorResponse('The platform workspace has no owners'),
                 ] + self::authErrors(),
             ]),
@@ -18013,7 +18013,7 @@ final class CoreApiSchemas
                     . 'workspace is read-only because the trial ended unpaid, whether a card is on '
                     . 'file, the monthly price, and whether a card can be added now and charged when '
                     . 'the trial ends (`card_step`). `data` is null for a workspace with no billed '
-                    . 'plan. Not behind the payment wall, so a read-only workspace can find out how to pay.',
+                    . 'plan, and for a private person (one who holds only private roles). Not behind the payment wall, so a read-only workspace can find out how to pay.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('The trial of this workspace','WorkspaceTrialResponse'),
@@ -18025,7 +18025,8 @@ final class CoreApiSchemas
                     'For every member: when the subscription of this workspace expired or was canceled '
                     . 'and changes are refused, its status, whether reads are refused too, and the names of its '
                     . 'owners, so people who cannot pay are told who can. `data` is null when the workspace '
-                    . 'is not paused. Not behind the payment wall.',
+                    . 'is not paused. `owners` is empty for a private person (one who holds only private roles). '
+                    . 'Not behind the payment wall.',
                 'tags' => ['billing'],
                 'responses' => [
                     200 => self::jsonResponse('Whether this workspace is paused', 'WorkspacePauseResponse'),
@@ -23064,7 +23065,7 @@ final class CoreApiSchemas
                 'request' => 'CalendarTimeOffRequest',
                 'responses' => [
                     201 => self::jsonResponse('The exception, and the bookings time off covers', SchemaBuilder::ref('CalendarTimeOffCreated')),
-                    403 => self::errorResponse('Not staff, extra hours without calendar:write, or another person\'s calendar without calendar:write and calendar:manage'),
+                    403 => self::errorResponse('Not staff, a private person (one who holds only private roles), extra hours without calendar:write, or another person\'s calendar without calendar:write and calendar:manage'),
                 ] + self::authErrors(),
             ]),
             self::ungatedRoute('DELETE', '/api/calendar/time-off/{id:\d+}', [
