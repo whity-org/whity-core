@@ -59,9 +59,34 @@ final class ThemeEngineTest extends TestCase
     {
         $themes = ThemeLibrary::builtIn();
         self::assertSame(ThemeLibrary::DEFAULT_ID, array_key_first($themes));
-        self::assertGreaterThanOrEqual(5, count($themes));
+        // A file that does not validate is skipped, so the count is what finds it.
+        self::assertCount(count(glob(dirname(__DIR__, 4) . '/src/Core/Theme/themes/*.json') ?: []), $themes);
+        self::assertGreaterThanOrEqual(17, count($themes));
         foreach ($themes as $theme) {
             self::assertSame([], ThemeValidator::validate($theme), (string) $theme['id']);
+            self::assertNotSame('', $theme['name']['ar'] ?? '', (string) $theme['id']);
+            self::assertNotSame('', $theme['description']['ar'] ?? '', (string) $theme['id']);
+        }
+    }
+
+    /**
+     * WHIT-1726: a theme of ours is right as it is written. The guard rails
+     * have nothing to change, and every two chart colours stay apart for
+     * colour-blind readers, in both modes.
+     */
+    public function testTheTwelveNewerThemesNeedNoAdjustmentAndHaveSafeCharts(): void
+    {
+        $apart = new \ReflectionMethod(ThemeCompiler::class, 'seriesTellApart');
+        foreach (['arena', 'balm', 'beacon', 'chalkboard', 'citrus', 'counsel', 'grove', 'majlis', 'poster', 'town-hall', 'velvet', 'workshop'] as $name) {
+            $out = ThemeCompiler::compile(ThemeLibrary::builtIn()['whity.' . $name]);
+            self::assertSame([], $out['adjustments'], $name);
+            foreach (['light', 'dark'] as $mode) {
+                $charts = [];
+                foreach (range(1, 5) as $i) {
+                    $charts[] = $out[$mode]['chart-' . $i] ?? ThemeCompiler::base($mode)['chart-' . $i];
+                }
+                self::assertTrue($apart->invoke(null, $charts), "{$name} {$mode}: " . implode(' ', $charts));
+            }
         }
     }
 

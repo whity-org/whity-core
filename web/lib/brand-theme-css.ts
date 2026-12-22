@@ -68,11 +68,50 @@ function varDeclarations(raw: unknown): string {
     .join('');
 }
 
+/** WCAG relative luminance of a #rrggbb colour. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * A dark menu beside light pages (WHIT-1726). The menu's own colours come from
+ * the theme, but what sits in it (the logo, group headings, the workspace
+ * switcher, the account row) is drawn in the page's colours, dark on dark
+ * here. So inside the menu those follow the menu's text, the workspace's dark
+ * logo is used when it has one, and a logo with no dark version keeps a white
+ * plate. Fixed text: no theme value is written here.
+ */
+const DARK_MENU_CSS =
+  ':root:not(.dark) [data-slot="app-sidebar"]{' +
+  '--foreground:var(--sidebar-foreground);' +
+  '--muted-foreground:color-mix(in oklab,var(--sidebar-foreground) 74%,var(--sidebar));' +
+  '--card:var(--sidebar-accent);--card-foreground:var(--sidebar-foreground);--background:var(--sidebar-accent);' +
+  '--muted:var(--sidebar-accent);--accent:var(--sidebar-border);--accent-foreground:var(--sidebar-foreground);' +
+  '--border:var(--sidebar-border);--input:color-mix(in oklab,var(--sidebar-foreground) 55%,var(--sidebar));' +
+  '--ring:var(--sidebar-foreground);color:var(--sidebar-foreground);}' +
+  ':root:not(.dark) [data-sidebar-logo="light"]{display:none;}' +
+  ':root:not(.dark) [data-sidebar-logo="dark"]{display:block;}' +
+  ':root:not(.dark) [data-sidebar-logo="only"]{background:#ffffff;border-radius:6px;padding:3px 6px;}';
+
+function hasDarkMenu(light: unknown): boolean {
+  const ground = isObject(light) ? light.sidebar : undefined;
+  // The luminance where white text and black text read equally well.
+  return typeof ground === 'string' && HEX_COLOR_RE.test(ground) && luminance(ground) < 0.179;
+}
+
 /**
  * The workspace's theme as CSS (decision 2.8, WHIT-1225): the light colours
- * and the type, shape, density and motion values on `:root`, the dark colours
- * on `.dark`, which comes after so it wins in dark mode, and a person's Higher
+ * in light mode only (`:where` keeps the weight of `:root`), the type, shape, density and motion
+ * values on `:root`, the dark colours on `.dark`, and a person's Higher
  * contrast (TH.12) under `[data-contrast="high"]`. Empty for Whity's own look.
+ *
+ * Light only, because the server leaves out a dark value equal to Whity's own:
+ * on plain `:root` the theme's light border then stayed on in dark mode, and
+ * Desert drew near-white lines at night.
  *
  * The server compiles these (ThemeCompiler); this re-validates every name and
  * value before it reaches a `<style>` tag, so plain concatenation is safe:
@@ -81,15 +120,18 @@ function varDeclarations(raw: unknown): string {
 export function brandThemeCss(theme: unknown, high?: unknown): string {
   let css = '';
   if (isObject(theme)) {
-    const root = declarations(theme.light) + varDeclarations(theme.vars);
+    const light = declarations(theme.light);
+    const vars = varDeclarations(theme.vars);
     const dark = declarations(theme.dark);
-    if (root !== '') css += `:root{${root}}`;
+    if (light !== '') css += `:root:where(:not(.dark)){${light}}`;
+    if (vars !== '') css += `:root{${vars}}`;
     if (dark !== '') css += `.dark{${dark}}`;
+    if (hasDarkMenu(theme.light)) css += DARK_MENU_CSS;
   }
   if (isObject(high)) {
     const highLight = declarations(high.light);
     const highDark = declarations(high.dark);
-    if (highLight !== '') css += `:root[data-contrast="high"]{${highLight}}`;
+    if (highLight !== '') css += `:root:where(:not(.dark))[data-contrast="high"]{${highLight}}`;
     if (highDark !== '') css += `.dark[data-contrast="high"]{${highDark}}`;
   }
   return css;

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.town-hall",
+  "version": "1.0.0",
+  "name": { "en": "Town Hall", "ar": "دار البلدية" },
+  "description": { "en": "Navy, white and square, with roomier text and no decoration. For public services and councils.", "ar": "كحلي وأبيض وزوايا قائمة، بنص أكبر قليلاً ودون زخرفة. للخدمات العامة والمجالس." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#1c3f72", "secondary": "#5b6b7f", "tertiary": "#8a2f2f" },
+    "exactSeeds": true,
+    "neutral": "pure",
+    "overrides": {
+      "light": { "background": "#ffffff", "card": "#ffffff", "popover": "#ffffff", "border": "#b9c0c9", "divider": "#b9c0c9", "secondary": "#eef1f5", "muted": "#eef1f5", "accent": "#eef1f5", "table-header": "#e3e8ef", "sidebar": "#16325b", "sidebar-foreground": "#ffffff", "sidebar-accent": "#234474", "sidebar-accent-foreground": "#ffffff", "sidebar-border": "#2f5185", "sidebar-primary": "#ffffff", "sidebar-primary-foreground": "#16325b", "input": "#8a919a", "muted-foreground": "#5b6470", "chart-2": "#067a89", "chart-3": "#72251b", "chart-4": "#906104", "chart-5": "#89b770" },
+      "dark": { "background": "#0b131f", "card": "#121d2d", "popover": "#121d2d", "border": "#2c3c52", "divider": "#2c3c52", "secondary": "#1e2c40", "muted": "#1e2c40", "accent": "#1e2c40", "table-header": "#192638", "sidebar": "#0a1a31", "sidebar-foreground": "#ffffff", "sidebar-accent": "#1a2f4d", "sidebar-accent-foreground": "#ffffff", "sidebar-border": "#243b5c", "sidebar-primary": "#dbe7f7", "sidebar-primary-foreground": "#10243f", "input": "#626d7c", "muted-foreground": "#909bab", "chart-2": "#6ae2f6", "chart-3": "#a8564a", "chart-4": "#c4d985", "chart-5": "#c69449" }
+    }
+  },
+  "type": { "family": "source-sans", "scale": "roomy" },
+  "shape": { "preset": "square" },
+  "elevation": { "style": "outline" },
+  "motion": { "preset": "calm" },
+  "documents": { "accentUse": "title-and-headings" }
+}

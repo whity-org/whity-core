@@ -5,7 +5,9 @@
  */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ThemePicker, adjustmentText, changeText, fontStack, overridesValue } from '@/components/theme-picker';
+import { readdirSync } from 'fs';
+import { join } from 'path';
+import { ThemePicker, THEME_MOODS, adjustmentText, changeText, fontStack, inFilter, overridesValue } from '@/components/theme-picker';
 
 const GET = jest.fn();
 const PATCH = jest.fn();
@@ -318,4 +320,33 @@ it('lists a theme’s versions and restores one as the next version', async () =
   );
   await waitFor(() => expect(addToast).toHaveBeenCalledWith('Version 1.0.0 is back as version 1.1.1.', 'success'));
   expect(refresh).toHaveBeenCalled();
+});
+
+// WHIT-1726: seventeen themes of Whity's own, so the gallery can be narrowed.
+const built = readdirSync(join(__dirname, '../../src/Core/Theme/themes')).map((file) => file.replace('.json', ''));
+
+it('files every theme Whity ships under a filter', () => {
+  expect(built.length).toBeGreaterThanOrEqual(17);
+  for (const id of built) {
+    expect({ id, found: THEME_MOODS.some((mood) => inFilter({ id, source: 'whity' }, mood)) }).toEqual({ id, found: true });
+  }
+  expect(inFilter({ id: 'acme.sea', source: 'import' }, 'other')).toBe(true);
+  expect(inFilter({ id: 'acme.sea', source: 'import' }, 'calm')).toBe(false);
+});
+
+it('narrows a long list by its feel, and a short one shows no filters', async () => {
+  const many = built.map((id) => ({ id, version: '1.0.0', name: { en: id }, source: 'whity', current: id === 'whity.default', preview: { light: swatch, dark: swatch } }));
+  GET.mockResolvedValue({ data: { data: { ...list, themes: many } } });
+  const { unmount } = render(<ThemePicker scope="tenant" canWrite />);
+  expect(await screen.findByText('whity.arena')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Added' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Formal' }));
+  expect(screen.getByText('whity.counsel')).toBeInTheDocument();
+  expect(screen.queryByText('whity.arena')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Formal' })).toHaveAttribute('aria-pressed', 'true');
+  unmount();
+  GET.mockResolvedValue({ data: { data: list } });
+  render(<ThemePicker scope="tenant" canWrite />);
+  await screen.findByText('Harbour');
+  expect(screen.queryByTestId('theme-filters')).not.toBeInTheDocument();
 });

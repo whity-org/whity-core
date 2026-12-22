@@ -1,0 +1,22 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.velvet",
+  "version": "1.0.0",
+  "name": { "en": "Velvet", "ar": "مخمل" },
+  "description": { "en": "Black and champagne, serif headings, thin lines and plenty of space. For boutiques and fine services.", "ar": "أسود وشمبانيا، وعناوين بخط النسخ، وخطوط رفيعة ومساحات واسعة. للمتاجر الراقية والخدمات المميزة." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#7a5f2e", "secondary": "#8c8378", "tertiary": "#6d3a4c" },
+    "exactSeeds": true,
+    "overrides": {
+      "light": { "background": "#f5f4f2", "card": "#ffffff", "popover": "#ffffff", "border": "#e3e0da", "divider": "#e3e0da", "secondary": "#f3f1ed", "muted": "#f3f1ed", "accent": "#f3f1ed", "table-header": "#faf9f7", "sidebar": "#141210", "sidebar-foreground": "#f3ece0", "sidebar-accent": "#26221d", "sidebar-accent-foreground": "#f3ece0", "sidebar-border": "#332d26", "sidebar-primary": "#2f281c", "sidebar-primary-foreground": "#e3c489", "highlight": "#93712f", "input": "#91908f", "muted-foreground": "#6b6a68", "chart-2": "#c88669", "chart-3": "#682b40", "chart-4": "#71b0db", "chart-5": "#7572ae" },
+      "dark": { "background": "#0b0a09", "card": "#151311", "popover": "#151311", "border": "#383127", "divider": "#383127", "secondary": "#24201b", "muted": "#24201b", "accent": "#24201b", "table-header": "#1c1916", "sidebar": "#060505", "sidebar-foreground": "#f3ece0", "sidebar-accent": "#1d1a16", "sidebar-accent-foreground": "#f3ece0", "sidebar-border": "#2b2620", "sidebar-primary": "#2f281c", "sidebar-primary-foreground": "#e3c489", "highlight": "#e3c489", "input": "#676664", "muted-foreground": "#959392", "chart-2": "#9d6043", "chart-3": "#fed0dc", "chart-4": "#c49dd6", "chart-5": "#4f6097" }
+    }
+  },
+  "type": { "family": "noto", "headingFamily": "naskh" },
+  "shape": { "preset": "crisp" },
+  "density": "comfortable",
+  "elevation": { "style": "soft", "float": "light" },
+  "motion": { "preset": "calm" }
+}

@@ -557,7 +557,7 @@ final class ThemesApiHandler
     {
         $base = ThemeCompiler::base($mode);
         $out = [];
-        foreach (['background', 'card', 'foreground', 'muted-foreground', 'primary', 'primary-foreground', 'border', 'tertiary'] as $role) {
+        foreach (['background', 'card', 'foreground', 'muted-foreground', 'primary', 'primary-foreground', 'border', 'tertiary', 'sidebar', 'sidebar-primary', 'sidebar-border', 'sidebar-foreground'] as $role) {
             $out[$role] = $tokens[$role] ?? $base[$role] ?? ($mode === 'dark' ? '#333333' : '#e5e5e5');
         }
 

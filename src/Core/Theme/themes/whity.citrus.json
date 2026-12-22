@@ -1,0 +1,22 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.citrus",
+  "version": "1.0.0",
+  "name": { "en": "Citrus", "ar": "حمضيات" },
+  "description": { "en": "Tomato red, basil and a lemon-cream page, big and round. For cafés, restaurants and hotels.", "ar": "أحمر طماطم وأخضر ريحان على صفحة بلون الليمون الفاتح، بأحجام كبيرة ومستديرة. للمقاهي والمطاعم والفنادق." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#c62f1d", "secondary": "#e0a100", "tertiary": "#3b7a3b" },
+    "scheme": "tonal",
+    "overrides": {
+      "light": { "background": "#fff3c9", "card": "#fffdf4", "popover": "#fffdf4", "border": "#f0dfa6", "divider": "#f0dfa6", "secondary": "#fff8df", "muted": "#fff8df", "accent": "#fff8df", "table-header": "#fff8df", "sidebar": "#fffaea", "sidebar-border": "#f0dfa6", "sidebar-accent": "#fff0bd", "input": "#958f7b", "muted-foreground": "#6e6956", "chart-2": "#df9700", "chart-3": "#0cc590", "chart-4": "#014182", "chart-5": "#c4a4fe" },
+      "dark": { "background": "#1f0b08", "card": "#2d1310", "popover": "#2d1310", "border": "#51261f", "divider": "#51261f", "secondary": "#3f1d18", "muted": "#3f1d18", "accent": "#3f1d18", "table-header": "#371814", "sidebar": "#260e0a", "input": "#86685f", "muted-foreground": "#b49a92", "chart-2": "#986600", "chart-3": "#7bea96", "chart-4": "#0079b3", "chart-5": "#0db5b5" }
+    }
+  },
+  "type": { "family": "cairo", "headingFamily": "alexandria" },
+  "shape": { "preset": "round", "morph": "on" },
+  "density": "comfortable",
+  "elevation": { "style": "flat" },
+  "motion": { "preset": "expressive" }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.arena",
+  "version": "1.0.0",
+  "name": { "en": "Arena", "ar": "الملعب" },
+  "description": { "en": "Electric violet with a lime marker, bold shapes and lively motion. For clubs, gyms and youth.", "ar": "بنفسجي ساطع مع علامات ليمونية، وأشكال جريئة وحركة نشيطة. للأندية والصالات الرياضية والشباب." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#5a1fe0", "secondary": "#7bb800", "tertiary": "#e0447c" },
+    "scheme": "tonal",
+    "overrides": {
+      "light": { "sidebar": "#4314b8", "sidebar-foreground": "#ffffff", "sidebar-accent": "#5527cb", "sidebar-accent-foreground": "#ffffff", "sidebar-border": "#6338d6", "sidebar-primary": "#c8f73a", "sidebar-primary-foreground": "#1b0b45", "highlighter": "#c8f73a", "on-highlighter": "#1b0b45", "chart-2": "#79be4d", "chart-3": "#7c023f", "chart-4": "#c55209", "chart-5": "#087796" },
+      "dark": { "background": "#110a24", "card": "#1c1236", "popover": "#1c1236", "border": "#3a2a63", "divider": "#3a2a63", "secondary": "#2b1d50", "muted": "#2b1d50", "accent": "#2b1d50", "table-header": "#241844", "sidebar": "#2a0c7d", "sidebar-foreground": "#ffffff", "sidebar-accent": "#3a1a95", "sidebar-accent-foreground": "#ffffff", "sidebar-border": "#4527a3", "sidebar-primary": "#c8f73a", "sidebar-primary-foreground": "#1b0b45", "highlight": "#c8f73a", "highlighter": "#c8f73a", "on-highlighter": "#1b0b45", "input": "#696679", "muted-foreground": "#9895aa", "chart-2": "#3b7403", "chart-3": "#ec6e9a", "chart-4": "#f7912a", "chart-5": "#13eed1" }
+    }
+  },
+  "type": { "family": "alexandria", "emphasis": "expressive" },
+  "shape": { "preset": "soft", "morph": "on", "components": { "buttons": "round", "chips": "round", "cards": "crisp", "tables": "crisp" } },
+  "elevation": { "style": "plane", "float": "strong" },
+  "motion": { "preset": "expressive" }
+}
