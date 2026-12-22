@@ -150,6 +150,15 @@ The workspace then stays Closing and the job tries again the next day. The owner
 
 **Customers' bookings.** The design says customers with upcoming bookings get one email but not clearly when. This plan sends it at the end, because an email at the start could not be taken back. A booking that falls inside the 14 days is the owner's to handle, and the page lists them first (question 2).
 
+**As built** (M4d):
+
+- Off by default: `workspaces.self_delete` is `auto`, which follows "people create their own workspaces".
+- The payment plugin stops and starts renewal through `RenewalControl` (SDK 1.245). A plugin without it still works; the page then asks the owner to cancel the subscription first. Ending the subscription for good is the plugin's, in `tenant.deleting`, and it can refuse there.
+- Plugins hear that a workspace is closing or was kept (`workspace.deletion_scheduled`, `workspace.deletion_cancelled`). There is no separate event for the end: `tenant.deleted.async` is it.
+- The emails can't be turned off. Members and customers are told nobody's name.
+- Keeping it needs no identity check, because it only puts back what was there.
+- The operator's Delete goes the same way: 14 days closed, and asked again while it is closing, it is deleted within the hour.
+
 ### 4.4 The purge, step by step
 
 The daily job takes one workspace at a time, under a database lock, so two workers never purge at once.
