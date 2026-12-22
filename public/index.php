@@ -3151,7 +3151,6 @@ $errorsHandler = new \Whity\Api\ErrorsApiHandler(
 // Errors in people's browsers, on the same list (WHIT-1765). No reference: nobody was shown one.
 $browserErrorsHandler = new \Whity\Api\BrowserErrorsApiHandler(
     new DatabaseSharedStore($db->getPdo()),
-    new \Whity\Core\Observability\ErrorGroupRepository($db->getPdo()),
     static fn (\Whity\Core\Observability\BrowserError $error) => $errorTracker->captureException($error, ['page' => $error->page, 'calls' => $error->calls]),
 );
 $router->register('POST',  '/api/public/browser-errors',       [$browserErrorsHandler, 'report'], null);

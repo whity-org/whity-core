@@ -6,7 +6,6 @@ namespace Whity\Api;
 
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Observability\BrowserError;
-use Whity\Core\Observability\ErrorGroupRepository;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
@@ -25,7 +24,6 @@ final class BrowserErrorsApiHandler
     /** @param \Closure(BrowserError): void $record */
     public function __construct(
         private readonly SharedStoreInterface $store,
-        private readonly ErrorGroupRepository $groups,
         private readonly \Closure $record,
     ) {
     }
@@ -45,9 +43,7 @@ final class BrowserErrorsApiHandler
             if ($error === null) {
                 return Response::error('Not an error report.', 422);
             }
-            if ($this->groups->countOfType(BrowserError::class) < BrowserError::MAX_ENTRIES) {
-                ($this->record)($error);
-            }
+            ($this->record)($error);
         } catch (\Exception $e) {
             // The person's page already broke once; it hears nothing about this.
             ScrubbedErrorLog::failure('[BrowserErrorsApiHandler] report failed', $e);

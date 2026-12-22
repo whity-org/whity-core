@@ -14,8 +14,11 @@ namespace Whity\Core\Observability;
  */
 final class BrowserError extends \RuntimeException
 {
-    /** At most this many different ones are kept, so the open route can't fill the list. */
+    /** At most this many different ones are kept, so the open route can't fill the list. Known ones still count. */
     public const MAX_ENTRIES = 500;
+
+    /** The entry that tells the operator the limit was reached. */
+    public const LIMIT_TYPE = 'BrowserErrorLimit';
 
     private const MAX_CALLS = 10;
 

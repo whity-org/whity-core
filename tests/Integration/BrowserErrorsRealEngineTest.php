@@ -9,7 +9,6 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\BrowserErrorsApiHandler;
 use Whity\Core\Observability\BrowserError;
-use Whity\Core\Observability\ErrorGroupRepository;
 use Whity\Core\Observability\ErrorTrackerFactory;
 use Whity\Core\Observability\SettingKeys;
 use Whity\Core\Request;
@@ -41,12 +40,15 @@ final class BrowserErrorsRealEngineTest extends TestCase
         );
         $this->handler = new BrowserErrorsApiHandler(
             new ArraySharedStore(),
-            new ErrorGroupRepository($this->pdo),
             static fn (BrowserError $error) => $tracker->captureException($error, ['page' => $error->page, 'calls' => $error->calls]),
         );
     }
 
-    /** @param array<string, mixed> $report */
+    /**
+     * @param array<string, mixed> $report
+     *
+     * @phpstan-impure
+     */
     private function send(array $report, string $from = '203.0.113.7'): int
     {
         $request = new Request('POST', '/api/v1/public/browser-errors', [], (string) json_encode($report));
@@ -58,7 +60,10 @@ final class BrowserErrorsRealEngineTest extends TestCase
     /** @return list<array<string, mixed>> */
     private function entries(): array
     {
-        return array_values($this->pdo->query('SELECT * FROM error_groups ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        $rows = $this->pdo->prepare('SELECT * FROM error_groups ORDER BY id');
+        $rows->execute();
+
+        return array_values($rows->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** @var array<string, mixed> */
@@ -80,7 +85,9 @@ final class BrowserErrorsRealEngineTest extends TestCase
         self::assertSame(4, (int) $entries[0]['line']);
         self::assertSame(2, (int) $entries[0]['occurrences']);
         self::assertSame([], $this->alerts, 'The route is open, so nothing sent to it may send mail.');
-        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM error_references')->fetchColumn());
+        $references = $this->pdo->prepare('SELECT COUNT(*) FROM error_references');
+        $references->execute();
+        self::assertSame(0, (int) $references->fetchColumn());
     }
 
     public function testNothingFreeIsKept(): void
@@ -125,6 +132,13 @@ final class BrowserErrorsRealEngineTest extends TestCase
         }
         $before = count($this->entries());
         self::assertSame(204, $this->send(['kind' => 'RangeError'] + self::REPORT, '203.0.113.9'));
-        self::assertCount($before, $this->entries());
+        self::assertSame(204, $this->send(['kind' => 'SyntaxError'] + self::REPORT, '203.0.113.9'));
+        self::assertSame(204, $this->send(self::REPORT, '203.0.113.9'));
+
+        $entries = $this->entries();
+        self::assertCount($before + 1, $entries, 'New kinds are left out, and one entry says so.');
+        self::assertSame(32, (int) $entries[0]['occurrences'], 'A listed one is still counted.');
+        self::assertSame(BrowserError::LIMIT_TYPE, $entries[$before]['type']);
+        self::assertSame(2, (int) $entries[$before]['occurrences']);
     }
 }

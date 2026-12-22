@@ -50,9 +50,14 @@ final class InternalErrorTracker implements ErrorTracker
                 $scrubbedMessage .= ' (' . $this->scrubber->message($at->getMessage()) . ')';
             }
 
+            // From the cleaned message, so one bug met with many values stays one entry.
+            $fingerprint = ErrorFingerprint::fromParts($at::class, $scrubbedMessage, $at->getFile(), $at->getLine());
+            if ($e instanceof BrowserError && $this->browserErrorsAreFull($fingerprint)) {
+                return;
+            }
+
             $outcome = $this->groups->record(
-                // From the cleaned message, so one bug met with many values stays one entry.
-                ErrorFingerprint::fromParts($at::class, $scrubbedMessage, $at->getFile(), $at->getLine()),
+                $fingerprint,
                 $this->scrubber->text($at::class),
                 $scrubbedMessage,
                 $this->scrubber->text($at->getFile()),
@@ -91,5 +96,28 @@ final class InternalErrorTracker implements ErrorTracker
                 . ' (while handling: ' . $e::class . ')'
             );
         }
+    }
+
+    /**
+     * Whether this is a new kind of browser error and the list has no room for one
+     * (WHIT-1765). The operator then sees one entry that says so, counting what was left out.
+     */
+    private function browserErrorsAreFull(string $fingerprint): bool
+    {
+        if ($this->groups->findByFingerprint($fingerprint) !== null || $this->groups->countOfType(BrowserError::class) < BrowserError::MAX_ENTRIES) {
+            return false;
+        }
+        $this->groups->record(
+            hash('sha256', BrowserError::LIMIT_TYPE),
+            BrowserError::LIMIT_TYPE,
+            'The list already holds ' . BrowserError::MAX_ENTRIES . ' different browser errors. New ones are left out until older ones expire; the ones listed are still counted.',
+            null,
+            null,
+            null,
+            [],
+            $this->environment,
+        );
+
+        return true;
     }
 }
