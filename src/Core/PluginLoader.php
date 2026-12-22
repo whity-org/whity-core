@@ -1189,7 +1189,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         $out = [];
         foreach ($declared as $i => $folder) {
-            $problems = is_string($folder) ? \Whity\Sdk\Skin\SkinValidator::folder($folder) : [['message' => 'It is not a path.', 'fix' => 'Answer the folder that holds skin.json.']];
+            $problems = is_string($folder) ? \Whity\Sdk\Skin\SkinValidator::folder($folder) : [['message' => 'It is not a path.', 'fix' => 'Answer the folder that holds skin.json.']]; // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
             $id = $problems === [] ? json_decode((string) file_get_contents($folder . '/skin.json'), true)['id'] : '';
             if (str_starts_with($id, 'whity.')) {
                 $problems[] = ['message' => 'Ids starting with "whity." are Whity\'s own.', 'fix' => 'Start the id with your own name.'];
