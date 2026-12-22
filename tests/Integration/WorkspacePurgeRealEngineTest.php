@@ -95,6 +95,26 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM tenant_handle_history WHERE handle = 'northwind' AND held_until > '" . gmdate('Y-m-d H:i:s') . "'"));
     }
 
+    /** What was reported, and the words and files of messages taken back, stay 30 days in a private chat (WHIT-1744). Not in a workspace that is gone. */
+    public function testPrivateChatsGoWithTheirReportsAndWhatWasTakenBack(): void
+    {
+        $private = ['conversations' => ['kind' => 'private'], 'messages' => ['deleted_at' => '2026-12-20 10:00:00']];
+        $this->fillBoth($private, $private);
+        foreach ([self::GONE, self::STAYS] as $id) {
+            $this->files->put("tenants/{$id}/chat/taken-back.jpg", 'PICTURE');
+        }
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
+
+        $tables = array_values(preg_grep('/^private_chat/', $this->tables()) ?: []);
+        self::assertGreaterThanOrEqual(8, count($tables));
+        foreach ([...$tables, 'conversations', 'messages', 'chat_attachments'] as $table) {
+            self::assertSame(0, $this->scalar("SELECT COUNT(*) FROM {$table} WHERE tenant_id = " . self::GONE), $table);
+            self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM {$table} WHERE tenant_id = " . self::STAYS), $table);
+        }
+        self::assertSame([], $this->files->list('tenants/' . self::GONE . '/'));
+        self::assertTrue($this->files->exists('tenants/' . self::STAYS . '/chat/taken-back.jpg'));
+    }
+
     public function testItCanStopAfterEveryStepAndCarryOn(): void
     {
         $this->fillBoth();
@@ -185,15 +205,16 @@ final class WorkspacePurgeRealEngineTest extends TestCase
     public function testARowOfAnotherWorkspaceThatPointsAtItByAnyOtherKeyStopsIt(): void
     {
         $values = [self::GONE => [], self::STAYS => []];
-        $keys = [];
-        foreach ((new PurgeTables($this->pdo))->linksBetweenWorkspaces() as $key => $link) {
-            if (isset(WorkspacePurge::linksFromOthers()[$key]) || !CoreTables::isCoreTable($link['parent']) || !CoreTables::isCoreTable($link['child'])) {
-                continue;
-            }
-            $keys[] = $key;
-            // Swapped, so a unique column stays unique.
+        $links = array_filter(
+            (new PurgeTables($this->pdo))->linksBetweenWorkspaces(),
+            static fn (array $link, string $key): bool => !isset(WorkspacePurge::linksFromOthers()[$key]) && CoreTables::isCoreTable($link['parent']) && CoreTables::isCoreTable($link['child']),
+            ARRAY_FILTER_USE_BOTH
+        );
+        $keys = array_keys($links);
+        // Swapped, so a unique column stays unique. Twice: what a private chat is known by is a key to another table itself.
+        foreach ([...array_values($links), ...array_values($links)] as $link) {
             foreach ([[self::GONE, self::STAYS], [self::STAYS, self::GONE]] as [$one, $other]) {
-                $parent = FullWorkspaces::rowFor($this->pdo, $link['parent'], $other);
+                $parent = array_replace(FullWorkspaces::rowFor($this->pdo, $link['parent'], $other), $values[$other][$link['parent']] ?? []);
                 foreach ($link['pairs'] as $from => $to) {
                     $values[$one][$link['child']][$from] = $parent[$to];
                 }

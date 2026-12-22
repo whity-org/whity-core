@@ -859,6 +859,7 @@
         "inbox.source.opinions": "Opinions asked of you",
         "inbox.source.payments": "Payments to look at",
         "inbox.source.platforms": "Selling on platforms",
+        "inbox.source.privateReports": "Reported messages",
         "inbox.source.proposals": "Agents asking you",
         "inbox.source.stockCost": "Stock with no cost",
         "inbox.source.webhooks": "Paused webhooks",

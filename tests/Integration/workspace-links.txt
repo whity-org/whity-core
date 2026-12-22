@@ -266,7 +266,13 @@ plugin_actors.role_id -> roles CASCADE
 plugin_automation_runs.root_run_id -> plugin_automation_runs CASCADE
 plugin_core_grants.role_id -> roles CASCADE
 plugin_document_links.document_id -> documents CASCADE
+private_chat_kept_words.message_id -> messages CASCADE
 private_chat_people.conversation_id -> conversations CASCADE
+private_chat_report_lines.message_id -> messages CASCADE
+private_chat_report_lines.report_id -> private_chat_reports CASCADE
+private_chat_reports.conversation_id -> private_chats CASCADE
+private_chat_reports.message_id -> messages CASCADE
+private_chat_stopped.conversation_id -> private_chats CASCADE
 private_chats.chat_list_id -> chat_lists CASCADE
 private_chats.conversation_id -> conversations CASCADE
 promo_redemptions.contact_id -> contacts SET NULL

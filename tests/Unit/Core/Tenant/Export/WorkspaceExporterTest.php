@@ -133,6 +133,32 @@ final class WorkspaceExporterTest extends TestCase
         self::assertSame([], $files);
     }
 
+    /** Only how many messages there are. Not what was reported, and not the words or files of a message taken back, which stay 30 days (WHIT-1744). */
+    public function testNothingOfAPrivateChatIsInACopy(): void
+    {
+        $this->fill(self::OURS, [
+            'conversations' => ['kind' => 'private'],
+            'messages' => ['body_text' => 'WHAT WAS SAID', 'deleted_at' => '2026-12-20 10:00:00'],
+            'form_uploads' => ['submission_id' => null],
+            'document_sources' => ['scope' => 'personal'],
+        ] + self::READABLE);
+        $this->export();
+
+        foreach (array_keys($this->zip) as $path) {
+            self::assertStringNotContainsString('private_chat', $path);
+        }
+        $everything = implode("\n", $this->zip);
+        foreach (['WHAT WAS SAID', 'W9000001-private_chat', 'FILE of W9000001'] as $words) {
+            self::assertStringNotContainsString($words, $everything);
+        }
+        self::assertStringContainsString('- Messages in private chats: 1.', $this->zip['README.txt']);
+        foreach (['private_chat_kept_words', 'private_chat_reports', 'private_chat_report_lines'] as $table) {
+            $rows = $this->pdo->prepare("SELECT COUNT(*) FROM {$table} WHERE tenant_id = ?");
+            $rows->execute([self::OURS]);
+            self::assertSame(1, (int) $rows->fetchColumn(), $table);
+        }
+    }
+
     public function testPeopleAreNamedAndOnlyOursHaveAnAddress(): void
     {
         $this->fill(self::OURS, self::READABLE);
