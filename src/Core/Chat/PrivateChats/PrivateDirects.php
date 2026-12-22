@@ -216,7 +216,7 @@ final class PrivateDirects
     {
         $this->reach($tenantId, $me, $id);
         $line = $this->lines->written($tenantId, $id, $messageId);
-        if (!PrivateChatLines::canTakeBack($me, $line)) {
+        if (!PrivateChatLines::canChange($me, $line)) {
             throw new ChatException((int) ($line['author_profile_id'] ?? 0) === $me
                 ? 'A message can be deleted for everyone up to 2 days after it was sent.'
                 : 'You can only delete your own messages. You can report this one.', 403);
@@ -483,8 +483,9 @@ final class PrivateDirects
                     'role' => (string) ($meta['role'] ?? PrivateChatRule::PERSON),
                 ],
                 'mine' => $author === $me,
+                'can_edit' => $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
                 // A deleted announcement is no longer quoted.
-                'can_delete' => $line['deleted_at'] === null && PrivateChatLines::canTakeBack($me, $line),
+                'can_delete' => $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
                 'quote' => $line['deleted_at'] !== null || $quote === null || $quote['deleted_at'] !== null ? null : [
                     'id' => (int) $quote['id'],
                     'chat_id' => (int) $quote['conversation_id'],

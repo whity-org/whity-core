@@ -221554,6 +221554,10 @@
                     "mine": {
                         "type": "boolean"
                     },
+                    "can_edit": {
+                        "type": "boolean",
+                        "description": "Your own message, sent less than 2 days ago"
+                    },
                     "can_delete": {
                         "type": "boolean"
                     },
@@ -221592,6 +221596,7 @@
                     "body",
                     "author",
                     "mine",
+                    "can_edit",
                     "can_delete",
                     "files",
                     "edited_at",
@@ -222027,7 +222032,7 @@
                     },
                     "messages": {
                         "type": "array",
-                        "description": "The message and up to five before it, as they were. Empty once decided",
+                        "description": "The message and up to five before it, as they were. The message is there once for every wording it had in the last 30 days, in order. Empty once decided",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -222058,6 +222063,21 @@
                                 },
                                 "sent_at": {
                                     "type": "string"
+                                },
+                                "was": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "enum": [
+                                        "changed",
+                                        "taken_back",
+                                        "removed"
+                                    ],
+                                    "description": "An earlier wording of the reported message: before its author changed it, before they took it back, or before somebody else removed it. Null for words that still stood"
+                                },
+                                "until": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "When that happened"
                                 }
                             },
                             "required": [
@@ -222065,7 +222085,9 @@
                                 "author",
                                 "body",
                                 "files",
-                                "sent_at"
+                                "sent_at",
+                                "was",
+                                "until"
                             ]
                         }
                     }
@@ -222510,6 +222532,10 @@
                     "mine": {
                         "type": "boolean"
                     },
+                    "can_edit": {
+                        "type": "boolean",
+                        "description": "Your own message, sent less than 2 days ago"
+                    },
                     "can_delete": {
                         "type": "boolean"
                     },
@@ -222558,6 +222584,7 @@
                     "body",
                     "author",
                     "mine",
+                    "can_edit",
                     "can_delete",
                     "files",
                     "edited_at",
