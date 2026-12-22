@@ -93,13 +93,14 @@ class TenantManagementRbacTest extends TestCase
 
         $db = SchemaFromMigrations::make();
         $db->exec("INSERT INTO tenants (id, name, slug) VALUES (7, 'Orbit', 'orbit')");
-        $handler = new TenantsApiHandler($db, $this->createMock(HookManager::class));
+        $gate = FixedCodeGate::make($db);
+        $handler = new TenantsApiHandler($db, $this->createMock(HookManager::class), null, $gate);
         $handler->useDeletion(new WorkspaceDeletion(
             $db,
             new SettingsService(new GlobalSettingsRepository($db), new TenantSettingsRepository($db)),
             new QueueService(new JobRepository($db)),
             new HookManager(),
-        ), $gate = FixedCodeGate::make($db));
+        ));
         $gate->start(0, 1, GatedApproval::WORKSPACE_DELETION, 'operator-7');
 
         $request = new Request('DELETE', '/api/tenants/7', ['Authorization' => 'Bearer sys.token'], (string) json_encode(['code' => FixedCodeGate::CODE]));

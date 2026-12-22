@@ -2339,7 +2339,7 @@ $workspaceHandles = new \Whity\Core\Tenant\Handles(
     $auditLogger,
     $hookManager,
 );
-$tenantsHandler = new TenantsApiHandler($db->getPdo(), $hookManager, $workspaceHandles);
+$tenantsHandler = new TenantsApiHandler($db->getPdo(), $hookManager, $workspaceHandles, $gatedApproval);
 // Tenants are gated on PERMISSION SLUGS, not on the `admin` role name (#990),
 // for the reason the roles block above states: a role is a row a deployment may
 // rename or replace, a slug is a contract. `tenants:read/write/delete` have been
@@ -9699,7 +9699,7 @@ $workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
     // The installation's own storage, never the workspace's.
     new \Whity\Core\Tenant\Deletion\DeletedWorkspaces($defaultStorageDriver),
 );
-$tenantsHandler->useDeletion($workspaceDeletion, $gatedApproval);
+$tenantsHandler->useDeletion($workspaceDeletion);
 \Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
     $db->getPdo(),
     $brandedEmailSender,

@@ -57,9 +57,8 @@ class TenantsApiHandler
     private Handles $handles;
 
     private ?WorkspaceDeletion $deletion = null;
-    private ?GatedApproval $deletionGate = null;
 
-    public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null)
+    public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null, private readonly ?GatedApproval $deletionGate = null)
     {
         $this->db = $db;
         $this->hookManager = $hookManager;
@@ -67,10 +66,9 @@ class TenantsApiHandler
     }
 
     /** Set once the payment portal exists, far below this handler in public/index.php. */
-    public function useDeletion(WorkspaceDeletion $deletion, ?GatedApproval $gate = null): void
+    public function useDeletion(WorkspaceDeletion $deletion): void
     {
         $this->deletion = $deletion;
-        $this->deletionGate = $gate;
     }
 
     /**

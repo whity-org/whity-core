@@ -988,13 +988,13 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $hooks->method('dispatch')->willReturnArgument(1);
         $hooks->method('dispatchAsync');
 
-        $handler = new TenantsApiHandler($this->pdo, $hooks);
+        $handler = new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
         $handler->useDeletion(new WorkspaceDeletion(
             $this->pdo,
             new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
             new QueueService(new JobRepository($this->pdo)),
             $hooks,
-        ), FixedCodeGate::make($this->pdo));
+        ));
 
         return $handler;
     }
