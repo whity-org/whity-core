@@ -216,7 +216,7 @@ final class DocumentCollab
                LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
               WHERE m.tenant_id = :tenant_id AND m.status = 'active'
                 AND (" . SearchText::sqlFold('p.display_name') . " LIKE :pattern ESCAPE '\\'
-                     OR LOWER(COALESCE(m.contact_email, pe.email)) LIKE :pattern ESCAPE '\\')
+                     OR LOWER(COALESCE(m.contact_email, pe.email)) LIKE :pattern ESCAPE '\\')" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
               ORDER BY p.id DESC LIMIT " . max(1, min(500, $limit))
         );
         $stmt->execute([':tenant_id' => $tenantId, ':pattern' => $pattern]);

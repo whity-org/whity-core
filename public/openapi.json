@@ -139965,7 +139965,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists",
+                        "description": "Role name already exists, or a plugin keeps the role private",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -227438,6 +227438,12 @@
                     "builtIn": {
                         "type": "boolean"
                     },
+                    "private": {
+                        "type": "boolean"
+                    },
+                    "privateLocked": {
+                        "type": "boolean"
+                    },
                     "manageable": {
                         "type": "boolean"
                     },
@@ -227530,6 +227536,10 @@
                         "type": "string",
                         "maxLength": 10000,
                         "description": "What the role is for."
+                    },
+                    "private": {
+                        "type": "boolean",
+                        "description": "Leave people who hold only private roles out of the lists connected AI apps read."
                     },
                     "permissions": {
                         "type": "array",
@@ -227808,6 +227818,10 @@
                         "type": "string",
                         "maxLength": 10000,
                         "description": "New description."
+                    },
+                    "private": {
+                        "type": "boolean",
+                        "description": "Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private."
                     },
                     "permissions": {
                         "type": "array",

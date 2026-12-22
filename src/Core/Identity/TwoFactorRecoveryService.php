@@ -241,7 +241,7 @@ final class TwoFactorRecoveryService
              JOIN profiles p ON p.id = tfr.profile_id
              LEFT JOIN profiles fa ON fa.id = tfr.first_approver_profile_id
              LEFT JOIN profile_emails pe ON pe.profile_id = tfr.profile_id AND pe.is_primary = TRUE
-             WHERE tfr.status = '" . self::STATUS_PENDING . "' AND tfr.expires_at > :now
+             WHERE tfr.status = '" . self::STATUS_PENDING . "' AND tfr.expires_at > :now" . \Whity\Core\Privacy\PrivatePeople::leaveOut('tfr.profile_id', null) . "
              ORDER BY tfr.created_at ASC, tfr.id ASC
              LIMIT :limit OFFSET :offset"
         );
@@ -310,7 +310,7 @@ final class TwoFactorRecoveryService
             "SELECT COUNT(DISTINCT tfr.id)
              FROM two_factor_recovery_requests tfr
              " . $this->scopeJoin($tenantId, 'tfr.profile_id') . "
-             WHERE tfr.status = '" . self::STATUS_PENDING . "' AND tfr.expires_at > :now"
+             WHERE tfr.status = '" . self::STATUS_PENDING . "' AND tfr.expires_at > :now" . \Whity\Core\Privacy\PrivatePeople::leaveOut('tfr.profile_id', null)
         );
         $stmt->execute($this->scopeParams($tenantId) + [':now' => gmdate('Y-m-d H:i:s')]);
 
