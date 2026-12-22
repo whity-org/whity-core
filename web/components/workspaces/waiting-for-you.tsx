@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@whity/ui/card';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { roleLabel } from '@whity/features/roles/role-label';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 
 export function WaitingForYou({
@@ -28,12 +28,16 @@ export function WaitingForYou({
 }: Pick<MyWorkspaces, 'offers' | 'invitations'> & { onAnswered: () => void }) {
   const t = useTranslation('common');
   const dates = useDateDisplay();
+  const language = useLanguageCode();
   const { sessionChanged } = useAuth();
   const { addToast } = useToast();
   const [busy, setBusy] = useState<number | null>(null);
   const [declining, setDeclining] = useState<WaitingInvitation | null>(null);
 
   if (offers.length + invitations.length === 0) return null;
+
+  const named = (waiting: { workspace_name: string; workspace_names?: Record<string, string> }): string =>
+    (language ? waiting.workspace_names?.[language] : undefined) ?? waiting.workspace_name;
 
   const until = (expiresAt: string): string | null => {
     const date = dates.date(expiresAt);
@@ -65,9 +69,9 @@ export function WaitingForYou({
       } else {
         addToast(
           accept
-            ? t('myWorkspaces.invitation.joined', 'You joined {workspace}.', { workspace: invitation.workspace_name })
+            ? t('myWorkspaces.invitation.joined', 'You joined {workspace}.', { workspace: named(invitation) })
             : t('myWorkspaces.invitation.declined', 'You declined the invitation to {workspace}.', {
-                workspace: invitation.workspace_name,
+                workspace: named(invitation),
               }),
           'success',
         );
@@ -86,7 +90,7 @@ export function WaitingForYou({
   const invitedBy = (invitation: WaitingInvitation): string => {
     const values = {
       name: invitation.inviter_name ?? '',
-      workspace: invitation.workspace_name,
+      workspace: named(invitation),
       role: invitation.role_name === null ? '' : roleLabel(invitation.role_name),
     };
     const asRole = invitation.kind !== 'customer' && invitation.role_name !== null;
@@ -109,17 +113,17 @@ export function WaitingForYou({
         <ul className="divide-y divide-border">
           {offers.map((offer) => (
             <li key={`offer-${offer.id}`} className="flex min-h-12 flex-wrap items-center gap-3 py-3">
-              <TenantLogo name={offer.workspace_name} size={32} showName={false} />
+              <TenantLogo name={named(offer)} size={32} showName={false} />
               <div className="min-w-0 flex-1 basis-48">
                 <p className="font-medium text-foreground">
                   {offer.kind === 'transfer'
                     ? t('myWorkspaces.offer.transfer', '{name} wants to hand over {workspace} to you', {
                         name: offer.from.name,
-                        workspace: offer.workspace_name,
+                        workspace: named(offer),
                       })
                     : t('myWorkspaces.offer.coOwner', '{name} wants you as a co-owner of {workspace}', {
                         name: offer.from.name,
-                        workspace: offer.workspace_name,
+                        workspace: named(offer),
                       })}
                 </p>
                 <p className="text-sm text-muted-foreground">{until(offer.expires_at)}</p>
@@ -131,7 +135,7 @@ export function WaitingForYou({
           ))}
           {invitations.map((invitation) => (
             <li key={`invitation-${invitation.id}`} className="flex min-h-12 flex-wrap items-center gap-3 py-3">
-              <TenantLogo name={invitation.workspace_name} size={32} showName={false} />
+              <TenantLogo name={named(invitation)} size={32} showName={false} />
               <div className="min-w-0 flex-1 basis-48">
                 <p className="font-medium text-foreground">{invitedBy(invitation)}</p>
                 <p className="text-sm break-words text-muted-foreground">
@@ -161,7 +165,7 @@ export function WaitingForYou({
         open={declining !== null}
         onOpenChange={(open) => !open && setDeclining(null)}
         title={t('myWorkspaces.invitation.declineTitle', 'Decline the invitation to {workspace}?', {
-          workspace: declining?.workspace_name ?? '',
+          workspace: declining ? named(declining) : '',
         })}
         description={t(
           'myWorkspaces.invitation.declineText',

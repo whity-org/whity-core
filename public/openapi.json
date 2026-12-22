@@ -212360,6 +212360,13 @@
                     "workspace_name": {
                         "type": "string"
                     },
+                    "workspace_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "In My workspaces: the name in the other languages it has."
+                    },
                     "kind": {
                         "type": "string",
                         "enum": [
@@ -238658,6 +238665,13 @@
                     },
                     "workspace_name": {
                         "type": "string"
+                    },
+                    "workspace_names": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "In My workspaces: the name in the other languages it has."
                     },
                     "email": {
                         "type": "string",

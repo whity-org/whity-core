@@ -37241,6 +37241,10 @@ export interface components {
             id: number;
             tenant_id: number;
             workspace_name: string;
+            /** @description In My workspaces: the name in the other languages it has. */
+            workspace_names?: {
+                [key: string]: string;
+            };
             /** @enum {string} */
             kind: "transfer" | "co_owner";
             from: {
@@ -44956,6 +44960,10 @@ export interface components {
             id: number;
             tenant_id: number;
             workspace_name: string;
+            /** @description In My workspaces: the name in the other languages it has. */
+            workspace_names?: {
+                [key: string]: string;
+            };
             /** @description The confirmed address of yours it was sent to. */
             email: string;
             role_name: string | null;

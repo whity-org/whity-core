@@ -130,7 +130,7 @@ function WorkspacePage({
 
       {/* What it is to me, for everyone; owners get the forms below as well. */}
       <Card>
-        <CardContent className="pt-6">
+        <CardContent>
           <dl className="grid gap-4 text-sm sm:grid-cols-2" data-testid="my-workspace-facts">
             <Fact label={t('myWorkspaces.handle.label', 'Handle')}>
               <Handle handle={workspace.handle} />
