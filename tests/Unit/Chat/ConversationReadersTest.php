@@ -105,6 +105,9 @@ final class ConversationReadersTest extends TestCase
         'ConversationRepository::count' => 1,
         'ConversationRepository::filters' => 1,
         'ConversationRepository::list' => 1,
+        // What an export of the workspace leaves out: every conversation but customers' and public team channels. A private chat is never one of those.
+        'WorkspaceData::PRIVATE_ROWS' => 1,
+        'WorkspaceData::privateRowSql' => 1,
         // Its OPEN_CONVERSATIONS names the kind customer; only those are assigned to somebody.
         'WorkspaceLeaving::openConversations' => 1,
         'WorkspaceLeaving::unassignConversations' => 1,
