@@ -9,6 +9,7 @@ import { m } from './messages.js';
 import { create } from './commands/new.js';
 import { check } from './commands/check.js';
 import { dev } from './commands/dev.js';
+import { skin } from './commands/skin.js';
 import { install } from './commands/install.js';
 import { update } from './commands/update.js';
 
@@ -28,6 +29,9 @@ const OPTIONS = {
   core: { type: 'string' },
   whity: { type: 'string' },
   record: { type: 'string' },
+  colour: { type: 'string' },
+  logo: { type: 'string' },
+  feel: { type: 'string' },
   save: { type: 'boolean', default: false },
   stop: { type: 'boolean', default: false },
   reset: { type: 'boolean', default: false },
@@ -78,7 +82,7 @@ async function run(argv, deps) {
   }
   if (command === 'new') {
     if (!version) throw new CliError(m.nameNeeded(), 2);
-    await create({ name: [version, ...extra].join(' '), dir: values.dir, version: values.whity, record: values.record }, deps);
+    await create({ name: [version, ...extra].join(' '), dir: values.dir, version: values.whity, record: values.record, core: values.core }, deps);
     return 0;
   }
   if (command === 'dev') {
@@ -89,6 +93,11 @@ async function run(argv, deps) {
   if (command === 'check') {
     if (version) throw new CliError(m.unexpectedArgument(version), 2);
     await check({ ...values, dir: resolve(values.dir ?? '.') }, deps);
+    return 0;
+  }
+  if (command === 'skin') {
+    if (!['make', 'check', 'preview', 'build', 'words'].includes(version)) throw new CliError(m.skinActions(), 2);
+    await skin({ ...values, action: version, args: extra, dir: resolve(values.dir ?? '.') }, deps);
     return 0;
   }
   if (command !== 'install' && command !== 'update') {

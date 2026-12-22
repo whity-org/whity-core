@@ -8,6 +8,7 @@
  *     changed silently, and the brand colour itself is never changed.
  */
 import { compileSkin, type ResolvedSkin } from '#skin/compile';
+import { MENU_IDS } from '#skin/names.generated';
 import { SKIN_SCHEMA } from '#skin/schema.generated';
 import { ARABIC_FACES, LATIN_FACES, type Skin, type SkinFont } from '#skin/types';
 import type { Adjustment, Mode } from '#skin/theme';
@@ -41,6 +42,11 @@ export interface ValidateOptions {
   hasAsset?: (path: string) => boolean;
   /** The skin named by `extends`, already loaded. */
   base?: Skin;
+  /**
+   * Whity's texts by their key, such as `admin:contacts.title`, to find keys in
+   * `words` that nothing uses (SDK 1.242). Only the domains given are checked.
+   */
+  texts?: Readonly<Record<string, string>>;
 }
 
 type Schema = Record<string, any>;
@@ -166,6 +172,23 @@ function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): voi
 
   if (options.hasAsset) {
     for (const [path, file] of assetsOf(skin)) if (!options.hasAsset(file)) add('error', 'asset-missing', path, `${file} isn't in the skin's folder.`, 'Add the file or correct the path.');
+  }
+  (skin.shell?.menus ?? []).forEach((menu, i) =>
+    menu.items.forEach(({ id }, j) => {
+      if (id.startsWith('plugin-') || (MENU_IDS as readonly string[]).includes(id)) return;
+      const near = closest(id, MENU_IDS);
+      add('warning', 'unknown-menu-id', `shell.menus[${i}].items[${j}].id`, `Whity has no menu entry "${id}", so it won't show.`, `${near ? `Did you mean "${near}"? ` : ''}A plugin's own screen is plugin-<its feature id>.`);
+    })
+  );
+  if (options.texts) {
+    const known = Object.keys(options.texts);
+    const domains = new Set(known.map((key) => key.split(':')[0]));
+    for (const key of Object.keys(skin.words?.strings ?? {})) {
+      const domain = key.split(':')[0];
+      if (!domains.has(domain) || options.texts[key] !== undefined) continue;
+      const near = closest(key, known.filter((k) => k.startsWith(`${domain}:`)));
+      add('warning', 'unknown-text', `words.strings.${key}`, `This Whity has no text "${key}", so these words won't show.`, near ? `Did you mean "${near}"?` : 'Find the key by its words with: whity skin words "<the words>"');
+    }
   }
   walkBilingual(skin, '', (path) => add('warning', 'no-arabic', path, `${path} has no Arabic.`, 'Add `ar`. Until then Arabic readers see the English.'));
   if (skin.signIn?.layout === 'cover' && !(skin.signIn.artwork ?? options.base?.signIn?.artwork)) add('warning', 'no-artwork', 'signIn.artwork', 'The cover sign-in has no artwork, so it shows a plain brand colour.', 'Add `signIn.artwork`.');
