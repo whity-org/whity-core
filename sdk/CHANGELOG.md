@@ -6,6 +6,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.242
+
+SKIN NAMES (WHIT-1738): a skin's check now knows what it names in Whity. `MENU_IDS` and the type `MenuId` list Whity's own menu entries, the skin schema offers them while you type, and `validateSkin` warns about an entry that doesn't exist and suggests the nearest one. A plugin's screen is `plugin-<feature id>`. With the new option `texts` (key to words) it also warns about a key in `words` that no text has. The `whity` command does all of this without installing anything: `whity skin make`, `check`, `preview`, `build` and `words`.
+
+Purely additive: one list, one type and one option. An unknown id or key stays a warning, so every skin that was accepted still is.
 ## 1.241
 
 PRIVATE ROLES (WHIT-1735): a plugin can say that the people who hold one of its roles are private, such as the learners of a school. `'private' => true` in `getRoles()`, or `"private": true` on a role in `plugin.json`. Core's lists of people, searches and pickers leave somebody out for a connected AI app when all their active roles in the workspace are private. People in Whity and API keys see the lists as before, and headcounts still count everybody. The mark is stored with the role, so it stays when the plugin is disabled, and an administrator can't remove it. The plugin still decides what its own routes and tools answer (`Mcp\CallingApp`).

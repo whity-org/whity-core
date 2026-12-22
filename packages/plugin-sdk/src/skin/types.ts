@@ -8,6 +8,8 @@
  * SDK minors and three months, keeps compiling, and `validateSkin` says what
  * to use instead.
  */
+import type { MENU_IDS } from '#skin/names.generated';
+
 export type Hex = `#${string}`;
 export interface Bilingual {
   en: string;
@@ -119,11 +121,14 @@ export interface SkinFont {
 /** `skin:<id>` for one of the skin's own fonts, or a face Whity already hosts. */
 export type FaceRef = `skin:${string}` | OneOf<typeof LATIN_FACES> | OneOf<typeof ARABIC_FACES>;
 
+/** One of Whity's menu entries, or `plugin-<feature id>` for a plugin's screen (SDK 1.242). */
+export type MenuId = (typeof MENU_IDS)[number] | `plugin-${string}`;
+
 export interface SkinMenu {
   /** Role names this menu is for, or `*` for everyone else. */
   roles: readonly string[];
   /** Menu entries by navigation id, in order, with the brand's own words. */
-  items: readonly { id: string; label?: Bilingual }[];
+  items: readonly { id: MenuId | (string & {}); label?: Bilingual }[];
   /** What happens to entries not listed. Hiding is tidiness, never security. */
   rest?: 'after' | 'more';
 }

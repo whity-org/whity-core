@@ -6236,7 +6236,7 @@
         "roles.record.permissions.heading": "What this role can do",
         "roles.record.permissions.intro": "Each person with this role can do what is ticked.",
         "roles.record.permissions.readOnly.permission": "You may see what this role grants, but not change it.",
-        "roles.record.private.hint": "Connected AI apps don't see people who hold only private roles in lists or searches. Numbers still count them.",
+        "roles.record.private.hint": "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.",
         "roles.record.private.label": "Keep these people private",
         "roles.record.private.locked": "The plugin that made this role keeps it private.",
         "roles.record.readOnly.systemRole": "This is a global base role. Only the system tenant can change it.",

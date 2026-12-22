@@ -37,7 +37,7 @@ function surfaces(resolved: ResolvedSkin, ar: boolean, dark: boolean): string {
   const say = (text: Bilingual | null) => escape((ar ? text?.ar : undefined) ?? text?.en ?? '');
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const brand = say(payload.brand.name ?? payload.name);
-  const logo = payload.brand.logo ? `<img src="${escape(payload.brand.logo.light)}" alt="${brand}" height="32">` : `<span data-slot="skin-wordmark" style="font:600 28px/1.2 var(--font-heading)">${brand}</span>`;
+  const logo = payload.brand.logo ? `<img src="${escape(payload.brand.logo.light)}" alt="${brand}" height="32">` : `<span data-slot="skin-wordmark" style="font:600 28px/1.2 var(--font-heading,var(--font-sans,system-ui))">${brand}</span>`;
   const menu = payload.shell.menus.at(-1)?.items.flatMap((item) => (item.label ? [say(item.label)] : [])) ?? [];
   const items = menu.length > 0 ? menu : [t('Home', 'الرئيسية'), t('Contacts', 'جهات الاتصال'), t('Calendar', 'التقويم')];
   const link = (slot: string) => items.map((label, i) => `<a data-slot="${slot}"${i === 0 ? ' aria-current="page"' : ''}>${label}</a>`).join('');

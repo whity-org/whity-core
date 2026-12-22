@@ -9,8 +9,9 @@ use {{plugin}}\Migrations\Create{{Records}}Table;
 use {{plugin}}\Migrations\Grant{{Records}}ToAdmin;
 use Whity\Sdk\Context\Service;
 use Whity\Sdk\Contribute\PluginCapabilitiesInterface;
-use Whity\Sdk\Contribute\PluginThemesInterface;
-use Whity\Sdk\Database\WorkspaceTables;
+{{#skins}}use Whity\Sdk\Contribute\PluginSkinsInterface;
+{{/skins}}{{^skins}}use Whity\Sdk\Contribute\PluginThemesInterface;
+{{/skins}}use Whity\Sdk\Database\WorkspaceTables;
 use Whity\Sdk\PluginContext;
 use Whity\Sdk\PluginFrontendInterface;
 use Whity\Sdk\PluginInterface;
@@ -21,7 +22,7 @@ final class {{plugin}}Plugin implements
     PluginRequirementsInterface,
     PluginCapabilitiesInterface,
     PluginFrontendInterface,
-    PluginThemesInterface
+    {{#skins}}PluginSkinsInterface{{/skins}}{{^skins}}PluginThemesInterface{{/skins}}
 {
     public function getName(): string
     {
@@ -111,11 +112,16 @@ final class {{plugin}}Plugin implements
         ]];
     }
 
-    public function getThemes(): array
+{{#skins}}    /** The product's brand: a folder with skin.json and its files. product.json names it. */
+    public function getSkins(): array
+    {
+        return [__DIR__ . '/skin'];
+    }
+{{/skins}}{{^skins}}    public function getThemes(): array
     {
         return [json_decode((string) file_get_contents(__DIR__ . '/themes/brand.json'), true)];
     }
-
+{{/skins}}
     public function getHooks(): array
     {
         return [];

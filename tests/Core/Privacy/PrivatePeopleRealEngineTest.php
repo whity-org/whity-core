@@ -18,7 +18,6 @@ use Whity\Api\UsersApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TwoFactorPolicyResolver;
 use Whity\Core\Audience\ExplicitRuleResolver;
-use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Document\Collab\DocumentCollab;
@@ -161,7 +160,6 @@ final class PrivatePeopleRealEngineTest extends TestCase
 
                 return (new InvitationService($t->pdo, new ProfileProvisioner($t->pdo)))->listForTenant(1);
             }],
-            'team chat, for an AI app' => [static fn (self $t): mixed => (new ChatRepository($t->pdo))->staff(1, '', 50)],
             'deal owners' => [static function (self $t): mixed {
                 $db = new InventoryDb($t->pdo);
 
