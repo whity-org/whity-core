@@ -193,10 +193,8 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 
 ### 4.6 Backups
 
-- The page and the last email say "Backups may still hold a copy" and name no number. Checked on 22 December 2026:
-  - Whity Cloud's nightly copies are gone within 36 days of the deletion.
-  - Copies made there by hand before a release have no end yet, so a deleted workspace's data stays in them.
-  - On self-hosted servers the operator's own backup rules apply.
+- On app.whity.dev, backups can hold a deleted workspace's data for up to 36 days after it is deleted. On a self-hosted server, the operator's own backup rules apply. (Owner, 22 December 2026.)
+- The page and the last email say "Backups may still hold a copy" and name no number yet.
 - **After a restore** the deleted workspace is back. The purge therefore also writes each deleted id and date to a small file in the installation's storage, outside the database. The restore guide gets a step, `whity-cli workspace:purge --again`, that deletes them again before the site opens. It works from the list, and only for ids on it.
 
 ### 4.7 How we know it is complete and touched nothing else
