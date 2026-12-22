@@ -15,6 +15,7 @@ use Whity\Core\Group\GroupResolver;
 use Whity\Core\Group\UserGroupPresenter;
 use Whity\Core\Group\UserGroupRepository;
 use Whity\Core\Ou\PrimaryMembershipOu;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -527,6 +528,12 @@ final class UserGroupsApiHandler
             );
         } catch (GroupRejectedException $e) {
             return Response::error($e->clientMessage, 422);
+        }
+
+        // The count is a fact about the rule; the people in the sample are not (WHIT-1735).
+        $hidden = PrivatePeople::hiddenAmong($this->db, array_map(static fn (ResolvedRecipient $r): int => $r->profileId, $preview->sample), $tenantId);
+        if ($hidden !== []) {
+            $preview = $preview->withoutPeople($hidden);
         }
 
         return Response::json([

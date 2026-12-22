@@ -8,6 +8,7 @@ use HelloWorld\HelloWorldPlugin;
 use PHPUnit\Framework\TestCase;
 use Whity\Sdk\Manifest\InvalidManifestException;
 use Whity\Sdk\Manifest\ManifestPlugin;
+use Whity\Sdk\Manifest\ManifestValidator;
 use Whity\Sdk\Manifest\PluginManifest;
 
 require_once dirname(__DIR__, 3) . '/plugins/HelloWorld/HelloWorldPlugin.php';
@@ -97,6 +98,20 @@ final class ManifestPluginTest extends TestCase
         self::assertSame(['cake_orders' => 'tenant', 'cake_order_lines' => 'tenant'], $plugin->getOwnedTables());
         self::assertSame('cake_orders', $plugin->getDataTypes()['order']['table']);
         self::assertSame(['description' => 'Shop manager', 'parent' => 'baker'], $plugin->getRoles()['shop_manager']);
+    }
+
+    public function testARoleCanBePrivate(): void
+    {
+        $manifest = ManifestValidatorTest::bakeryManifest();
+        $manifest['roles']['baker']['private'] = true;
+
+        $roles = PluginManifest::fromArray($manifest)->roles();
+
+        self::assertTrue($roles['baker']['private'] ?? null);
+        self::assertArrayNotHasKey('private', $roles['shop_manager']);
+
+        $manifest['roles']['baker']['private'] = 'yes';
+        self::assertContains('roles.baker.private: must be true or false', ManifestValidator::validate($manifest)['errors']);
     }
 
     public function testJsonDeclaresNoBehaviour(): void

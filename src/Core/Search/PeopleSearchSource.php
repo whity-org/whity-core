@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Search;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Text\SearchText;
 
@@ -39,7 +40,7 @@ final class PeopleSearchSource implements SearchSource
                   FROM memberships m
                   JOIN profiles p ON p.id = m.profile_id
                   LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
-                 WHERE m.tenant_id = :tenant_id AND m.is_primary AND m.status = \'active\'
+                 WHERE m.tenant_id = :tenant_id AND m.is_primary AND m.status = \'active\'' . PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . '
                    AND (' . SearchText::sqlFold('p.display_name') . " LIKE :pattern ESCAPE '\\'
                         OR LOWER(COALESCE(m.contact_email, pe.email)) LIKE :pattern ESCAPE '\\')
                  ORDER BY p.id DESC LIMIT :limit";

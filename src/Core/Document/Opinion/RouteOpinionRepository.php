@@ -301,7 +301,7 @@ final class RouteOpinionRepository
         $stmt = $this->db->prepare(
             'SELECT p.id, p.display_name FROM memberships m
                JOIN profiles p ON p.id = m.profile_id
-              WHERE m.tenant_id = :tenant_id AND m.role_id = :role_id AND m.status = :active
+              WHERE m.tenant_id = :tenant_id AND m.role_id = :role_id AND m.status = :active' . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . '
               ORDER BY p.display_name ASC, p.id ASC'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':role_id' => $roleId, ':active' => 'active']);

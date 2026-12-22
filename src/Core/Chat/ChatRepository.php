@@ -1036,7 +1036,7 @@ final class ChatRepository
     {
         $sql = "SELECT p.id, p.display_name FROM profiles p
                  WHERE EXISTS (SELECT 1 FROM memberships ms
-                                WHERE ms.profile_id = p.id AND ms.tenant_id = :tid AND ms.kind = 'member' AND ms.status = 'active')";
+                                WHERE ms.profile_id = p.id AND ms.tenant_id = :tid AND ms.kind = 'member' AND ms.status = 'active'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('ms.profile_id', 'ms.tenant_id') . ')';
         $params = [':tid' => $tenantId];
         if ($q !== '') {
             $sql .= ' AND LOWER(p.display_name) LIKE :q';
