@@ -300,6 +300,15 @@ final class CoreJobs
             $chatListCopy = static fn (): \Whity\Core\Chat\Lists\ChatListCopy => new \Whity\Core\Chat\Lists\ChatListCopy($pdo, \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class));
             $registry->register(\Whity\Core\Chat\Lists\ChatListRefreshJob::NAME, new \Whity\Core\Chat\Lists\ChatListRefreshJob($chatListCopy), false);
             $registry->register(\Whity\Core\Chat\Lists\ChatListsCheckJob::NAME, new \Whity\Core\Chat\Lists\ChatListsCheckJob($chatListCopy, $calendarQueue), false);
+            // WHIT-1744: earlier words of private chats, kept 30 days. Internal: the scheduler queues it daily.
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob(
+                static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatLines => new \Whity\Core\Chat\PrivateChats\PrivateChatLines(
+                    $pdo,
+                    new \Whity\Core\Chat\ChatRepository($pdo),
+                    new \Whity\Core\Chat\ChatAttachments($pdo, \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal($calendarSettings, $_ENV, getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage', $calendarLogger)),
+                ),
+                $calendarLogger,
+            ), false);
             // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
             $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
                 static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings, $chatLinks): \Whity\Core\Chat\ChatLater {
