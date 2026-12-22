@@ -221,7 +221,7 @@ final class PrivateChatLines
     {
         $gone = 0;
         do {
-            // @tenant-guard-ignore: kept 30 days everywhere; this picks by age alone, and each row is deleted in its own workspace
+            // Kept 30 days everywhere, so this picks by age alone, and each row is deleted in its own workspace.
             $stmt = $this->db->prepare(
                 'SELECT w.id, w.tenant_id, w.message_id, w.was FROM private_chat_kept_words w
                   WHERE w.gone_at <= :since AND NOT EXISTS (SELECT 1 FROM private_chat_report_lines h WHERE h.tenant_id = w.tenant_id AND h.message_id = w.message_id)
