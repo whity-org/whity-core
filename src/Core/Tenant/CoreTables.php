@@ -423,6 +423,7 @@ final class CoreTables
         'private_chat_reports' => '472_add_private_chat_safety.php',
         'private_chat_report_lines' => '472_add_private_chat_safety.php',
         'private_chat_kept_words' => '472_add_private_chat_safety.php',
+        'chat_list_invites' => '475_add_chat_list_invites.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).

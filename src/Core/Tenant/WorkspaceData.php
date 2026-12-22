@@ -40,6 +40,9 @@ final class WorkspaceData
         "Core's copy of what a plugin holds; the plugin exports its own." => [
             'chat_list_people', 'chat_lists',
         ],
+        "Invitations to a plugin's list that waited or went out: a hash of each address. The invitations themselves are exported." => [
+            'chat_list_invites',
+        ],
         'Counters Whity keeps to run the service.' => [
             'api_key_usage_daily', 'document_qr_scans', 'feed_usage_daily', 'tenant_monthly_customers', 'tenant_storage_usage',
             'usage_ledger',

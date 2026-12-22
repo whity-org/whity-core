@@ -301,6 +301,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en',
             'customer_area.how_to_pay_ar',
             'private_chats.outside_contact',
+            'private_chats.invitations_per_day',
             'customer_area.hidden_screens',
             'desktop.module_defaults',
             // WHIT-1607: whether phone pushes say what they are about.
@@ -615,6 +616,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en' => '',
             'customer_area.how_to_pay_ar' => '',
             'private_chats.outside_contact' => '',
+            'private_chats.invitations_per_day' => '1000',
             'customer_area.hidden_screens' => '[]',
             'desktop.module_defaults' => '{}',
             'notifications.push_show_content' => 'true',

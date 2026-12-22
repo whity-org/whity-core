@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.244.0",
+    "sdk_version": "1.246.0",
     "core_version": "0.2.40",
     "updated": "2026-12-22",
     "ratings": {
@@ -1253,6 +1253,10 @@
                 {
                     "what": "Lists for private chats: Contribute\\PluginChatListsInterface says who is on a class or a course, Chat\\ChatLists::changed() that one changed; core keeps a copy and decides who may chat; Testing\\FakeChatLists",
                     "since": "1.243"
+                },
+                {
+                    "what": "Chat\\ChatListInviteSource: the people on a list and how to reach them, so its managers can invite those with no account; membership.customer_joined says who joined",
+                    "since": "1.246"
                 }
             ],
             "missing": [

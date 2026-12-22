@@ -96,6 +96,15 @@ final class InvitationService
     /** Most bytes of plugin annotations kept on one customer invitation (#1872). */
     public const MAX_ANNOTATIONS_BYTES = 4096;
 
+    /** {@see self::whyNot()}: what became of a link that no longer works. */
+    public const LINK_UNKNOWN = 'invitation_unknown';
+    public const LINK_USED = 'invitation_used';
+    public const LINK_EXPIRED = 'invitation_expired';
+    public const LINK_REPLACED = 'invitation_replaced';
+    public const LINK_WITHDRAWN = 'invitation_withdrawn';
+    /** The link is good and the workspace no longer lets it in. */
+    public const LINK_CLOSED = 'invitation_closed';
+
     /** {@see self::accept()} outcomes. */
     public const ACCEPT_INVALID = 'invalid';
     public const ACCEPT_PASSWORD_REQUIRED = 'password_required';
@@ -396,6 +405,122 @@ final class InvitationService
     }
 
     /**
+     * Invite somebody a plugin's list names to a customer's account (WHIT-1749,
+     * design section 51 §11). The caller has checked the workspace's switch, the
+     * manager, the limits and the role. This never replaces an invitation
+     * somebody else sent, and invites nobody who belongs here in any way.
+     *
+     * @param array<string, mixed> $annotations handed back when it is accepted
+     * @return array{result: string, id: int, token: string} `created` or `not_sent`
+     */
+    public function inviteFromList(int $tenantId, int $listId, string $email, int $roleId, int $inviterProfileId, array $annotations, int $ttlDays): array
+    {
+        $email = EmailAddress::normalise($email);
+        $notSent = ['result' => self::INVITE_NOT_SENT, 'id' => 0, 'token' => ''];
+        $profileId = $this->profileIdForEmail($email);
+        if (($profileId !== null && in_array(true, $this->membershipStatuses($profileId, $tenantId), true)) || $this->wasTurnedAway($tenantId, $email)) {
+            return $notSent;
+        }
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            // This list's own earlier one, or another list's that ran out.
+            $this->db->prepare(
+                'UPDATE invitations SET status = :superseded, updated_at = NOW()
+                  WHERE tenant_id = :tenant_id AND LOWER(email) = :email AND status = :pending AND chat_list_id IS NOT NULL
+                    AND (chat_list_id = :list OR expires_at <= :now)'
+            )->execute([
+                ':superseded' => self::STATUS_SUPERSEDED,
+                ':tenant_id' => $tenantId,
+                ':email' => $email,
+                ':pending' => self::STATUS_PENDING,
+                ':list' => $listId,
+                ':now' => gmdate('Y-m-d H:i:s'),
+            ]);
+            $rawToken = PublicToken::make(self::TOKEN_BYTES);
+            $stmt = $this->db->prepare('SELECT 1 FROM invitations WHERE tenant_id = :tenant_id AND LOWER(email) = :email AND status = :pending LIMIT 1');
+            $stmt->execute([':tenant_id' => $tenantId, ':email' => $email, ':pending' => self::STATUS_PENDING]);
+            if ($stmt->fetchColumn() !== false) {
+                // An administrator's, a customer's or another list's: it stays, and one is enough.
+                if ($ownTx) {
+                    $this->db->rollBack();
+                }
+
+                return $notSent;
+            }
+            $stmt = $this->db->prepare(
+                'INSERT INTO invitations
+                     (tenant_id, email, role_id, ou_id, token_hash, status, invited_by, kind, annotations, chat_list_id, expires_at, created_at, updated_at)
+                 VALUES (:tenant_id, :email, :role_id, NULL, :hash, :status, :invited_by, :kind, :annotations, :list, :expires_at, NOW(), NOW())
+                 ON CONFLICT DO NOTHING RETURNING id'
+            );
+            $stmt->execute([
+                ':tenant_id' => $tenantId,
+                ':email' => $email,
+                ':role_id' => $roleId,
+                ':hash' => PublicToken::hash($rawToken),
+                ':status' => self::STATUS_PENDING,
+                ':invited_by' => $inviterProfileId,
+                ':kind' => self::KIND_CUSTOMER,
+                ':annotations' => json_encode($annotations, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                ':list' => $listId,
+                ':expires_at' => gmdate('Y-m-d H:i:s', time() + $this->clampTtlDays($ttlDays) * 86400),
+            ]);
+            $id = $stmt->fetchColumn();
+            $stmt->closeCursor();
+            if ($ownTx) {
+                $this->db->commit();
+            }
+
+            return $id === false ? $notSent : ['result' => self::INVITE_CREATED, 'id' => (int) $id, 'token' => $rawToken];
+        } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** The email of a list's invitation didn't go: nobody has its link, so it stands for nothing. */
+    public function neverSent(int $invitationId, int $tenantId): void
+    {
+        $this->db->prepare(
+            'UPDATE invitations SET status = :superseded, updated_at = NOW()
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :pending AND chat_list_id IS NOT NULL'
+        )->execute([':superseded' => self::STATUS_SUPERSEDED, ':id' => $invitationId, ':tenant_id' => $tenantId, ':pending' => self::STATUS_PENDING]);
+    }
+
+    /**
+     * What became of a link that doesn't work, for the person who holds it.
+     *
+     * Safe to say plainly: the token is 256 random bits that were mailed to one
+     * address, so nobody finds one by trying. One that was never sent is
+     * unknown, and says no more than that.
+     *
+     * @return self::LINK_*
+     */
+    public function whyNot(string $rawToken): string
+    {
+        // @tenant-guard-ignore: reached from the PUBLIC accept page like findLiveByToken(): the 256-bit token is the authority, and only what became of it comes out
+        $stmt = $this->db->prepare('SELECT status, expires_at FROM invitations WHERE token_hash = :hash LIMIT 1');
+        $stmt->execute([':hash' => PublicToken::hash($rawToken)]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($rawToken === '' || $row === false) {
+            return self::LINK_UNKNOWN;
+        }
+
+        return match ((string) $row['status']) {
+            self::STATUS_ACCEPTED => self::LINK_USED,
+            self::STATUS_SUPERSEDED => self::LINK_REPLACED,
+            self::STATUS_REVOKED, self::STATUS_DECLINED => self::LINK_WITHDRAWN,
+            self::STATUS_PENDING => (string) $row['expires_at'] <= gmdate('Y-m-d H:i:s') ? self::LINK_EXPIRED : self::LINK_CLOSED,
+            default => self::LINK_UNKNOWN,
+        };
+    }
+
+    /**
      * The invitations one customer sent here, newest first: only what they
      * typed and what became of it.
      *
@@ -480,8 +605,9 @@ final class InvitationService
 
         try {
             $stmt = $this->db->prepare(
+                // One from a plugin's list has its own limits and its own email (WHIT-1749).
                 'SELECT id, email FROM invitations
-                  WHERE id = :id AND tenant_id = :tenant_id AND status = :status
+                  WHERE id = :id AND tenant_id = :tenant_id AND status = :status AND chat_list_id IS NULL
                   LIMIT 1'
             );
             $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':status' => self::STATUS_PENDING]);
@@ -627,12 +753,12 @@ final class InvitationService
      *
      * @return array{tenant_id: int, tenant_name: string, email: string, requires_password: bool, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null}|null
      *         null for an unknown, expired, revoked, superseded or already-used
-     *         token — the four are deliberately indistinguishable.
+     *         token; {@see self::whyNot()} says which.
      */
     public function preview(string $rawToken): ?array
     {
         $row = $this->findLiveByToken($rawToken);
-        if ($row === null) {
+        if ($row === null || ($row['chat_list_id'] !== null && !$this->customerLinkWorks($row))) {
             return null;
         }
 
@@ -645,7 +771,8 @@ final class InvitationService
             'inviter_name' => isset($row['inviter_name']) && $row['inviter_name'] !== '' ? (string) $row['inviter_name'] : null,
             'role_name' => isset($row['role_name']) ? (string) $row['role_name'] : null,
             // WHIT-1428: an invitation to a customer's account, from a contact.
-            'customer_account' => ($isAccount = ($row['kind'] ?? self::KIND_MEMBER) === self::KIND_CUSTOMER && ($row['contact_id'] ?? null) !== null),
+            // WHIT-1749: or from a plugin's list.
+            'customer_account' => ($isAccount = ($row['kind'] ?? self::KIND_MEMBER) === self::KIND_CUSTOMER && (($row['contact_id'] ?? null) !== null || ($row['chat_list_id'] ?? null) !== null)),
             // Where the new customer lands: their account's Home.
             'customer_area_path' => $isAccount && is_string($row['tenant_slug'] ?? null) && $row['tenant_slug'] !== '' ? '/@' . $row['tenant_slug'] . '/home' : null,
         ];
@@ -714,6 +841,11 @@ final class InvitationService
             $contactId = isset($invitation['contact_id']) ? (int) $invitation['contact_id'] : null;
             $byStaff = $isCustomer && $contactId !== null;
 
+            if ($profileId === null && $isCustomer && !$byStaff && ($this->wasTurnedAway($tenantId, $email) || !$this->customerLinkWorks($invitation))) {
+                // Refused before an account is made that nobody asked for (WHIT-1749).
+                return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
+            }
+
             if ($profileId === null && ($passwordHash === null || $passwordHash === '')) {
                 // Nothing has been written yet, so the invitation survives and
                 // the invitee can retry with a password.
@@ -728,7 +860,8 @@ final class InvitationService
                 try {
                     // WHIT-1534: an invited contact's new account carries the
                     // contact's name, not the part of their address before the @.
-                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : null);
+                    // WHIT-1749: somebody on a list, the name the plugin gave.
+                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)));
                 } catch (UnconfirmedEmailClaimException) {
                     // #2245: the address is another account's unconfirmed sign-in
                     // address. Nothing was written; the invitation stays as it is.
@@ -749,11 +882,7 @@ final class InvitationService
             } elseif ($isCustomer && (
                 $statuses['invited']
                 || (!$byStaff && $this->wasTurnedAway($tenantId, $email))
-                || !$byStaff && !$this->customerInviteStillValid(
-                    $tenantId,
-                    (int) $invitation['role_id'],
-                    $invitation['invited_by'] !== null ? (int) $invitation['invited_by'] : null
-                )
+                || !$byStaff && !$this->customerLinkWorks($invitation)
             )) {
                 // A customer's invitation never completes a membership an admin
                 // staged, never lets in somebody the workspace's sign-up turned
@@ -963,7 +1092,7 @@ final class InvitationService
 
         // Reached from the PUBLIC accept endpoint, which has no tenant context by construction — the 256-bit single-use token is the authority, and the row's own tenant_id is what the membership is then created in
         $stmt = $this->db->prepare(
-            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id,
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id,
                     t.name AS tenant_name, t.slug AS tenant_slug,
                     p.display_name AS inviter_name, r.name AS role_name
                FROM invitations i
@@ -1003,7 +1132,7 @@ final class InvitationService
         foreach ($this->confirmedAddresses($profileId) as $address) {
             // The person's OWN invitations across workspaces, found only by an address their account has confirmed (WHIT-1365)
             $stmt = $this->db->prepare(
-                'SELECT i.id, i.tenant_id, i.email, i.role_id, i.kind, i.contact_id, i.invited_by, i.expires_at, i.created_at,
+                'SELECT i.id, i.tenant_id, i.email, i.role_id, i.kind, i.contact_id, i.chat_list_id, i.invited_by, i.expires_at, i.created_at,
                         t.name AS tenant_name, p.display_name AS inviter_name, r.name AS role_name
                    FROM invitations i
                    JOIN tenants t ON t.id = i.tenant_id
@@ -1078,7 +1207,7 @@ final class InvitationService
     {
         // The person's OWN invitation from any workspace; returned only when its address is one their account has confirmed (WHIT-1365)
         $stmt = $this->db->prepare(
-            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id, i.chat_list_id
                FROM invitations i
               WHERE i.id = :id AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
               LIMIT 1'
@@ -1126,11 +1255,34 @@ final class InvitationService
 
         return $row['contact_id'] !== null
             || (!$this->wasTurnedAway($tenantId, (string) $row['email'])
-                && $this->customerInviteStillValid(
-                    $tenantId,
-                    (int) $row['role_id'],
-                    $row['invited_by'] !== null ? (int) $row['invited_by'] : null
-                ));
+                && $this->customerLinkWorks($row));
+    }
+
+    /**
+     * Whether a customer's invitation that no contact stands behind still lets
+     * somebody in: one from a plugin's list (WHIT-1749), or a customer's own.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function customerLinkWorks(array $row): bool
+    {
+        $tenantId = (int) $row['tenant_id'];
+        $roleId = (int) $row['role_id'];
+
+        return ($row['chat_list_id'] ?? null) !== null
+            ? \Whity\Core\Chat\Invites\ChatListInvites::linkWorks($this->db, $tenantId, (int) $row['chat_list_id'], $roleId)
+            : $this->customerInviteStillValid($tenantId, $roleId, $row['invited_by'] !== null ? (int) $row['invited_by'] : null);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param array<string, mixed> $annotations
+     */
+    private static function nameOnList(array $row, array $annotations): ?string
+    {
+        $name = ($row['chat_list_id'] ?? null) !== null && is_array($annotations['chat_list'] ?? null) ? ($annotations['chat_list']['name'] ?? null) : null;
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : null;
     }
 
     /**

@@ -458,7 +458,7 @@ final class InvitationsApiRealEngineTest extends TestCase
         );
     }
 
-    public function testEveryWayAnInvitationTokenCanFailGivesTheSameAnswer(): void
+    public function testALinkThatDoesNotWorkSaysWhy(): void
     {
         $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'used@example.test']);
         $used = $this->tokenFromMail(0);
@@ -475,14 +475,14 @@ final class InvitationsApiRealEngineTest extends TestCase
 
         $unknown = bin2hex(random_bytes(32));
 
-        $bodies = [];
-        foreach ([$used, $revoked, $expired, $unknown] as $token) {
-            $res = $this->accept($token, 'a-long-enough-password');
-            self::assertSame(400, $res->getStatusCode());
-            $bodies[] = $res->getBody();
+        // Only somebody holding a real token learns more than "unknown" (WHIT-1749).
+        $links = ['invitation_used' => $used, 'invitation_withdrawn' => $revoked, 'invitation_expired' => $expired, 'invitation_unknown' => $unknown];
+        foreach ($links as $code => $token) {
+            $accept = $this->accept($token, 'a-long-enough-password');
+            self::assertSame([400, $code], [$accept->getStatusCode(), $this->decode($accept)['details']['code'] ?? null]);
+            $preview = $this->preview($token);
+            self::assertSame([404, $code], [$preview->getStatusCode(), $this->decode($preview)['details']['code'] ?? null]);
         }
-
-        self::assertCount(1, array_unique($bodies), 'Used, revoked, expired and unknown must be indistinguishable.');
     }
 
     public function testAcceptingIsRateLimitedPerIp(): void

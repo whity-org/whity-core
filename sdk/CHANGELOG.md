@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.246
+
+INVITING THE PEOPLE ON A LIST (WHIT-1749): a plugin with lists for private chats can let the list's managers invite its people who have no account yet. The source implements `Chat\ChatListInviteSource`, whose `invitees()` names each person as a `Chat\ChatListInvitee`: your own key, a name, an email address, and their profile once you know it. Core decides who may invite and how many emails go out in a day, and asks the source again just before each one, so whoever left the list gets none. An invitation makes a customer of the workspace, never a member of staff. When one is accepted, `membership.customer_joined` carries `annotations.chat_list` with the list's `type` and `id`, your key as `person`, and the `name` you gave: store the profile and call `Chat\ChatLists::changed()`.
+
+Additive: one interface that extends `ChatListSource`, and one class. A source without it sees no change.
+
 ## 1.244
 
 A WORKSPACE'S EXPORT (WHIT-1367): a plugin adds its data to "Download everything", the copy an owner can take of a whole workspace. The plugin class implements `Contribute\WorkspaceExportPart`, and core calls it in the background with the workspace in scope and a `Workspace\ExportWriter`: `records()` writes a file with a record per line, from a generator for a large table, `file()` writes one file, and `leftOut()` says in the README what is not there. Write only this workspace's rows, no secrets, and nothing an owner can't read in Whity.

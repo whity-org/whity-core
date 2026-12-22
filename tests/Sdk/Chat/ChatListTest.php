@@ -7,6 +7,7 @@ namespace Tests\Sdk\Chat;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Whity\Sdk\Chat\ChatList;
+use Whity\Sdk\Chat\ChatListInvitee;
 use Whity\Sdk\Chat\ChatListStaff;
 use Whity\Sdk\Chat\ConversationRefused;
 use Whity\Sdk\Testing\FakeChatLists;
@@ -26,6 +27,10 @@ final class ChatListTest extends TestCase
     /** @return iterable<string, array{\Closure(): object}> */
     public static function mistakes(): iterable
     {
+        yield 'somebody to invite with no address' => [static fn () => new ChatListInvitee('s-1', 'Sara', 'sara')];
+        yield 'somebody to invite with no name' => [static fn () => new ChatListInvitee('s-1', ' ', 'sara@learn.test')];
+        yield 'somebody to invite with no key' => [static fn () => new ChatListInvitee('', 'Sara', 'sara@learn.test')];
+        yield 'somebody to invite with no profile' => [static fn () => new ChatListInvitee('s-1', 'Sara', 'sara@learn.test', 0)];
         yield 'no name' => [static fn () => new ChatList(' ', [], [])];
         yield 'no English name' => [static fn () => new ChatList(['ar' => 'صف'], [], [])]; // @phpstan-ignore argument.type
         yield 'a name of 201 characters' => [static fn () => new ChatList(str_repeat('x', 201), [], [])];

@@ -92,6 +92,8 @@ export const MESSAGES_REPLY = 'messages:reply';
 export const MESSAGES_MANAGE = 'messages:manage';
 // Handle reported messages of private people, and nothing else of their chats (WHIT-1744).
 export const CHAT_MODERATE = 'chat:moderate';
+// Invite the people on a plugin's list who have no account (WHIT-1749).
+export const CHAT_INVITE_LIST = 'chat:invite-list';
 
 export const LICENSING_VIEW = 'licensing:view';
 export const LICENSING_MANAGE = 'licensing:manage';
