@@ -503,7 +503,7 @@ final class MyWorkspacesRealEngineTest extends TestCase
         $stmt = $this->pdo->prepare('SELECT tenant_id FROM invitations WHERE email = :e ORDER BY id');
         $stmt->execute([':e' => $email]);
 
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     private function statusOf(int $invitationId): string
