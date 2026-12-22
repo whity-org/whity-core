@@ -1673,6 +1673,9 @@ $postAuthRateLimiter = new RateLimitMiddleware(
     logger: $logger,
 );
 
+// WHIT-1368: outermost, so its gate is in place before anything names a workspace.
+$workspaceLifecycle = new \Whity\Core\Tenant\WorkspaceLifecycle($db->getPdo());
+$kernel->use(new \Whity\Http\Middleware\ClosedWorkspaces($workspaceLifecycle, new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo())));
 // Pre-auth IP limiter runs FIRST so a flood is shed before body/CSRF/tenant work.
 $kernel->use($preAuthRateLimiter);
 // A plugin's public form (WHIT-906): before anything that reads a credential, so
@@ -2110,6 +2113,7 @@ $twoFactorProofThrottle = new LoginThrottleService(
 );
 $twoFactorHandler = new TwoFactorHandler($db->getPdo(), $totpService, $backupCodesService, $tokenValidator, $auditLogger, $twoFactorProofThrottle);
 // READINESS CE-6: the current password on PATCH /me counts against the same budget.
+$authHandler->useLifecycle($workspaceLifecycle);
 $authHandler->setProofThrottle($twoFactorProofThrottle);
 $twoFactorHandler->setSecurityMailer($accountSecurityMailer);
 $router->register('POST', '/api/auth/2fa/setup', $passwordRoute([$twoFactorHandler, 'setup']), null);
@@ -3163,6 +3167,12 @@ $errorsHandler = new \Whity\Api\ErrorsApiHandler(
     $roleChecker,
     new \Whity\Core\Observability\ErrorReferenceRepository($db->getPdo())
 );
+// Errors in people's browsers, on the same list (WHIT-1765). No reference: nobody was shown one.
+$browserErrorsHandler = new \Whity\Api\BrowserErrorsApiHandler(
+    new DatabaseSharedStore($db->getPdo()),
+    static fn (\Whity\Core\Observability\BrowserError $error) => $errorTracker->captureException($error, ['page' => $error->page, 'calls' => $error->calls]),
+);
+$router->register('POST',  '/api/public/browser-errors',       [$browserErrorsHandler, 'report'], null);
 $router->register('GET',   '/api/errors',                      [$errorsHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('GET',   '/api/errors/{id:\d+}',             [$errorsHandler, 'get'],    null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('PATCH', '/api/errors/{id:\d+}',             [$errorsHandler, 'update'], null, null, CorePermissions::SETTINGS_MANAGE);
@@ -9097,6 +9107,7 @@ $workspaceFromPath = new \Whity\Api\WorkspaceFromPath(
     $db->getPdo(),
     $paymentWall->refusalFor(...),
     $authHandler->twoStepBlocks(...),
+    $workspaceLifecycle,
 );
 $workspaceOwnersHandler = new \Whity\Api\WorkspaceOwnersApiHandler(
     $workspaceOwnership,

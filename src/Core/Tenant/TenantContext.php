@@ -54,6 +54,33 @@ class TenantContext
     private static ?LoggerInterface $logger = null;
 
     /**
+     * Asked before a workspace is entered; throws to refuse (WHIT-1368). Set
+     * for the length of one request, so workers and tooling have none.
+     *
+     * @var (\Closure(int): void)|null
+     */
+    private static ?\Closure $gate = null;
+
+    /** @param (\Closure(int): void)|null $gate Throws {@see WorkspaceClosedException} to refuse. */
+    public static function useGate(?\Closure $gate): void
+    {
+        self::$gate = $gate;
+    }
+
+    /**
+     * For an entry point that finds its workspace without entering it (a chat
+     * on a website, a message coming in): the same question, nothing locked.
+     *
+     * @throws WorkspaceClosedException When the workspace is closing or deleted.
+     */
+    public static function assertOpen(int $tenantId): void
+    {
+        if (self::$gate !== null) {
+            (self::$gate)($tenantId);
+        }
+    }
+
+    /**
      * Inject the PSR-3 logger used for audit logging.
      *
      * Pass null to detach the logger (used by tests to avoid state leakage).
@@ -73,14 +100,21 @@ class TenantContext
      * to set a tenant ID throw a RuntimeException until {@see self::reset()} is
      * called. This prevents handlers/plugins from escaping tenant boundaries.
      *
-     * @param int $tenantId The tenant ID for this request (0 = system tenant).
+     * @param int  $tenantId The tenant ID for this request (0 = system tenant).
+     * @param bool $askGate  False only for core's own work in a second workspace, or going back to
+     *                       the first: that is not the request's way in, and a payment that
+     *                       arrives must be recorded even in a workspace that is closing.
      * @return void
      * @throws \RuntimeException If the context is already locked.
+     * @throws WorkspaceClosedException If the workspace is closing or deleted.
      */
-    public static function setTenantId(int $tenantId): void
+    public static function setTenantId(int $tenantId, bool $askGate = true): void
     {
         if (self::$locked) {
             throw new \RuntimeException('TenantContext is locked and cannot be mutated');
+        }
+        if ($askGate) {
+            self::assertOpen($tenantId);
         }
 
         self::$tenantId = $tenantId;

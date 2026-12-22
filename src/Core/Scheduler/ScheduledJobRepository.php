@@ -162,7 +162,7 @@ final class ScheduledJobRepository
     {
         // @tenant-guard-ignore: the scheduler tick claims due schedules ACROSS all tenants (system infra); each enqueue is stamped with the row's origin tenant_id.
         $stmt = $this->pdo->prepare(
-            'SELECT * FROM scheduled_jobs WHERE enabled = TRUE AND next_run_at <= :now ORDER BY next_run_at ASC, id ASC'
+            'SELECT * FROM scheduled_jobs WHERE enabled = TRUE AND next_run_at <= :now AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('scheduled_jobs.tenant_id') . ' ORDER BY next_run_at ASC, id ASC'
         );
         $stmt->execute([':now' => $nowUtc]);
         /** @var list<array<string, mixed>> $rows */

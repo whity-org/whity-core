@@ -81,6 +81,15 @@ final class EmailGate
     }
 
     /**
+     * Before the layers: a workspace that is closing sends nothing (WHIT-1368),
+     * except what {@see EmailOptions::$whileClosing} marks.
+     */
+    public function isOpen(int $tenantId): bool
+    {
+        return $this->db === null || $tenantId <= 0 || (new \Whity\Core\Tenant\WorkspaceLifecycle($this->db))->isOpen($tenantId);
+    }
+
+    /**
      * Layer 3: an agent's own switch, for the agent assignment that caused the
      * email. On when the agent has no switch (a personal credential).
      */
@@ -141,7 +150,7 @@ final class EmailGate
             return true;
         }
 
-        return $this->workspace($tenantId, $channel) && $this->person($tenantId, $profileId, $type, $channel);
+        return $this->isOpen($tenantId) && $this->workspace($tenantId, $channel) && $this->person($tenantId, $profileId, $type, $channel);
     }
 
     /** Security and account emails can't be turned off by a workspace or a person. */
