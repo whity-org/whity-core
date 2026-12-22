@@ -428,6 +428,10 @@ final class MultiServiceBookingRealEngineTest extends TestCase
         self::assertSame(403, $handler->createException($as(11, 'POST', '/x', $when + ['kind' => 'off', 'profile_id' => 12]))->getStatusCode(), 'somebody else needs the calendar permissions');
         self::assertSame(403, $handler->deleteException($as(12, 'DELETE', '/x'), ['id' => (string) $id])->getStatusCode());
         self::assertSame(200, $handler->deleteException($as(11, 'DELETE', '/x'), ['id' => (string) $id])->getStatusCode());
+
+        // WHIT-1751: not for people who hold only private roles.
+        $this->pdo->exec("UPDATE roles SET private_set_by = 'admin' WHERE id = 901");
+        self::assertSame(403, $handler->createException($as(11, 'POST', '/x', $when + ['kind' => 'off']))->getStatusCode());
     }
 
     public function testTheStaffApiTakesTheSettingAndServices(): void
