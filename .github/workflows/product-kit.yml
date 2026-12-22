@@ -1,0 +1,93 @@
+# The path a developer building a product on Whity takes: `whity new`, its
+# tests, and `whity check`, which builds both of the product's images. Nothing
+# is pushed. This repository is public, so GitHub's own runners only.
+name: Product kit
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'packages/cli/**'
+      - 'packages/plugin-sdk/**'
+      - 'schemas/product/**'
+      - 'src/Core/PluginLoader.php'
+      - 'src/Core/Settings/ProductFile.php'
+      - 'web/Dockerfile*'
+      - 'web/scripts/plugin-web-extensions.mjs'
+      - 'Dockerfile'
+      - '.github/workflows/product-*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-kit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scaffold:
+    name: A new product, tested and built
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # How the reusable workflows get the `whity` command that matches them.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha || 'no-workflow-sha' }}
+          path: .whity-tool
+          sparse-checkout: packages/cli
+          persist-credentials: false
+      - run: test -f .whity-tool/packages/cli/src/commands/check.js && rm -r .whity-tool
+
+      - name: Make a product
+        run: node packages/cli/bin/whity.js new Learnco --record Course --dir "$RUNNER_TEMP/learnco"
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: none
+
+      - name: Its own tests
+        run: |
+          composer install --no-interaction --prefer-dist --working-dir "$RUNNER_TEMP/learnco"
+          composer test --working-dir "$RUNNER_TEMP/learnco"
+
+      - name: Both images on this code
+        run: node packages/cli/bin/whity.js check --dir "$RUNNER_TEMP/learnco" --core .
+
+      - name: Both images on the newest release
+        run: node packages/cli/bin/whity.js check --dir "$RUNNER_TEMP/learnco"
+
+      # A check that can't fail proves nothing. Each of these must be named.
+      - name: What is wrong is named
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/learnco"
+          whity() { node "$GITHUB_WORKSPACE/packages/cli/bin/whity.js" check --core "$GITHUB_WORKSPACE"; }
+          refused() {
+            if out="$(whity 2>&1)"; then echo "::error::passed, but should name: $1"; exit 1; fi
+            grep -F "$1" <<< "$out" || { echo "$out"; echo "::error::didn't name: $1"; exit 1; }
+          }
+          cp -r plugin product.json "$RUNNER_TEMP/"
+          back() { rm -r plugin && cp -r "$RUNNER_TEMP/plugin" "$RUNNER_TEMP/product.json" .; }
+
+          jq '.home = "/admin/x/nothing" | .theme = "learnco.none" | .settings.no_such_setting = "1"' "$RUNNER_TEMP/product.json" > product.json
+          refused 'has no menu entry nothing'
+          refused 'uses the theme learnco.none'
+          refused 'no_such_setting'
+          back
+          sed -i "s/return '^1/return '^9/" plugin/LearncoPlugin.php
+          refused 'did not start'
+          back
+          echo '<?php if (' > plugin/Broken.php
+          refused 'plugin/Broken.php:2 Unclosed'
+          back
+          echo 'export const wrong: number = "text";' >> plugin/web/screens/courses.tsx
+          refused "Type 'string' is not assignable to type 'number'"

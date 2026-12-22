@@ -232,6 +232,7 @@ manual (WHIT-1340).
     · smoke-tests the PUBLISHED images (/login 200, /api/health ok)
     · tags main as vX.Y.Z            ← only now, after everything passed
     · creates the GitHub Release
+    · moves `product-v1` to it (see below)
     · opens the back-merge PR into develop, auto-merge armed
 ```
 
@@ -260,6 +261,10 @@ Why it is shaped this way:
 - **Pushing to `main` does not always release.** `release.yml` only proceeds
   when `v` + `CoreVersion::VERSION` has no tag yet, so ordinary fixes can land
   on `main` without publishing anything.
+- **`product-v1` moves only here.** Products built on Whity run
+  `product-images.yml` and `product-update.yml` in their own repositories, with
+  their own token, at that tag. Never move it by hand: to undo a bad change,
+  release a fix. A change that would break them needs a `product-v2`.
 - **Merge commits, never squashes**, for the release PR and the back-merge. A
   squash creates a commit that exists nowhere on the other branch, leaving the
   branches permanently divergent and turning every later release into a

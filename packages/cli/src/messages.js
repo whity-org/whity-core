@@ -38,6 +38,8 @@ Usage:
                              product.json, tests and CI.
   whity dev                  In that folder: run it on a real Whity on this computer.
                              What you save shows at once.
+  whity check                In that folder: build the product's app and web images and
+                             check that it loads, as they will ship.
   whity --version            Print the version of this tool.
 
 Options for install and update:
@@ -73,9 +75,15 @@ Options for dev:
   --core <path>              Use a Whity checkout instead of the release.
   --verbose                  Show each Docker command's own output.
 
+Options for check:
+  --whity <version>          Check on this release. Default: the one in product.json
+  --save                     With --whity: if it passes, move the product to that release.
+  --core <path>              Check on what is committed in a Whity checkout.
+  --verbose                  Show Docker's own output.
+
 Planned, not in this version:
   whity login                Sign in to an instance and work through its API.
-  whity plugin               Check and package plugins.
+  whity plugin               Package plugins for the store.
 
 The server's own tool, bin/whity-cli, runs inside the containers. This tool calls it.
 `,
@@ -223,6 +231,19 @@ Whity is now on ${to}.
   devReady: (name, url, email, password) => `${name} is running.\n  Open     ${url}\n  Sign in  ${email} / ${password}\n`
     + '  What you save in plugin/ and product.json shows at once. After adding a migration, run "whity dev" again.\n'
     + '  Stop it with: whity dev --stop',
+
+  saveNeedsVersion: () => '--save moves the product to a release, so name one: whity check --whity v0.2.41 --save',
+  checkSource: () => 'Getting Whity\'s source',
+  checkoutOf: (folder) => `from the ${folder} checkout`,
+  checkBase: () => 'Building Whity from the checkout',
+  checkApp: () => 'Building the app image',
+  checkLoads: () => 'The plugin loads',
+  checkWeb: () => 'Building the web image, with the screens type-checked',
+  checkStepFailed: (label, detail) => `${label} failed.\n${detail}`,
+  checkNote: (note) => `${MARK.warn} ${note}`,
+  checkProblems: (version, problems) => `This product doesn't fit Whity ${version} yet:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+  checkSaved: (version) => `Moved product.json and composer.json to ${version}`,
+  checkReady: (version, app, web) => `\nIt fits Whity ${version}. The images are ${app} and ${web}.`,
 
   // Backup
   backupStepFailed: (step, detail) => `The backup failed at "${step}".\n${detail}`,

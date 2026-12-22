@@ -84,6 +84,29 @@ export function readProduct(dir) {
   return { ...product, whity: normalizeVersion(product.whity) };
 }
 
+/** What `whity check` writes into .whity/, as [name, text]. */
+export function checkFiles(product) {
+  return ['app.Dockerfile', 'app.Dockerfile.dockerignore', 'check.php']
+    .map((name) => [name, template('check', name).replaceAll('{{plugin}}', product.plugin)]);
+}
+
+/** Names another Whity release, and its plugin SDK, wherever the product does. The rest of the files stays as it is. */
+export function moveProduct(dir, whity, sdk) {
+  const edit = (name, ...changes) => {
+    const path = join(dir, name);
+    const text = readIfPresent(path);
+    if (text === null) return;
+    writeFileSync(path, changes.reduce((all, [pattern, value]) => all.replace(pattern, `$1${value}$2`), text));
+  };
+  edit('product.json', [/("whity"\s*:\s*")[^"]*(")/, whity]);
+  edit(
+    'composer.json',
+    [/("whity\/plugin-sdk"\s*:\s*")[^"]*(")/, sdk],
+    [/("name"\s*:\s*"whity\/plugin-sdk"\s*,\s*"version"\s*:\s*")[^"]*(")/, sdk],
+    [/(whity-core\/archive\/refs\/tags\/)[^"]*(\.zip")/, whity],
+  );
+}
+
 /** The development stack's settings: kept once written, so its data stays readable. */
 export function devEnv(dir, port) {
   const path = join(dir, '.whity', '.env');

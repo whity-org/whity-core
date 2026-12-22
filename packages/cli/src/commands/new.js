@@ -3,20 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { CliError } from '../errors.js';
 import { m } from '../messages.js';
 import { namesFor, newProductFiles, recordNames } from '../product.js';
-import { latestVersion, normalizeVersion } from '../release.js';
-
-/** The plugin SDK a release ships. */
-async function sdkOf(version, deps) {
-  const url = `https://raw.githubusercontent.com/whity-org/whity-core/${version}/sdk/composer.json`;
-  let response;
-  try {
-    response = await deps.fetch(url, { signal: AbortSignal.timeout(30_000) });
-  } catch (error) {
-    throw new CliError(m.downloadFailed(url, error.message));
-  }
-  if (!response.ok) throw new CliError(m.downloadFailed(url, `HTTP ${response.status}`));
-  return (await response.json()).version;
-}
+import { latestVersion, normalizeVersion, sdkOf } from '../release.js';
 
 /** `whity new "Name"`: a product's repository, ready for `whity dev`. */
 export async function create({ name, dir, version, record }, deps) {
