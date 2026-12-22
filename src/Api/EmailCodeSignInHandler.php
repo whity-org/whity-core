@@ -25,6 +25,7 @@ use Whity\Core\Signup\EmailSignInCodeMailer;
 use Whity\Core\Signup\SignInSignUpHint;
 use Whity\Core\Signup\WorkspaceSignupSettings;
 use Whity\Core\Store\SharedStoreInterface;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
@@ -199,7 +200,7 @@ final class EmailCodeSignInHandler
                 'tenant_id' => 0, 'ip_address' => $ip, 'metadata' => ['reason' => 'invalid_email_code', 'via' => 'email_code'],
             ]);
 
-            return Response::error(self::WRONG, 401, ['code' => 'invalid']);
+            return CredentialRefusal::error(self::WRONG, ['code' => 'invalid']);
         }
 
         $email = $found['email'];
@@ -216,7 +217,7 @@ final class EmailCodeSignInHandler
         }
 
         if ($profileId === null && $tenantId === null) {
-            return Response::error(self::WRONG, 401, ['code' => 'invalid']);
+            return CredentialRefusal::error(self::WRONG, ['code' => 'invalid']);
         }
         // New here: what they send goes under their name, so ask for it once.
         // The code stays good for the second try.
@@ -224,7 +225,7 @@ final class EmailCodeSignInHandler
             return Response::error('Enter your name', 422, ['name' => 'required']);
         }
         if (!$this->codes->spend($id)) {
-            return Response::error(self::WRONG, 401, ['code' => 'invalid']);
+            return CredentialRefusal::error(self::WRONG, ['code' => 'invalid']);
         }
 
         if ($tenantId !== null) {

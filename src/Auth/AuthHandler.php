@@ -14,6 +14,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
@@ -298,12 +299,12 @@ class AuthHandler
         ]);
         $missing = array_filter(['email', 'password'], static fn (string $key): bool => !isset($body[$key]));
         if ($missing !== []) {
-            return FieldValidator::refusal(
+            return CredentialRefusal::mark(FieldValidator::refusal(
                 'Email and password are required',
                 array_intersect_key($checked->problems(), array_flip($missing)),
                 [],
                 401
-            );
+            ));
         }
 
         // Normalize the submitted email BEFORE the lookup. Migration 035 and the
@@ -359,7 +360,7 @@ class AuthHandler
                 'reason' => 'profile_not_found',
             ]);
             $this->recordLoginFailure(null, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         $profileId = (int) $profileEmailRow['profile_id'];
@@ -389,7 +390,7 @@ class AuthHandler
                 'reason' => 'email_not_verified',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // WC-0abcc29f: throttle check keyed on the profile id.
@@ -416,7 +417,7 @@ class AuthHandler
                 'reason' => 'profile_row_missing',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // A deactivated account (WC-user-status, profiles.status = 'inactive')
@@ -434,7 +435,7 @@ class AuthHandler
                 'reason' => 'profile_inactive',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         if (!password_verify($password, (string) $profile['password_hash'])) {
@@ -443,7 +444,7 @@ class AuthHandler
                 'reason' => 'invalid_password',
             ]);
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
         // The password is right: earlier wrong tries at this address stop counting.
         $this->loginThrottle?->clearEmail($email);
@@ -461,7 +462,7 @@ class AuthHandler
             // GENERIC 401 rather than a distinct status: a membership-specific
             // error is a user-enumeration oracle.
             $this->recordLoginFailure($profileId, $ip, $email);
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // ── Step 3: 2FA challenge (secret lives on the profile) ──────────────
@@ -547,7 +548,7 @@ class AuthHandler
     {
         $token = CookieManager::getTenantSelectionToken();
         if ($token === null) {
-            return Response::error('No pending tenant selection', 401);
+            return CredentialRefusal::error('No pending tenant selection');
         }
         $claims = $this->jwtParser->parse($token);
         if ($claims === null
@@ -555,12 +556,12 @@ class AuthHandler
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
             || !$this->signInStepTokenIsLive($claims)
         ) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         // Deactivated during the selection window: nothing to choose.
         if ($this->sessionRefusalReason($claims['profile_id']) !== null) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
         $memberships = $this->listActiveMemberships($claims['profile_id']);
         if ($memberships === []) {
@@ -612,7 +613,7 @@ class AuthHandler
         }
 
         if ($token === null) {
-            return Response::error('No pending tenant selection', 401);
+            return CredentialRefusal::error('No pending tenant selection');
         }
 
         $claims = $this->jwtParser->parse($token);
@@ -620,7 +621,7 @@ class AuthHandler
             || ($claims['type'] ?? null) !== 'tenant_select'
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
         ) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         $profileId = $claims['profile_id'];
@@ -628,13 +629,13 @@ class AuthHandler
 
         // One selection per token (#2267): a used or epoch-stale token is refused.
         if (!$this->signInStepTokenIsLive($claims)) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         // A profile deactivated during the 5-minute selection window must not
         // get the session it was about to choose (WHIT-672 review).
         if ($this->sessionRefusalReason($profileId) !== null) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         $body = JsonBody::parsed($request);
@@ -650,7 +651,7 @@ class AuthHandler
         // tenant-0 membership, so a non-system user selecting 0 is rejected (no
         // such membership) — the tenant-0 escalation guard.
         if (!$this->hasActiveMembershipInTenant($profileId, $tenantId)) {
-            return Response::error('Invalid tenant selection', 401);
+            return CredentialRefusal::error('Invalid tenant selection');
         }
 
         // Re-read the profile epoch (the selection token is short-lived but the
@@ -660,7 +661,7 @@ class AuthHandler
         // Spend the token before minting. Losing the race means another request
         // already used it (#2267).
         if (!$this->spendSignInStepToken($claims)) {
-            return Response::error('Invalid or expired selection token', 401);
+            return CredentialRefusal::error('Invalid or expired selection token');
         }
 
         // Cookie mode only: clear the selection cookie after use.
@@ -840,7 +841,7 @@ class AuthHandler
                 'email' => $email, 'reason' => $refusal ?? 'no_active_membership', 'via' => 'email_code',
             ]);
 
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         $only = count($memberships) === 1 ? $memberships[0]['tenant_id'] : null;
@@ -1039,7 +1040,7 @@ class AuthHandler
                 'reason' => $refusalReason,
             ]);
 
-            return Response::error('Invalid credentials', 401);
+            return CredentialRefusal::error('Invalid credentials');
         }
 
         // #2249: a session confined to one workspace is only ever minted INTO
@@ -1071,7 +1072,7 @@ class AuthHandler
             // other caller pre-verifies membership; this is the chokepoint that
             // also covers the single-membership 2FA branch, which trusts the
             // temp-token claim.
-            return Response::json(['error' => 'No active membership for the requested tenant'], 401);
+            return CredentialRefusal::error('No active membership for the requested tenant');
         }
         $roleName = (string) ($membershipRow['role'] ?? '');
         $ouId = ($membershipRow['ou_id'] ?? null) !== null ? (int) $membershipRow['ou_id'] : null;
@@ -1906,7 +1907,7 @@ class AuthHandler
                 $this->proofThrottle?->recordFailure($profileId, $ip);
             }
 
-            return Response::error('Current password is incorrect', 401);
+            return CredentialRefusal::error('Current password is incorrect');
         }
         $this->proofThrottle?->clearUser($profileId);
 
@@ -2779,7 +2780,7 @@ class AuthHandler
         $claims = $rawToken !== null ? $this->tokenValidator->validateDeviceToken($rawToken) : null;
         if ($claims === null) {
             $this->loginThrottle?->recordFailure(null, $ip);
-            return Response::error('Invalid device credential', 401);
+            return CredentialRefusal::error('Invalid device credential');
         }
 
         // Fail closed (WC-idcut-E): profile_id must be a strict positive int;
@@ -2788,7 +2789,7 @@ class AuthHandler
         $profileId      = $claims['profile_id'] ?? null;
         $activeTenantId = $claims['active_tenant_id'] ?? null;
         if (!is_int($profileId) || $profileId <= 0 || !is_int($activeTenantId) || $activeTenantId < 0) {
-            return Response::error('Invalid device credential', 401);
+            return CredentialRefusal::error('Invalid device credential');
         }
         $email = isset($claims['email']) && is_string($claims['email']) ? $claims['email'] : '';
         $jti   = isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : '';
@@ -2835,7 +2836,7 @@ class AuthHandler
         $issuedAt = (isset($claims['iat']) && is_int($claims['iat'])) ? $claims['iat'] : time();
         if ((time() - $issuedAt) > $maxSeconds) {
             $this->loginThrottle?->recordFailure(null, $ip);
-            return Response::error('Device credential expired under current policy', 401);
+            return CredentialRefusal::error('Device credential expired under current policy');
         }
 
         // Native clients always want body tokens — force token mode. Echo the
@@ -3017,7 +3018,7 @@ class AuthHandler
         $tempToken = $this->resolveTempToken($request);
 
         if ($tempToken === null) {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // Parse temp token
@@ -3029,14 +3030,14 @@ class AuthHandler
         // profile_id was accepted as well (WHIT-1248). The TOTP code was still
         // required, but the step should not trust tokens minted for other jobs.
         if ($claims === null || ($claims['type'] ?? null) !== 'temp') {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // One sign-in per temp token (#2267): a used one, or one minted before a
         // password change, is refused. A wrong code does not spend it, so a typo
         // does not send the person back to the password step.
         if (!$this->signInStepTokenIsLive($claims)) {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // WC-0abcc29f: throttle check keyed on profile_id (post-cutover).
@@ -3046,7 +3047,7 @@ class AuthHandler
         }
 
         if ($throttleId === null) {
-            return Response::error('Invalid temporary token', 401);
+            return CredentialRefusal::error('Invalid temporary token');
         }
 
         $ip = $this->clientIp($request);
@@ -3061,12 +3062,12 @@ class AuthHandler
         $body    = JsonBody::parsed($request);
         $checked = FieldValidator::check($body, ['code' => Field::secret()->required()]);
         if (!$checked->ok() || empty($body['code'])) {
-            return FieldValidator::refusal(
+            return CredentialRefusal::mark(FieldValidator::refusal(
                 '2FA code is required',
                 $checked->problems() !== [] ? $checked->problems() : ['code' => Messages::problem(Messages::REQUIRED)],
                 [],
                 401
-            );
+            ));
         }
 
         $code = $checked->value('code');
@@ -3075,7 +3076,7 @@ class AuthHandler
         // Post-cutover: profile_id is required in the temp token (ADR 0005 §1)
         // and must be a positive int (is_int, never is_numeric).
         if (!is_int($claims['profile_id']) || $claims['profile_id'] <= 0) {
-            return Response::error('Invalid temporary token', 401);
+            return CredentialRefusal::error('Invalid temporary token');
         }
 
         $profileId      = $claims['profile_id'];
@@ -3095,7 +3096,7 @@ class AuthHandler
         $profRow = $profStmt->fetch(PDO::FETCH_ASSOC);
 
         if ($profRow === false) {
-            return Response::error('Profile not found', 401);
+            return CredentialRefusal::error('Profile not found');
         }
 
         $twoFactorSecret    = $profRow['two_factor_secret'];
@@ -3151,13 +3152,13 @@ class AuthHandler
                 ['reason' => 'invalid_2fa_code']
             );
             $this->loginThrottle?->recordFailure($throttleId, $ip ?? null);
-            return Response::error('Invalid 2FA code', 401);
+            return CredentialRefusal::error('Invalid 2FA code');
         }
 
         // Spend the temp token now the code is good; losing the race means a
         // parallel request already finished this sign-in with it (#2267).
         if (!$this->spendSignInStepToken($claims)) {
-            return Response::error('Invalid or expired temporary token', 401);
+            return CredentialRefusal::error('Invalid or expired temporary token');
         }
 
         // Second factor verified — full login completes.
@@ -3203,7 +3204,7 @@ class AuthHandler
         if (!isset($claims['active_tenant_id']) || !is_numeric($claims['active_tenant_id'])) {
             $memberships = $this->listActiveMemberships($profileId);
             if ($memberships === []) {
-                return Response::error('Invalid credentials', 401);
+                return CredentialRefusal::error('Invalid credentials');
             }
             if (count($memberships) === 1) {
                 // Collapsed to one since the challenge: issue directly.
