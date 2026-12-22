@@ -165,9 +165,12 @@ final class ConnectedApps
     {
         $key  = self::keyOf($principal);
         $kind = self::kindOf($principal);
-        $row  = $key === null || $kind === null ? null : $this->find($principal->tenantId, $principal->profileId, $key);
+        if ($key === null || $kind === null) {
+            return null;
+        }
+        $row = $this->find($principal->tenantId, $principal->profileId, $key);
 
-        return $row === null || $kind === null || $row['revoked_at'] !== null ? null : new CallingApp((int) $row['id'], $row['name'], $kind);
+        return $row === null || $row['revoked_at'] !== null ? null : new CallingApp((int) $row['id'], $row['name'], $kind);
     }
 
     /** What names the app, hashed; null for a principal that is no app (a browser session). */
