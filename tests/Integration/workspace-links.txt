@@ -181,6 +181,7 @@ entity_tags.tag_id -> tags CASCADE
 event_outbox.event_id -> domain_events CASCADE
 external_links.connection_id -> connections CASCADE
 feed_usage_daily.feed_key_id -> feed_keys CASCADE
+form_draft_reminders.form_id -> forms CASCADE
 form_drafts.form_id -> forms CASCADE
 form_fields.form_id -> forms CASCADE
 form_guided_runs.form_id -> forms CASCADE
