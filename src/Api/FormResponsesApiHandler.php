@@ -148,8 +148,8 @@ final class FormResponsesApiHandler
             $language = self::language($request);
             $fields = $this->fields->listForForm($tenantId, $formId);
 
-            $rows = iterator_to_array($this->rows($tenantId, $formId), false);
-            $csv = ResponsesCsv::build($fields, $rows, $language, $this->submissions->profileNames());
+            $rows = $this->submissions->shown($tenantId, iterator_to_array($this->rows($tenantId, $formId), false));
+            $csv = ResponsesCsv::build($fields, $rows, $language, $this->submissions->profileNamesShown($tenantId));
 
             $actor = $request->user;
             $this->audit?->record('forms.responses_exported', [
