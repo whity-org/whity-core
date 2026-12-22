@@ -34,7 +34,7 @@ final class MessagesNavConditions
             return true;
         }
 
-        $own = $this->db->prepare('SELECT 1 FROM conversations WHERE tenant_id = :tid AND customer_profile_id = :pid LIMIT 1');
+        $own = $this->db->prepare("SELECT 1 FROM conversations WHERE tenant_id = :tid AND customer_profile_id = :pid AND kind = 'customer' LIMIT 1");
         $own->execute([':tid' => $tenantId, ':pid' => $profileId]);
 
         return $own->fetchColumn() !== false;
