@@ -229,6 +229,7 @@ final class WorkspacePurge
             $held[] = "The table {$table} has data of this workspace, and no installed plugin has described it.";
         }
         $counts = [
+            // @tenant-guard-ignore: the vendors of the platforms this one workspace owns, bound as its owner.
             'It runs a platform that other workspaces sell on.' => "SELECT COUNT(*) FROM platform_vendors v JOIN platforms p ON p.id = v.platform_id
                 WHERE p.owner_tenant_id = :t AND v.tenant_id <> p.owner_tenant_id AND v.status IN ('applied', 'approved', 'suspended')",
             "A customer's payment is still in progress." => "SELECT COUNT(*) FROM pay_intents WHERE tenant_id = :t AND gateway <> '" . CashGateway::KEY . "'
@@ -526,6 +527,7 @@ final class WorkspacePurge
     /** Old handles of deleted workspaces are free again after their 90 days. */
     public function forgetOldHandles(): int
     {
+        // @tenant-guard-ignore: the installation frees the old handles of every workspace that is already deleted, and of no other.
         $stmt = $this->db->prepare("DELETE FROM tenant_handle_history WHERE held_until < :now
             AND EXISTS (SELECT 1 FROM tenants gone WHERE gone.id = tenant_handle_history.tenant_id AND gone.lifecycle = 'deleted')");
         $stmt->execute([':now' => gmdate('Y-m-d H:i:s')]);
