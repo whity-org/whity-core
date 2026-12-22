@@ -293,6 +293,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1762: reminders about unfinished forms, once an hour; the job sends only
+        // in the workspace's daytime.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Form\FormDraftRemindersJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'forms-unfinished-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {
@@ -328,6 +337,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1744: earlier words of private chats older than 30 days, once a day.
+        if ($now->format('H:i') === '02:50') {
+            $this->queue->dispatch(\Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'private-chat-kept-words-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1440 (AP.17): external-calendar failures older than a week
         // are deleted once a day, so that log never grows.
         if ($now->format('H:i') === '03:20') {
@@ -350,6 +367,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Core\Events\DeviceEventsPruneJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'device-events-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1761: errors past error_tracking.retention_days, once a day.
+        if ($now->format('H:i') === '03:45') {
+            $this->queue->dispatch(\Whity\Core\Observability\Jobs\PruneErrorsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'errors-prune-' . $now->format('Ymd'),
             ]);
         }
 
@@ -408,6 +433,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'mcp-call-keys-prune-' . $bucket,
+            ]);
+        }
+
+        // WHIT-1367: copies of workspaces past their week, once an hour.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'workspace-exports-sweep-' . $bucket,
             ]);
         }
 

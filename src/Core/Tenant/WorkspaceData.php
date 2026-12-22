@@ -34,7 +34,7 @@ final class WorkspaceData
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
             'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
             'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds', 'route_finalisations',
-            'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_template_items', 'workspace_template_parts',
+            'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_exports', 'workspace_template_items', 'workspace_template_parts',
             'workspace_template_runs',
         ],
         "Core's copy of what a plugin holds; the plugin exports its own." => [
@@ -47,16 +47,19 @@ final class WorkspaceData
         "One person's own, which nobody else in the workspace sees." => [
             'assistant_tasks', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
-            'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
+            'form_draft_reminders', 'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
         "Chats with private people: an owner can't read them in Whity either." => [
-            'private_chat_people', 'private_chat_settings', 'private_chats',
+            'private_chat_people', 'private_chat_settings', 'private_chat_staff', 'private_chat_stopped', 'private_chats',
+        ],
+        'Reported messages and words kept for a report: for those who handle reports, for a short time.' => [
+            'private_chat_kept_words', 'private_chat_report_lines', 'private_chat_reports',
         ],
         "A reviewer's private notes: an owner can't read them in Whity either." => [
             'route_opinion_notes',
         ],
         "Whity's own, about the installation or its sales, not the workspace's." => [
-            'affiliate_referrals', 'app_messages', 'audit_log_seals', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
+            'affiliate_referrals', 'app_messages', 'audit_log_seals', 'error_references', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
             'plugin_role_approvals', 'promotion_redemptions', 'tenant_plugin_permissions',
         ],
     ];

@@ -1829,7 +1829,7 @@ $secretStore = \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV);
 // Alerts are ENQUEUED, never sent inline: capture runs on the error path, and
 // talking to SMTP there would add latency exactly when the system can least
 // afford it (and a broken mail server would then break error capture too).
-$errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromSettings(
+$errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::live(
     $db->getPdo(),
     static fn(string $key): ?string => $globalSettingsRepository->get($key),
     static fn(string $ciphertext): string => $secretStore->decrypt($ciphertext),
@@ -1848,6 +1848,22 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromSettings(
             // Never let a failed enqueue break the request that errored.
             error_log('[error-tracking] could not enqueue alert: ' . $e->getMessage());
         }
+    }
+);
+
+// A 5xx a handler answered itself goes on the same list, so the reference the
+// person was shown can be looked up (WHIT-1761).
+$kernel->recordServerErrors(
+    static function (\Whity\Core\Observability\HandledServerError $error, string $reference) use ($errorTracker, $pluginLoader, $db): void {
+        // The request has failed, so a transaction still open is one its handler
+        // left behind. Postgres would refuse the entry inside it.
+        if ($db->getPdo()->inTransaction()) {
+            $db->getPdo()->rollBack();
+        }
+        $errorTracker->captureException(
+            $error,
+            \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $reference)
+        );
     }
 );
 
@@ -3130,7 +3146,8 @@ $errorsHandler = new \Whity\Api\ErrorsApiHandler(
     new \Whity\Core\Observability\ErrorGroupRepository($db->getPdo()),
     $globalSettingsRepository,
     $secretStore,
-    $roleChecker
+    $roleChecker,
+    new \Whity\Core\Observability\ErrorReferenceRepository($db->getPdo())
 );
 $router->register('GET',   '/api/errors',                      [$errorsHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('GET',   '/api/errors/{id:\d+}',             [$errorsHandler, 'get'],    null, null, CorePermissions::SETTINGS_MANAGE);
@@ -5299,7 +5316,8 @@ $formsHandler = new \Whity\Api\FormsApiHandler(
     $formRenderer,
     $formSubmissionRepository,
     $publicFormLink,
-    $storageDriver
+    $storageDriver,
+    $db->getPdo()
 );
 $router->register('GET', '/api/forms', [$formsHandler, 'list'], null, null, CorePermissions::FORMS_READ);
 $router->register('POST', '/api/forms', [$formsHandler, 'create'], null, null, CorePermissions::FORMS_MANAGE);
@@ -5509,9 +5527,13 @@ $formResponsesHandler = new \Whity\Api\FormResponsesApiHandler(
     $formRepository,
     $formFieldRepository,
     $formSubmissionRepository,
-    $auditLogger
+    $auditLogger,
+    new \Whity\Core\Form\UnfinishedForms($db->getPdo(), $formFieldRepository)
 );
 $router->register('GET', '/api/forms/{id:\d+}/responses/summary', [$formResponsesHandler, 'summary'], null, null, CorePermissions::FORMS_READ);
+// WHIT-1762: who started and has not sent it, as numbers; and the reminder email's stop link.
+$router->register('GET', '/api/forms/{id:\d+}/unfinished', [$formResponsesHandler, 'unfinished'], null, null, CorePermissions::FORMS_READ);
+$router->register('POST', '/api/public/form-reminders/{token:[a-f0-9]{64}}/stop', [new \Whity\Api\FormRemindersApiHandler($db->getPdo(), new DatabaseSharedStore($db->getPdo())), 'stop'], null);
 $router->register('GET', '/api/forms/{id:\d+}/responses/export', [$formResponsesHandler, 'export'], null, null, CorePermissions::FORMS_READ);
 // Only ever the caller's own rows — the ROUTE decides whose, not a query param,
 // so no client can widen it. No permission: the rows already name exactly one
@@ -8851,6 +8873,7 @@ $themesHandler = new \Whity\Api\ThemesApiHandler(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
     $settingsService,
     static fn (): array => $pluginLoader->getPluginThemes(),
+    $skinLibrary,
 );
 $router->register('GET',    '/api/themes',            [$themesHandler, 'list'],   null, null, CorePermissions::SETTINGS_READ);
 $router->register('GET',    '/api/themes/export',     [$themesHandler, 'export'], null, null, CorePermissions::SETTINGS_READ);
@@ -9664,6 +9687,23 @@ $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/leave',         
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [$leaveWorkspaceHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'leave'], null);
 
+// WHIT-1367 (MW.5): "Download everything", for the workspace's owners. The
+// worker makes the copy. No permission slug, so never on MCP or API keys.
+$workspaceExportsHandler = new \Whity\Api\WorkspaceExportsApiHandler(
+    $db->getPdo(),
+    $workspaceFromPath,
+    new \Whity\Core\Tenant\Export\WorkspaceExports($db->getPdo()),
+    $storageDriver,
+    $queueService,
+    $gatedApproval,
+    $auditLogger,
+    new \Whity\Core\Tenant\Export\WorkspaceExportNotifier($db->getPdo(), $notificationDispatcher, $frontendUrls, $brandedEmailSender, $profileEmailRepository),
+);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'show'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [$workspaceExportsHandler, 'identityCheck'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'request'], null);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',  [$workspaceExportsHandler, 'file'], null);
+
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
     $mcpSignIns->record($principal, $clientName);
@@ -9980,17 +10020,25 @@ $pluginLoader->setChatLists($chatListRegistry);
 // Groups made from those lists (WHIT-1742, design section 51). The routes name
 // no permission: being on the list is the whole check, and connected AI apps
 // are never offered a route without one.
-$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo());
+$privateChatRule = new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry);
+$privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators(
+    $privateChatRule,
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_MODERATE),
+);
+$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators);
+$privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
+$privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
+    $db->getPdo(),
+    $chatRepository,
+    $privateChatRule,
+    $privateChatSettings,
+    $chatListRegistry,
+    new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
+    $auditLogger,
+    $privateChatFiles,
+);
 $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
-    new \Whity\Core\Chat\PrivateChats\PrivateGroups(
-        $db->getPdo(),
-        $chatRepository,
-        new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry),
-        $privateChatSettings,
-        $chatListRegistry,
-        new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
-        $auditLogger,
-    ),
+    $privateGroups,
     $privateChatSettings,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
     $auditLogger,
@@ -10005,6 +10053,67 @@ $router->register('POST',  '/api/me/private-chats/{id:\d+}/messages', [$privateC
 $router->register('POST',  '/api/me/private-chats/{id:\d+}/read',     [$privateChatsHandler, 'read'],           null);
 $router->register('GET',   '/api/private-chats/settings',             [$privateChatsHandler, 'settings'],       null);
 $router->register('PATCH', '/api/private-chats/settings',             [$privateChatsHandler, 'changeSettings'], null);
+// One to one, for two people who are on a list together (WHIT-1743).
+$privateDirects = new \Whity\Core\Chat\PrivateChats\PrivateDirects(
+    $db->getPdo(),
+    $chatRepository,
+    $privateChatRule,
+    $privateChatSettings,
+    new \Whity\Core\Chat\PrivateChats\PrivateChatStaff(
+        $db->getPdo(),
+        static fn (int $tenantId): \DateTimeZone => new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC')),
+    ),
+    $privateGroups,
+    $auditLogger,
+    $privateChatFiles,
+);
+$privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler($privateDirects);
+$router->register('GET',   '/api/me/private-chats/contacts',                 [$privateDirectsHandler, 'contacts'],          null);
+$router->register('GET',   '/api/me/private-chats/contacts/{id:\d+}',        [$privateDirectsHandler, 'people'],            null);
+$router->register('GET',   '/api/me/private-chats/preferences',              [$privateDirectsHandler, 'preferences'],       null);
+$router->register('PATCH', '/api/me/private-chats/preferences',              [$privateDirectsHandler, 'changePreferences'], null);
+$router->register('GET',   '/api/me/private-chats/direct',                   [$privateDirectsHandler, 'list'],              null);
+$router->register('POST',  '/api/me/private-chats/direct',                   [$privateDirectsHandler, 'open'],              null);
+$router->register('GET',   '/api/me/private-chats/direct/{id:\d+}',          [$privateDirectsHandler, 'show'],              null);
+$router->register('GET',   '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'messages'],          null);
+$router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'post'],              null);
+$router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/read',     [$privateDirectsHandler, 'read'],              null);
+// Files, taking back, stopping, closing and reports, in both kinds (WHIT-1744).
+$privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
+    $db->getPdo(),
+    $privateChatRule,
+    $privateGroups,
+    $privateDirects,
+    new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles),
+    $privateChatModerators,
+    new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
+    $auditLogger,
+);
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource::KEY,
+    new \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource(static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatReports => $privateChatReports)
+);
+$privateChatSafetyHandler = new \Whity\Api\PrivateChatSafetyApiHandler($privateGroups, $privateDirects, $privateChatReports);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/files',                                    [$privateChatSafetyHandler, 'upload'],          null);
+$router->register('GET',    '/api/me/private-chats/{id:\d+}/files/{file:\d+}',                         [$privateChatSafetyHandler, 'file'],            null);
+$router->register('PATCH',  '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',                   [$privateChatSafetyHandler, 'edit'],            null);
+$router->register('DELETE', '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',                   [$privateChatSafetyHandler, 'remove'],          null);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',            [$privateChatSafetyHandler, 'report'],          null);
+$router->register('POST',   '/api/me/private-chats/direct/{id:\d+}/files',                             [$privateChatSafetyHandler, 'upload'],          null);
+$router->register('GET',    '/api/me/private-chats/direct/{id:\d+}/files/{file:\d+}',                  [$privateChatSafetyHandler, 'file'],            null);
+$router->register('PATCH',  '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',            [$privateChatSafetyHandler, 'edit'],            null);
+$router->register('DELETE', '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',            [$privateChatSafetyHandler, 'remove'],          null);
+$router->register('POST',   '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',     [$privateChatSafetyHandler, 'report'],          null);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/stopped',                                  [$privateChatSafetyHandler, 'stop'],            null);
+$router->register('DELETE', '/api/me/private-chats/{id:\d+}/stopped/{person:\d+}',                     [$privateChatSafetyHandler, 'letWrite'],        null);
+$router->register('PUT',    '/api/me/private-chats/direct/{id:\d+}/closed',                            [$privateChatSafetyHandler, 'close'],           null);
+$router->register('DELETE', '/api/me/private-chats/direct/{id:\d+}/closed',                            [$privateChatSafetyHandler, 'openAgain'],       null);
+$router->register('GET',    '/api/me/private-chats/reports',                                           [$privateChatSafetyHandler, 'myReports'],       null);
+$router->register('GET',    '/api/me/private-chats/reports/to-decide',                                 [$privateChatSafetyHandler, 'toDecide'],        null);
+$router->register('GET',    '/api/me/private-chats/reports/{id:\d+}',                                  [$privateChatSafetyHandler, 'showReport'],      null);
+$router->register('GET',    '/api/me/private-chats/reports/{id:\d+}/files/{file:\d+}',                 [$privateChatSafetyHandler, 'reportFile'],      null);
+$router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/decide',                           [$privateChatSafetyHandler, 'decide'],          null);
+$router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',                       [$privateChatSafetyHandler, 'openAfterReport'], null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
@@ -10270,9 +10379,12 @@ if ($isWorker) {
                     error_log('Failed to send error response: ' . $sendError->getMessage());
                 }
                 try {
+                    if ($db->getPdo()->inTransaction()) {
+                        $db->getPdo()->rollBack();
+                    }
                     $errorTracker->captureException(
                         $e,
-                        \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId)
+                        \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId, $kernel->failedInWorkspace())
                     );
                 } catch (\Throwable) {
                     // Telemetry must never mask the original error.
@@ -10434,9 +10546,12 @@ if ($isWorker) {
             error_log('Failed to send error response: ' . $sendError->getMessage());
         }
         try {
+            if ($db->getPdo()->inTransaction()) {
+                $db->getPdo()->rollBack();
+            }
             $errorTracker->captureException(
                 $e,
-                \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId)
+                \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId, $kernel->failedInWorkspace())
             );
         } catch (\Throwable) {
             // Telemetry must never mask the original error.

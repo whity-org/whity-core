@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Observability;
 
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 use Whity\Sdk\Http\StreamedResponse;
@@ -31,7 +32,11 @@ final class ErrorReference
         return substr($hex, 0, 4) . '-' . substr($hex, 4);
     }
 
-    public static function attach(Response $response, Request $request): Response
+    /**
+     * @param (\Closure(string, ?string): void)|null $record Puts the failure on the error list:
+     *        the reference, and what the handler said went wrong (WHIT-1761).
+     */
+    public static function attach(Response $response, Request $request, ?\Closure $record = null): Response
     {
         if ($response->getStatusCode() < 500 || $response instanceof StreamedResponse) {
             return $response;
@@ -51,6 +56,14 @@ final class ErrorReference
 
         // Decoded as objects, so an empty `{}` inside stays one.
         $decoded = json_decode($response->getBody());
+        if ($record !== null) {
+            $said = $decoded instanceof \stdClass ? ($decoded->error ?? null) : null;
+            try {
+                $record($reference, is_string($said) ? $said : null);
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::failure('[' . $reference . '] could not be put on the error list', $e);
+            }
+        }
         if (!$decoded instanceof \stdClass) {
             return $withHeader;
         }

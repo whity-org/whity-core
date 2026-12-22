@@ -197,10 +197,17 @@ final class TenantOwnedTables
         'private_chats' => '470_create_private_chats.php',
         'private_chat_people' => '470_create_private_chats.php',
         'private_chat_settings' => '470_create_private_chats.php',
+        'private_chat_staff' => '471_add_private_direct_chats.php',
+        'private_chat_stopped' => '472_add_private_chat_safety.php',
+        'private_chat_reports' => '472_add_private_chat_safety.php',
+        'private_chat_report_lines' => '472_add_private_chat_safety.php',
+        'private_chat_kept_words' => '472_add_private_chat_safety.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
         'device_events' => '442_create_device_events.php',
+        // Which error each reference a person was shown belongs to (WHIT-1761); null outside any workspace.
+        'error_references' => '477_create_error_references.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
@@ -235,6 +242,8 @@ final class TenantOwnedTables
         'workspace_owners' => '300_create_workspace_owners.php',
         // Offers to hand a workspace over or co-own it (WHIT-1170).
         'workspace_ownership_offers' => '301_create_workspace_ownership_offers.php',
+        // Read across workspaces only by the hourly sweep, annotated there (WHIT-1367).
+        'workspace_exports' => '473_create_workspace_exports.php',
         // Votes in chat polls (UC.5).
         'chat_poll_votes' => '280_create_chat_poll_votes.php',
         // Bots and blocked senders (UC.4, UC.12).
@@ -693,6 +702,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
+        // `form_draft_reminders` (migration 476) — who was reminded about a form they did
+        // not finish. The scheduled run and the email's stop link are marked; the rest bind the tenant.
+        'form_draft_reminders' => '476_create_form_draft_reminders.php',
         // `form_guided_runs` (migration 463) — who was given which version of a form
         // while it tests the guided way. Every statement binds the tenant.
         'form_guided_runs' => '463_create_form_guided_test.php',

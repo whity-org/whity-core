@@ -242,6 +242,12 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** Stopping reminders from an email's link, per address (WHIT-1762). */
+    public static function formReminderStopPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_reminder.stop', 60, self::HOUR);
+    }
+
     /** Opening a customer's quote link, per address (WHIT-1321). */
     public static function publicQuoteViewPerAddress(): RateLimitRule
     {

@@ -65,7 +65,7 @@ final class SentryErrorTracker implements ErrorTracker
                 'exception' => [
                     'values' => [[
                         'type' => $e::class,
-                        'value' => $scrubber->text($e->getMessage()),
+                        'value' => $scrubber->message($e->getMessage()),
                         'stacktrace' => ['frames' => $this->frames($e, $scrubber)],
                     ]],
                 ],

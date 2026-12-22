@@ -133,7 +133,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const t = useTranslation('forms');
   const refusalMessage = useRefusalMessage();
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
-  const { time } = useDateDisplay();
+  const { time, dateTime } = useDateDisplay();
   const draft = useFormDraft(id);
   const guidedTest = useGuidedTest(async (report, keepalive) => {
     const { data, response } = await api.POST('/api/v1/me/forms/{id}/guided-test', {
@@ -184,6 +184,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     [localizedUnits]
   );
   const [restored, setRestored] = useState(false);
+  // WHIT-1762: when the draft they came back to was last saved.
+  const [restoredAt, setRestoredAt] = useState<string | null>(null);
   // Names and sizes of attached files, from the draft and from this visit's uploads.
   const [knownFiles, setKnownFiles] = useState<KnownFiles>({});
   const [startStep, setStartStep] = useState(0);
@@ -327,6 +329,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         setMarks(saved?.marks ?? {});
         setKnownFiles(saved?.files ?? {});
         setRestored(saved !== null);
+        setRestoredAt(saved?.savedAt ?? null);
         stepRef.current = saved?.step ?? 0;
         setStartStep(stepRef.current);
         setRendered(body.data);
@@ -374,6 +377,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     setMarks({});
     setKnownFiles({});
     setRestored(false);
+    setRestoredAt(null);
     stepRef.current = 0;
     setStartStep(0);
     setAttempt((current) => current + 1);
@@ -489,6 +493,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const description = localizedText(translatedDescription, preferArabic ? 'ar' : 'en') || rendered.form.description;
   const submitLabel = localizedText(rendered.form.submit_label, preferArabic ? 'ar' : 'en') || t('fill.send', 'Send');
   // WHIT-1379: the form reads in its own language's direction; the page around it keeps the interface's.
+  const lastSaved = dateTime(draft.savedAt ?? restoredAt);
   const content = formContentLanguage(rendered.form, rendered.fields, rendered.sections ?? [], preferArabic);
 
   if (submitted) {
@@ -543,6 +548,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
                   <span className="text-muted-foreground">
                     {t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
+                    {lastSaved !== null && ` ${t('fill.lastSaved', 'Last saved: {when}.', { when: lastSaved })}`}
                   </span>
                   <Button
                     type="button"
@@ -590,6 +596,14 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   submit={submitAnswers}
                   initialStep={startStep}
                   onStepChange={changeStep}
+                  comeBack={
+                    seedId === null && !draft.failed ? (
+                      <>
+                        {t('fill.comeBack', 'You don’t have to finish now. Your answers are saved as you go, and you can come back to this step another day.')}
+                        {lastSaved !== null && ` ${t('fill.lastSaved', 'Last saved: {when}.', { when: lastSaved })}`}
+                      </>
+                    ) : undefined
+                  }
                   footer={
                     draft.failed ? (
                       t('fill.draftFailed', 'Your draft could not be saved. You can still send the form.')

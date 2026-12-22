@@ -8,7 +8,7 @@ import type { ResponsesSummary } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
 /** A row of horizontal bars: a label, how many, and a bar as long as its share. */
-function Bars({ rows, max }: { rows: Array<{ label: string; count: number }>; max: number }) {
+export function Bars({ rows, max }: { rows: Array<{ label: string; count: number }>; max: number }) {
   return (
     <ul className="space-y-2">
       {rows.map((row, i) => (

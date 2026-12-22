@@ -20,6 +20,7 @@ use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\HostChatLists;
 use Whity\Core\Chat\Lists\PrivateChatRule;
+use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
 use Whity\Core\Messaging\ConversationRepository;
@@ -80,7 +81,7 @@ final class PrivateGroupsRealEngineTest extends TestCase
         $this->registry->setWorkspaceGate($gate);
         $this->copy = new ChatListCopy($this->pdo, $this->registry);
         $this->repo = new ChatRepository($this->pdo);
-        $this->settings = new PrivateChatSettings($this->pdo);
+        $this->settings = $this->settingsWith(static fn (): bool => true);
         $this->groups = $this->build($this->registry);
         $this->class = $this->class4b();
     }
@@ -104,6 +105,25 @@ final class PrivateGroupsRealEngineTest extends TestCase
         $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => false]);
         self::assertSame([], $this->groups->mine(self::LEARNCO, self::CARLA), 'switched off again');
         $this->refused(404, fn () => $this->groups->messages(self::LEARNCO, self::CARLA, $id, null, null));
+    }
+
+    /** One can be named in a report, and private people never handle one, whatever their role says. */
+    public function testTurningItOnNeedsTwoOfTheStaffToHandleReports(): void
+    {
+        foreach ([[self::ADAM], [self::ADAM, self::HALA, self::LINA, self::NOUR]] as $who) {
+            $settings = $this->settingsWith(static fn (int $tenantId, int $one): bool => in_array($one, $who, true));
+            self::assertSame(1, $settings->moderators(self::LEARNCO));
+            $this->refused(409, fn () => $settings->change(self::LEARNCO, self::ADAM, ['enabled' => true]));
+            self::assertFalse($settings->get(self::LEARNCO)['enabled']);
+            $settings->change(self::LEARNCO, self::ADAM, ['groups_by' => 'admins']);
+        }
+        $handler = new PrivateChatsApiHandler($this->groups, $this->settingsWith(static fn (int $tenantId, int $one): bool => in_array($one, [self::ADAM, self::CARLA], true)), static fn (): bool => true);
+        TenantContext::setTenantId(self::LEARNCO);
+        $answer = $this->data($handler->settings($this->request('GET', '/api/private-chats/settings', self::ADAM)));
+        self::assertSame([false, 2], [$answer['enabled'], $answer['moderators']]);
+        $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true]);
+        $this->settingsWith(static fn (): bool => false)->change(self::LEARNCO, self::ADAM, ['enabled' => true, 'groups_by' => 'managers']);
+        self::assertTrue($this->settings->get(self::LEARNCO)['enabled'], 'it stays on when they leave: the owners hear of a report nobody can handle');
     }
 
     public function testWhereNoPluginSuppliesAListThereIsNotEvenASwitch(): void
@@ -355,7 +375,7 @@ final class PrivateGroupsRealEngineTest extends TestCase
                 $checked++;
             }
         }
-        self::assertSame(10, $checked);
+        self::assertSame(40, $checked);
     }
 
     // ── Learnco ──────────────────────────────────────────────────────────────
@@ -368,6 +388,12 @@ final class PrivateGroupsRealEngineTest extends TestCase
             $this->refused(403, fn () => $this->groups->post(self::LEARNCO, $who, $id, 'Hello'));
         }
         $this->refused(403, fn () => $this->groups->change(self::LEARNCO, self::CARLA, $id, ['everyone_writes' => true]));
+    }
+
+    /** @param \Closure(int, int): bool $moderates */
+    private function settingsWith(\Closure $moderates): PrivateChatSettings
+    {
+        return new PrivateChatSettings($this->pdo, new PrivateChatModerators(new PrivateChatRule($this->pdo, $this->registry), $moderates));
     }
 
     private function group(): int
