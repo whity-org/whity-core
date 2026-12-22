@@ -61,7 +61,7 @@ class HookManager
      */
     private array $pluginNamespaces = [];
 
-    /** @var list<array{0: string, 1: array<string, mixed>}>|null what happened while a change can still be taken back */
+    /** @var list<array{0: string, 1: array<string, mixed>, 2: array<string, mixed>}>|null what happened while a change can still be taken back */
     private ?array $held = null;
 
     public function __construct(?DomainEventStore $eventStore = null, ?LoggerInterface $logger = null)
@@ -134,11 +134,6 @@ class HookManager
     {
         // WHIT-991: no events from a proposal preview.
         \Whity\Core\Sandbox\SideEffectGuard::assertAllowed('Dispatching ' . $eventName);
-        if ($this->held !== null && !str_ends_with($eventName, 'ing') && EventCatalogue::get($eventName)?->kind === EventCatalogue::OBSERVE) {
-            $this->held[] = [$eventName, $data];
-
-            return $data;
-        }
         // Build context with tenant_id and timestamp
         $context = [
             'tenant_id' => TenantContext::getTenantId(),
@@ -147,7 +142,22 @@ class HookManager
         if ($this->delivering !== null && $this->delivering[0] === $eventName) {
             $context['event_id'] = $this->delivering[1];
         }
+        if ($this->held !== null && !str_ends_with($eventName, 'ing') && EventCatalogue::get($eventName)?->kind === EventCatalogue::OBSERVE) {
+            $this->held[] = [$eventName, $data, $context];
 
+            return $data;
+        }
+
+        return $this->tell($eventName, $data, $context);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
+    private function tell(string $eventName, array $data, array $context): array
+    {
         // Return early if no listeners for this event. Most events legitimately
         // have none, so this stays a plain return — but a NAMESPACED name that
         // reached nobody is worth a word in development (#843), see below.
@@ -355,9 +365,9 @@ class HookManager
         if (!$happened) {
             return;
         }
-        foreach ($held as [$eventName, $data]) {
+        foreach ($held as [$eventName, $data, $context]) {
             try {
-                $this->dispatch($eventName, $data);
+                $this->tell($eventName, $data, $context);
             } catch (\Throwable $e) {
                 $this->logger?->error('A listener failed after the change was kept', ['event' => $eventName, 'error' => $e->getMessage()]);
             }

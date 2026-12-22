@@ -743,6 +743,46 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         self::assertSame(200, $take(103)->getStatusCode());
     }
 
+    /** The audit log is written by a listener, so what is held back must reach it whole. */
+    public function testTheAuditLogHasTheChangeThatWasKeptAndNotTheOneTakenBack(): void
+    {
+        $permission = $this->rows("SELECT id FROM permissions WHERE name = 'chat:moderate'");
+        $this->pdo->exec("DELETE FROM role_permissions WHERE permission_id = {$permission}");
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (102, 'one', '', 1, CURRENT_TIMESTAMP), (103, 'two', '', 1, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id, created_at) VALUES (102, {$permission}, CURRENT_TIMESTAMP), (103, {$permission}, CURRENT_TIMESTAMP)");
+        $this->pdo->exec('UPDATE memberships SET role_id = 102 WHERE profile_id = ' . self::ADAM);
+        $this->pdo->exec('UPDATE memberships SET role_id = 103 WHERE profile_id = ' . self::MONA);
+        $checker = new RoleChecker(Database::withFactory(fn (): PDO => $this->pdo), new PermissionRegistry());
+        $moderators = new PrivateChatModerators(new PrivateChatRule($this->pdo, new ChatListRegistry()), static fn (int $tenantId, int $who): bool => $checker->hasPermissionForProfile($who, 'chat:moderate', $tenantId));
+        $hooks = new HookManager();
+        (new AuditLogger($this->pdo))->subscribe($hooks);
+        $roles = new RolesApiHandler($this->pdo, $hooks);
+        $roles->keepAReportHandler(new LastReportHandler($this->pdo, $moderators, $this->groups->on(...), $hooks));
+        TenantContext::setTenantId(self::LEARNCO);
+        AuditContext::set(self::OMAR, '192.0.2.7');
+        $take = static fn (int $role): int => $roles->revokePermissions(new Request('DELETE', "/api/roles/{$role}/permissions", ['Content-Type' => 'application/json'], '{"permissions":["chat:moderate"]}'), ['id' => (string) $role])->getStatusCode();
+        $log = function (): array {
+            $stmt = $this->pdo->query("SELECT tenant_id, actor_user_id, ip_address, target_id, created_at FROM audit_log WHERE action = 'role.updated' ORDER BY id");
+            self::assertNotFalse($stmt);
+
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        };
+        try {
+            $from = time();
+            self::assertSame(200, $take(102));
+            $kept = $log();
+            self::assertCount(1, $kept);
+            self::assertEquals([self::LEARNCO, self::OMAR, '192.0.2.7', 102], [$kept[0]['tenant_id'], $kept[0]['actor_user_id'], $kept[0]['ip_address'], $kept[0]['target_id']]);
+            $at = (int) strtotime($kept[0]['created_at'] . ' UTC');
+            self::assertTrue($at >= $from - 1 && $at <= time() + 1, 'when it was done');
+
+            self::assertSame(409, $take(103));
+            self::assertSame($kept, $log());
+        } finally {
+            AuditContext::reset();
+        }
+    }
+
     /**
      * With the real permission check: through a unit, a unit above it, a role
      * that is deleted, a place that somebody leaves. Access lent to somebody
