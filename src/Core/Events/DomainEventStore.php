@@ -124,7 +124,7 @@ final class DomainEventStore
         // A workspace that is closing: its rows wait, untouched (WHIT-1368).
         $open = \Whity\Core\Tenant\WorkspaceLifecycle::open('event_outbox.tenant_id');
         if ($this->driver() === 'pgsql') {
-            // The relay claims the next pending event ACROSS all tenants
+            // @tenant-guard-ignore: the relay claims the next pending event ACROSS all tenants
             // (system infra); the event's origin tenant travels on event_outbox.tenant_id and is
             // restored into TenantContext before any tenant-scoped relay handler runs.
             $sql = "UPDATE event_outbox
