@@ -481,7 +481,7 @@ final class DocumentAgentApiHandler
             }
         }
         $names = $this->collab->agentNames($tenantId, $agents);
-        $people = $this->collab->namesOf(array_values(array_unique(array_map(static fn (array $r): int => (int) $r['requested_by_profile_id'], $rows))));
+        $people = $this->collab->namesOf($tenantId, array_values(array_unique(array_map(static fn (array $r): int => (int) $r['requested_by_profile_id'], $rows))));
 
         return array_map(static function (array $r) use ($names, $people): array {
             $agent = $r['claimed_by_principal_id'] ?? $r['agent_principal_id'];
