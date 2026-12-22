@@ -405,6 +405,39 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertStringContainsString('is open again', $this->sent[0]['subject'] ?? '');
     }
 
+    public function testEachReadsItInTheirOwnLanguageOrElseTheWorkspaces(): void
+    {
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = {$this->nour}");
+        $this->pdo->exec("UPDATE profiles SET language_code = NULL WHERE id <> {$this->nour}");
+        $this->start();
+        $this->tellThem();
+        $this->assertArabicFor(['nour@northwind.example']);
+
+        // The operator asked: "who" is said in the reader's language too.
+        $this->sent->exchangeArray([]);
+        $this->notifier->scheduled($this->northwind, null);
+        foreach ($this->sent as $mail) {
+            if ($mail['to'] !== 'huda@northwind.example') {
+                self::assertStringContainsString($mail['to'] === 'nour@northwind.example' ? 'مشغّل المنصة' : 'Whoever runs this installation', $mail['body']);
+            }
+        }
+
+        $this->sent->exchangeArray([]);
+        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '" . gmdate('Y-m-d H:i:s', time() - 90000) . "' WHERE id = {$this->northwind}");
+        $result = $this->purge()->run($this->northwind);
+        self::assertSame(PurgeResult::DELETED, $result->state, implode(' ', $result->reasons));
+        self::assertSame(['nour@northwind.example', 'sara@northwind.example'], $this->toldTo());
+        $this->assertArabicFor(['nour@northwind.example']);
+    }
+
+    /** @param list<string> $people */
+    private function assertArabicFor(array $people): void
+    {
+        foreach ($this->sent as $mail) {
+            self::assertSame(in_array($mail['to'], $people, true), preg_match('/\p{Arabic}/u', $mail['subject']) === 1, $mail['to'] . ': ' . $mail['subject']);
+        }
+    }
+
     public function testANoticeThatCameTooLateIsNotSent(): void
     {
         $this->start();

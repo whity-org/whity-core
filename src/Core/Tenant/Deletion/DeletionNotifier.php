@@ -141,14 +141,16 @@ final class DeletionNotifier
     }
 
     /**
-     * Everything is gone. The name and the language are what they were.
+     * Everything is gone. The name is what it was, and so is the workspace's
+     * language, for an owner who has none of their own.
      *
      * @param list<int> $owners
      */
     public function deleted(array $owners, string $name, string $language): void
     {
         foreach ($owners as $profileId) {
-            $this->send($this->emailOf($profileId), 'deleted', $language, ['{workspace}' => $name, '{backups}' => $this->backups($language)]);
+            $theirs = $this->languageOf($profileId) ?? $language;
+            $this->send($this->emailOf($profileId), 'deleted', $theirs, ['{workspace}' => $name, '{backups}' => $this->backups($theirs)]);
         }
     }
 
@@ -178,7 +180,10 @@ final class DeletionNotifier
     /** @param array<string, string> $more */
     private function about(int $tenantId, int $profileId, string $what, array $more, bool $withPage): void
     {
-        $language = $this->mail->language($tenantId);
+        $language = $this->languageOf($profileId) ?? $this->mail->language($tenantId);
+        if (($more['{who}'] ?? null) === '') {
+            $more['{who}'] = self::WORDS[$language === 'ar' ? 'ar' : 'en']['somebody'];
+        }
         $stmt = $this->db->prepare('SELECT deletion_purge_at FROM tenants WHERE id = :t');
         $stmt->execute([':t' => $tenantId]);
         $until = $stmt->fetchColumn();
@@ -233,16 +238,30 @@ final class DeletionNotifier
         return trim(str_replace(["\r", "\n", '|'], ' ', (string) $stmt->fetchColumn()));
     }
 
+    /** Their own language, or null when they have not chosen one. */
+    private function languageOf(int $profileId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT language_code FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+        $code = strtolower(trim((string) $stmt->fetchColumn()));
+
+        return match (true) {
+            str_starts_with($code, 'ar') => 'ar',
+            str_starts_with($code, 'en') => 'en',
+            default => null,
+        };
+    }
+
+    /** An owner's name; empty for the operator, or for somebody without one. */
     private function person(int $tenantId, ?int $profileId): string
     {
         $stmt = $this->db->prepare('SELECT display_name FROM profiles WHERE id = :id');
         $stmt->execute([':id' => $profileId]);
         $name = trim(str_replace(["\r", "\n", '|'], ' ', (string) $stmt->fetchColumn()));
 
-        // The operator asked, or has no name.
         return $name !== '' && $profileId !== null && (new WorkspaceOwners($this->db))->isOwner($tenantId, $profileId)
             ? $name
-            : self::WORDS[$this->mail->language($tenantId)]['somebody'];
+            : '';
     }
 
     private function when(int $tenantId, string $utc, string $language): string
