@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Chat\PrivateChats;
+
+use PDO;
+use Whity\Core\Chat\ChatException;
+use Whity\Core\Db\DbBool;
+
+/**
+ * The workspace's switch for private chats and its limits (WHIT-1742, design
+ * section 51 §6). Off until an administrator turns it on. A limit wins over
+ * what a group chose, and loosening it brings that choice back.
+ */
+final class PrivateChatSettings
+{
+    /** The setting of a group => the limit that takes it away. */
+    public const LIMITS = [
+        'everyone_writes' => 'everyone_may_write',
+        'reply_privately' => 'may_reply_privately',
+        'show_names' => 'may_show_names',
+        'files' => 'may_send_files',
+    ];
+
+    private const DEFAULTS = [
+        'enabled' => false,
+        'groups_by' => 'managers',
+        'everyone_may_write' => true,
+        'may_reply_privately' => true,
+        'may_show_names' => false,
+        'may_send_files' => true,
+    ];
+
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool} */
+    public function get(int $tenantId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files
+               FROM private_chat_settings WHERE tenant_id = :tid'
+        );
+        $stmt->execute([':tid' => $tenantId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return self::DEFAULTS;
+        }
+
+        return [
+            'enabled' => DbBool::of($row['enabled']),
+            'groups_by' => (string) $row['groups_by'],
+            'everyone_may_write' => DbBool::of($row['everyone_may_write']),
+            'may_reply_privately' => DbBool::of($row['may_reply_privately']),
+            'may_show_names' => DbBool::of($row['may_show_names']),
+            'may_send_files' => DbBool::of($row['may_send_files']),
+        ];
+    }
+
+    /**
+     * @param array<mixed> $changes any of the settings; the others stay
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool}
+     */
+    public function change(int $tenantId, int $byProfileId, array $changes): array
+    {
+        $now = $this->get($tenantId);
+        $groupsBy = $now['groups_by'];
+        $on = array_diff_key($now, ['groups_by' => true]);
+        foreach ($changes as $key => $value) {
+            if ($key === 'groups_by') {
+                if (!in_array($value, ['managers', 'admins'], true)) {
+                    throw new ChatException('Groups are made by "managers" or by "admins".');
+                }
+                $groupsBy = $value;
+            } elseif (array_key_exists($key, $on)) {
+                if (!is_bool($value)) {
+                    throw new ChatException("{$key} is true or false.");
+                }
+                $on[$key] = $value;
+            } else {
+                throw new ChatException('That is not a setting of private chats.');
+            }
+        }
+        $stmt = $this->db->prepare(
+            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, changed_by_profile_id, changed_at)
+             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :by, NOW())
+             ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, groups_by = excluded.groups_by, everyone_may_write = excluded.everyone_may_write,
+                    may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files,
+                    changed_by_profile_id = excluded.changed_by_profile_id, changed_at = excluded.changed_at'
+        );
+        $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
+        $stmt->bindValue(':by', $byProfileId, PDO::PARAM_INT);
+        $stmt->bindValue(':groups_by', $groupsBy);
+        foreach ($on as $key => $value) {
+            $stmt->bindValue(':' . $key, $value, PDO::PARAM_BOOL);
+        }
+        $stmt->execute();
+
+        return $this->get($tenantId);
+    }
+}

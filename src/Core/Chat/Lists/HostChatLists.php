@@ -9,13 +9,13 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Chat\ChatLists;
 use Whity\Sdk\Chat\ConversationRefused;
 
-/** The host's {@see ChatLists} (SDK 1.243, WHIT-1741): a job asks the plugin again. */
+/** The host's {@see ChatLists} (SDK 1.243, WHIT-1741): a job asks the plugin again, and a list's group is found (WHIT-1742). */
 final class HostChatLists implements ChatLists
 {
     /** Changes this close together, in seconds, ask the plugin once. */
     private const TOGETHER = 10;
 
-    public function __construct(private readonly ChatListRegistry $registry, private readonly QueueService $queue)
+    public function __construct(private readonly ChatListRegistry $registry, private readonly QueueService $queue, private readonly \PDO $db)
     {
     }
 
@@ -37,10 +37,15 @@ final class HostChatLists implements ChatLists
 
     public function group(string $type, string $id): ?int
     {
-        $this->tenant($type, $id);
+        $tenantId = $this->tenant($type, $id);
+        $stmt = $this->db->prepare(
+            'SELECT g.conversation_id FROM private_chats g JOIN chat_lists l ON l.id = g.chat_list_id AND l.tenant_id = g.tenant_id
+              WHERE g.tenant_id = :tid AND l.list_type = :type AND l.list_key = :key'
+        );
+        $stmt->execute([':tid' => $tenantId, ':type' => $type, ':key' => $id]);
+        $group = $stmt->fetchColumn();
 
-        // Groups come with WHIT-1742; until then no list has one.
-        return null;
+        return $group === false ? null : (int) $group;
     }
 
     private function tenant(string $type, string $id): int

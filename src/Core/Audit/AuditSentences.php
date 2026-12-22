@@ -177,6 +177,9 @@ final class AuditSentences
      *   audit.sentence.plugin_store_unsigned_turned_off = {actor} stopped unsigned store plugins from being installed
      *   audit.sentence.plugin_store_unsigned_turned_on = {actor} allowed store plugins that Whity hasn't signed
      *   audit.sentence.plugin_upload = {actor} uploaded a plugin
+     *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
+     *   audit.sentence.private_chat_group_created = {actor} made a group from a list
+     *   audit.sentence.private_chat_settings_changed = {actor} changed the workspace's private chats
      *   audit.sentence.profile_email_added = {actor} added an email address
      *   audit.sentence.profile_email_primary_set = {actor} changed their main email address
      *   audit.sentence.profile_email_removed = {actor} removed an email address
@@ -289,6 +292,10 @@ final class AuditSentences
         'chat.events.changed' => '{actor} changed what Whity posts in a channel',
         'chat.webhook.created' => '{actor} let a program post to a channel',
         'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',
+        // WHIT-1742: chats with private people. Never the words.
+        'private_chat.group_changed' => '{actor} changed a group with private people',
+        'private_chat.group_created' => '{actor} made a group from a list',
+        'private_chat.settings_changed' => '{actor} changed the workspace\'s private chats',
         // WHIT-1443 (AP.21): every read and change of a visit record.
         'calendar.visit.viewed' => '{actor} opened a visit record',
         'calendar.visit.written' => '{actor} wrote a visit\'s notes',

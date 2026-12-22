@@ -21,7 +21,7 @@ The examples use Learnco, a training company. Its **learners** are private peopl
 | Part | What it does today | Use here |
 | --- | --- | --- |
 | Team chat (`chats`, `chat_members`, `ChatService`) | Direct chats, groups and channels for staff. `chats.posting` is `all` or `managers`, for channels only | The staff side of a private chat, and the same `posting` values |
-| Guests (`chat_participants`, `ChatGuests`, `/api/me/conversations`, SDK `ObjectConversations`, WHIT-1594) | People from outside take part in one conversation about a record. Their own row is the whole check; they never touch the team chat routes | **The base for private people** |
+| Guests (`chat_participants`, `ChatGuests`, `/api/me/conversations`, SDK `ObjectConversations`, WHIT-1594) | People from outside take part in one conversation about a record. Their own row is the whole check; they never touch the team chat routes | The example for the routes of private people, who also start from nothing |
 | Customer conversations (`conversations.kind = 'customer'`, sections 16 and 41) | One person and the business, in a shared staff inbox | Not used (section 3) |
 | Private roles (`PrivatePeople`, PR #2978, open) | Leaves private people out of core's lists for connected AI apps | Says who is private |
 | Live updates, quiet hours, levels, drafts, attachments (section 47) | Built for staff | Reused; guests have pushes and quiet hours, and nothing else yet |
@@ -35,19 +35,20 @@ Three gaps matter before anything is built:
 
 ## 3. Where private chats live
 
-**Recommendation: extend guests.** The messages stay in the shared `conversations` and `messages` tables. Private people are rows in `chat_participants`, never in `chat_members`.
+**A third kind of conversation, `private`, with its own table** (WHIT-1742). The messages stay in the shared `conversations` and `messages` tables. `private_chats` holds what the managers chose. Who is in a group is asked of the list on every call and stored nowhere else.
 
-| | Team chat with restrictions | Customer conversations | Guests, extended |
-| --- | --- | --- | --- |
-| What a private person can reach by default | Everything in Chat, minus what we remember to block | Their own conversation | The conversations they have a row in |
-| If we forget a check | They see staff | Any staff member with `messages:read` sees their words | They see nothing |
-| Groups | Yes | No. One conversation for each customer | Yes |
-| Who answers | A named person | The business, through a shared inbox | A named person |
-| Work to do | Restrict more than 70 routes, search, the directory, mentions, #general | A second group engine | Lists, rules, files and screens |
+> **Technical change of 22 December 2026.** The first version of this section, and PV.2, put private people on the guests of WHIT-1594 (`chat_participants`) with a new column `chats.audience`. That column would have had to be added to every team chat query, and one that was missed would have shown private chats to staff. Team chat already reads only the kind `team` and the shared inbox only `customer`, so a query that doesn't know about private chats finds nothing. There are also no rows to keep in step with the list. The owner's answers in section 13 are the same: this changes how the chats are stored, not how they behave.
 
-The first column is the reason. Team chat was built on "whoever is here works here": public channels, a directory, `#` links, search over every public channel. Restricting it is a list of exceptions that grows with every new feature. Guests start from nothing and are given one conversation at a time.
+| | Team chat with restrictions | Customer conversations | Guests, extended | A kind of its own |
+| --- | --- | --- | --- | --- |
+| What a private person can reach by default | Everything in Chat, minus what we remember to block | Their own conversation | The conversations they have a row in | The groups of lists they are on now |
+| If we forget a check | They see staff | Any staff member with `messages:read` sees their words | Staff see private chats | Nobody sees anything |
+| Taken off the list | Remove a member | – | Remove a row | Nothing to remove |
+| Work to do | Restrict more than 70 routes, search, the directory, mentions, #general | A second group engine | A check on every team chat query | Its own routes and rules |
 
-A new column `chats.audience` (`team` or `private`) says which kind a chat is, and never changes. Every team chat query keeps to `team` unless it was written for both.
+`tests/Unit/Chat/ConversationReadersTest.php` lists every query on conversations, messages and their files that names no kind, with the reason it is safe. It fails for a new one until somebody decides.
+
+What was checked for a third kind on 22 December 2026: `conversations.kind` has no CHECK constraint; the SDK has no list of kinds; no outgoing webhook, data feed or connector sends conversations; the phone and desktop apps don't read them; and `/api/chat/inbox` still answers only `team` and `customer`.
 
 ## 4. Lists
 
@@ -95,7 +96,7 @@ The host service `Chat\ChatLists` has `changed($type, $id)`, which the plugin ca
 
 - **Core keeps its own copy** (`chat_lists`, `chat_list_people`) and reads the plugin's answer in a job, within a minute of `changed()`. A nightly check catches a missed call. Every send checks the copy, so chat doesn't slow down or stop with the plugin.
 - **A role belongs to the list, not the person.** A learner who helps run another class is staff on that list and a learner on their own. Someone who appears on both sides of one list counts as staff there.
-- **A private person can be on the staff side** as a **helper**: they write in the group and see it as its managers do, through the guest route. They still have no team chat, and can't change settings.
+- **A private person can be on the staff side** as a **helper**: they write in the group and see it as its managers do, through the same routes as everybody in it. They still have no team chat, and can't change settings.
 - **Lists overlap.** A class and one of its smaller sets can be two lists with two groups.
 - **The plugin is turned off or removed:** its chats become read-only. Nothing is deleted.
 - **Many plugins:** each owns its lists. Two people may chat when any open list has them both.
@@ -187,6 +188,20 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 - **Agents can't be added** to a private chat, and an agent in team chat can't be told to open one.
 - **Tested one by one**, each with a private person and with a connected app: chat search, global search, the Inbox, the directory, mentions, #general, channels and their `#` links, who is active, forwarding, files by address, live topics, drafts and Later, exports, the data feed, and plugin routes.
 
+### Inviting the people on a list (WHIT-1749)
+
+A plugin's list can hold people with no account. A manager may invite them where the workspace allows it. Built after step 4, and of no use to anybody before step 5 is live.
+
+- **Who may:** somebody with the new permission `chat:invite-list`, which no role has to begin with, who also manages that open list. The workspace has its own switch, off to begin with.
+- **Who is invited:** only people the plugin names at that moment. Nobody types an address. The workspace can keep invitations to its own domains.
+- **What they become:** always a customer with a private role that is safe for customers. They accept with the same address, verified.
+- **How often:** one email for each person and list in 7 days, and three in all. A link works for 14 days.
+- **How many, over the last 24 hours:** 600 for each manager, 1,000 for each workspace and 1,000 for the whole installation, which the operator can change. The rest wait, and the screen says how many and until when.
+- **Sign-in and security mail never waits behind invitations.** Google Workspace lets one mailbox send 2,000 messages in 24 hours, to at most 2,000 different outside addresses (500 on a trial account), and stops it for up to 24 hours after that. Its SMTP relay allows 10,000 for each user. So 1,000 leaves half a mailbox for everything else. (Google's documentation, read on 22 December 2026.)
+- **Before sending** the manager confirms the number. A job sends them, and an administrator can stop what is waiting.
+- **What the manager sees** of each person: "has an account here", "invited" or "not invited", and nothing about other workspaces.
+- Every sending is in the audit log. AI apps, agents and API keys are refused.
+
 ## 12. Screens
 
 Phones first, Arabic first; section 26 and UC.13 sizes.
@@ -209,12 +224,13 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | --- | --- | --- | --- |
 | 1 Close team chat | `isStaff()`, `staff()`, #general, default channels and who is active leave private people out, for everyone. After PR #2978. Useful on its own | – | – |
 | 2 Lists (WHIT-1741) | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule` | 1.243 | 469 |
-| 3 Groups | `chats.audience`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
+| 3 Groups (WHIT-1742) | `private_chats`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
 | 4 One to one | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
 | 5 Safety | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
+| Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |
 | 9 Later | Drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
 
 Everything stays off and out of sight in a workspace where no plugin supplies a list. Steps 2 to 8 also stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.
