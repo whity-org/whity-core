@@ -42,20 +42,15 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
   const [pending, setPending] = useState<Pending | null>(null);
   const signInOutcome = useFreshSignInReturn<Pending>(setPending, (kept) => kept.action === 'delete-tenant');
 
-  const refused = (problem: unknown) => {
-    addToast((problem as { error?: string } | null | undefined)?.error || t('tenants.delete.error', 'Failed to delete tenant'), 'error');
-  };
+  const refused = () => addToast(t('tenants.delete.error', 'Failed to delete tenant'), 'error');
 
   const ask = async () => {
     if (tenant === null) return;
-    let problem: unknown = null;
-    const started = await startIdentityCheck(async () => {
-      const answer = await api.POST('/api/v1/tenants/{id}/deletion/identity-check', { params: { path: { id: tenant.id } } });
-      problem = answer.error;
-      return answer;
-    });
+    const started = await startIdentityCheck(() =>
+      api.POST('/api/v1/tenants/{id}/deletion/identity-check', { params: { path: { id: tenant.id } } }),
+    );
     if ('error' in started) {
-      refused(problem);
+      refused();
       return;
     }
     setPending({ action: 'delete-tenant', id: tenant.id, check: started.check });
@@ -78,11 +73,11 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
         setCodeError(t('tenants.delete.wrongCode', 'That code is not right or has expired.'));
       } else {
         setPending(null);
-        refused(error);
+        refused();
       }
     } catch {
       setPending(null);
-      refused(null);
+      refused();
     } finally {
       setIsBusy(false);
     }
