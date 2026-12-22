@@ -86,9 +86,13 @@ final class ConnectedAppsRealEngineTest extends TestCase
         self::assertStringNotContainsString('client-claude', (string) json_encode($rows->fetchAll()), 'the client id is stored hashed');
     }
 
+    public function testAnAppNeverRecordedIsNotNamed(): void
+    {
+        self::assertNull($this->apps->callingApp($this->claude()));
+    }
+
     public function testACallSaysWhichAppMadeIt(): void
     {
-        self::assertNull($this->apps->callingApp($this->claude()), 'never recorded');
         $this->apps->admit($this->claude(), 'Claude', null);
         $key = new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'user', ['tools:call'], 'jti-key-1');
         $this->apps->admit($key, 'Other app', null);
@@ -102,8 +106,13 @@ final class ConnectedAppsRealEngineTest extends TestCase
         // Another person's or a browser session's call names none of them.
         self::assertNull($this->apps->callingApp(new McpPrincipal(self::OMAR, self::OMAR, self::TENANT, 'user', ['tools:call'], 'jti-key-1')));
         self::assertNull($this->apps->callingApp(new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'session', ['tools:call'], 'jti-web')));
+    }
 
-        $this->apps->revoke($app->id, self::TENANT, self::RANA, self::RANA);
+    public function testARemovedAppIsNotNamed(): void
+    {
+        $this->apps->admit($this->claude(), 'Claude', null);
+        $this->apps->revoke($this->apps->list(self::TENANT, self::RANA)[0]['id'], self::TENANT, self::RANA, self::RANA);
+
         self::assertNull($this->apps->callingApp($this->claude()));
     }
 
