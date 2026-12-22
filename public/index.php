@@ -1273,7 +1273,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'href' => '/private-chats',
         'icon' => 'comment',
         'group' => 'overview',
-        'order' => 6,
+        'order' => 7,
         // For a private person, who has no team chat (WHIT-1745): the chats
         // with the staff who look after them. The staff's are in Chat above.
         'visibleIf' => 'private-chats-for-me',

@@ -19,6 +19,7 @@ export function useRowTitle(): (row: Pick<PrivateRow, 'type'> & { name?: Private
 
 /** "Sunday to Thursday" when the days follow each other, else each by name. */
 export function daysLine(days: number[], lang: string, to: (first: string, last: string) => string): string {
+  // @date-display-ignore: the names of the usual weekdays somebody chose, not a date
   const name = new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' });
   // 4 January 2026 was a Sunday, day 0.
   const day = (d: number) => name.format(new Date(Date.UTC(2026, 0, 4 + d)));

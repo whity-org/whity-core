@@ -75,7 +75,7 @@ export function PrivateThread({
   const nameOf = usePrivateName();
   const whyNot = useWhyNot();
   const usualLine = useUsualLine();
-  const { date } = useDateDisplay();
+  const { date, calendarLabel } = useDateDisplay();
   const [chat, setChat] = useState<PrivateDetail | null>(null);
   const [messages, setMessages] = useState<PrivateMessage[] | null>(null);
   const [earlier, setEarlier] = useState(false);
@@ -230,7 +230,7 @@ export function PrivateThread({
   const usual = chat.type === 'direct' ? usualLine(chat.staff) : null;
   const usualState = chat.type === 'direct' ? chat.staff?.usual : undefined;
   const last = messages[messages.length - 1];
-  const later = last?.mine && !last.removed && usualState && !usualState.now && usualState.next ? new Intl.DateTimeFormat(lang, { weekday: 'long' }).format(new Date(usualState.next)) : null;
+  const later = last?.mine && !last.removed && usualState && !usualState.now && usualState.next ? calendarLabel(usualState.next, 'weekdayLong') : null;
 
   const privately = async (m: PrivateMessage) => {
     if (typeof m.author?.profile_id !== 'number') return;
