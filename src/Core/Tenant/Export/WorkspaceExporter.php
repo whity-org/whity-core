@@ -289,7 +289,7 @@ final class WorkspaceExporter
             $ids = array_keys($this->people);
             sort($ids);
             foreach (array_chunk($ids, self::PAGE) as $chunk) {
-                // @tenant-guard-ignore: people have no workspace; only those this workspace's own records name are asked for.
+                // People have no workspace; only those this workspace's own records name are asked for.
                 $stmt = $this->db->prepare(
                     'SELECT p.id, p.display_name AS name,
                             (SELECT e.email FROM profile_emails e
