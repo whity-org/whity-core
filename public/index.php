@@ -3121,6 +3121,10 @@ $settingsHandler = new \Whity\Api\SettingsApiHandler(
     $db->getPdo(),
     // WHIT-1308: turning unsigned store packages on or off is audited.
     $auditLogger,
+    // WHIT-1745: made further down.
+    ['private-chats-possible' => static function (int $tenantId) use (&$privateGroups): bool {
+        return $privateGroups instanceof \Whity\Core\Chat\PrivateChats\PrivateGroups && $privateGroups->possible($tenantId);
+    }],
 );
 $router->register('GET',   '/api/settings',        [$settingsHandler, 'get'],         null, null, CorePermissions::SETTINGS_READ);
 $router->register('PATCH', '/api/settings',        [$settingsHandler, 'patch'],       null, null, CorePermissions::SETTINGS_WRITE);

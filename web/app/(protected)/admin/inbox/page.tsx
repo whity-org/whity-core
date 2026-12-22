@@ -86,6 +86,7 @@ import {
   type InboxSource,
   type InboxSourcesResponse,
 } from '@/components/documents/routing-wire';
+import { privateReportInboxHref } from '@/components/private-chats/private-chat-api';
 import { proposalsInboxHref } from '@/lib/proposals/api';
 import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
@@ -274,6 +275,9 @@ function WaitingForMe() {
       return row.meta?.answered === true
         ? { label: t('inbox.state.opinionSent', 'You sent your opinion'), done: true }
         : { label: t('inbox.state.opinion', 'Your opinion'), done: false };
+    }
+    if (row.resource_type === 'private_chat_report') {
+      return row.meta?.decided === true ? { label: t('inbox.state.done', 'Done'), done: true } : { label: t('inbox.state.decision', 'Your decision'), done: false };
     }
     const meta = routingMeta(row);
     if (meta === null) return null;
@@ -480,6 +484,12 @@ function WaitingForMe() {
             // A payment that needs a decision: its page says which, and offers it (WHIT-1518).
             if (row.resource_type === 'payment' && row.resource_id) {
               router.push(`/money/takings/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // A reported message of a private chat (WHIT-1745).
+            const reportPage = privateReportInboxHref(row);
+            if (reportPage !== null) {
+              router.push(reportPage);
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

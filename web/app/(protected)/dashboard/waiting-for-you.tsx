@@ -27,6 +27,7 @@ import { proposalsInboxHref } from '@/lib/proposals/api';
 import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { opinionInboxHref, routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
+import { privateReportInboxHref } from '@/components/private-chats/private-chat-api';
 
 /** At most this many rows show; the rest are "and N more". */
 const MAX_ROWS = 6;
@@ -108,7 +109,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                 ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
                 : row.item.meta?.text === 'stock_no_cost'
                   ? '/money/settings'
-                  : (proposalsInboxHref(row.item) ?? platformInboxHref(row.item) ?? opinionInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
+                  : (privateReportInboxHref(row.item) ?? proposalsInboxHref(row.item) ?? platformInboxHref(row.item) ?? opinionInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

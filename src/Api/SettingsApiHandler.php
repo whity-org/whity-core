@@ -80,6 +80,8 @@ final class SettingsApiHandler
         private readonly ?\PDO $pdo = null,
         // WHIT-1308: switches whose every change is in the audit log.
         private readonly ?\Whity\Core\Audit\AuditLoggerInterface $audit = null,
+        /** @var array<string, \Closure(int): bool> what a tab's `visibleIf` asks about the workspace; one nobody answers stays hidden */
+        private readonly array $tabConditions = [],
     ) {
         $this->settings = $settings;
         $this->roleChecker = $roleChecker;
@@ -106,6 +108,7 @@ final class SettingsApiHandler
      *   settings.tab.signup = Sign-up
      *   settings.tab.customer_signup = Sign-up
      *   settings.tab.customer_area = Customer area
+     *   settings.tab.private_chats = Private chats
      *   settings.tab.desktop = Desktop app
      *   settings.tab.sso = Single sign-on
      *   settings.tab.email = Email
@@ -188,6 +191,8 @@ final class SettingsApiHandler
         ['id' => 'customer-signup', 'href' => '/admin/settings/customer-signup', 'label' => 'Sign-up', 'requiredPermission' => CorePermissions::SIGNUP_MANAGE, 'workspaceOnly' => true],
         // WHIT-1416: the workspace's customer area at /@handle (design section 41, CA.22).
         ['id' => 'customer-area', 'href' => '/admin/settings/customer-area', 'label' => 'Customer area', 'requiredPermission' => CorePermissions::SETTINGS_READ, 'workspaceOnly' => true],
+        // WHIT-1745: private chats. Only where a plugin supplies a list of people for them.
+        ['id' => 'private-chats', 'href' => '/admin/settings/private-chats', 'label' => 'Private chats', 'requiredPermission' => CorePermissions::SETTINGS_WRITE, 'workspaceOnly' => true, 'visibleIf' => 'private-chats-possible'],
         // WHIT-1699: where each desktop module starts on people's computers.
         ['id' => 'desktop', 'href' => '/admin/settings/desktop', 'label' => 'Desktop app', 'requiredPermission' => CorePermissions::SETTINGS_READ, 'workspaceOnly' => true],
         ['id' => 'sso', 'href' => '/admin/settings/sso', 'label' => 'Single sign-on', 'requiredPermission' => CorePermissions::AUTH_PROVIDERS_MANAGE],
@@ -280,7 +285,7 @@ final class SettingsApiHandler
      * Whether the caller satisfies a tab's declared gate(s). Mirrors
      * {@see NavigationApiHandler::isVisibleTo()}'s ALL-gates-must-pass model.
      *
-     * @param array{id: string, href: string, label: string, requiredPermission?: string, orPermission?: string|list<string>, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool} $tab
+     * @param array{id: string, href: string, label: string, requiredPermission?: string, orPermission?: string|list<string>, requiredRole?: string, systemTenantOnly?: bool, workspaceOnly?: bool, visibleIf?: string} $tab
      */
     private function tabVisibleTo(array $tab, int $userId, int $tenantId): bool
     {
@@ -306,7 +311,9 @@ final class SettingsApiHandler
             return false;
         }
 
-        return true;
+        $condition = $tab['visibleIf'] ?? null;
+
+        return $condition === null || (isset($this->tabConditions[$condition]) && ($this->tabConditions[$condition])($tenantId));
     }
 
     /**
