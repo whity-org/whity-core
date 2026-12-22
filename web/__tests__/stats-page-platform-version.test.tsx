@@ -133,7 +133,7 @@ describe('/admin/stats — document renderer (WHIT-1001)', () => {
 
     expect(await screen.findByText(/Version mismatch/)).toBeInTheDocument();
     expect(
-      screen.getByText('The document renderer is version 0.2.3 but this app is 0.2.4. Run the render image at the app tag.')
+      screen.getByText(/does not print for this app's version, 0\.2\.4, so printing is paused.*render:v0\.2\.4 always does.*render:check --url=/)
     ).toBeInTheDocument();
   });
 

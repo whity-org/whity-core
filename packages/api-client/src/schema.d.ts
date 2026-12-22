@@ -33575,6 +33575,8 @@ export interface components {
             db_connected: boolean;
             /** Format: float */
             memory_usage_mb: number;
+            /** @enum {string} */
+            printing: "ok" | "down" | "off" | "unknown";
         };
         HelloGreeting: {
             id: number;

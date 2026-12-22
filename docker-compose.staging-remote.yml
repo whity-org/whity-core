@@ -24,7 +24,7 @@
 # To print documents: add `render` to COMPOSE_PROFILES and set
 # RENDER_SHARED_SECRET (>= 32 chars, e.g. `openssl rand -hex 32`) in the env
 # file. Nothing else: printing turns on by itself once the app can reach a
-# renderer of its own version that accepts the secret, and the admin Stats
+# renderer that serves it and accepts the secret, and the admin Stats
 # page (or `php bin/whity-cli render:check`) says what is missing if not.
 # See docs/wiki/Document-Render-Service.md, "Set up rendering".
 #
@@ -191,18 +191,17 @@ services:
   # The published RENDER image (#947) — the third tier of the same release.
   #
   # Opt-in by running it: request this profile and set RENDER_SHARED_SECRET,
-  # and core starts printing once the service answers at its own version and
-  # accepts the secret (WHIT-1001). `documents.render_enabled` stays as the
+  # and core starts printing once the service answers, serves the app's render
+  # contract (its own release always does) and accepts the secret (WHIT-1720). `documents.render_enabled` stays as the
   # operator's off switch. Without the image, an operator wanting server-side
   # PDF had to hand-assemble a build context from the app and web images and
   # redo it on every core bump; a miss there does not fail loudly, it exports
   # documents that quietly stop matching the designer preview.
   #
   # WHITY_VERSION keeps it at the app's tag. If you override WHITY_RENDER_IMAGE,
-  # keep it at the SAME tag as the app: `GET /health` on this service reports
-  # the CoreVersion it was built from, and core refuses to print with a
-  # renderer of another version (a 503 naming both versions, and the fix on
-  # the admin Stats page) instead of quietly printing the old layout.
+  # check it first with `php bin/whity-cli render:check --url=...`: core refuses
+  # to print with a renderer that does not serve its render contract (a 503, and
+  # the fix on the admin Stats page) instead of quietly printing another layout.
   #
   # Resource note: a render holds a live Chromium (~210 MB retained from the
   # first request onward, ~813 MB peak for a 1500-page batch), and a batch that
@@ -232,6 +231,8 @@ services:
       # until the secret is at least 32 chars, and core reports that as
       # "renderer not set up" rather than printing.
       RENDER_SHARED_SECRET: ${RENDER_SHARED_SECRET:-}
+      # A renderer several apps share: `name:secret` for each (WHIT-1720).
+      RENDER_SHARED_SECRETS: ${RENDER_SHARED_SECRETS:-}
     # Not published to the host by default: this is an INTERNAL service reached
     # only by the app over the compose network, and the shared secret is the
     # only thing standing between it and anyone who can reach the port.
