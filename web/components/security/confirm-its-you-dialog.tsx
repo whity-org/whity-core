@@ -68,21 +68,20 @@ function rememberForReturn(state: unknown): void {
 /**
  * Read once: the outcome on the address and the approval this page kept before leaving. Both are
  * cleared, so a reload does not show them again. Null when this is not a return.
+ *
+ * On a page with more than one gated action, `mine` says whether the kept approval belongs to the
+ * caller; when it doesn't, everything is left for the one it does belong to.
  */
-export function takeFreshSignInReturn<T>(): { outcome: FreshSignInOutcome; state: T | null } | null {
+export function takeFreshSignInReturn<T>(mine?: (state: T) => boolean): { outcome: FreshSignInOutcome; state: T | null } | null {
   if (typeof window === 'undefined') return null;
   const url = new URL(window.location.href);
   const raw = url.searchParams.get('identity_check');
   if (raw === null) return null;
-  url.searchParams.delete('identity_check');
-  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-
   const outcome: FreshSignInOutcome =
     raw === 'signed_in' || raw === 'sign_in_not_fresh' || raw === 'sign_in_mismatch' ? raw : 'sign_in_failed';
   let state: T | null = null;
   try {
     const kept = window.sessionStorage.getItem(RESUME_KEY);
-    window.sessionStorage.removeItem(RESUME_KEY);
     const parsed = kept ? (JSON.parse(kept) as { path?: unknown; at?: unknown; state?: T | null }) : null;
     if (
       parsed &&
@@ -97,24 +96,37 @@ export function takeFreshSignInReturn<T>(): { outcome: FreshSignInOutcome; state
   } catch {
     state = null;
   }
+  if (state !== null && mine !== undefined && !mine(state)) return null;
+  url.searchParams.delete('identity_check');
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+  try {
+    window.sessionStorage.removeItem(RESUME_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
   return { outcome, state };
 }
 
 /**
  * For a page with a gated approval: back from signing in again, hand the kept approval to
- * `restore` (which reopens the dialog) and return the outcome for the dialog to show.
+ * `restore` (which reopens the dialog) and return the outcome for the dialog to show. `mine` as in
+ * {@link takeFreshSignInReturn}, for a page with several of them.
  */
-export function useFreshSignInReturn<T>(restore: (state: T) => void): FreshSignInOutcome | null {
+export function useFreshSignInReturn<T>(
+  restore: (state: T) => void,
+  mine?: (state: T) => boolean,
+): FreshSignInOutcome | null {
   const [outcome, setOutcome] = useState<FreshSignInOutcome | null>(null);
   const restoreRef = useRef(restore);
+  const mineRef = useRef(mine);
   useEffect(() => {
     restoreRef.current = restore;
+    mineRef.current = mine;
   });
   useEffect(() => {
-    const back = takeFreshSignInReturn<T>();
+    const back = takeFreshSignInReturn<T>(mineRef.current);
     if (back === null) return;
     // The address and session storage are outside React; read them once, on mount.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOutcome(back.outcome);
     if (back.state !== null) restoreRef.current(back.state);
   }, []);

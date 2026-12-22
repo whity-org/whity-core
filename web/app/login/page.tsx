@@ -12,6 +12,7 @@ import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useBranding } from '@/lib/branding-context';
 import { inLanguage } from '@/lib/skin';
+import { forgetLeftWorkspace, leftWorkspace } from '@/lib/workspaces/left-workspace';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { OtpInput } from '@whity/ui/otp-input';
@@ -187,6 +188,8 @@ export default function LoginPage() {
   // The list could not be read: the password form, as before.
   const onSsoFailed = useCallback(() => setInfoLoaded(true), []);
   const [isMounted, setIsMounted] = useState(false);
+  // WHIT-1366: leaving the only workspace ends here; say so.
+  const [left, setLeft] = useState<string | null>(null);
   const [requires2fa, setRequires2fa] = useState(false);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [twoFactorLoading, setTwoFactorLoading] = useState(false);
@@ -236,6 +239,7 @@ export default function LoginPage() {
       setReturnTo(readReturnTo(window.location.search));
       // WHIT-1617: the code was entered on a form's page; the two-step code is next.
       if (new URLSearchParams(window.location.search).get('step') === '2fa') setRequires2fa(true);
+      setLeft(leftWorkspace());
       setIsMounted(true);
     });
     void flip;
@@ -249,6 +253,7 @@ export default function LoginPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (isMounted && isAuthenticated()) {
+      forgetLeftWorkspace();
       router.push(returnTo.next ?? homePath);
     }
   }, [isAuthenticated, router, isMounted, returnTo.next, homePath]);
@@ -642,6 +647,11 @@ export default function LoginPage() {
           email and password. */}
       {!requiresEnrollment && !requires2fa && !pendingMemberships && (
         <div className="space-y-4">
+          {left !== null && (
+            <Alert role="status" data-testid="login-left-workspace">
+              <AlertDescription>{t('login.leftWorkspace', 'You left {workspace}.', { workspace: left })}</AlertDescription>
+            </Alert>
+          )}
           {!passwordSignIn && loginError && (
             <Alert variant="destructive">
               <AlertDescription>{loginError}</AlertDescription>

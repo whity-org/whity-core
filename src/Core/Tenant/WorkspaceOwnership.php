@@ -298,12 +298,7 @@ final class WorkspaceOwnership
         }
         $this->db->beginTransaction();
         try {
-            // Lock the workspace's owner rows so two owners removing each other
-            // at once can't leave it with none.
-            $forUpdate = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
-            $stmt = $this->db->prepare('SELECT profile_id FROM workspace_owners WHERE tenant_id = :t' . $forUpdate);
-            $stmt->execute([':t' => $tenantId]);
-            $owners = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            $owners = $this->lockOwners($tenantId);
             if (!in_array($byId, $owners, true)) {
                 throw new OwnershipException(OwnershipException::NOT_OWNER);
             }
@@ -313,12 +308,7 @@ final class WorkspaceOwnership
             if (count($owners) <= 1) {
                 throw new OwnershipException(OwnershipException::LAST_OWNER);
             }
-            $this->owners->remove($tenantId, $profileId);
-            // Offers this person made can no longer be accepted.
-            $this->db->prepare(
-                "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
-                  WHERE tenant_id = :t AND from_profile_id = :p AND status = 'open'"
-            )->execute([':t' => $tenantId, ':p' => $profileId]);
+            $this->stepDown($tenantId, $profileId);
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -336,6 +326,83 @@ final class WorkspaceOwnership
         if ($via === 'removed') {
             $this->notifier?->removed($tenantId, $this->workspaceName($tenantId), $profileId, $this->displayName($byId));
         }
+    }
+
+    /**
+     * Why this person may not leave the workspace (WHIT-1366), or null: they
+     * are its last owner, or nobody owns it and they are its only admin.
+     */
+    public function whyMayNotLeave(int $tenantId, int $profileId): ?string
+    {
+        if ($this->owners->isOwner($tenantId, $profileId)) {
+            return $this->owners->count($tenantId) <= 1 ? OwnershipException::LAST_OWNER : null;
+        }
+        if ($this->owners->hasOwners($tenantId)) {
+            return null;
+        }
+
+        return $this->longestAdmin($tenantId, 0) === $profileId && $this->longestAdmin($tenantId, $profileId) === null
+            ? OwnershipException::LAST_ADMIN
+            : null;
+    }
+
+    /**
+     * An owner who leaves the workspace steps down first, and offers to or from
+     * whoever leaves can no longer be accepted. Runs in the CALLER's
+     * transaction and only writes; when it returns true, call
+     * {@see self::announceLeftOwner()} after the commit.
+     *
+     * @return bool Whether they were an owner.
+     *
+     * @throws OwnershipException
+     */
+    public function releaseLeavingOwner(int $tenantId, int $profileId): bool
+    {
+        $wasOwner = in_array($profileId, $this->lockOwners($tenantId), true);
+        $refused = $this->whyMayNotLeave($tenantId, $profileId);
+        if ($refused !== null) {
+            throw new OwnershipException($refused);
+        }
+        $this->stepDown($tenantId, $profileId);
+        $this->db->prepare(
+            "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+              WHERE tenant_id = :t AND to_profile_id = :p AND status = 'open'"
+        )->execute([':t' => $tenantId, ':p' => $profileId]);
+
+        return $wasOwner;
+    }
+
+    public function announceLeftOwner(int $tenantId, int $profileId): void
+    {
+        $this->record(self::AUDIT_OWNER_REMOVED, $tenantId, $profileId, $profileId, ['via' => 'left']);
+        $this->announce(Events::WORKSPACE_OWNER_REMOVED, [
+            'tenant_id' => $tenantId, 'profile_id' => $profileId, 'removed_by' => $profileId, 'via' => 'left',
+        ]);
+    }
+
+    /**
+     * Lock the workspace's owner rows so two owners removing each other, or
+     * both leaving, at once can't leave it with none.
+     *
+     * @return list<int>
+     */
+    private function lockOwners(int $tenantId): array
+    {
+        $forUpdate = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
+        $stmt = $this->db->prepare('SELECT profile_id FROM workspace_owners WHERE tenant_id = :t' . $forUpdate);
+        $stmt->execute([':t' => $tenantId]);
+
+        return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /** No longer an owner; offers they made can no longer be accepted. */
+    private function stepDown(int $tenantId, int $profileId): void
+    {
+        $this->owners->remove($tenantId, $profileId);
+        $this->db->prepare(
+            "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+              WHERE tenant_id = :t AND from_profile_id = :p AND status = 'open'"
+        )->execute([':t' => $tenantId, ':p' => $profileId]);
     }
 
     /**

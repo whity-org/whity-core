@@ -339,6 +339,22 @@ final class BrandingService
         }
     }
 
+    /**
+     * Only the workspace's square logo, light and dark, for a list that shows
+     * many workspaces (WHIT-1365): {@see self::effective()} also compiles the theme.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    public function squareLogo(int $tenantId): array
+    {
+        $values = $this->settings->effective($tenantId);
+
+        return [
+            $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? ''),
+            $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE_DARK] ?? ''),
+        ];
+    }
+
     private function urlOrNull(string $storageKey): ?string
     {
         return $storageKey === '' ? null : $this->assetUrl($storageKey);
