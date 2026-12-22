@@ -78,6 +78,20 @@ final class BrandedEmailSender
         return $this->gate ??= new EmailGate($this->settings);
     }
 
+    /**
+     * Whether an email sent now would leave this server at all. {@see deliver()}
+     * succeeds quietly when email is off, so a caller that tells a person "it was
+     * sent" asks this first.
+     */
+    public function canDeliver(): bool
+    {
+        if ($this->mailer instanceof LazyMailer) {
+            return $this->mailer->delivers();
+        }
+
+        return !$this->mailer instanceof NullMailer && !$this->mailer instanceof LogMailer;
+    }
+
     /** 'ar' or 'en', from the workspace's locale. */
     public function language(int $tenantId): string
     {

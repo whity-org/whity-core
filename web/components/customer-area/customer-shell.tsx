@@ -141,7 +141,14 @@ export function CustomerShell({ area, children }: { area: CustomerAreaData; chil
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div
+      data-customer-shell=""
+      className={cn(
+        // How much of the page this frame's bars cover, for whatever sticks to either edge.
+        'flex min-h-screen flex-col bg-background [--shell-top:calc(4rem+env(safe-area-inset-top))]',
+        !keyboardOpen && 'max-sm:[--shell-bottom:calc(4rem+env(safe-area-inset-bottom))]',
+      )}
+    >
       <header className="sticky top-0 z-30 border-b border-border bg-card pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-16 max-w-5xl items-center gap-4 px-4">
           <Link href={areaHref(handle, 'home')} className="flex min-w-0 items-center gap-3 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">

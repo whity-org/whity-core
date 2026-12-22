@@ -208,6 +208,54 @@ final class FormUploadRepository
     }
 
     /**
+     * This person's unclaimed uploads on this form, among `$storageKeys`, keyed by
+     * storage key (WHIT-1684). What a draft may hold: a key that is somebody
+     * else's, another form's, already submitted or swept is simply absent, and
+     * the caller can't tell which, so a draft can't be used to learn about
+     * another person's files. Nothing is claimed.
+     *
+     * @param list<string> $storageKeys
+     * @return array<string, array{filename: ?string, byte_size: int, content_type: string}>
+     */
+    public function ownUnclaimed(int $tenantId, int $formId, int $profileId, array $storageKeys): array
+    {
+        $storageKeys = array_values(array_unique(array_filter($storageKeys, static fn (string $key): bool => $key !== '')));
+        if ($storageKeys === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = [':tenant_id' => $tenantId, ':form_id' => $formId, ':profile_id' => $profileId];
+        foreach ($storageKeys as $index => $key) {
+            $placeholders[] = ':key' . $index;
+            $params[':key' . $index] = $key;
+        }
+
+        $stmt = $this->db->prepare(
+            'SELECT f.storage_key, f.filename, f.byte_size, f.content_type
+               FROM form_uploads u
+               JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
+              WHERE u.tenant_id = :tenant_id
+                AND u.form_id = :form_id
+                AND u.uploaded_by_profile_id = :profile_id
+                AND u.claimed_at IS NULL
+                AND f.storage_key IN (' . implode(', ', $placeholders) . ')'
+        );
+        $stmt->execute($params);
+
+        $found = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $found[(string) $row['storage_key']] = [
+                'filename' => $row['filename'] !== null ? (string) $row['filename'] : null,
+                'byte_size' => (int) $row['byte_size'],
+                'content_type' => (string) $row['content_type'],
+            ];
+        }
+
+        return $found;
+    }
+
+    /**
      * Delete every upload nobody ever submitted, older than the TTL, and return
      * the storage keys that were holding bytes.
      *
@@ -222,21 +270,28 @@ final class FormUploadRepository
      * A KEY IS RETURNED ONLY IF ITS ROW WAS ACTUALLY DELETED. The deletes are
      * per-row, re-asserting `claimed_at IS NULL`, and a row that lost that race —
      * a submission claimed it between the SELECT and the DELETE — is skipped and
-     * its key is NOT returned. Returning the SELECT's keys wholesale would hand
-     * the sweeper the address of an object a live `document_artifacts` row now
-     * depends on, and it would delete somebody's evidence. Per-row is a few
-     * hundred small statements once per schedule tick; the alternative is a
-     * data-loss race.
+     * its key is NOT returned.
+     *
+     * A DRAFT HOLDS ITS FILES (WHIT-1684). An upload its uploader's draft of the
+     * same form still names is kept while that draft was saved within
+     * `$draftTtlSeconds`. Once the draft is deleted, sent, stops naming the file,
+     * or goes untouched past that, the upload is an ordinary orphan again and the
+     * next pass removes it. The check is made in PHP against the draft's answers,
+     * so it reads the same on every database.
      *
      * A LIMIT rather than "everything": a sweep that woke up to a million rows
      * would work through all of them in one pass. It runs on a schedule, so
-     * falling behind means catching up next time rather than blocking.
+     * falling behind means catching up next time rather than blocking. Uploads a
+     * draft holds don't count against it, and the pass reads on past them, so a
+     * run of held files can't stop the orphans behind them from going.
      *
      * @return list<string> Storage keys whose rows this call actually deleted.
      */
-    public function sweepUnclaimed(int $olderThanSeconds, int $limit = 500): array
+    public function sweepUnclaimed(int $olderThanSeconds, int $limit = 500, ?int $draftTtlSeconds = null): array
     {
         $cutoff = date('Y-m-d H:i:s', time() - max(0, $olderThanSeconds));
+        $draftCutoff = date('Y-m-d H:i:s', time() - max(0, $draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS));
+        $limit = max(1, $limit);
 
         // A retention sweep, and deliberately cross-tenant: an operator job with
         // no tenant context (no session, no request). Narrowing it to one tenant
@@ -245,24 +300,16 @@ final class FormUploadRepository
         //
         // What makes it safe is the predicate itself. `claimed_at IS NULL AND
         // created_at < cutoff` selects an upload nobody submitted, from before
-        // the TTL: unreachable by construction, because the only path that could
-        // ever reference it is claim(), which refuses a claimed row and cannot
-        // resurrect a deleted one. (No guard tag: the stored_files join matches
-        // on tenant_id, which the scanner counts; the sweep is still cross-tenant.)
+        // the TTL, and {@see heldByDraft()} spares the ones a live draft names.
+        // (No guard tag: the stored_files join matches on tenant_id, which the
+        // scanner counts; the sweep is still cross-tenant.)
         $select = $this->db->prepare(
-            'SELECT u.id, u.tenant_id, f.storage_key FROM form_uploads u
+            'SELECT u.id, u.tenant_id, u.form_id, u.uploaded_by_profile_id, f.storage_key FROM form_uploads u
                JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
-              WHERE u.claimed_at IS NULL AND u.created_at < :cutoff
-              ORDER BY u.created_at ASC
-              LIMIT ' . max(1, $limit)
+              WHERE u.claimed_at IS NULL AND u.created_at < :cutoff AND u.id > :after
+              ORDER BY u.id ASC
+              LIMIT ' . $limit
         );
-        $select->execute([':cutoff' => $cutoff]);
-
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $select->fetchAll(PDO::FETCH_ASSOC);
-        if ($rows === []) {
-            return [];
-        }
 
         // @tenant-guard-ignore: retention sweep — same cross-tenant job as the
         // SELECT above, one row at a time by primary key.
@@ -271,16 +318,87 @@ final class FormUploadRepository
         );
 
         $deleted = [];
-        foreach ($rows as $row) {
-            $delete->execute([':id' => (int) $row['id']]);
-            if ($delete->rowCount() === 1) {
-                $deleted[] = (string) $row['storage_key'];
-                // WHIT-1159: an unclaimed upload's file goes from the one store
-                // too. Nothing else shares its key: claiming is what would.
-                \Whity\Core\Storage\StoredFiles::forget($this->db, (int) $row['tenant_id'], (string) $row['storage_key']);
+        $after = 0;
+        /** @var array<string, list<string>> $draftKeys */
+        $draftKeys = [];
+        // Bounded: at most ten pages of candidates per pass, held or not.
+        for ($page = 0; $page < 10 && count($deleted) < $limit; $page++) {
+            $select->execute([':cutoff' => $cutoff, ':after' => $after]);
+            $rows = $select->fetchAll(PDO::FETCH_ASSOC);
+            if ($rows === []) {
+                break;
+            }
+
+            foreach ($rows as $row) {
+                $after = (int) $row['id'];
+                if (count($deleted) >= $limit) {
+                    break;
+                }
+                $key = (string) $row['storage_key'];
+                if ($row['uploaded_by_profile_id'] !== null && in_array($key, $this->heldByDraft(
+                    $draftKeys,
+                    (int) $row['tenant_id'],
+                    (int) $row['form_id'],
+                    (int) $row['uploaded_by_profile_id'],
+                    $draftCutoff,
+                ), true)) {
+                    continue;
+                }
+
+                $delete->execute([':id' => (int) $row['id']]);
+                if ($delete->rowCount() === 1) {
+                    $deleted[] = $key;
+                    // WHIT-1159: an unclaimed upload's file goes from the one store
+                    // too. Nothing else shares its key: claiming is what would.
+                    \Whity\Core\Storage\StoredFiles::forget($this->db, (int) $row['tenant_id'], $key);
+                }
+            }
+
+            if (count($rows) < $limit) {
+                break;
             }
         }
 
         return $deleted;
+    }
+
+    /**
+     * Every string a person's live draft of a form holds, read once per pass.
+     *
+     * @param array<string, list<string>> $cache
+     * @return list<string>
+     */
+    private function heldByDraft(array &$cache, int $tenantId, int $formId, int $profileId, string $draftCutoff): array
+    {
+        $cacheKey = $tenantId . ':' . $formId . ':' . $profileId;
+        if (isset($cache[$cacheKey])) {
+            return $cache[$cacheKey];
+        }
+
+        $stmt = $this->db->prepare(
+            'SELECT data FROM form_drafts
+              WHERE tenant_id = :tenant_id AND form_id = :form_id AND profile_id = :profile_id
+                AND updated_at >= :draft_cutoff
+              LIMIT 1'
+        );
+        $stmt->execute([
+            ':tenant_id' => $tenantId,
+            ':form_id' => $formId,
+            ':profile_id' => $profileId,
+            ':draft_cutoff' => $draftCutoff,
+        ]);
+        $data = $stmt->fetchColumn();
+        $decoded = $data === false ? null : json_decode((string) $data, true);
+
+        $strings = [];
+        if (is_array($decoded)) {
+            array_walk_recursive($decoded, static function (mixed $value) use (&$strings): void {
+                if (is_string($value) && $value !== '') {
+                    $strings[] = $value;
+                }
+            });
+        }
+
+        return $cache[$cacheKey] = $strings;
     }
 }

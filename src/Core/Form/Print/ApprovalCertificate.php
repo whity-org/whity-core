@@ -151,7 +151,11 @@ final class ApprovalCertificate
      *   submittedBy?: ?string,
      *   decision: array<string, mixed>,
      *   verify?: ?array{url: string, reference?: ?string},
-     * } $in
+     *   frame?: bool,
+     *   boxed?: bool,
+     * } $in `frame`: the page has the workspace's official header, so it prints
+     *       no letterhead of its own, and its subject is a row of the grid;
+     *       `boxed`: its title is in a box
      * @param \Closure(array<string, mixed>, mixed): string $display an answer as one line of text
      * @return list<array<string, mixed>>
      */
@@ -177,10 +181,13 @@ final class ApprovalCertificate
         if ($lines !== []) {
             $start['lines'] = [implode(' · ', array_slice($lines, 0, 2))];
         }
-        $blocks = [['type' => 'letterhead', 'layout' => 'centred', 'start' => $start]];
+        $framed = ($in['frame'] ?? false) === true;
+        $blocks = $framed ? [] : [['type' => 'letterhead', 'layout' => 'centred', 'start' => $start]];
 
         $title = self::clip($t->pick($config['title'] ?? null), self::TITLE_MAX) ?: $t->get('certificate');
-        $blocks[] = ['type' => 'heading', 'level' => 1, 'unnumbered' => true, 'inContents' => false, 'text' => $title];
+        $blocks[] = $framed
+            ? ['type' => 'formTitle', 'title' => $title] + (($in['boxed'] ?? false) === true ? ['style' => 'boxed'] : [])
+            : ['type' => 'heading', 'level' => 1, 'unnumbered' => true, 'inContents' => false, 'text' => $title];
 
         $issuer = self::clip($t->pick($config['issuer'] ?? null), self::ISSUER_MAX) ?: $name;
         $certify = $t->get($status === 'conditional' ? 'certifyConditional' : 'certifyApproved', ['issuer' => $issuer]);
@@ -194,8 +201,13 @@ final class ApprovalCertificate
             $fields[(string) ($field['field_key'] ?? '')] = $field;
         }
         $subject = $this->subject($config['subject'] ?? null, $fields, $in['answers'], $display);
-        $blocks[] = ['type' => 'heading', 'level' => 3, 'unnumbered' => true, 'inContents' => false,
-            'text' => self::clip($subject !== '' ? $subject : $in['formTitle'], self::SUBJECT_MAX) ?: $title];
+        $subject = self::clip($subject !== '' ? $subject : $in['formTitle'], self::SUBJECT_MAX) ?: $title;
+        $blocks[] = $framed
+            ? ['type' => 'paperRow', 'cells' => [
+                ['kind' => 'label', 'text' => $t->get('certificateSubject'), 'width' => 20],
+                ['kind' => 'answer', 'paragraphs' => [$subject], 'width' => 80],
+            ]]
+            : ['type' => 'heading', 'level' => 3, 'unnumbered' => true, 'inContents' => false, 'text' => $subject];
 
         // One block: the decision in large type, the facts and the people as
         // rows, and the verification QR beside them.
@@ -232,7 +244,7 @@ final class ApprovalCertificate
                 'status' => 'approved',
                 'word' => self::clip((string) ($a['outcome'] ?? ''), 24) ?: $t->get('approvedWord'),
                 'name' => self::clip((string) ($a['name'] ?? ''), 30) ?: '—',
-                'role' => self::clip((string) ($a['role'] ?? ''), 40) ?: null,
+                'role' => self::clip((string) ($a['role'] ?? ''), $framed ? 80 : 40) ?: null,
                 'at' => $t->date($a['at'] ?? null, true) ?: null,
             ], static fn (?string $v): bool => $v !== null);
         }

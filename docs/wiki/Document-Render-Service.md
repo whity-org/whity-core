@@ -609,6 +609,20 @@ fit fails the render rather than overflowing:
 | `divider` | `text?` | a rule, with words in the middle if given |
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
 
+**Paper form blocks** (WHIT-1708), for a printout that follows an
+organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),
+`paperTable` and `formNote` (`text`, `centred?`), with `theme.face` (`sans`, `serif`),
+`theme.answerStyle`, `theme.answerColor`, `theme.fillColor`, and bands with
+`layout: "official"`: names, logo and department in the header; marks, control
+lines, QR code, stamp and page number in the footer. `coverMargin` gives a cover
+page its own top and bottom margins, and `coverHeader` and `coverFooter` official
+bands of its own, numbered within the cover. `theme.grid` draws tables, facts, the
+decision block and the place to sign as bordered cells. A long row breaks between its lines, a
+question's row stays with the start of its answer, and a table's heading prints
+again on the next page. The serif face is Liberation Serif from the image's
+`/app/fonts`. A service older than the app answers 422 for these, so update
+Whity Render before the theme uses them.
+
 `render-service/scripts/generate-flow-form-fixture.js` builds a document using
 all of them but `signByHand` (that one is in `generate-flow-cover-fixture.js`); CI renders it in both directions.
 

@@ -19,11 +19,10 @@ test.describe('Auth regression guards', () => {
     await login.submit({ email: ADMIN.email, password: 'definitely-wrong-password' });
 
     await expect(page).toHaveURL(/\/login$/);
-    // WC-75 also fires a transient toast ("Login failed (401): Invalid
-    // credentials"), so match the inline Alert's exact text to stay
-    // unambiguous and avoid Next.js's empty route-announcer role="alert".
+    // Match the inline Alert's exact text (WHIT-1686 reworded it and dropped
+    // the toast) to avoid Next.js's empty route-announcer role="alert".
     await expect(
-      page.getByText('Invalid credentials', { exact: true })
+      page.getByText('That email and password don’t match an account here.', { exact: true })
     ).toBeVisible();
   });
 
@@ -33,17 +32,16 @@ test.describe('Auth regression guards', () => {
     const login = new LoginPage(page);
     await login.goto();
     await login.submit({ email: ADMIN.email, password: 'definitely-wrong-password' });
-    // The persistent inline Alert text (exact match avoids the longer WC-75
-    // toast text, which auto-dismisses).
+    // The persistent inline Alert text.
     await expect(
-      page.getByText('Invalid credentials', { exact: true })
+      page.getByText('That email and password don’t match an account here.', { exact: true })
     ).toBeVisible();
 
     // Typing into the email field clears the inline error (loginError reset onChange).
-    // The transient toast also clears, so no "Invalid credentials" text remains.
+    // No refusal text remains.
     await login.emailInput.fill(`${ADMIN.email}x`);
     await expect(
-      page.getByText('Invalid credentials', { exact: true })
+      page.getByText('That email and password don’t match an account here.', { exact: true })
     ).toHaveCount(0);
   });
 });

@@ -84,7 +84,7 @@ final class ProposalsFactory
 
         return [$db, new ProposalProjects(
             $db,
-            new TaskaatClient($connection, static fn (string $url, array $payload, array $headers): ?array => $http(30)->postJson($url, $payload, $headers)),
+            new TaskaatClient($connection, static fn (string $url, array $payload, array $headers): ?array => $http(TaskaatClient::TIMEOUT_SECONDS)->postJson($url, $payload, $headers)),
             $urls->base(),
         )];
     }

@@ -180,6 +180,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'documents.qr_public_detail',
             // WHIT-920: whether an applicant sees who reviewed their form. Off.
             'forms.show_reviewer_names',
+            // WHIT-1688: whether people are offered the guided way (beta). Off.
+            'forms.guided_mode',
             // #1730: whether the public check names who signed. Off.
             'documents.qr_public_signer_names',
             // #999 — how many people a USER GROUP preview SHOWS. Not a ceiling
@@ -298,6 +300,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en',
             'customer_area.how_to_pay_ar',
             'customer_area.hidden_screens',
+            'desktop.module_defaults',
             // WHIT-1607: whether phone pushes say what they are about.
             'notifications.push_show_content',
         ];
@@ -500,6 +503,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'documents.qr_public_detail' => 'minimal',
             // WHIT-920: OFF. Applicants see stages and outcomes, not reviewers.
             'forms.show_reviewer_names' => 'false',
+            // WHIT-1688: OFF. The guided way is a beta a workspace turns on.
+            'forms.guided_mode' => 'false',
             // #1730: OFF. The public check shows capacities, not names.
             'documents.qr_public_signer_names' => 'false',
             // Ten faces: enough to recognise a group at a glance, small enough
@@ -607,6 +612,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'customer_area.how_to_pay_en' => '',
             'customer_area.how_to_pay_ar' => '',
             'customer_area.hidden_screens' => '[]',
+            'desktop.module_defaults' => '{}',
             'notifications.push_show_content' => 'true',
         ];
     }

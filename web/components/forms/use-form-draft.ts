@@ -14,15 +14,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api/client';
 import type { Answer } from '@/components/forms/form-fields';
+import type { SuggestedMarks } from '@/components/forms/suggestions';
 
 /** A pause after typing before the save, so each keystroke isn't a request. */
 export const DRAFT_SAVE_DELAY_MS = 1500;
 
 type Answers = Record<string, Answer>;
 
+/** A file a draft still holds, by its upload reference (WHIT-1684). */
+export interface DraftFile {
+  filename: string | null;
+  byte_size: number;
+}
+
 export interface LoadedDraft {
   answers: Answers;
+  /** What became of each suggested answer (WHIT-1710). */
+  marks: SuggestedMarks;
   step: number;
+  files: Record<string, DraftFile>;
 }
 
 export function useFormDraft(id: string) {
@@ -30,7 +40,7 @@ export function useFormDraft(id: string) {
   const [failed, setFailed] = useState(false);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const waiting = useRef<{ data: Answers; step: number } | null>(null);
+  const waiting = useRef<{ data: Answers; step: number; suggested?: SuggestedMarks } | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const paused = useRef(false);
 
@@ -77,14 +87,14 @@ export function useFormDraft(id: string) {
 
   /** What they had, or null when this is a fresh start. */
   const load = useCallback(async (): Promise<LoadedDraft | null> => {
-    let server: { data?: unknown; step?: unknown } | null = null;
+    let server: { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown } | null = null;
     try {
       const { data, response } = await api.GET('/api/v1/me/forms/{id}/draft', {
         params: { path: { id: id as never } },
         headers: { Accept: 'application/json' },
       });
       if (response.ok) {
-        const body = (data ?? {}) as { data?: { data?: unknown; step?: unknown } | null };
+        const body = (data ?? {}) as { data?: { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown } | null };
         server = body.data ?? null;
       }
     } catch {
@@ -95,9 +105,13 @@ export function useFormDraft(id: string) {
       const answers = server.data;
       const hasAnswers = answers !== null && typeof answers === 'object' && !Array.isArray(answers);
 
+      const files = server.files;
+
       return {
         answers: hasAnswers ? (answers as Answers) : {},
+        marks: server.suggested ?? {},
         step: typeof server.step === 'number' ? server.step : 0,
+        files: files !== null && typeof files === 'object' && !Array.isArray(files) ? (files as Record<string, DraftFile>) : {},
       };
     }
 
@@ -105,8 +119,8 @@ export function useFormDraft(id: string) {
   }, [id]);
 
   const schedule = useCallback(
-    (data: Answers, step: number) => {
-      waiting.current = { data, step };
+    (data: Answers, step: number, marks: SuggestedMarks = {}) => {
+      waiting.current = { data, step, ...(Object.keys(marks).length > 0 ? { suggested: marks } : {}) };
       clearTimer();
       if (paused.current) return;
       timer.current = setTimeout(() => void send(), DRAFT_SAVE_DELAY_MS);

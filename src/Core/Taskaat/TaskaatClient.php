@@ -11,18 +11,27 @@ use Closure;
  *
  * Taskaat's API is its MCP endpoint (`/api/mcp`, JSON-RPC over plain HTTP, stateless: no
  * initialize or session needed for `tools/call`). Its tools answer in text written for a model,
- * which is what an agent calling through Whity's MCP wants. There is no machine-readable shape
- * yet, so nothing here parses that text: Whity's own pages wait for Taskaat to return JSON
- * (notes: A10-taskaat-api-gaps).
+ * which is what an agent calling through Whity's MCP wants. Whity's own pages use the record tools,
+ * which answer with JSON (notes: A10-taskaat-api-gaps). A task's activity answers in JSON when asked
+ * for it; a Taskaat from before that answers only in text, which TaskActivityText reads.
  */
 final class TaskaatClient
 {
     /**
+     * How long one tool call waits for Taskaat. Well under PHP's 30-second limit, so a slow
+     * Taskaat gets a 504 with a code the apps can word (and the token step still fits) instead of
+     * the request dying with no answer while Taskaat goes on and makes the change.
+     */
+    public const TIMEOUT_SECONDS = 20;
+
+    /**
      * @param Closure(string, array<string, mixed>, array<string, string>): ?array<mixed> $postJson
+     * @param (Closure(): int)|null $clock monotonic nanoseconds; hrtime by default. Tests pass their own.
      */
     public function __construct(
         private readonly TaskaatConnection $connection,
         private readonly Closure $postJson,
+        private readonly ?Closure $clock = null,
     ) {
     }
 
@@ -88,6 +97,28 @@ final class TaskaatClient
      */
     public function callJson(int $tenantId, string $tool, array $arguments): array
     {
+        $answer = $this->callJsonOrText($tenantId, $tool, $arguments);
+        if ($answer['structured'] !== null) {
+            return $answer['structured'];
+        }
+
+        // A record tool that answered only in text: a refusal Taskaat wrote for a person (a
+        // gate, a missing task). Pass it on as it came.
+        throw new TaskaatException($answer['text'] !== '' ? self::plain($answer['text']) : 'Taskaat refused the request.', 422);
+    }
+
+    /**
+     * Call a Taskaat tool that answers with `structuredContent` where it can and in plain text
+     * where it cannot (`get_task_activity` of an older Taskaat). A successful text answer comes back
+     * as text for the caller to read; an error, a refusal or an unknown tool throws as in
+     * callJson.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array{structured: array<string, mixed>|null, text: string}
+     * @throws TaskaatException When not connected, unreachable, refused, or Taskaat is too old to know the tool.
+     */
+    public function callJsonOrText(int $tenantId, string $tool, array $arguments): array
+    {
         $token = $this->connection->accessToken($tenantId);
         if ($token === null) {
             throw new TaskaatException($this->connection->isConnected($tenantId)
@@ -111,7 +142,7 @@ final class TaskaatClient
         $structured = is_array($result['structuredContent'] ?? null) ? $result['structuredContent'] : null;
         if ($result !== null && ($result['isError'] ?? false) !== true && $structured !== null) {
             /** @var array<string, mixed> $structured */
-            return $structured;
+            return ['structured' => $structured, 'text' => ''];
         }
 
         $text = '';
@@ -129,14 +160,18 @@ final class TaskaatClient
             error_log('[Taskaat] ' . $tool . ' unavailable: ' . (is_array($response['error'] ?? null) ? (string) ($response['error']['message'] ?? '') : $text));
             throw new TaskaatException('Taskaat needs an update before tasks can show here. Open them in Taskaat meanwhile.', 501, TaskaatException::UPDATE_NEEDED);
         }
-        // A refusal Taskaat wrote for a person (a gate, a missing task): pass it on as it came.
-        throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422);
+        if ($rpcError !== null || $result === null || ($result['isError'] ?? false) === true) {
+            // A refusal Taskaat wrote for a person (a gate, a missing task): pass it on as it came.
+            throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422);
+        }
+
+        return ['structured' => null, 'text' => $text];
     }
 
-    /** Taskaat prefixes its refusals with "Error: "; the person doesn't need that. */
+    /** Taskaat prefixes its refusals with "Error: ", sometimes twice; the person doesn't need that. */
     private static function plain(string $text): string
     {
-        $text = trim((string) preg_replace('/^Error:\s*/', '', $text));
+        $text = trim((string) preg_replace('/^(Error:\s*)+/', '', $text));
 
         return mb_strlen($text) > 500 ? mb_substr($text, 0, 500) . '…' : $text;
     }
@@ -147,7 +182,8 @@ final class TaskaatClient
      */
     private function post(string $token, string $tool, array $arguments): ?array
     {
-        $started = hrtime(true);
+        $clock = $this->clock ?? static fn (): int => (int) hrtime(true);
+        $started = $clock();
         try {
             $response = ($this->postJson)($this->connection->mcpEndpoint(), [
                 'jsonrpc' => '2.0',
@@ -160,13 +196,17 @@ final class TaskaatClient
             ]);
         } catch (\Throwable $e) {
             error_log('[Taskaat] tools/call ' . $tool . ' failed: ' . $e->getMessage());
-
-            return null;
+            $response = null;
         }
         if ($response === null) {
-            // No exception, no JSON: a timeout, an error page, or an answer cut off at the size
-            // limit. Without this line the person sees "not answering" and the log only a 502.
-            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, (int) ((hrtime(true) - $started) / 1_000_000)));
+            // No JSON: a timeout, an error page, or an answer cut off at the size limit. Without
+            // this line the person sees "not answering" and the log only a 502.
+            $ms = (int) (($clock() - $started) / 1_000_000);
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[Taskaat] tools/call %s got no JSON answer after %d ms', $tool, $ms));
+            if ($ms >= (self::TIMEOUT_SECONDS - 1) * 1000) {
+                // The wait ran out. Taskaat may still finish the call, so a write may have been made.
+                throw new TaskaatException('Taskaat took too long to answer. If you were making a change, it may have been made anyway: look before trying again.', 504, TaskaatException::TIMED_OUT);
+            }
         }
 
         return $response;

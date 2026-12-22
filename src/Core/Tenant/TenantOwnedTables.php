@@ -407,6 +407,9 @@ final class TenantOwnedTables
         'route_subject_versions'     => '226_add_route_send_back_and_versions.php',
         // WHIT-1016: values a person entered at a route step (migration 267).
         'route_step_values'          => '267_add_route_step_inputs.php',
+        // WHIT-1712: opinions asked for at a route step, and their notes.
+        'route_opinions'             => '465_create_route_opinions.php',
+        'route_opinion_notes'        => '465_create_route_opinions.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
         'saved_signatures'           => '232_add_route_signatures.php',
@@ -683,6 +686,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
+        // `form_guided_runs` (migration 463) — who was given which version of a form
+        // while it tests the guided way. Every statement binds the tenant.
+        'form_guided_runs' => '463_create_form_guided_test.php',
         // `plugin_document_links` (migration 214, SDK 1.63) — which plugin issued
         // each document. Every statement binds `tenant_id` and the plugin slug,
         // so one plugin's tracking never answers for another plugin's document.

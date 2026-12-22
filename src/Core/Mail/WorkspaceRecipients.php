@@ -48,4 +48,29 @@ class WorkspaceRecipients
 
         return array_keys($emails);
     }
+
+    /**
+     * The same people as {@see holding()}, as profile ids, whether or not they
+     * have an email address: for an in-app notice (WHIT-1625).
+     *
+     * @return list<int>
+     */
+    public function profilesHolding(int $tenantId, string $permission): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT profile_id FROM memberships
+              WHERE tenant_id = :tenant_id AND status = 'active'
+              ORDER BY profile_id LIMIT " . self::MAX_MEMBERS_SCANNED
+        );
+        $stmt->execute([':tenant_id' => $tenantId]);
+
+        $profiles = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $profileId) {
+            if ($this->roles->hasPermissionForProfile((int) $profileId, $permission, $tenantId)) {
+                $profiles[] = (int) $profileId;
+            }
+        }
+
+        return $profiles;
+    }
 }

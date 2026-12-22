@@ -11,9 +11,13 @@ use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadStore;
+use Whity\Core\Form\AnswerSuggestions;
+use Whity\Core\Form\GuidedMode;
+use Whity\Core\Form\GuidedRunReport;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\PublicFormView;
 use Whity\Core\Form\SubmissionIssuer;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Plugin\PublicForm\BotCheck;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimitRule;
@@ -33,6 +37,7 @@ use Whity\Storage\StorageException;
  *   GET  /api/v1/public/forms/{slug}              — what am I being asked?
  *   POST /api/v1/public/forms/{slug}/uploads      — here is my attachment.
  *   POST /api/v1/public/forms/{slug}/submissions  — here is my answer.
+ *   POST /api/v1/public/forms/{slug}/guided-test  — which version am I given (WHIT-1707)?
  *
  * The caller has no account, no session and no tenant. That is not a limitation
  * to work around — it is the entire feature, and every decision below follows
@@ -189,6 +194,12 @@ use Whity\Storage\StorageException;
  */
 final class PublicFormsApiHandler
 {
+    /** WHIT-1707: set only while a form tests the guided way, so a visitor keeps their version. */
+    private const VISITOR_COOKIE = 'whity_form_visitor';
+
+    /** Ninety days. */
+    private const VISITOR_COOKIE_SECONDS = 7_776_000;
+
     /*
      * The limits live in RateLimits (publicForm*). Why they are sized as they are:
      *
@@ -227,6 +238,8 @@ final class PublicFormsApiHandler
         private readonly ?\Whity\Core\Signup\WorkspaceSignupSettings $signup = null,
         // WHIT-1617: whether a sign-in form asks for an email and a code.
         private readonly ?\Whity\Core\Settings\SettingsService $globalSettings = null,
+        // WHIT-1707: who was given which version while a form tests the guided way.
+        private readonly ?\Whity\Core\Form\GuidedRuns $guidedRuns = null,
     ) {
     }
 
@@ -329,6 +342,11 @@ final class PublicFormsApiHandler
                 'intake' => ['name' => $intake['name'], 'email' => $intake['email'], 'phone' => $intake['phone']],
             ]) + [
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
+                // WHIT-1688 (beta): the guided way is offered; WHIT-1707: or being tested.
+                ...($guided = GuidedMode::forPage($this->globalSettings, $form)),
+                // WHIT-1710: nobody is signed in, so nothing here is about the visitor.
+                'suggestions' => ($guided['guided_mode'] ? AnswerSuggestions::forPage($fields, static fn (): ?string => null, static fn (): array => []) : [])
+                    ?: new \stdClass(),
                 'allowed_domains' => $this->signUpDomains($form),
                 'join_slug' => $this->joinSlug($form),
                 'email_code' => ($form['public_requires_sign_in'] ?? false) === true
@@ -579,6 +597,8 @@ final class PublicFormsApiHandler
                 $this->intake?->attach($tenantId, (int) $submission['id'], $intake['booking_id'], $intake['contact_id']);
             }
 
+            $this->guidedSubmitted($request, $form);
+
             return Response::json([
                 // NOT the submission row. It carries `id`, `tenant_id`,
                 // `form_id`, `document_id` and `form_version` — internal
@@ -620,6 +640,106 @@ final class PublicFormsApiHandler
 
             return Response::error('Your submission could not be recorded. Please try again.', 503);
         }
+    }
+
+    /**
+     * `POST /api/v1/public/forms/{slug}/guided-test` — which version this visitor
+     * fills in while the form tests the guided way, and how far they have got
+     * (WHIT-1707, {@see GuidedRunReport}).
+     *
+     * A visitor has no account, so a random first-party cookie keeps their version on
+     * this device. Only its hash, salted with the form, is stored: it names nobody and
+     * says nothing about any other form. Null when there is no test, or when too many
+     * new people arrived at once; the page then draws the normal form.
+     *
+     * @param array<string, string> $params
+     */
+    public function guidedTest(Request $request, array $params): Response
+    {
+        $throttled = $this->throttle($request, 'guided', RateLimits::publicFormGuidedPerAddress());
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+
+        try {
+            $form = $this->resolve($params);
+            if ($form === null) {
+                return self::refuse();
+            }
+            if (($form['public_requires_sign_in'] ?? false) === true) {
+                return self::signInRequired();
+            }
+            if (
+                $this->guidedRuns === null
+                || !PublicFormLink::acceptsPublicSubmissions($form)
+                || GuidedMode::modeFor($this->globalSettings, $form) !== GuidedMode::TEST
+            ) {
+                return Response::json(['data' => ['version' => null]]);
+            }
+
+            $report = GuidedRunReport::from(JsonBody::parsed($request));
+            if (is_string($report)) {
+                return Response::error($report, 422);
+            }
+
+            $tenantId = (int) $form['tenant_id'];
+            $formId = (int) $form['id'];
+            $token = self::visitorToken($request);
+            $run = $token === null ? null : $this->guidedRuns->find($tenantId, $formId, null, self::visitorHash($formId, $token));
+            if ($run === null) {
+                $ceiling = RateLimits::publicFormGuidedPerForm()->take($this->store, 'pubform:guided:form:' . $tenantId . ':' . $formId);
+                if ($ceiling instanceof Response) {
+                    return Response::json(['data' => ['version' => null]]);
+                }
+                $token ??= bin2hex(random_bytes(16));
+                $run = $this->guidedRuns->open($form, null, self::visitorHash($formId, $token), null);
+            }
+            $sections = \Whity\Core\Form\FormRenderer::sectionsOf($this->fields->listForForm($tenantId, $formId));
+
+            return Response::json(['data' => ['version' => $report->apply($this->guidedRuns, $run, $sections)]])->withHeaders([
+                'Set-Cookie' => \Whity\Auth\CookieManager::buildCookieHeader(
+                    self::VISITOR_COOKIE,
+                    (string) $token,
+                    self::VISITOR_COOKIE_SECONDS,
+                    '/api/v1/public/forms',
+                ),
+            ]);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[PublicFormsApiHandler] guided test failed', $e);
+
+            return Response::error('This form is temporarily unavailable', 503);
+        }
+    }
+
+    /**
+     * Close a visitor's measurement once their form is in. It can only fail quietly:
+     * the form has been sent.
+     *
+     * @param array<string, mixed> $form
+     */
+    private function guidedSubmitted(Request $request, array $form): void
+    {
+        $token = self::visitorToken($request);
+        if ($token === null || $this->guidedRuns === null) {
+            return;
+        }
+        try {
+            $this->guidedRuns->submitted((int) $form['tenant_id'], (int) $form['id'], null, self::visitorHash((int) $form['id'], $token));
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[PublicFormsApiHandler] guided test close failed', $e);
+        }
+    }
+
+    private static function visitorToken(Request $request): ?string
+    {
+        $cookies = (string) ($request->getHeader('Cookie') ?? '');
+
+        return preg_match('/(?:^|;\s*)' . self::VISITOR_COOKIE . '=([a-f0-9]{32})(?:;|$)/', $cookies, $m) === 1 ? $m[1] : null;
+    }
+
+    private static function visitorHash(int $formId, string $token): string
+    {
+        return hash('sha256', $formId . ':' . $token);
     }
 
     /**

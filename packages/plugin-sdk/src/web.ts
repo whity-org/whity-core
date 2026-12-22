@@ -154,6 +154,71 @@ export interface WebExtensionOverlay {
   permission?: string;
 }
 
+/**
+ * The core record pages a plugin can add to. Each one names a page that
+ * shows one record; more join as plugins need them.
+ *
+ *   - `meeting`: a formal meeting (`/calendar/meetings/<id>`).
+ *   - `meeting-body`: a committee or board (its card on `/calendar/meetings/bodies`).
+ */
+export type WebExtensionRecordKind = 'meeting' | 'meeting-body';
+
+export const WEB_EXTENSION_RECORD_KINDS: readonly WebExtensionRecordKind[] = ['meeting', 'meeting-body'];
+
+/** Props a record tab receives. */
+export interface WebExtensionRecordTabProps {
+  /** The feature the tab belongs to, as the server sent it. */
+  feature: PluginFeature;
+  /** The id of the record the page shows. */
+  recordId: number;
+}
+
+/**
+ * A tab the plugin adds to a core record page, after core's own tabs, such as
+ * Minutes on a meeting. It renders only for people who have its feature and,
+ * when it names one, its permission. It adds to the page; it never replaces
+ * or reorders core's tabs.
+ */
+export interface WebExtensionRecordTab {
+  /** Unique within the plugin, kebab-case: `minutes`. */
+  id: string;
+  /** The feature it belongs to. */
+  feature: string;
+  /** The page it goes on. */
+  record: WebExtensionRecordKind;
+  /** The tab's name, in English and Arabic. */
+  label: LocalizedText;
+  /** What the tab shows. */
+  component: ComponentType<WebExtensionRecordTabProps>;
+  /** A permission the person must also hold. */
+  permission?: string;
+}
+
+/**
+ * A link the plugin adds to a core record, shown as an outline button beside
+ * core's own, such as "Members" on a committee. It only opens a page.
+ */
+export interface WebExtensionRecordLink {
+  /** Unique within the plugin, kebab-case: `members`. */
+  id: string;
+  /** The feature it belongs to. */
+  feature: string;
+  /** The record it goes on. */
+  record: WebExtensionRecordKind;
+  /** The button's words, in English and Arabic. */
+  label: LocalizedText;
+  /**
+   * Where it goes, with `{id}` for the record's id: relative to the feature
+   * (`committees/{id}` opens `/admin/x/<feature>/committees/12`) or an app
+   * address starting with `/`.
+   */
+  to: string;
+  /** A permission the person must also hold. */
+  permission?: string;
+  /** A Tabler icon name, such as `users`. */
+  icon?: string;
+}
+
 /** A plugin's web extension. */
 export interface WebExtension {
   /** The plugin's name, as its PHP `getName()` answers. */
@@ -164,6 +229,10 @@ export interface WebExtension {
   actions?: readonly WebExtensionAction[];
   /** Things shown over every page, such as tours (optional). */
   overlays?: readonly WebExtensionOverlay[];
+  /** Tabs on core record pages (optional). */
+  recordTabs?: readonly WebExtensionRecordTab[];
+  /** Links on core records (optional). */
+  recordLinks?: readonly WebExtensionRecordLink[];
 }
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
@@ -227,11 +296,48 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
   }
 
+  const checkRecordItems = (kind: string, items: readonly (WebExtensionRecordTab | WebExtensionRecordLink)[]) => {
+    const seen = new Set<string>();
+    for (const item of items) {
+      const where = `defineWebExtension(${extension.plugin}) ${kind} '${String(item?.id)}'`;
+      if (typeof item?.id !== 'string' || !FEATURE_ID.test(item.id) || seen.has(item.id)) {
+        throw new Error(`${where}: id must be a unique kebab-case name.`);
+      }
+      seen.add(item.id);
+      if (typeof item.feature !== 'string' || !FEATURE_ID.test(item.feature)) {
+        throw new Error(`${where}: feature must be a feature id.`);
+      }
+      if (!WEB_EXTENSION_RECORD_KINDS.includes(item.record)) {
+        throw new Error(`${where}: record must be one of ${WEB_EXTENSION_RECORD_KINDS.join(', ')}.`);
+      }
+      const label = item.label ?? {};
+      if (!(label.en ?? '').trim() || !(label.ar ?? '').trim()) {
+        throw new Error(`${where}: label needs both English and Arabic.`);
+      }
+    }
+  };
+  const recordTabs = extension.recordTabs ?? [];
+  checkRecordItems('record tab', recordTabs);
+  for (const tab of recordTabs) {
+    if (typeof tab.component !== 'function' && typeof tab.component !== 'object') {
+      throw new Error(`defineWebExtension(${extension.plugin}) record tab '${tab.id}': component is not a component.`);
+    }
+  }
+  const recordLinks = extension.recordLinks ?? [];
+  checkRecordItems('record link', recordLinks);
+  for (const link of recordLinks) {
+    if (typeof link.to !== 'string' || link.to.trim() === '') {
+      throw new Error(`defineWebExtension(${extension.plugin}) record link '${link.id}': to must be a path.`);
+    }
+  }
+
   return Object.freeze({
     plugin: extension.plugin,
     screens: Object.freeze({ ...extension.screens }),
     actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
     overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
+    recordTabs: Object.freeze(recordTabs.map((tab) => Object.freeze({ ...tab }))),
+    recordLinks: Object.freeze(recordLinks.map((link) => Object.freeze({ ...link }))),
   });
 }
 

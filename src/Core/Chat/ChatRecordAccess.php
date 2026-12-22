@@ -7,6 +7,7 @@ namespace Whity\Core\Chat;
 use PDO;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentVisibilityPolicy;
+use Whity\Core\Document\Opinion\RouteOpinionRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Sdk\Rbac\PermissionResolver;
@@ -71,7 +72,20 @@ final class ChatRecordAccess
             return null;
         }
 
-        return $this->canSee($tenantId, $profileId, $kind, self::numericId($at === false ? '' : substr($id, $at + 1)));
+        $recordId = self::numericId($at === false ? '' : substr($id, $at + 1));
+        // WHIT-1712: somebody only asked for an opinion sees the submission, but
+        // not its chat, where the people handling it (and other reviewers) talk.
+        if ($kind === 'form_submission' && $this->onlyAskedForAnOpinion($tenantId, $profileId, $recordId)) {
+            return false;
+        }
+
+        return $this->canSee($tenantId, $profileId, $kind, $recordId);
+    }
+
+    private function onlyAskedForAnOpinion(int $tenantId, int $profileId, int $submissionId): bool
+    {
+        return (new RouteOpinionRepository($this->db))->listForReviewer($tenantId, 'form_submission', $submissionId, $profileId) !== []
+            && !$this->routeRecipients->hasAnyOnSubject($tenantId, 'form_submission', $submissionId, $profileId);
     }
 
     /** One record of a kind core knows. An id of 0 (a malformed one) is never seen. */
@@ -133,7 +147,9 @@ final class ChatRecordAccess
 
         return ($by !== null && (int) $by === $profileId)
             || $this->can($tenantId, $profileId, CorePermissions::FORMS_READ)
-            || $this->routeRecipients->hasAnyOnSubject($tenantId, 'form_submission', $id, $profileId);
+            || $this->routeRecipients->hasAnyOnSubject($tenantId, 'form_submission', $id, $profileId)
+            // WHIT-1712: somebody asked for an opinion on it.
+            || (new RouteOpinionRepository($this->db))->listForReviewer($tenantId, 'form_submission', $id, $profileId) !== [];
     }
 
     /** @return callable(string): bool */

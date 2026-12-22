@@ -43,7 +43,9 @@ const invoice: ChatPreview = {
 
 test('a web page shows its site and title and opens in its own tab', () => {
   render(<LinkPreview preview={{ type: 'link', url: 'https://bakery.example/', title: 'Sourdough', site: 'Example Bakery', picture: '/api/v1/chat/link-pictures/ab', can_remove: true }} />);
-  const link = screen.getByRole('link', { name: 'Example Bakery Sourdough' });
+  // jsdom 27+ gives spans and bdi their real `display: inline` and no Tailwind loads in Jest,
+  // so the accessible name joins the parts without the space a browser adds for grid and flex items.
+  const link = screen.getByRole('link', { name: /^Example Bakery\s*Sourdough$/ });
   expect(link).toHaveAttribute('href', 'https://bakery.example/');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   expect(link.querySelector('img')).toHaveAttribute('src', '/api/v1/chat/link-pictures/ab');

@@ -116,6 +116,7 @@ final class FormSubmissionRepository
                            SELECT e.verdict FROM document_route_events e
                              JOIN document_routes dr ON dr.id = e.route_id AND dr.tenant_id = e.tenant_id
                             WHERE e.tenant_id = s.tenant_id AND e.verdict IS NOT NULL
+                              AND dr.superseded_by_route_id IS NULL
                               AND ((dr.subject_type = 'form_submission' AND dr.subject_id = s.id)
                                 OR (COALESCE(dr.subject_type, 'document') = 'document' AND s.document_id IS NOT NULL AND dr.document_id = s.document_id))
                             ORDER BY e.id DESC LIMIT 1

@@ -149,7 +149,8 @@ final class PublicFormView
     /**
      * {@see isPubliclyAnswerable()} for a whole question: a table with a person
      * column (WHIT-1162) is the same oracle as a person question, one cell at a
-     * time, so it is left out too.
+     * time, so it is never served as it stands. {@see withoutReferenceColumns()} says
+     * when the rest of the table still is.
      *
      * @param array<string, mixed> $field
      */
@@ -175,12 +176,44 @@ final class PublicFormView
     {
         $out = [];
         foreach ($fields as $field) {
-            if (self::fieldIsPubliclyAnswerable($field)) {
-                $out[] = $field;
+            $served = self::fieldIsPubliclyAnswerable($field) ? $field : self::withoutReferenceColumns($field);
+            if ($served !== null) {
+                $out[] = $served;
             }
         }
 
         return $out;
+    }
+
+    /**
+     * A table without its person columns, or null when nothing useful is left of it.
+     *
+     * An optional "their account, if they have one" beside a name and an email used to
+     * take the whole table with it, and nobody was told the question existed. Without
+     * the column there is no input to name a record with, and since the submit reads
+     * the same reduced question, a cell sent anyway is dropped before the check that
+     * would answer it. A table that REQUIRES the person is still left out: its rows
+     * could not be completed.
+     *
+     * @param array<string, mixed> $field
+     * @return array<string, mixed>|null
+     */
+    private static function withoutReferenceColumns(array $field): ?array
+    {
+        if (FieldType::columnsOf($field) === []) {
+            return null;
+        }
+        $rules = (array) $field['validation'];
+        $columns = [];
+        foreach ($rules['columns'] as $column) {
+            if (!is_array($column) || !FieldType::isReference((string) ($column['type'] ?? ''))) {
+                $columns[] = $column;
+            } elseif (($column['required'] ?? false) === true) {
+                return null;
+            }
+        }
+
+        return $columns === [] ? null : ['validation' => ['columns' => $columns] + $rules] + $field;
     }
 
     /**

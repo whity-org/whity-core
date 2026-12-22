@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentVisibilityPolicy;
+use Whity\Core\Document\Opinion\RouteOpinions;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteAction;
@@ -79,6 +80,8 @@ final class RoutesApiHandler
         private readonly ?RouteFinalisationRepository $finalisations = null,
         private readonly ?RouteFinalDocumentFile $finalFile = null,
         private readonly ?RouteFinaliseService $finaliser = null,
+        // WHIT-1712: people asked for an opinion read the submission, and only that.
+        private readonly ?RouteOpinions $opinions = null,
     ) {
     }
 
@@ -108,8 +111,28 @@ final class RoutesApiHandler
         }
         $subjectId = (int) $id;
 
-        if (!$this->canView($tenantId, $callerId, $type, $subjectId)) {
+        if (!$this->canView($tenantId, $callerId, $type, $subjectId, null, true)) {
             return Response::error('Not found', 404);
+        }
+        // WHIT-1712: somebody only asked for an opinion reads the submission and
+        // their own opinion: no trail, no other reviewer, nobody's name but the
+        // person who asked, even when they may read every response.
+        if ($this->opinions?->isOnlyReviewer($tenantId, $type, $subjectId, $callerId) === true) {
+            return Response::json(['data' => [
+                'subject' => [
+                    'type' => $type,
+                    'id' => $subjectId,
+                    'title' => $this->subjects->get($type)?->title($tenantId, $subjectId),
+                    'document_id' => null,
+                    'version' => $this->versions->latest($tenantId, $type, $subjectId)['version'] ?? null,
+                    'content_hash' => null,
+                    'can_send_back' => false,
+                    'form' => $this->submissions?->contentForReviewer($tenantId, $subjectId),
+                ],
+                'routes' => [],
+                'people' => new \stdClass(),
+                'my_opinions' => $this->opinions->forReviewer($tenantId, $type, $subjectId, $callerId),
+            ]]);
         }
 
         $provider = $this->subjects->get($type);
@@ -190,6 +213,8 @@ final class RoutesApiHandler
             'subject' => $subject,
             'routes' => $routes,
             'people' => $names === [] ? new \stdClass() : $names,
+            // WHIT-1712: what this person was asked themselves, beside the step they held.
+            'my_opinions' => $this->opinions?->forReviewer($tenantId, $type, $subjectId, $callerId) ?? [],
         ]]);
     }
 
@@ -258,7 +283,7 @@ final class RoutesApiHandler
      */
     public function file(Request $request, array $params): Response
     {
-        $resolved = $this->visibleRoute($request, $params);
+        $resolved = $this->visibleRoute($request, $params, true);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -388,9 +413,10 @@ final class RoutesApiHandler
 
     /**
      * @param array<string, string> $params
+     * @param bool $asReviewer whether being asked for an opinion is enough (WHIT-1712)
      * @return array{0: int, 1: int, 2: array<string, mixed>}|Response
      */
-    private function visibleRoute(Request $request, array $params): array|Response
+    private function visibleRoute(Request $request, array $params, bool $asReviewer = false): array|Response
     {
         $ctx = $this->context($request);
         if ($ctx instanceof Response) {
@@ -401,14 +427,14 @@ final class RoutesApiHandler
         $routeId = (int) ($params['routeId'] ?? 0);
         $route = $routeId > 0 ? $this->routes->findById($routeId, $tenantId) : null;
         if ($route === null
-            || !$this->canView($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user)) {
+            || !$this->canView($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user, $asReviewer)) {
             return Response::error('Route not found', 404);
         }
 
         return [$tenantId, $callerId, $route];
     }
 
-    private function canView(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null): bool
+    private function canView(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null, bool $asReviewer = false): bool
     {
         $effectiveUser = $mcpUser ?? \Whity\Mcp\Auth\McpCallerScope::active();
 
@@ -429,6 +455,10 @@ final class RoutesApiHandler
 
         if ($this->recipients->hasAnyOnSubject($tenantId, $type, $subjectId, $callerId)) {
             return true;
+        }
+        // Whatever else they may read: a person asked for an opinion sees no trail.
+        if ($this->opinions?->isOnlyReviewer($tenantId, $type, $subjectId, $callerId) === true) {
+            return $asReviewer;
         }
 
         return $type === FormSubmissionRouteSubject::TYPE

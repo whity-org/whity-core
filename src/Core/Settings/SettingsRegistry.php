@@ -752,6 +752,12 @@ final class SettingsRegistry
     // organisation speaks to the people it serves.
     public const FORMS_SHOW_REVIEWER_NAMES = 'forms.show_reviewer_names';
 
+    // WHIT-1688 (beta). Whether people filling this workspace's forms are offered
+    // the guided way: one question per screen with large choices. Off by default,
+    // and tenant-overridable: a workspace's admins try it on their own forms. It
+    // only adds an offer; the normal form stays, and both share one draft.
+    public const FORMS_GUIDED_MODE = 'forms.guided_mode';
+
     // #1730. At the `signed` level of `documents.qr_public_detail`, whether the
     // public check also names who signed. Off: a holder reads "Director, signed
     // 21 Nov 2026", not the director's name. Tenant-overridable: the workspace
@@ -1163,6 +1169,14 @@ final class SettingsRegistry
     // screen id. A screen not listed is on (it still shows only to customers
     // who hold its permission).
     public const CUSTOMER_AREA_HIDDEN_SCREENS = 'customer_area.hidden_screens';
+    // WHIT-1699: where each desktop module starts on people's computers, before
+    // they choose for themselves: a JSON object, plugin name => one of
+    // {@see DESKTOP_MODULE_STARTS}. A module not listed starts at the app's own
+    // default. A name no longer installed is kept and ignored, so turning the
+    // plugin back on keeps the choice.
+    public const DESKTOP_MODULE_DEFAULTS = 'desktop.module_defaults';
+    /** Off, Ask first or Allowed, in the words Whity Desktop stores. */
+    public const DESKTOP_MODULE_STARTS = ['off', 'ask_first', 'allowed'];
     /** The core tabs a workspace may hide or order (CA.13). */
     public const CUSTOMER_AREA_TABS = ['bookings', 'bills', 'loyalty', 'messages'];
 
@@ -1219,6 +1233,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
         self::CUSTOMER_AREA_HIDDEN_SCREENS,
+        self::DESKTOP_MODULE_DEFAULTS,
     ];
 
     /**
@@ -1386,6 +1401,7 @@ final class SettingsRegistry
         self::DOCUMENTS_PERSIST_ENABLED,
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
+        self::FORMS_GUIDED_MODE,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
@@ -1720,6 +1736,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_PUBLIC_DETAIL => 'minimal',
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
+        self::FORMS_GUIDED_MODE => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
         // Ten faces. Enough to recognise a group at a glance — "yes, those are
         // the instructors" — and small enough that nobody mistakes the sample
@@ -1834,6 +1851,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
+        self::DESKTOP_MODULE_DEFAULTS => '{}',
         // WHIT-1607: on keeps what every workspace had before the switch existed.
         self::NOTIFICATIONS_PUSH_SHOW_CONTENT => 'true',
     ];
@@ -2278,6 +2296,7 @@ final class SettingsRegistry
             self::DOCUMENTS_QR_ENABLED => self::validateBoolean($value, self::DOCUMENTS_QR_ENABLED),
             self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
+            self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
             self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => self::validateBoolean($value, self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES),
             self::GROUPS_PREVIEW_SAMPLE_SIZE => self::validateGroupsPreviewSampleSize($value),
             self::DATA_TYPES_BULK_MAX_IDS => self::validateBulkMaxIds($value),
@@ -2409,6 +2428,7 @@ final class SettingsRegistry
                 ? null
                 : $key . ' must be at most 2000 characters.',
             self::CUSTOMER_AREA_HIDDEN_SCREENS => self::validateScreenIds($value, $key),
+            self::DESKTOP_MODULE_DEFAULTS => self::validateDesktopModuleDefaults($value, $key),
             default => "Unknown setting key: {$key}",
         };
     }
@@ -2430,6 +2450,28 @@ final class SettingsRegistry
         }
 
         return count(array_unique($list)) === count($list) ? null : $key . ' must not list a screen twice.';
+    }
+
+    /** A JSON object, plugin name => one of {@see DESKTOP_MODULE_STARTS}. */
+    private static function validateDesktopModuleDefaults(string $value, string $key): ?string
+    {
+        if (!self::isJsonObject($value)) {
+            return $key . ' must be a JSON object.';
+        }
+        $starts = (array) json_decode($value, true);
+        if (count($starts) > 500) {
+            return $key . ' may list at most 500 modules.';
+        }
+        foreach ($starts as $name => $start) {
+            if (preg_match('/^[A-Za-z0-9_-]{1,128}$/D', (string) $name) !== 1) {
+                return $key . ' may list only plugin names.';
+            }
+            if (!in_array($start, self::DESKTOP_MODULE_STARTS, true)) {
+                return $key . ' may use only off, ask_first and allowed.';
+            }
+        }
+
+        return null;
     }
 
     /** A JSON list of distinct core tab ids from {@see CUSTOMER_AREA_TABS}. */

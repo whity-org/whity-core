@@ -46,6 +46,7 @@ import { DocumentsTab } from './documents-tab';
 import { FormPrintoutsTab } from './form-printouts-tab';
 import {
   changedKeys,
+  formParts,
   contrastOnWhite,
   formKey,
   newThemeKey,
@@ -438,7 +439,8 @@ function changeSummary(
   const names = keys.map((key) => {
     if (key === 'form.footer') return t('themes.change.footer', 'the footer');
     if (key === 'form.marks') return t('themes.change.marks', 'your marks');
-    const found = schema.tokens.find((s) => s.key === key) ?? schema.form.options.find((o) => o.key === key);
+    if (key === 'form.prints') return t('themes.change.prints', 'a document’s own details');
+    const found = schema.tokens.find((s) => s.key === key) ?? schema.form.options.find((o) => o.key === key) ?? formParts(schema.form).find((p) => `form.${p.key}` === key);
     if (!found) return formKey(key);
     const label = ar ? found.labelAr : found.label;
     return ar ? label : label.charAt(0).toLowerCase() + label.slice(1);

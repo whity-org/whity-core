@@ -108,15 +108,15 @@ function CreatePassword({ email }: { email: string }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        {t('profile.createPassword.intro', 'You sign in as {email} with a code we email you. You can create a password too, if you prefer one.', { email })}
+        {t('profile.createPassword.intro', 'You sign in as {email} with a code we email you, and that keeps working. You can add a password too, if you prefer one. It is optional.', { email })}
       </p>
       {state === 'sent' ? (
         <p role="status" className="text-sm text-foreground">
           {t('profile.createPassword.sent', 'We sent a link to {email}. Open it to choose your password.', { email })}
         </p>
       ) : (
-        <Button type="button" disabled={state === 'sending'} onClick={() => void send()}>
-          {t('profile.createPassword.button', 'Create a password')}
+        <Button type="button" variant="outline" disabled={state === 'sending'} onClick={() => void send()}>
+          {t('profile.createPassword.button', 'Add a password')}
         </Button>
       )}
     </div>

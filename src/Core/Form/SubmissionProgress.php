@@ -73,7 +73,8 @@ final class SubmissionProgress
     {
         $state = (string) ($submission['state'] ?? 'not routed');
         $showNames = $this->showsReviewerNames($tenantId);
-        $route = $this->routeFor($tenantId, $submission);
+        $routes = $this->routesFor($tenantId, $submission);
+        $route = $routes[0] ?? null;
 
         if ($route === null) {
             return [
@@ -91,6 +92,22 @@ final class SubmissionProgress
         $steps = $this->steps->listForRoute($routeId, $tenantId);
         $trail = $this->events->listForRoute($routeId, $tenantId);
         $items = $this->recipients->listForRoute($routeId, $tenantId);
+        // WHIT-1714: the notes written for the applicant before the office moved
+        // the form here are still theirs to read. Oldest first, like a trail.
+        $labels = [];
+        foreach ($steps as $step) {
+            $labels[(int) $step['id']] = ['label' => $step['label'] ?? null, 'position' => (int) $step['position']];
+        }
+        $noted = $trail;
+        foreach (array_slice($routes, 1) as $older) {
+            if (($older['superseded_by_route_id'] ?? null) === null) {
+                continue;
+            }
+            foreach ($this->steps->listForRoute((int) $older['id'], $tenantId) as $step) {
+                $labels[(int) $step['id']] = ['label' => $step['label'] ?? null, 'position' => (int) $step['position']];
+            }
+            $noted = [...$this->events->listForRoute((int) $older['id'], $tenantId), ...$noted];
+        }
 
         // The latest send-back, if the route is waiting for the author now.
         $openAuthorItem = null;
@@ -153,7 +170,7 @@ final class SubmissionProgress
         $notApproved = $state === 'not approved' ? $endedBy : null;
 
         $actorIds = [];
-        foreach ($trail as $event) {
+        foreach ($noted as $event) {
             if ($event['actor_profile_id'] !== null) {
                 $actorIds[] = (int) $event['actor_profile_id'];
             }
@@ -219,13 +236,8 @@ final class SubmissionProgress
             $stages[] = $stage;
         }
 
-        $labels = [];
-        foreach ($steps as $step) {
-            $labels[(int) $step['id']] = ['label' => $step['label'] ?? null, 'position' => (int) $step['position']];
-        }
-
         $notes = [];
-        foreach ($trail as $event) {
+        foreach ($noted as $event) {
             if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null) {
                 continue;
             }
@@ -286,20 +298,20 @@ final class SubmissionProgress
     }
 
     /**
-     * The newest route on the submission, or on its document for one routed
-     * before migration 233 whose route was not re-pointed.
+     * The routes on the submission, newest first, or on its document for one
+     * routed before migration 233 whose route was not re-pointed.
      *
      * @param array<string, mixed> $submission
-     * @return array<string, mixed>|null
+     * @return list<array<string, mixed>>
      */
-    private function routeFor(int $tenantId, array $submission): ?array
+    private function routesFor(int $tenantId, array $submission): array
     {
         $routes = $this->routes->listForSubject(FormSubmissionRouteSubject::TYPE, (int) $submission['id'], $tenantId);
         if ($routes === [] && is_int($submission['document_id'] ?? null)) {
             $routes = $this->routes->listForSubject(DocumentRouteSubject::TYPE, (int) $submission['document_id'], $tenantId);
         }
 
-        return $routes[0] ?? null;
+        return $routes;
     }
 
     /**

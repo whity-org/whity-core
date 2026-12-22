@@ -14,6 +14,15 @@ final class TaskaatException extends \RuntimeException
     /** Taskaat does not have the record tools yet (501): the screens show a translated note. */
     public const UPDATE_NEEDED = 'taskaat_update_needed';
 
+    /** Taskaat gave no answer within TaskaatClient::TIMEOUT_SECONDS (504); a write may still have been made. */
+    public const TIMED_OUT = 'taskaat_timeout';
+
+    /** A label is not one of the board's (422); nothing was written. */
+    public const UNKNOWN_LABEL = 'taskaat_unknown_label';
+
+    /** Taskaat made the task but could not save its labels or who has it (502). */
+    public const CREATED_INCOMPLETE = 'task_created_incomplete';
+
     public function __construct(
         public readonly string $clientMessage,
         public readonly int $status = 502,

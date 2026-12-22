@@ -17,7 +17,7 @@ jest.mock('next/navigation', () => ({
 }));
 
 // The buttons report what the providers list said; the real one fetches it.
-let signUp: { workspace: boolean; joinSlug: string | null } | undefined;
+let signUp: { workspace: boolean; joinSlug: string | null; domains?: string[]; emailCode?: boolean } | undefined;
 let emailCode = false;
 let passwordSignIn = true;
 jest.mock('@/components/sso-login-buttons', () => {
@@ -132,15 +132,66 @@ describe('LoginPage "New here?" link', () => {
     emailCode = false;
   });
 
-  test("from a form, the password is first: the form's page already offered the code", async () => {
+  // WHIT-1686: also from a form's "Sign in another way": somebody who joined
+  // with a code has no password to type.
+  test('from a form, the code is first too, and the password never flashes', async () => {
     signUp = { workspace: false, joinSlug: null };
     emailCode = true;
     window.history.replaceState(null, '', `/login?form=${'ab12'.repeat(16)}&next=/forms/5`);
     renderLogin();
 
-    expect(await screen.findByRole('button', { name: 'Email me a code instead' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Your email address')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Enter your password')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use my password instead' })).toBeInTheDocument();
     window.history.replaceState(null, '', '/login');
+    emailCode = false;
+  });
+
+  test('names the domains the site takes sign-ups from, and catches a near miss', async () => {
+    signUp = { workspace: false, joinSlug: 'learnco', domains: ['learnco.example.edu'] };
+    emailCode = true;
+    renderLogin();
+
+    const email = await screen.findByLabelText('Your email address');
+    expect(screen.getByTestId('email-code-domains')).toHaveTextContent('Use your @learnco.example.edu address.');
+    fireEvent.change(email, { target: { value: 'sam@learnco.example.com' } });
+    expect(screen.getByTestId('email-code-suggestion')).toHaveTextContent('Did you mean sam@learnco.example.edu?');
+    fireEvent.click(screen.getByRole('button', { name: 'Use this address' }));
+    expect(email).toHaveValue('sam@learnco.example.edu');
+    expect(screen.queryByTestId('email-code-suggestion')).not.toBeInTheDocument();
+    emailCode = false;
+  });
+
+  test('a refused password offers the way in for somebody new, in the same words for every address', async () => {
+    signUp = { workspace: false, joinSlug: 'learnco' };
+    renderLogin();
+
+    fireEvent.change(await screen.findByPlaceholderText('Enter your email'), { target: { value: 'new@example.edu' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'guess' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const alert = await screen.findByTestId('login-error');
+    expect(alert).toHaveTextContent('That email and password don’t match an account here.');
+    expect(screen.getByTestId('login-no-match-sign-up')).toHaveAttribute('href', '/join/learnco');
+    expect(alert).not.toHaveTextContent('Invalid credentials');
+  });
+
+  // WHIT-1687: where the code creates the account, "New here?" leads to it.
+  test('where an emailed code creates the account, newcomers are sent to the code, not a password sign-up', async () => {
+    signUp = { workspace: false, joinSlug: 'learnco', emailCode: true };
+    emailCode = true;
+    renderLogin();
+
+    await screen.findByLabelText('Your email address');
+    expect(screen.getByTestId('login-sign-up')).toHaveTextContent('the code we send creates your account');
+    expect(screen.queryByRole('link', { name: 'Create your account' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use my password instead' }));
+    fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'new@example.edu' } });
+    fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'guess' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(await screen.findByTestId('login-no-match-sign-up'));
+    expect(screen.getByLabelText('Your email address')).toHaveValue('new@example.edu');
     emailCode = false;
   });
 

@@ -162,6 +162,7 @@ final class PublicFormsApiRealEngineTest extends TestCase
             $issuer,
             new DatabaseSharedStore($this->pdo),
             new FormUploadStore($storage, $uploadRows),
+            guidedRuns: new \Whity\Core\Form\GuidedRuns($this->pdo),
         );
         $this->signupSettings = new \Whity\Core\Signup\WorkspaceSignupSettings($this->pdo);
         $this->publicWithSignup = new PublicFormsApiHandler(
@@ -280,6 +281,77 @@ final class PublicFormsApiRealEngineTest extends TestCase
         self::assertContains('A10', $references);
         self::assertNotContains('A11', $references);
         self::assertContains('A12', $references);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function guidedTest(string $slug, ?string $cookie = null, array $body = []): Response
+    {
+        TenantContext::reset();
+
+        return $this->public->guidedTest(
+            new Request(
+                'POST',
+                '/api/v1/public/forms/' . $slug . '/guided-test',
+                ['X-Whity-Client-Ip' => '198.51.100.4'] + ($cookie === null ? [] : ['Cookie' => $cookie]),
+                json_encode((object) $body, JSON_THROW_ON_ERROR)
+            ),
+            ['slug' => $slug]
+        );
+    }
+
+    /** WHIT-1707: no cookie, no row and no version unless the form is testing. */
+    public function testAVisitorIsGivenNoVersionWithoutATest(): void
+    {
+        $slug = $this->openLink($this->publishedForm());
+
+        $response = $this->guidedTest($slug);
+
+        self::assertNull(self::data($response)['version']);
+        self::assertArrayNotHasKey('set-cookie', $response->getHeaders());
+        self::assertFalse(self::data($this->render($slug))['guided_test']);
+        self::assertSame(404, $this->guidedTest('no-such-form')->getStatusCode());
+    }
+
+    /** WHIT-1707: a visitor keeps their version by a cookie the page can't read, and sending closes the run. */
+    public function testAVisitorKeepsTheirVersionAndTheirSubmissionIsCounted(): void
+    {
+        $formId = $this->publishedForm();
+        $slug = $this->openLink($formId);
+        $this->forms->update(self::TENANT, $formId, ['guided_fill' => 'test']);
+        self::assertTrue(self::data($this->render($slug))['guided_test']);
+
+        $first = $this->guidedTest($slug);
+        $version = self::data($first)['version'];
+        self::assertContains($version, ['guided', 'normal']);
+        $header = (string) $first->getHeaders()['set-cookie'];
+        self::assertStringContainsString('HttpOnly', $header);
+        $cookie = explode(';', $header)[0];
+
+        self::assertSame($version, self::data($this->guidedTest($slug, $cookie))['version']);
+        // Somebody else gets the other one: the pair is even.
+        self::assertNotSame($version, self::data($this->guidedTest($slug))['version']);
+
+        TenantContext::reset();
+        $this->public->submit(
+            new Request(
+                'POST',
+                '/x',
+                ['X-Whity-Client-Ip' => '198.51.100.4', 'Cookie' => $cookie],
+                json_encode(['data' => ['full_name' => 'Layla Haddad']], JSON_THROW_ON_ERROR)
+            ),
+            ['slug' => $slug]
+        );
+
+        $stored = $this->pdo->query('SELECT visitor_hash, submitted_in, profile_id FROM form_guided_runs ORDER BY id');
+        self::assertNotFalse($stored);
+        $rows = $stored->fetchAll(PDO::FETCH_ASSOC);
+        self::assertCount(2, $rows);
+        self::assertSame($version, $rows[0]['submitted_in']);
+        self::assertNull($rows[1]['submitted_in']);
+        self::assertStringNotContainsString((string) $rows[0]['visitor_hash'], $cookie);
+        self::assertNull($rows[0]['profile_id']);
     }
 
     public function testAnAnonymousSubmissionTouchesNoDraft(): void
@@ -453,6 +525,9 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 'sign_in_required', 'form_id',
                 // WHIT-932: whether the page shows "Built on Whity".
                 'built_on_whity',
+                // WHIT-1688: whether the workspace offers the guided way (beta).
+                // A yes or no about how the page draws, nothing about who runs it.
+                'guided_mode', 'guided_test', 'suggestions',
                 // WHIT-1546: with sign-in, the email domains the workspace
                 // accepts, the list its join page already shows.
                 'allowed_domains',

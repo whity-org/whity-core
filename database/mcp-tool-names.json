@@ -980,6 +980,10 @@
     "en": "See a form's fields in order",
     "ar": "عرض حقول نموذج بترتيبها"
   },
+  "get_api_forms_id_guided_test": {
+    "en": "See how a form's test of the guided way is going",
+    "ar": "عرض نتائج اختبار الطريقة الموجَّهة في نموذج"
+  },
   "get_api_forms_id_preview": {
     "en": "Preview a form",
     "ar": "معاينة نموذج"
@@ -987,6 +991,10 @@
   "get_api_forms_id_render": {
     "en": "Show a form ready to fill in",
     "ar": "عرض نموذج جاهز للتعبئة"
+  },
+  "get_api_forms_id_suggestions": {
+    "en": "See the suggested answers set on a form",
+    "ar": "عرض الإجابات المقترحة في نموذج"
   },
   "get_api_group_rules": {
     "en": "List the kinds of rule a user group can use",
@@ -2288,6 +2296,10 @@
     "en": "Publish a form",
     "ar": "نشر نموذج"
   },
+  "post_api_forms_id_route_moves": {
+    "en": "Move open responses to another route",
+    "ar": "نقل الردود المفتوحة إلى مسار آخر"
+  },
   "post_api_forms_id_submissions": {
     "ar": "إرسال نموذج بعد تعبئته"
   },
@@ -2804,6 +2816,10 @@
   "put_api_forms_id_short_link": {
     "en": "Set a form's short link",
     "ar": "تعيين الرابط القصير لنموذج"
+  },
+  "put_api_forms_id_suggestions": {
+    "en": "Set the suggested answers on a form",
+    "ar": "تعيين الإجابات المقترحة في نموذج"
   },
   "put_api_inventory_counts_id_lines": {
     "en": "Record counted stock",

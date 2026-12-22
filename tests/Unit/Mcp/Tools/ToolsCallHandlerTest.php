@@ -71,7 +71,14 @@ final class ToolsCallHandlerTest extends TestCase
             return Response::error('Something went wrong', 500);
         });
 
+        $this->router->registerUnversioned('GET', '/api/things/{id:\d+}/file', static fn (Request $req, array $params): Response => new Response(
+            200,
+            "%PDF-1.7\n\xE2\xE3\xCF\xD3" . ((string) $params['id'] === '9' ? str_repeat("\xFF", 5 * 1024 * 1024) : ''),
+            ['Content-Type' => 'application/pdf; charset=binary', 'Content-Disposition' => 'inline; filename="report.pdf"'],
+        ));
+
         $declarations = [
+            ['method' => 'GET',    'path' => '/api/things/{id:\d+}/file', 'schema' => ['summary' => 'Download a file', 'operationId' => 'downloadThingFile', 'mcp' => true]],
             ['method' => 'GET',    'path' => '/api/things',          'schema' => ['summary' => 'List things', 'mcp' => true]],
             ['method' => 'PATCH',  'path' => '/api/things/{id:\d+}', 'schema' => ['summary' => 'Update thing']],
             ['method' => 'DELETE', 'path' => '/api/things/{id:\d+}', 'schema' => ['summary' => 'Delete thing']],
@@ -510,6 +517,26 @@ final class ToolsCallHandlerTest extends TestCase
         self::assertIsArray($result);
         self::assertTrue($result['isError']);
         self::assertCount(1, $result['content']);
+    }
+
+    /** Its bytes in a text block could not be encoded, and the caller got a 502. */
+    public function testInvoke_returnsAFileAsAnEmbeddedResource(): void
+    {
+        $result = ($this->handler)(['name' => 'downloadThingFile', 'arguments' => ['id' => 5]], self::BEARER);
+
+        $this->assertFalse($result['isError']);
+        $this->assertStringContainsString('report.pdf', $result['content'][0]['text']);
+        $resource = $result['content'][1]['resource'];
+        $this->assertSame('application/pdf', $resource['mimeType']);
+        $this->assertSame("%PDF-1.7\n\xE2\xE3\xCF\xD3", base64_decode($resource['blob'], true));
+    }
+
+    public function testInvoke_saysSoWhenAFileIsTooLargeToHandOver(): void
+    {
+        $result = ($this->handler)(['name' => 'downloadThingFile', 'arguments' => ['id' => 9]], self::BEARER);
+
+        $this->assertCount(1, $result['content']);
+        $this->assertStringContainsString('too large', $result['content'][0]['text']);
     }
 
     public function testInvoke_returnsIsErrorFalse_forSuccessfulCall(): void

@@ -132,3 +132,25 @@ test('two-step verification goes on at the sign-in page', async () => {
 
   await waitFor(() => expect(openPage).toHaveBeenCalledWith(`/login?form=${SLUG}&next=%2Fforms%2F5&step=2fa`));
 });
+
+// WHIT-1686: after a right code nothing can send it again while the page moves on.
+test('a right code keeps the form shut until the page leaves', async () => {
+  await renderForm();
+  await askFor('new@uni.example');
+  await typeCode('123456');
+
+  expect(await screen.findByTestId('email-code-done')).toHaveTextContent('Signing you in…');
+  const verifies = () => bodies.filter((entry) => entry.url.includes('/verify')).length;
+  const sent = verifies();
+  const submit = screen.getByRole('button', { name: 'Checking…' });
+  expect(submit).toBeDisabled();
+  fireEvent.submit(screen.getByTestId('email-code-verify'));
+  expect(verifies()).toBe(sent);
+});
+
+test('a near-miss address on the form is caught before sending', async () => {
+  await renderForm();
+  fireEvent.change(await screen.findByLabelText('Your email address'), { target: { value: 'sam@uni.exmple' } });
+
+  expect(screen.getByTestId('email-code-suggestion')).toHaveTextContent('Did you mean sam@uni.example?');
+});

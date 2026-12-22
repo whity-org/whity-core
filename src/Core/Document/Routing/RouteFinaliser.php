@@ -81,6 +81,15 @@ final class RouteFinaliser implements RouteFinaliseService
     public const REASON_GAVE_UP = 'gave_up';
     public const REASON_ERROR = 'error';
 
+    /**
+     * Core's own event (WHIT-1625), not part of the SDK: a route's final
+     * document failed for good. Fired once each time the step is marked failed,
+     * with `tenant_id`, `route_id`, `subject_type`, `subject_id`, `reason` and
+     * `document_id` (null when none was raised). A route whose last word was a
+     * rejection makes no final document and fires nothing.
+     */
+    public const FINALISE_FAILED = 'route.finalise_failed';
+
     /** How long the first retry waits (seconds); the queue doubles it after each failure. */
     private const RETRY_DELAY = 60;
 
@@ -214,8 +223,12 @@ final class RouteFinaliser implements RouteFinaliseService
             $reason = self::REASON_GAVE_UP;
         }
         if ($outcome === self::FAILED) {
-            $this->finalisations->fail($tenantId, (int) $row['id'], $token, $reason, $documentId);
+            // False when a slower attempt was overtaken: the other one says what happened.
+            $failed = $this->finalisations->fail($tenantId, (int) $row['id'], $token, $reason, $documentId);
             $this->reprintOwedNumber($tenantId, $row);
+            if ($failed) {
+                $this->announceFailed($tenantId, $row, $reason, $documentId);
+            }
 
             return self::FAILED;
         }
@@ -392,7 +405,16 @@ final class RouteFinaliser implements RouteFinaliseService
         $evidence = new \Whity\Core\Document\Signing\SignatureEvidence($this->db);
 
         [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $footnote, $evidence): ?array {
-            $payload = $printouts->payload($tenantId, $subjectId, [
+            $closing = static function (string $lang) use ($tenantId, $routeId, $footnote, $evidence): array {
+                return [
+                    // WHIT-921: which version a final document was made from.
+                    ...($footnote !== '' ? [['type' => 'paragraph', 'text' => $footnote]] : []),
+                    // #1730: a submission route that still carries a document can be signed.
+                    ...$evidence->blocksForRoute($tenantId, $routeId, $lang),
+                ];
+            };
+
+            return $printouts->payload($tenantId, $subjectId, [
                 'answers' => $answers,
                 'routeId' => $routeId,
                 'approved' => true,
@@ -400,20 +422,8 @@ final class RouteFinaliser implements RouteFinaliseService
                 // the printout after it keeps its own page numbers).
                 'certificate' => true,
                 'verify' => $stamp !== null ? ['url' => $stamp->url, 'reference' => $stamp->reference] : null,
+                'closing' => $closing,
             ]);
-            if ($payload !== null && $footnote !== '') {
-                // WHIT-921: which version a final document was made from.
-                $payload['content'][] = ['type' => 'paragraph', 'text' => $footnote];
-            }
-            if ($payload !== null) {
-                // #1730: a submission route that still carries a document can be signed.
-                $lang = is_string($payload['lang'] ?? null) ? $payload['lang'] : 'en';
-                foreach ($evidence->blocksForRoute($tenantId, $routeId, $lang) as $block) {
-                    $payload['content'][] = $block;
-                }
-            }
-
-            return $payload;
         });
         if ($artifact !== null) {
             return [self::DONE, '', $documentId, (int) $artifact['id']];
@@ -565,6 +575,31 @@ final class RouteFinaliser implements RouteFinaliseService
             $this->hooks->dispatchAsync(Events::DOCUMENT_FINALISED_ASYNC, $payload);
         } catch (Throwable $e) {
             error_log('[RouteFinaliser] could not record document.finalised: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * {@see self::FINALISE_FAILED}: after the row says failed, so the person
+     * waiting for the document and the people who can try again hear of it.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function announceFailed(int $tenantId, array $row, string $reason, ?int $documentId): void
+    {
+        if ($this->hooks === null) {
+            return;
+        }
+        try {
+            $this->hooks->dispatch(self::FINALISE_FAILED, [
+                'tenant_id' => $tenantId,
+                'route_id' => (int) $row['route_id'],
+                'subject_type' => (string) $row['subject_type'],
+                'subject_id' => (int) $row['subject_id'],
+                'reason' => $reason,
+                'document_id' => $documentId,
+            ]);
+        } catch (Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[RouteFinaliser] a listener on ' . self::FINALISE_FAILED . ' failed', $e);
         }
     }
 

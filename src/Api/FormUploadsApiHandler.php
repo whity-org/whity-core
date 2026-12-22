@@ -194,25 +194,35 @@ final class FormUploadsApiHandler
     }
 
     /**
-     * One fixed-window counter per caller, checked then incremented — the same
+     * Fixed-window counters per caller, checked then incremented — the same
      * construction as every other throttle in this subsystem
      * ({@see \Whity\Core\RateLimit\RateLimits::formUploadsPerPerson()}).
      *
      * Sized against the storage bill one credential can run up before anybody
-     * notices, not against abuse of the form: twenty uploads an hour at the
-     * 10 MiB ceiling bounds one caller to 200 MiB an hour.
+     * notices. A person gets enough for a long checklist in one sitting (120 an
+     * hour), and no more than 400 a day: at the 10 MiB ceiling that bounds one
+     * person to about 4 GiB a day.
      *
      * A caller with no profile (a service principal) is bucketed on the TENANT
-     * instead of being let through unbounded. Failing open on the one caller
-     * shape that is scripted by definition would be exactly backwards.
+     * instead of being let through unbounded, at the stricter 20 an hour.
+     * Failing open on the one caller shape that is scripted by definition would
+     * be exactly backwards.
      */
     private function throttle(?int $actorProfileId, int $tenantId): ?Response
     {
-        $bucket = $actorProfileId !== null
-            ? 'formupload:profile:' . $actorProfileId
-            : 'formupload:tenant:' . $tenantId;
+        if ($actorProfileId === null) {
+            return RateLimits::formUploadsPerPrincipal()->take($this->rateStore, 'formupload:tenant:' . $tenantId);
+        }
 
-        return RateLimits::formUploadsPerPerson()->take($this->rateStore, $bucket);
+        $bucket = 'formupload:profile:' . $actorProfileId;
+        $daily = RateLimits::formUploadsPerPersonDaily();
+        $refused = $daily->blocked($this->rateStore, $bucket . ':day')
+            ?? RateLimits::formUploadsPerPerson()->take($this->rateStore, $bucket);
+        if ($refused === null) {
+            $daily->record($this->rateStore, $bucket . ':day');
+        }
+
+        return $refused;
     }
 
     private static function actorProfileId(Request $request): ?int

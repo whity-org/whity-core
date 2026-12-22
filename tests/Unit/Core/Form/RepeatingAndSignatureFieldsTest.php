@@ -148,6 +148,22 @@ final class RepeatingAndSignatureFieldsTest extends TestCase
         self::assertSame([], \Whity\Core\Form\PublicFormView::answerableFields(self::researchers()));
     }
 
+    public function testATableIsServedWithoutAPersonColumnNobodyHasToFillIn(): void
+    {
+        $person = ['key' => 'person', 'type' => FieldType::PROFILE_REF, 'label' => ['en' => 'Account, if any'], 'required' => false];
+        $role = ['key' => 'role', 'type' => 'text', 'label' => ['en' => 'Role'], 'required' => false];
+        $table = static fn (array ...$columns): array => self::table(['columns' => $columns, 'maxRows' => 4]);
+
+        $served = \Whity\Core\Form\PublicFormView::answerableFields($table($role, $person));
+        self::assertSame(['columns' => [$role], 'maxRows' => 4], $served[0]['validation']);
+        // Sent anyway, the cell is dropped and never looked up.
+        self::assertSame(
+            [['role' => 'Baker']],
+            SubmissionValidator::validate($served, ['suppliers' => [['role' => 'Baker', 'person' => 41]]])['values']['suppliers'],
+        );
+        self::assertSame([], \Whity\Core\Form\PublicFormView::answerableFields($table($person)));
+    }
+
     public function testABadCellNamesTheQuestionRowAndColumn(): void
     {
         $e = self::refusal(self::table(), ['suppliers' => [['name' => 'A'], ['crates' => 2]]]);

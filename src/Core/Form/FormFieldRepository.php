@@ -34,7 +34,7 @@ final class FormFieldRepository
 {
     private const COLUMNS = 'id, tenant_id, form_id, field_key, field_type, label, help_text,
                              is_required, options, validation, prefill_source, section_key, position,
-                             visible_when, created_at, updated_at';
+                             visible_when, suggestions, created_at, updated_at';
 
     /** Matches `VARCHAR(128)` in migration 127. */
     public const KEY_MAX = 128;
@@ -157,6 +157,7 @@ final class FormFieldRepository
                     $field['section_key'] === null ? null : (string) $field['section_key'],
                     $position,
                     /** @var array<string, mixed>|null */ $field['visible_when'] ?? null,
+                    /** @var array<string, mixed>|null */ $field['suggestions'] ?? null,
                 );
             }
 
@@ -212,9 +213,10 @@ final class FormFieldRepository
      * every new field in front of everything already written.
      *
      * @param array<string, string> $label      A `{ar?, en?}` label.
-     * @param list<array{value: string, label: array<string, string>}> $options
+     * @param list<array{value: string, label: array<string, string>, icon?: string}> $options
      * @param array<string, mixed>  $validation
      * @param array<string, mixed>|null $visibleWhen See {@see FieldCondition}.
+     * @param array<string, mixed>|null $suggestions See {@see AnswerSuggestions}.
      *
      * @throws FormRejectedException When the form already holds the key.
      */
@@ -232,17 +234,18 @@ final class FormFieldRepository
         ?string $sectionKey,
         ?int $position,
         ?array $visibleWhen = null,
+        ?array $suggestions = null,
     ): int {
         try {
             $stmt = $this->db->prepare(
                 'INSERT INTO form_fields
                      (tenant_id, form_id, field_key, field_type, label, help_text, is_required,
                       options, validation, prefill_source, section_key, position, visible_when,
-                      created_at, updated_at)
+                      suggestions, created_at, updated_at)
                  VALUES
                      (:tenant_id, :form_id, :field_key, :field_type, :label, :help_text, :is_required,
                       :options, :validation, :prefill_source, :section_key, :position, :visible_when,
-                      NOW(), NOW())'
+                      :suggestions, NOW(), NOW())'
             );
             $stmt->execute([
                 ':tenant_id' => $tenantId,
@@ -261,6 +264,7 @@ final class FormFieldRepository
                 ':section_key' => $sectionKey,
                 ':position' => $position ?? $this->nextPosition($tenantId, $formId),
                 ':visible_when' => $visibleWhen === null ? null : self::encodeJson($visibleWhen, '{}'),
+                ':suggestions' => $suggestions === null ? null : self::encodeJson($suggestions, '{}'),
             ]);
         } catch (PDOException $e) {
             throw new FormRejectedException(
@@ -336,6 +340,12 @@ final class FormFieldRepository
             $sets[] = 'visible_when = :visible_when';
             $params[':visible_when'] = $visibleWhen === null ? null : self::encodeJson($visibleWhen, '{}');
         }
+        if (array_key_exists('suggestions', $changes)) {
+            /** @var array<string, mixed>|null $suggestions */
+            $suggestions = $changes['suggestions'];
+            $sets[] = 'suggestions = :suggestions';
+            $params[':suggestions'] = $suggestions === null ? null : self::encodeJson($suggestions, '{}');
+        }
 
         $stmt = $this->db->prepare(
             'UPDATE form_fields SET ' . implode(', ', $sets)
@@ -344,6 +354,35 @@ final class FormFieldRepository
         $stmt->execute($params);
 
         return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * Set the suggestions of a whole form (WHIT-1710): each question's are replaced by
+     * the ones given for its key, or cleared. Nothing else about the form changes, so
+     * its version, drafts and submissions stay as they are.
+     *
+     * @param array<string, array<string, mixed>|null> $byKey {@see AnswerSuggestions::parse()}
+     */
+    public function setSuggestions(int $tenantId, int $formId, array $byKey): void
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            foreach ($this->listForForm($tenantId, $formId) as $field) {
+                $this->update($tenantId, $formId, (int) $field['id'], ['suggestions' => $byKey[(string) $field['field_key']] ?? null]);
+            }
+            if ($own) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -450,6 +489,8 @@ final class FormFieldRepository
             'visible_when' => ($row['visible_when'] ?? null) === null
                 ? null
                 : self::decodeJsonMap($row['visible_when']),
+            // WHIT-1710: null suggests nothing. See {@see AnswerSuggestions}.
+            'suggestions' => self::decodeJsonMap($row['suggestions'] ?? null) ?: null,
             'created_at' => (string) $row['created_at'],
             'updated_at' => (string) $row['updated_at'],
             // Derived from the type, so a renderer does not carry a second copy
