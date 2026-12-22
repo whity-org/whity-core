@@ -195,6 +195,7 @@ final class EmailCodeSignInRealEngineTest extends TestCase
 
         $guess = $this->verify($this->decode($unknown)['data']['challenge'], '123456');
         self::assertSame(401, $guess->getStatusCode());
+        self::assertSame('credentials', $guess->getHeaders()['x-auth-refusal'] ?? null, 'the client must not send it again');
     }
 
     public function testTheSignInPageSaysWhenAnAddressIsOutsideTheDomainsButStillSendsToAnAccount(): void
