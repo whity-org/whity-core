@@ -57,6 +57,7 @@ use Whity\Mcp\Prompts\PromptMessage;
 use Whity\Mcp\Prompts\PromptRegistry;
 use Whity\Mcp\Resources\PluginResourceRegistry;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Mcp\Tools\CoreToolsets;
 use Whity\Sdk\PluginAgentPresetsInterface;
 use Whity\Sdk\PluginAgentsInterface;
 use Whity\Sdk\PluginHomeCardInterface;
@@ -3488,6 +3489,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             requiredRole:       $requiredRole,
             requiredPermission: $requiredPermission,
             plugin:             $pluginName,
+            toolset:            CoreToolsets::pluginToolsetIdForClass($pluginKey),
         ));
     }
 
@@ -3524,7 +3526,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
             foreach ($descriptors as $descriptor) {
                 $refused = is_array($descriptor) // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
-                    ? $registry->register($descriptor, $plugin->getName())
+                    ? $registry->register($descriptor, $plugin->getName(), CoreToolsets::pluginToolsetIdForClass($pluginKey))
                     : 'getMcpResources() returned a non-array descriptor';
                 if ($refused !== null) {
                     $this->logWarning("[Plugin:{$pluginKey}] {$refused} — skipped.");

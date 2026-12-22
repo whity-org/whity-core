@@ -20,6 +20,18 @@ That backs up the database and proves the backup restores, moves all three image
 release, runs migrations, restarts and checks the result. If a step fails, it stops and prints the
 exact commands to go back.
 
+To build your own product on Whity:
+
+```bash
+whity new Learnco
+cd learnco
+whity dev
+```
+
+That makes a repository with a plugin, a screen, a theme and tests, and runs it on a real Whity on
+your computer, reloading as you save. See
+[Build your product on Whity](https://github.com/whity-org/whity-core/blob/main/docs/wiki/Build-Your-Product.md).
+
 Run `whity --help` for the options. The full guide is in
 [English](https://github.com/whity-org/whity-core/blob/main/docs/wiki/Whity-CLI.md) and
 [العربية](https://github.com/whity-org/whity-core/blob/main/docs/wiki/Whity-CLI-ar.md).

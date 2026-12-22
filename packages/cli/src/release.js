@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { CliError } from './errors.js';
 import { m } from './messages.js';
 
-const REPO = 'https://github.com/whity-org/whity-core';
+export const REPO = 'https://github.com/whity-org/whity-core';
 const TIMEOUT_MS = 30_000;
 
 export const IMAGES = [
@@ -51,6 +51,19 @@ export async function latestVersion(deps) {
   const tag = /\/releases\/tag\/(v\d+\.\d+\.\d+)$/.exec(response.headers.get('location') ?? '');
   if (!tag) throw unknown();
   return tag[1];
+}
+
+/** The plugin SDK a release ships. */
+export async function sdkOf(version, deps) {
+  const url = `https://raw.githubusercontent.com/whity-org/whity-core/${version}/sdk/composer.json`;
+  let response;
+  try {
+    response = await deps.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (error) {
+    throw new CliError(m.downloadFailed(url, error.message));
+  }
+  if (!response.ok) throw new CliError(m.downloadFailed(url, `HTTP ${response.status}`));
+  return (await response.json()).version;
 }
 
 /**

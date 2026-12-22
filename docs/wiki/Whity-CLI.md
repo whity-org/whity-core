@@ -165,13 +165,19 @@ rm .whity-update-in-progress.json
 Running `whity update` again prints them again and changes nothing. If you fixed the cause and want
 to carry on without restoring, add `--force`.
 
+## Build a product
+
+`whity new <name>` makes a product's repository and `whity dev` runs it on a real Whity on your
+computer, reloading as you save. `whity check` builds the images it ships as and says what doesn't
+fit a Whity release. The guide is [Build your product on Whity](Build-Your-Product.md).
+
 ## Language
 
 The install speaks Arabic when the system language is Arabic (`LANG=ar_JO.UTF-8` and the like) and
 the console can show it: Linux, macOS and Windows Terminal. Commands, addresses and versions stay
 in Latin. Windows PowerShell 5.1's classic console garbles Arabic and doesn't lay it out right to
 left, so there the tool stays in English with plain marks (`ok`, `x`) instead of ✓ and ✗ (WHIT-840).
-The update's messages are English for now. All messages live in `packages/cli/src/messages.js`, the
+The messages of the update, `new`, `dev` and `check` are English for now. All messages live in `packages/cli/src/messages.js`, the
 Arabic in `messages-ar.js`.
 
 ## Troubleshooting
@@ -186,4 +192,4 @@ Later versions add commands under the same `whity` name, tracked as WHIT-841 and
 
 - `whity login`, then documents, agents, approvals and MCP setup. These go through the API, so
   permissions, tenant isolation and the audit log still apply.
-- `whity plugin`: create a plugin, check its manifest against the SDK, and package it.
+- `whity plugin`: check a plugin's manifest against the SDK, and package it.

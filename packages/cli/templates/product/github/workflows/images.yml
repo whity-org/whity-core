@@ -1,0 +1,20 @@
+name: Images
+
+# Builds the product's app and web images on the Whity release in product.json
+# and checks the plugin loads. A pull request only checks; main and version tags
+# also push to this repository's packages.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  images:
+    permissions:
+      contents: read
+      packages: write
+    # product-v1 moves only when Whity is released. To choose each change
+    # yourself, put a commit of whity-core here instead.
+    uses: whity-org/whity-core/.github/workflows/product-images.yml@product-v1

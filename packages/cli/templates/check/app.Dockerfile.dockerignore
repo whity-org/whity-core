@@ -1,0 +1,5 @@
+*
+!plugin
+!product.json
+**/node_modules
+**/.env*

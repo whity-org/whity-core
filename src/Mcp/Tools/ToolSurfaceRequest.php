@@ -154,6 +154,16 @@ final class ToolSurfaceRequest
         return false;
     }
 
+    /**
+     * Whether something in $toolset exists at this address (WHIT-765,
+     * WHIT-1730). Only a split is a boundary: `?toolsets=` on `/mcp` is the
+     * client choosing what to look at.
+     */
+    public function serves(?string $toolset): bool
+    {
+        return $this->split === null || $this->selects($toolset);
+    }
+
     /** @param array<string, mixed> $tool */
     public function selectsTool(array $tool): bool
     {

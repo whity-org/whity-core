@@ -3,31 +3,38 @@ import { lookup } from 'node:dns/promises';
 import { closeSync, openSync, readFileSync, statfsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { cpus, totalmem, type } from 'node:os';
+import { createInterface as createLines } from 'node:readline';
 import { createInterface } from 'node:readline/promises';
 
 /**
- * Runs docker without a shell, so no argument is ever reinterpreted by
+ * Runs docker or git without a shell, so no argument is ever reinterpreted by
  * PowerShell, cmd or sh. A dump goes straight to a file descriptor, which keeps
  * it byte-exact: PowerShell 5.1's `>` re-encodes binary output.
  *
+ * @param {string} program
  * @param {string[]} args
- * @param {{cwd?: string, env?: object, stream?: boolean, stdoutFile?: string}} options
+ * @param {{cwd?: string, env?: object, stream?: boolean, onLine?: (line: string) => void, stdoutFile?: string}} options
  *   `stream` shows output live; otherwise it is captured and returned.
+ *   `onLine` gets each line of output instead.
  */
-function exec(args, { cwd, env, stream = false, stdoutFile } = {}) {
+function run(program, args, { cwd, env, stream = false, onLine, stdoutFile } = {}) {
   return new Promise((done) => {
     // A dump holds customer data and password hashes, so only its owner may read it.
     const fd = stdoutFile ? openSync(stdoutFile, 'w', 0o600) : null;
     const stdout = fd ?? (stream ? 'inherit' : 'pipe');
-    const child = spawn('docker', args, {
+    const child = spawn(program, args, {
       cwd,
       env,
       stdio: ['ignore', stdout, stream ? 'inherit' : 'pipe'],
     });
     let out = '';
     let err = '';
-    child.stdout?.on('data', (chunk) => { out += chunk; });
-    child.stderr?.on('data', (chunk) => { err += chunk; });
+    if (onLine) {
+      for (const output of [child.stdout, child.stderr]) createLines({ input: output }).on('line', onLine);
+    } else {
+      child.stdout?.on('data', (chunk) => { out += chunk; });
+      child.stderr?.on('data', (chunk) => { err += chunk; });
+    }
     // A process that can't start emits both `error` and `close`.
     let finished = false;
     const finish = (result) => {
@@ -94,7 +101,8 @@ export function realDeps() {
     showing = false;
   };
   return {
-    exec,
+    exec: (args, options) => run('docker', args, options),
+    git: (args, options) => run('git', args, options),
     portIsFree,
     resolves,
     serverFacts,

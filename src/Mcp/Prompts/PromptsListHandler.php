@@ -12,6 +12,7 @@ use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Auth\McpScope;
+use Whity\Mcp\Tools\ToolSurfaceRequest;
 
 /**
  * MCP prompts/list handler (WC-7755fc38).
@@ -42,9 +43,12 @@ final class PromptsListHandler implements MethodHandler
         $principal = $this->principalOf($bearerToken);
         $tenantId = TenantContext::getTenantId();
 
+        // WHIT-1730: on a split, what is outside it doesn't exist.
+        $surface = ToolSurfaceRequest::fromParams($params);
+
         $result = [];
         foreach ($this->registry->all() as $prompt) {
-            if (!$this->callerCanSee($prompt, $principal, $tenantId)) {
+            if (!$surface->serves($prompt->toolset) || !$this->callerCanSee($prompt, $principal, $tenantId)) {
                 continue;
             }
             if ($prompt->plugin !== null && $this->pluginGranted !== null && !($this->pluginGranted)($prompt->plugin)) {
@@ -86,6 +90,10 @@ final class PromptsListHandler implements MethodHandler
 
     private function callerCanSee(Prompt $prompt, ?McpPrincipal $principal, ?int $tenantId): bool
     {
+        // WHIT-1730: the areas the person chose cover open prompts too.
+        if ($principal !== null && !McpScope::of($principal)->reachesInto($prompt->toolset)) {
+            return false;
+        }
         if ($prompt->isOpen()) {
             return true;
         }
