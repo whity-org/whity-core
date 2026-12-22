@@ -117,7 +117,7 @@ describe('the booking pages in the workspace brand', () => {
     const styles = brandStyles();
     expect(styles[0]).toBe(HOST_CSS);
     expect(styles[styles.length - 1]).toBe(
-      ':root{--primary:#b74c05;--primary-foreground:#ffffff;}.dark{--primary:#ff8a4c;--primary-foreground:#171717;}'
+      ':root:where(:not(.dark)){--primary:#b74c05;--primary-foreground:#ffffff;}.dark{--primary:#ff8a4c;--primary-foreground:#171717;}'
     );
   });
 
@@ -146,6 +146,6 @@ describe('the booking pages in the workspace brand', () => {
     await screen.findByTestId('manage-card');
     await waitFor(() => expect(document.querySelector('[data-slot="tenant-logo"]')).toHaveTextContent('Example Bakery'));
     const styles = brandStyles();
-    expect(styles[styles.length - 1]).toContain(':root{--primary:#b74c05;');
+    expect(styles[styles.length - 1]).toContain(':root:where(:not(.dark)){--primary:#b74c05;');
   });
 });

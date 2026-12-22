@@ -1,0 +1,22 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.majlis",
+  "version": "1.0.0",
+  "name": { "en": "Majlis", "ar": "المجلس" },
+  "description": { "en": "Coffee and cardamom on sand, set in Naskh with Kufi headings. Made for Arabic first.", "ar": "بنّي القهوة وأخضر الهيل على رملي، بخط النسخ وعناوين كوفية. مصمَّم للعربية أولاً." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#6f4322", "secondary": "#a67c3d", "tertiary": "#5d7350" },
+    "neutral": "warm",
+    "overrides": {
+      "light": { "background": "#f0e2cb", "card": "#fdf8ee", "popover": "#fdf8ee", "border": "#dfcba9", "divider": "#dfcba9", "secondary": "#f6ecda", "muted": "#f6ecda", "accent": "#f6ecda", "table-header": "#f6ecda", "sidebar": "#4a2c18", "sidebar-foreground": "#fbf1df", "sidebar-accent": "#5e3b23", "sidebar-accent-foreground": "#fbf1df", "sidebar-border": "#6f4a2e", "sidebar-primary": "#e8c78d", "sidebar-primary-foreground": "#3a200f", "heading": "#4a2c18", "highlight": "#a8742f", "input": "#968b78", "muted-foreground": "#695f4d", "chart-2": "#947719", "chart-3": "#89b770", "chart-4": "#0f427b", "chart-5": "#067a89" },
+      "dark": { "background": "#1c130c", "card": "#281c13", "popover": "#281c13", "border": "#4a3726", "divider": "#4a3726", "secondary": "#38281b", "muted": "#38281b", "accent": "#38281b", "table-header": "#312317", "sidebar": "#140d07", "sidebar-foreground": "#fbf1df", "sidebar-accent": "#2c1e13", "sidebar-accent-foreground": "#fbf1df", "sidebar-border": "#3a291b", "sidebar-primary": "#e8c78d", "sidebar-primary-foreground": "#3a200f", "highlight": "#e8c78d", "input": "#766b62", "muted-foreground": "#a79a91", "chart-2": "#8b6e07", "chart-3": "#afde95", "chart-4": "#7c61a8", "chart-5": "#6ea1e2" }
+    }
+  },
+  "type": { "family": "naskh", "headingFamily": "kufi", "faces": { "latin": "source-sans-3" }, "scale": "roomy" },
+  "shape": { "preset": "soft", "components": { "cards": "round", "tables": "round" } },
+  "density": "comfortable",
+  "elevation": { "style": "soft", "float": "standard" },
+  "motion": { "preset": "calm" }
+}
