@@ -7,6 +7,7 @@ namespace Whity\Core\Tenant\Deletion;
 use PDO;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Billing\External\ResolvingBillingPortal;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -122,6 +123,7 @@ final class WorkspacePurge
         private readonly ?\Closure $alert = null,
         private readonly int $lookAgain = self::LOOK_AGAIN,
         private readonly ?DeletionNotifier $notifier = null,
+        private readonly ?WorkspaceRenewal $renewal = null,
     ) {
         $this->tables = new PurgeTables($db);
         $this->deleted = new DeletedWorkspaces($files);
@@ -152,7 +154,7 @@ final class WorkspacePurge
             }
 
             return $tables;
-        }, $hooks, $audit, $alert, $lookAgain, $notifier);
+        }, $hooks, $audit, $alert, $lookAgain, $notifier, new WorkspaceRenewal(ResolvingBillingPortal::outsideTheApp($plugins())));
     }
 
     /** @return list<int> the workspaces whose time has come, and those begun */
@@ -293,7 +295,7 @@ final class WorkspacePurge
         foreach (array_diff_key($this->tables->pointingAt($tenantId), self::linksFromOthers()) as $key => $count) {
             $held[] = "{$count} rows of another workspace belong to rows of this one ({$key}), and would go or change with it.";
         }
-        $held = [...$held, ...array_values((new DeletionBlocks($this->db))->of($tenantId))];
+        $held = [...$held, ...array_values((new DeletionBlocks($this->db))->of($tenantId)), ...$this->heldByItsSubscription($tenantId)];
         try {
             $this->filesOf($tenantId);
         } catch (\Throwable $e) {
@@ -302,6 +304,29 @@ final class WorkspacePurge
         }
 
         return $held;
+    }
+
+    /**
+     * Asked once more: an owner may have turned renewal back on at the payment
+     * provider since it closed. A payment plugin that can stop renewals ends
+     * the subscription itself, or refuses, on `tenant.deleting`.
+     *
+     * @return list<string>
+     */
+    private function heldByItsSubscription(int $tenantId): array
+    {
+        if ($this->row($tenantId)['lifecycle'] !== WorkspaceLifecycle::CLOSING) {
+            return [];
+        }
+        try {
+            return $this->renewal?->isTheOwnersToEnd($tenantId) === true
+                ? ['Something it pays for would be charged again. An owner ends it at the payment provider first.']
+                : [];
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[workspace-purge] renewal of workspace ' . $tenantId, $e);
+
+            return ['The payment service does not answer.'];
+        }
     }
 
     /**

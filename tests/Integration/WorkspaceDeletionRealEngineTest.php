@@ -369,6 +369,25 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame('active', $this->lifecycle());
     }
 
+    /** Turned back on at the payment provider while it was closing: nobody is charged for a workspace that is gone. */
+    public function testARenewalTurnedOnAgainHoldsItWhenItsDaysAreOver(): void
+    {
+        $access = new AccessSnapshot('tenant-1', true, 'team', 'active', cancelAtPeriodEnd: true, subscriptionRef: 'sub_1');
+        $portal = $this->createStub(BillingPortal::class);
+        $portal->method('isConfigured')->willReturn(true);
+        $portal->method('accessFor')->willReturnCallback(static function () use (&$access): AccessSnapshot {
+            return $access instanceof AccessSnapshot ? $access : throw BillingPortalException::unreachable('down');
+        });
+        $this->portals->offer('Payments', $portal);
+        self::assertSame(200, $this->start()->getStatusCode());
+        self::assertSame([], $this->purge()->heldBy($this->northwind));
+
+        $access = new AccessSnapshot('tenant-1', true, 'team', 'active', subscriptionRef: 'sub_1');
+        self::assertStringContainsString('charged again', implode($this->purge()->heldBy($this->northwind)));
+        $access = null;
+        self::assertSame(['The payment service does not answer.'], $this->purge()->heldBy($this->northwind));
+    }
+
     public function testItsPeopleAreToldAndNobodyElse(): void
     {
         $this->start();
@@ -463,7 +482,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
 
     private function purge(): WorkspacePurge
     {
-        return new WorkspacePurge($this->pdo, new LocalStorageDriver(sys_get_temp_dir() . '/no-files-here'), static fn (): array => [], $this->hooks, null, null, 0, $this->notifier);
+        return new WorkspacePurge($this->pdo, new LocalStorageDriver(sys_get_temp_dir() . '/no-files-here'), static fn (): array => [], $this->hooks, null, null, 0, $this->notifier, new WorkspaceRenewal(new ResolvingBillingPortal(new NullBillingPortal(), $this->portals)));
     }
 
     /** @param array<string, mixed> $body */

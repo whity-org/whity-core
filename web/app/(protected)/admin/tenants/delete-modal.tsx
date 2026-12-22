@@ -47,11 +47,11 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
   const isClosing = tenant !== null && tenant.closesAt !== null;
 
   const refused = (problem: unknown) => {
-    const body = problem as { error?: string; details?: { code?: string } } | null | undefined;
+    const body = problem as { details?: { code?: string } } | null | undefined;
     addToast(
       body?.details?.code === 'deletion_blocked'
         ? t('tenants.delete.blocked', 'Something has to end first: a payment, a refund, an invoice on its way, a renewal, or other workspaces selling on its platform.')
-        : body?.error || t('tenants.delete.error', 'Failed to delete tenant'),
+        : t('tenants.delete.error', 'Failed to delete tenant'),
       'error',
     );
   };
