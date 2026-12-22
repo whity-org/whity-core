@@ -124583,7 +124583,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a staff member of this workspace */
+            /** @description Not a staff member of this workspace, or a private person (one who holds only private roles) */
             403: {
                 headers: {
                     [name: string]: unknown;
