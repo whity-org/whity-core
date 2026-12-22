@@ -44,7 +44,7 @@ final class MessagesInboxSource implements KeysetInboxSource
             $limit = min(500, $limit * 4);
         }
 
-        $rows = $this->conversations->assignedOpen($tenantId, $profileId, $openOnly, $keyset, $limit);
+        $rows = $this->conversations->shown($tenantId, $this->conversations->assignedOpen($tenantId, $profileId, $openOnly, $keyset, $limit));
 
         return array_map(static fn (array $row): InboxItem => new InboxItem(
             id: (string) $row['id'],

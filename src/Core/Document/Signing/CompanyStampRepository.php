@@ -248,7 +248,8 @@ final class CompanyStampRepository
         $stmt->execute([':tenant_id' => $tenantId, ':stamp_id' => (int) $stamp['id']]);
         $people = [];
         $roles = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $rows = \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, array_values($stmt->fetchAll(PDO::FETCH_ASSOC)), $tenantId, ['display_name' => 'profile_id']);
+        foreach ($rows as $row) {
             if ($row['profile_id'] !== null) {
                 $people[] = ['profile_id' => (int) $row['profile_id'], 'name' => (string) ($row['display_name'] ?? '')];
             } elseif ($row['role_id'] !== null) {

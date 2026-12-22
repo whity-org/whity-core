@@ -80,7 +80,7 @@ final class AuditPresenter
             $profileIds[] = $profileId;
         }
 
-        $names = $this->personNames($profileIds);
+        $names = \Whity\Core\Privacy\PrivatePeople::names($this->db, $this->personNames($profileIds), self::workspaceOf($rows));
         $agents = $this->agentNames($principals);
 
         $out = [];
@@ -92,18 +92,107 @@ final class AuditPresenter
     }
 
     /**
+     * The rows as whoever is reading may see them (WHIT-1735). What an event
+     * recorded can hold a person's name, address or IP address in any shape, so
+     * for an event by, for or about a private person it is left out whole.
+     *
+     * @param list<array<string, mixed>> $rows Raw `audit_log` rows.
+     * @return list<array<string, mixed>>
+     */
+    public function shown(array $rows): array
+    {
+        if (!\Whity\Core\Privacy\PrivatePeople::areLeftOut()) {
+            return $rows;
+        }
+        $people = [];
+        $addresses = [];
+        foreach ($rows as $i => $row) {
+            $people[$i] = [];
+            foreach (['actor_user_id', 'on_behalf_of_profile_id'] as $column) {
+                if (isset($row[$column])) {
+                    $people[$i][] = (int) $row[$column];
+                }
+            }
+            if (isset($row['target_id']) && in_array($row['target_type'] ?? null, ['user', 'profile'], true)) {
+                $people[$i][] = (int) $row['target_id'];
+            }
+            $metadata = self::metadataOf($row);
+            array_walk_recursive($metadata, static function (mixed $value, int|string $key) use (&$people, &$addresses, $i): void {
+                if (is_numeric($value) && preg_match('/(profile|user|person|member)(_?id)$/i', (string) $key) === 1) {
+                    $people[$i][] = (int) $value;
+                } elseif (is_string($value) && preg_match_all('/[^\s<>",;:()]+@[^\s<>",;:()]+/', $value, $found) > 0) {
+                    foreach ($found[0] as $address) {
+                        $addresses[mb_strtolower($address)][] = $i;
+                    }
+                }
+            });
+        }
+        foreach ($this->peopleAt(array_map(strval(...), array_keys($addresses))) as $address => $profileIds) {
+            foreach ($addresses[$address] ?? [] as $i) {
+                array_push($people[$i], ...$profileIds);
+            }
+        }
+
+        $hidden = \Whity\Core\Privacy\PrivatePeople::hiddenAmong($this->db, array_values(array_unique(array_merge(...array_values($people)))), self::workspaceOf($rows));
+        foreach ($people as $i => $ids) {
+            if (array_intersect($ids, $hidden) !== []) {
+                $rows[$i]['metadata'] = null;
+                $rows[$i]['ip_address'] = null;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Whose addresses these are.
+     *
+     * @param list<string> $addresses in lower case
+     * @return array<string, list<int>>
+     */
+    private function peopleAt(array $addresses): array
+    {
+        if ($addresses === []) {
+            return [];
+        }
+        [$in, $params] = self::inList($addresses, 'a');
+        $stmt = $this->db->prepare('SELECT LOWER(email) AS address, profile_id FROM profile_emails WHERE LOWER(email) IN (' . $in . ')');
+        $stmt->execute($params);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(string) $row['address']][] = (int) $row['profile_id'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The workspace the rows are from; 0 when they are from several.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    private static function workspaceOf(array $rows): int
+    {
+        $tenants = array_unique(array_map(static fn (array $row): int => (int) ($row['tenant_id'] ?? 0), $rows));
+
+        return count($tenants) === 1 ? (int) reset($tenants) : 0;
+    }
+
+    /**
      * People and agents who appear in the rows a reader can see, for the Who and
      * Agent filters, by name.
      *
      * @param list<int>    $profileIds
      * @param list<string> $principals
+     * @param int          $tenantId   0, the system workspace, for all of them
      * @return array{people: list<array{id: int, name: string}>, agents: list<array{id: string, name: string}>}
      */
-    public function facets(array $profileIds, array $principals): array
+    public function facets(array $profileIds, array $principals, int $tenantId): array
     {
         $people = [];
+        $hidden = \Whity\Core\Privacy\PrivatePeople::hiddenAmong($this->db, $profileIds, $tenantId);
         foreach ($this->personNames($profileIds) as $id => $name) {
-            if ($name !== '') {
+            if ($name !== '' && !in_array($id, $hidden, true)) {
                 $people[] = ['id' => $id, 'name' => $name];
             }
         }
