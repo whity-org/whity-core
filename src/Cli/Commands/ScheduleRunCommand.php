@@ -296,6 +296,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1762: reminders about unfinished forms, once an hour; the job sends only
+        // in the workspace's daytime.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Form\FormDraftRemindersJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'forms-unfinished-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {
@@ -361,6 +370,14 @@ final class ScheduleRunCommand implements CliCommand
             $this->queue->dispatch(\Whity\Core\Events\DeviceEventsPruneJob::NAME, [], [
                 'tenant_id' => 0,
                 'idempotency_key' => 'device-events-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
+        // WHIT-1761: errors past error_tracking.retention_days, once a day.
+        if ($now->format('H:i') === '03:45') {
+            $this->queue->dispatch(\Whity\Core\Observability\Jobs\PruneErrorsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'errors-prune-' . $now->format('Ymd'),
             ]);
         }
 

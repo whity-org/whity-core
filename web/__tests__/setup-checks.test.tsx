@@ -1,8 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
+
+const mockToast = jest.fn();
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
 
 import { SetupChecks } from '@/components/admin/setup-checks';
 
@@ -24,6 +27,20 @@ describe('SetupChecks (WHIT-1760)', () => {
 
     expect(await screen.findByText(/from 5 people.*172\.18\.0\.4/)).toBeInTheDocument();
     expect(screen.getByText(/WHITY_TRUSTED_PROXIES/)).toBeInTheDocument();
+  });
+
+  it('turns error collecting on in one click', async () => {
+    mockApiClient.mockResolvedValue(answer({ data: [check('errors.not_collected')] }));
+    const { container } = render(<SetupChecks />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    const [url, init] = mockApiClient.mock.calls[1];
+    expect(url).toContain('/settings/global');
+    expect(JSON.parse(init.body).settings).toEqual({
+      'error_tracking.enabled': 'true',
+      'error_tracking.provider': 'internal',
+    });
   });
 
   it('uses the server words for a check it does not know', async () => {

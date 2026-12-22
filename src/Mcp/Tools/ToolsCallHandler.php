@@ -496,14 +496,20 @@ final class ToolsCallHandler implements MethodHandler
             // revoked permission, a grant turned Off, a disabled plugin or a
             // narrower token of the same person gets the refusal, not the result.
             AuditContext::setActor($principal->actor());
+            $since = hrtime(true);
+            $end   = ['outcome' => 'ok'];
             try {
                 $this->assertMayReplay($principal, $toolName, $arguments, $claim['result']);
+            } catch (Throwable $e) {
+                $end = self::endedBy($e);
+                throw $e;
             } finally {
                 $this->auditLogger?->record('mcp.tools.call', [
                     'tenant_id'     => $principal->tenantId,
                     'actor_user_id' => $principal->userId,
                     'target_type'   => 'tool',
                     'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'replayed' => true, 'args' => $this->redactArgs($arguments)]
+                        + $end + self::took($since)
                         + ($split !== null ? ['split' => $split] : []),
                 ]);
             }
@@ -737,6 +743,12 @@ final class ToolsCallHandler implements MethodHandler
         // WHIT-753: the actor is the principal's: the person, or an agent for them.
         AuditContext::setActor($principal->actor());
 
+        // WHIT-1763: how the call ended, for its audit entry. A call that fails
+        // reads the same as one that worked otherwise.
+        $since  = hrtime(true);
+        $end    = ['outcome' => 'error'];
+        $status = null;
+
         // 3. Resolve tool name → route declaration, or a hand-authored tool.
         //
         // DERIVED IS TRIED FIRST, matching the collision rule the registry
@@ -761,9 +773,10 @@ final class ToolsCallHandler implements MethodHandler
                     $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
                     $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName));
                     if ($proposal !== null) {
+                        $end = ['outcome' => 'waiting'];
                         return $proposal;
                     }
-                    return $this->withUndo(
+                    $result = $this->withUndo(
                         $principal,
                         $toolName,
                         $arguments,
@@ -775,6 +788,11 @@ final class ToolsCallHandler implements MethodHandler
                             ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
                             : $this->executeAuthored($toolName, $arguments, $authored, $principal),
                     );
+                    $end = self::endedWith($result, null);
+                    return $result;
+                } catch (Throwable $e) {
+                    $end = self::endedBy($e);
+                    throw $e;
                 } finally {
                     $this->auditLogger?->record('mcp.tools.call', [
                         'tenant_id'     => $principal->tenantId,
@@ -792,7 +810,7 @@ final class ToolsCallHandler implements MethodHandler
                             // route did this hit" has no answer for it.
                             'plugin' => $authored['plugin'],
                             'args'   => $this->redactArgs($arguments),
-                        ],
+                        ] + $end + self::took($since),
                     ]);
                 }
             }
@@ -806,9 +824,10 @@ final class ToolsCallHandler implements MethodHandler
             $this->assertInTokenToolsets($principal, $this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? []);
             $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $approved, $this->toolDeriver->toolsetOf($toolName));
             if ($proposal !== null) {
+                $end = ['outcome' => 'waiting'];
                 return $proposal;
             }
-            return $this->withUndo(
+            $result = $this->withUndo(
                 $principal,
                 $toolName,
                 $arguments,
@@ -816,8 +835,15 @@ final class ToolsCallHandler implements MethodHandler
                 $this->toolDeriver->undoFor($toolName),
                 (string) ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName),
                 $this->toolDeriver->buildAccessMap()[$toolName]['requiredPermission'] ?? null,
-                fn (): mixed => $this->executeResolved($toolName, $arguments, $declaration, $principal),
+                function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {
+                    return $this->executeResolved($toolName, $arguments, $declaration, $principal, $status);
+                },
             );
+            $end = self::endedWith($result, $status);
+            return $result;
+        } catch (Throwable $e) {
+            $end = self::endedBy($e);
+            throw $e;
         } finally {
             $this->auditLogger?->record('mcp.tools.call', [
                 'tenant_id'    => $principal->tenantId,
@@ -826,9 +852,36 @@ final class ToolsCallHandler implements MethodHandler
                 // Pre-strip at the call site (defense-in-depth). AuditLogger
                 // also sanitizes metadata before the INSERT, but future
                 // AuditLoggerInterface implementations may not.
-                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'args' => $this->redactArgs($arguments)] + ($split !== null ? ['split' => $split] : []),
+                'metadata'     => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'args' => $this->redactArgs($arguments)] + ($split !== null ? ['split' => $split] : []) + $end + self::took($since),
             ]);
         }
+    }
+
+    /**
+     * How a call that answered ended (WHIT-1763): `ok`, `refused` (the
+     * arguments or the operation said no) or `error` (it broke), with the
+     * operation's HTTP status when it has one. Never what it answered.
+     *
+     * @return array{outcome: string, status?: int}
+     */
+    private static function endedWith(mixed $result, ?int $status): array
+    {
+        $failed = is_array($result) && ($result['isError'] ?? false) === true;
+
+        return ['outcome' => !$failed ? 'ok' : (($status ?? 0) >= 500 ? 'error' : 'refused')]
+            + ($status !== null ? ['status' => $status] : []);
+    }
+
+    /** @return array{outcome: string} */
+    private static function endedBy(Throwable $e): array
+    {
+        return ['outcome' => $e instanceof McpException && $e->errorCode !== ErrorCode::INTERNAL_ERROR ? 'refused' : 'error'];
+    }
+
+    /** @return array{duration_ms: int} */
+    private static function took(int|float $since): array
+    {
+        return ['duration_ms' => (int) round((hrtime(true) - $since) / 1_000_000)];
     }
 
     /**
@@ -1227,6 +1280,7 @@ final class ToolsCallHandler implements MethodHandler
      *
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $declaration
+     * @param int|null             $status the route's HTTP status, once it answered
      * @throws McpException On RBAC failure or unresolvable route.
      * @return array<string, mixed>
      */
@@ -1235,6 +1289,7 @@ final class ToolsCallHandler implements MethodHandler
         array $arguments,
         array $declaration,
         McpPrincipal $principal,
+        ?int &$status = null,
     ): array {
         // 3b. Validate and coerce arguments against the derived inputSchema.
         //     The same schema the AI client received from tools/list is used here,
@@ -1318,7 +1373,10 @@ final class ToolsCallHandler implements MethodHandler
                 $httpRequest->user,
                 static fn () => ($matched['handler'])($httpRequest, $matched['params']),
             );
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            // The caller is told nothing more, so this line is the only trace of it.
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[mcp] %s failed (tenant %d): %s at %s:%d', $toolName, $tenantId, $e::class, $e->getFile(), $e->getLine()));
+            $status = 500;
             return [
                 'isError' => true,
                 'content' => [['type' => 'text', 'text' => 'Internal error']],
@@ -1326,6 +1384,7 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         // 9. Wrap in the MCP result shape.
+        $status = $response->getStatusCode();
         return [
             'isError' => $response->getStatusCode() >= 400,
             'content' => self::contentOf($response, $versionedPath),

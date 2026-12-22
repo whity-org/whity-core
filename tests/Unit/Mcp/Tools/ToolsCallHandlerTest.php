@@ -714,4 +714,50 @@ final class ToolsCallHandlerTest extends TestCase
         $this->expectExceptionCode(ErrorCode::FORBIDDEN);
         ($handler)(['name' => 'patch_api_things_id', 'arguments' => ['id' => 1]], self::BEARER);
     }
+
+    /**
+     * WHIT-1763: the entry says how the call ended, how long it took, and nothing it answered.
+     *
+     * @param array<string, mixed> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('endings')]
+    public function testTheAuditEntrySaysHowTheCallEnded(string $path, array $expected): void
+    {
+        $this->router->registerUnversioned('GET', '/api/ends-ok', static fn (): Response => Response::json(['said' => 'private words']));
+        $this->router->registerUnversioned('GET', '/api/ends-refused', static fn (): Response => Response::json(['error' => 'private words'], 409));
+        $this->router->registerUnversioned('GET', '/api/ends-broken', static fn (): Response => Response::json(['error' => 'private words'], 503));
+        $this->router->registerUnversioned('GET', '/api/ends-thrown', static function (): never {
+            throw new \RuntimeException('private words');
+        });
+        $this->router->registerUnversioned('GET', '/api/ends-closed', static fn (): Response => Response::json([]), null, null, 'things:never');
+        $this->roleChecker->method('hasPermissionForProfile')->willReturn(false);
+        $deriver = new ToolDeriver([['method' => 'GET', 'path' => $path, 'schema' => ['summary' => 'Ends', 'mcp' => true]]]);
+
+        $entries = [];
+        $audit = $this->createMock(AuditLoggerInterface::class);
+        $audit->method('record')->willReturnCallback(static function (string $action, array $opts) use (&$entries): void {
+            $entries[] = $opts['metadata'];
+        });
+        $handler = new ToolsCallHandler($deriver, $this->router, $this->roleChecker, $this->tokenValidator, auditLogger: $audit);
+        try {
+            ($handler)(['name' => 'get_' . str_replace(['/', '-'], '_', ltrim($path, '/')), 'arguments' => []], self::BEARER);
+        } catch (McpException $e) {
+            self::assertSame(ErrorCode::FORBIDDEN, $e->errorCode);
+        }
+
+        self::assertCount(1, $entries);
+        self::assertSame($expected, array_intersect_key($entries[0], ['outcome' => 1, 'status' => 1]));
+        self::assertGreaterThanOrEqual(0, $entries[0]['duration_ms']);
+        self::assertStringNotContainsString('private words', (string) json_encode($entries));
+    }
+
+    /** @return iterable<string, array{string, array<string, mixed>}> */
+    public static function endings(): iterable
+    {
+        yield 'worked' => ['/api/ends-ok', ['outcome' => 'ok', 'status' => 200]];
+        yield 'the operation said no' => ['/api/ends-refused', ['outcome' => 'refused', 'status' => 409]];
+        yield 'the operation broke' => ['/api/ends-broken', ['outcome' => 'error', 'status' => 503]];
+        yield 'it threw' => ['/api/ends-thrown', ['outcome' => 'error', 'status' => 500]];
+        yield 'not allowed' => ['/api/ends-closed', ['outcome' => 'refused']];
+    }
 }
