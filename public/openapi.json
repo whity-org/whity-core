@@ -242910,12 +242910,18 @@
                     "own_storage": {
                         "type": "boolean",
                         "description": "Its files are in its own storage, where they stay."
+                    },
+                    "backup_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "After how many days no backup holds it any more. Null when the operator has not said."
                     }
                 },
                 "required": [
                     "available",
                     "closing",
                     "days",
+                    "backup_days",
                     "type_to_confirm",
                     "blocks",
                     "has_copy",

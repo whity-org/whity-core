@@ -52,6 +52,12 @@ final class WorkspaceDeletion
     ) {
     }
 
+    /** After how many days no backup holds it any more, when the operator has said so. */
+    public function backupDays(): ?int
+    {
+        return ((int) ($this->settings->getGlobal()[SettingsRegistry::WORKSPACES_BACKUP_DAYS] ?? 0)) ?: null;
+    }
+
     /**
      * Whether owners may delete their workspaces here. Off until the operator
      * says so. 'auto' is only where people create their own (MW.13): on an

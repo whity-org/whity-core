@@ -106,6 +106,7 @@ const deletion = {
   bookings: { count: 1, first: [{ id: 5, starts_at: '2027-01-01T09:00:00Z', customer_name: 'Rana', service_name: 'Haircut' }] },
   plugins_without_copy: ['Stock'],
   own_storage: false,
+  backup_days: null as number | null,
 };
 let deletionState: unknown = deletion;
 
@@ -256,6 +257,7 @@ describe('deleting', () => {
     expect(within(dialog).getByTestId('delete-bookings')).toHaveTextContent('Rana');
     expect(within(dialog).getByText(/data of these plugins: Stock/)).toBeInTheDocument();
     expect(within(dialog).queryByText('Documents')).toBeNull();
+    expect(within(dialog).getByText('Backup copies are deleted later by themselves.')).toBeInTheDocument();
     const go = within(dialog).getByRole('button', { name: 'Delete workspace' });
     await userEvent.type(within(dialog).getByLabelText('Type northwind to confirm'), '@Northwind');
     expect(go).toBeDisabled();

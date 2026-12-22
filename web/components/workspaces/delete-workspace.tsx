@@ -316,7 +316,11 @@ function DeleteForm({
           {deletion.own_storage && (
             <li>{t('myWorkspaces.delete.ownStorage', 'Files in your own storage stay there. They are yours to keep or remove.')}</li>
           )}
-          <li>{t('myWorkspaces.delete.backups', 'Backups may still hold a copy.')}</li>
+          <li>
+            {deletion.backup_days === null
+              ? t('myWorkspaces.delete.backups', 'Backup copies are deleted later by themselves.')
+              : t('myWorkspaces.delete.backupsWithin', 'After that, backup copies are deleted within {days} days.', { days: deletion.backup_days })}
+          </li>
         </ul>
         {!deletion.has_copy && (
           <label className="flex min-h-10 items-start gap-2">

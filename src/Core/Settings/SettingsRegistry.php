@@ -178,6 +178,11 @@ final class SettingsRegistry
     // Off until the operator chooses, for as long as deletion is new.
     public const WORKSPACES_SELF_DELETE = 'workspaces.self_delete';
 
+    // After how many days no backup of this installation holds a deleted
+    // workspace any more (WHIT-1368). Global/operator-level. Whity can't know
+    // it, so '0' (the default) says nothing about days to the owner.
+    public const WORKSPACES_BACKUP_DAYS = 'workspaces.backup_days';
+
     // Handles no workspace may take, besides Whity's own reserved words
     // (design section 36, HD.2; WHIT-1363). Global/operator-level: one
     // handle per line or comma, for local brands and words the operator
@@ -1291,6 +1296,7 @@ final class SettingsRegistry
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::WORKSPACES_MAX_OWNED_PER_PERSON,
         self::WORKSPACES_SELF_DELETE,
+        self::WORKSPACES_BACKUP_DAYS,
         self::HANDLES_RESERVED,
         self::WORKSPACES_ADDITIONAL_PLAN,
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS,
@@ -1585,6 +1591,7 @@ final class SettingsRegistry
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
         self::WORKSPACES_SELF_DELETE => 'off',
+        self::WORKSPACES_BACKUP_DAYS => '0',
         self::HANDLES_RESERVED => '',
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',
@@ -2235,6 +2242,7 @@ final class SettingsRegistry
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
             self::WORKSPACES_MAX_OWNED_PER_PERSON => self::validateWholeNumberBetween($value, self::WORKSPACES_MAX_OWNED_PER_PERSON, 0, 1000),
+            self::WORKSPACES_BACKUP_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_BACKUP_DAYS, 0, 3650),
             self::WORKSPACES_SELF_DELETE => in_array($value, self::ENUM_OPTIONS[self::WORKSPACES_SELF_DELETE], true) ? null : "workspaces.self_delete must be 'auto', 'on' or 'off'.",
             self::HANDLES_RESERVED => self::validateReservedHandles($value),
             self::WORKSPACES_ADDITIONAL_PLAN => self::validatePlanKey($value),

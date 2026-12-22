@@ -45727,6 +45727,8 @@ export interface components {
             plugins_without_copy: string[];
             /** @description Its files are in its own storage, where they stay. */
             own_storage: boolean;
+            /** @description After how many days no backup holds it any more. Null when the operator has not said. */
+            backup_days: number | null;
         };
         WorkspaceDeletionStateResponse: {
             data: components["schemas"]["WorkspaceDeletionState"];

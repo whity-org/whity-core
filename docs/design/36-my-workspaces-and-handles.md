@@ -277,7 +277,7 @@ The workspace export, which BM.11 promises and the deletion needs.
 
 **Data and backups**, as the page says it:
 - "Your workspace's data is deleted on 6 December."
-- "Backups may still hold a copy." The screens name no number yet.
+- "Backup copies are deleted later by themselves." The screens name a number only when the operator has set one (`workspaces.backup_days`).
 - "Whity keeps its own invoices to you and the record of who did what (the audit log), as the law requires."
 
 On app.whity.dev, backups can hold a deleted workspace's data for up to 36 days after it is deleted. On a self-hosted server, the operator's own backup rules apply. (Owner, 22 December 2026.)

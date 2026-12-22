@@ -149,6 +149,7 @@ final class WorkspaceDeletionApiHandler
                 'is_late' => $until <= gmdate('Y-m-d H:i:s', time() - 86400),
             ] : null,
             'days' => WorkspaceDeletion::DAYS,
+            'backup_days' => $this->deletion->backupDays(),
             'type_to_confirm' => $this->deletion->typed($tenantId),
             'blocks' => $isClosing ? [] : $this->deletion->blocks($tenantId),
             'has_copy' => $this->deletion->hasCopy($tenantId),

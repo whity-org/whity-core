@@ -436,6 +436,9 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame(2, $state['counts']['bookings']);
         self::assertSame(1, $state['bookings']['count'], 'the one after the 14 days is not theirs to handle before it closes');
         self::assertSame('Rana', $state['bookings']['first'][0]['customer_name']);
+        self::assertNull($state['backup_days'], 'no number that nobody has set');
+        $this->settings->setGlobal(SettingsRegistry::WORKSPACES_BACKUP_DAYS, '36');
+        self::assertSame(36, $this->state()['backup_days']);
 
         $this->start();
         self::assertCount(0, $this->sent, 'customers hear nothing while it can still be kept');
@@ -443,6 +446,9 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         $result = $this->purge()->run($this->northwind);
         self::assertSame(PurgeResult::DELETED, $result->state, implode(' ', $result->reasons));
         self::assertSame(['nour@northwind.example', 'rana@example.test', 'sara@northwind.example'], $this->toldTo());
+        foreach ($this->sent as $mail) {
+            self::assertSame($mail['to'] !== 'rana@example.test', str_contains($mail['body'], 'within 36 days'), $mail['body']);
+        }
         self::assertSame('active', $this->lifecycle($this->orbit));
     }
 

@@ -15,6 +15,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\WorkspaceOwners;
 
@@ -43,7 +44,9 @@ final class DeletionNotifier
             'kept.subject' => '{workspace} is open again',
             'kept.body' => '{who} kept it, with everything in it. People sign in again as before.',
             'deleted.subject' => '{workspace} was deleted',
-            'deleted.body' => 'Everything in it is gone, as you asked.|Backups may still hold a copy.',
+            'deleted.body' => 'Everything in it is gone, as you asked.|{backups}',
+            'backups' => 'Backup copies are deleted later by themselves.',
+            'backups.days' => 'Backup copies are deleted within {days} days.',
             'closed.subject' => '{workspace} is closed',
             'closed.body' => 'You can\'t sign in to it any more, and it will be deleted. Your own account and your other workspaces stay as they are.|If you still need something from it, ask the people you work with there.',
             'open.subject' => '{workspace} is open again',
@@ -61,7 +64,9 @@ final class DeletionNotifier
             'kept.subject' => 'عادت {workspace} مفتوحة',
             'kept.body' => 'أبقى عليها {who} بكل ما فيها. ويسجّل الجميع الدخول من جديد كما كانوا.',
             'deleted.subject' => 'حُذفت {workspace}',
-            'deleted.body' => 'حُذف كل ما فيها كما طلبتم.|قد تبقى نسخة في النسخ الاحتياطية.',
+            'deleted.body' => 'حُذف كل ما فيها كما طلبتم.|{backups}',
+            'backups' => 'تُحذف النسخ الاحتياطية لاحقًا من تلقاء نفسها.',
+            'backups.days' => 'عدد الأيام حتى حذف النسخ الاحتياطية، على الأكثر: {days}.',
             'closed.subject' => 'أُغلقت {workspace}',
             'closed.body' => 'لم يعد بإمكانك الدخول إليها، وستُحذف. أما حسابك ومساحات عملك الأخرى فتبقى كما هي.|إن كنت لا تزال تحتاج إلى شيء منها فاسأل من تعمل معهم فيها.',
             'open.subject' => 'عادت {workspace} مفتوحة',
@@ -143,7 +148,7 @@ final class DeletionNotifier
     public function deleted(array $owners, string $name, string $language): void
     {
         foreach ($owners as $profileId) {
-            $this->send($this->emailOf($profileId), 'deleted', $language, ['{workspace}' => $name]);
+            $this->send($this->emailOf($profileId), 'deleted', $language, ['{workspace}' => $name, '{backups}' => $this->backups($language)]);
         }
     }
 
@@ -203,6 +208,15 @@ final class DeletionNotifier
             ctaUrl: $page,
             language: $language === 'ar' ? 'ar' : 'en',
         ), new EmailOptions(whileClosing: true));
+    }
+
+    /** With a number only when the operator has set one. */
+    private function backups(string $language): string
+    {
+        $w = self::WORDS[$language === 'ar' ? 'ar' : 'en'];
+        $days = (int) ($this->settings->getGlobal()[SettingsRegistry::WORKSPACES_BACKUP_DAYS] ?? 0);
+
+        return $days > 0 ? strtr($w['backups.days'], ['{days}' => (string) $days]) : $w['backups'];
     }
 
     private function emailOf(int $profileId): string

@@ -7252,6 +7252,8 @@
         "settings.meta.workspaces.additional_plan.label": "خطة كل مساحة عمل إضافية",
         "settings.meta.workspaces.additional_trial_days.help": "كم يومًا تبقى تلك الخطة مجانية. إذا لم يُدفع الاشتراك عند انتهاء التجربة، تصبح مساحة العمل للقراءة فقط إلى أن يُدفع، ولا يُحذف شيء. 0 يعني أنها للقراءة فقط إلى أن يُدفع اشتراكها. يُستخدم فقط عند تحديد الخطة أعلاه.",
         "settings.meta.workspaces.additional_trial_days.label": "تجربة كل مساحة عمل إضافية (بالأيام)",
+        "settings.meta.workspaces.backup_days.help": "عدد الأيام التي لا تبقى بعدها أي نسخة احتياطية من هذه المنصة تحتوي على مساحة عمل محذوفة، بكل النسخ. يقرؤه المالك قبل الحذف. 0 يعني ألّا يظهر أي رقم.",
+        "settings.meta.workspaces.backup_days.label": "الأيام حتى زوال النسخ الاحتياطية",
         "settings.meta.workspaces.first_trial.help": "لتثبيت بلا خطة مجانية: تبدأ أول مساحة عمل للشخص أيضًا على الخطة أعلاه، خلال فترة تجربتها، ويُطلب الدفع عند انتهاء التجربة. عند الإيقاف: تبدأ أول مساحة عمل على الخطة الافتراضية.",
         "settings.meta.workspaces.first_trial.label": "أول مساحة عمل تبدأ بالتجربة نفسها",
         "settings.meta.workspaces.max_owned_per_person.help": "أقصى عدد من مساحات العمل يملكها شخص واحد، بما فيها التي يشترك في ملكيتها. 0 يعني بلا حد.",

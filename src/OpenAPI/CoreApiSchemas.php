@@ -6191,7 +6191,8 @@ final class CoreApiSchemas
                 ], ['count', 'first']) + ['description' => 'Bookings before it is deleted; the first 20 in full.'],
                 'plugins_without_copy' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data "Download everything" does not hold.'],
                 'own_storage' => self::bool() + ['description' => 'Its files are in its own storage, where they stay.'],
-            ], ['available', 'closing', 'days', 'type_to_confirm', 'blocks', 'has_copy', 'counts', 'bookings', 'plugins_without_copy', 'own_storage']),
+                'backup_days' => self::int(true) + ['description' => 'After how many days no backup holds it any more. Null when the operator has not said.'],
+            ], ['available', 'closing', 'days', 'backup_days', 'type_to_confirm', 'blocks', 'has_copy', 'counts', 'bookings', 'plugins_without_copy', 'own_storage']),
             'WorkspaceDeletionStateResponse' => self::dataEnvelope(SchemaBuilder::ref('WorkspaceDeletionState')),
             'WorkspaceDeletionRequest' => self::object([
                 'handle' => self::str() + ['description' => 'Typed by the owner: `type_to_confirm`.'],
