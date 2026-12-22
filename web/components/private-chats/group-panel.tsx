@@ -18,6 +18,7 @@ import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { chatErrorText } from '@/components/chat/chat-api';
+import { InvitePeople } from './invite-people';
 import type { PrivateChatApi, PrivateChatChange, PrivateGroupDetail, PrivatePerson, StopFor } from './private-chat-api';
 import { usePrivateName } from './words';
 
@@ -193,6 +194,7 @@ export function GroupPanel({
             ))}
           </ul>
         </section>
+        {manages && <InvitePeople api={api} chatId={chat.id} />}
         {manages && chat.changed_by && chat.changed_at && (
           <p className="text-muted-foreground">{t('private.changedBy', 'Last changed by {name}, {time}', { name: chat.changed_by, time: dateTime(chat.changed_at) ?? '' })}</p>
         )}

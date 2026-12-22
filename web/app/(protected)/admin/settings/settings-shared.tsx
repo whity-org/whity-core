@@ -434,6 +434,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Let anyone signed in create another workspace from the workspace switcher and own it. It starts on the default plan, unless a plan for each further workspace is set below.'
       ),
     },
+    'private_chats.invitations_per_day': {
+      label: t('settings.meta.private_chats.invitations_per_day.label', 'Invitations from lists in 24 hours'),
+      help: t(
+        'settings.meta.private_chats.invitations_per_day.help',
+        'The most invitations to the people on plugins’ lists that this whole installation emails in 24 hours. The rest wait, so sign-in email always gets through. 0 stops them.'
+      ),
+    },
     'workspaces.max_owned_per_person': {
       label: t('settings.meta.workspaces.max_owned_per_person.label', 'Workspaces one person may own'),
       help: t(
@@ -751,6 +758,8 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         // Creating more workspaces while signed in (WHIT-1169).
         'workspaces.self_create_enabled',
         'workspaces.max_owned_per_person',
+        // Invitations to the people on plugins' lists (WHIT-1749).
+        'private_chats.invitations_per_day',
         // Workspace @handles (WHIT-1363, design section 36).
         'handles.reserved',
         // Each further owned workspace pays (WHIT-1203).

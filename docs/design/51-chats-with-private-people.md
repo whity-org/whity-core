@@ -211,6 +211,14 @@ A plugin's list can hold people with no account. A manager may invite them where
 - **What the manager sees** of each person: "has an account here", "invited" or "not invited", and nothing about other workspaces.
 - Every sending is in the audit log. AI apps, agents and API keys are refused.
 
+As built (SDK 1.246, migration 475):
+
+- The plugin's source implements `Chat\ChatListInviteSource`. When somebody accepts, `membership.customer_joined` carries `annotations.chat_list`, and the plugin stores the profile.
+- Settings › Private chats has the switch, the role they get and the domains. The switch needs a role and the customer area. The operator's limit for the installation is `private_chats.invitations_per_day` in System settings; 0 stops all.
+- The list is asked again just before each email, so whoever left it gets none. After an email that fails, sending rests for 10 minutes; after five tries that person is left out.
+- Somebody who declined, or whose invitation a member of staff withdrew, isn't invited again.
+- The link stops when the workspace turns the switch off or the role is no longer safe for customers, and the accept page says so. **Every link now says why it doesn't work:** unknown, used, expired, replaced, withdrawn or closed. Too many tries and a server that doesn't answer are said apart, because they say nothing about the link. This holds for every invitation, not only these.
+
 ## 12. Screens
 
 Phones first, Arabic first; section 26 and UC.13 sizes.

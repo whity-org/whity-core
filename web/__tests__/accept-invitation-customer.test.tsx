@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 jest.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('token=abc'),
@@ -28,8 +29,9 @@ jest.mock('@/lib/auth-context', () => ({ useOptionalAuth: () => undefined }));
 jest.mock('@/components/sso-login-buttons', () => ({ SsoLoginButtons: () => null }));
 
 const GET = jest.fn();
+const POST = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: jest.fn() },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
 }));
 
 import AcceptInvitationPage from '@/app/accept-invitation/page';
@@ -72,5 +74,36 @@ describe('the invitation page (WHIT-1534)', () => {
     expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: user.');
     expect(screen.getByText('Accept your invitation')).toBeInTheDocument();
     expect(screen.queryByTestId('public-shell')).toBeNull();
+  });
+
+  const no = (status: number, code?: string) => Promise.resolve({ error: { error: 'x', details: code ? { code } : undefined }, response: new Response(null, { status }) });
+
+  // WHIT-1749: a link that is too old and a busy server were one sentence.
+  it.each([
+    [404, 'invitation_unknown', 'isn’t an invitation link we know'],
+    [404, 'invitation_used', 'already been accepted'],
+    [404, 'invitation_expired', 'has expired'],
+    [404, 'invitation_replaced', 'newer invitation'],
+    [404, 'invitation_withdrawn', 'withdrawn or declined'],
+    [404, 'invitation_closed', 'can’t be used now'],
+    [404, undefined, 'isn’t an invitation link we know'],
+    [429, undefined, 'wasn’t checked'],
+    [500, undefined, 'not in your link'],
+  ])('says why a link stops: %s %s', async (status, code, words) => {
+    GET.mockReturnValue(no(status, code));
+    render(<AcceptInvitationPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+    expect(screen.queryByRole('button', { name: 'Try again' }) !== null).toBe(status === 429 || status === 500);
+  });
+
+  it('keeps the form when there were too many tries, and says when it was the seats', async () => {
+    GET.mockResolvedValue(ok({ ...preview, requires_password: false, customer_account: false, customer_area_path: null }));
+    POST.mockReturnValueOnce(no(429)).mockReturnValueOnce(no(409, 'seat_limit'));
+    render(<AcceptInvitationPage />);
+    const go = await screen.findByRole('button', { name: 'Accept invitation' });
+    await userEvent.click(go);
+    expect(await screen.findByText(/too many tries/)).toBeInTheDocument();
+    await userEvent.click(go);
+    expect(await screen.findByText(/reached its staff limit/)).toBeInTheDocument();
   });
 });

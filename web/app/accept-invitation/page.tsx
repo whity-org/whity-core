@@ -22,7 +22,7 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * administrator sent lands — INVITATION_ACCEPT_URL points here.
  *
  * Mirrors web/app/reset-password/page.tsx (Suspense-wrapped useSearchParams,
- * generic error messaging, the X-Requested-With CSRF header, credentials:
+ * the X-Requested-With CSRF header, credentials:
  * 'include'), with the one difference that decides this screen's shape: the
  * invitee MAY ALREADY HAVE AN ACCOUNT, in another tenant. So the page asks the
  * backend first and renders one of two quite different things:
@@ -43,7 +43,31 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * whole screen mirrors from <html dir> alone (see lib/direction-context.tsx).
  */
 
-type Status = 'loading' | 'form' | 'accepted' | 'error' | 'suspended';
+type Status = 'loading' | 'form' | 'accepted' | Problem;
+
+/**
+ * Why it stopped, each in its own words (WHIT-1749): a link that is wrong, used,
+ * expired, replaced, withdrawn or closed; the workspace's answer; and `busy` and
+ * `failed`, which say nothing about the link and can be tried again.
+ */
+type Problem = 'unknown' | 'used' | 'expired' | 'replaced' | 'withdrawn' | 'closed' | 'suspended' | 'seats' | 'busy' | 'failed';
+
+const CODES: Record<string, Problem> = {
+  invitation_unknown: 'unknown',
+  invitation_used: 'used',
+  invitation_expired: 'expired',
+  invitation_replaced: 'replaced',
+  invitation_withdrawn: 'withdrawn',
+  invitation_closed: 'closed',
+  suspended: 'suspended',
+  seat_limit: 'seats',
+};
+
+function problemOf(status: number, body: unknown): Problem {
+  if (status === 429) return 'busy';
+  const code = (body as { details?: { code?: unknown } } | undefined)?.details?.code;
+  return (typeof code === 'string' ? CODES[code] : undefined) ?? (status === 404 || status === 400 ? 'unknown' : 'failed');
+}
 
 interface InvitationPreview {
   email: string;
@@ -61,7 +85,7 @@ function AcceptInvitationInner() {
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
 
-  const [status, setStatus] = useState<Status>(token ? 'loading' : 'error');
+  const [status, setStatus] = useState<Status>(token ? 'loading' : 'unknown');
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -87,11 +111,11 @@ function AcceptInvitationInner() {
 
     void (async () => {
       try {
-        const { data: body, response } = await api.GET('/api/v1/invitations/accept', {
+        const { data: body, error: failure, response } = await api.GET('/api/v1/invitations/accept', {
           params: { query: { token } },
         });
         if (!response.ok) {
-          setStatus('error');
+          setStatus(problemOf(response.status, failure));
           return;
         }
         const data = (body as { data?: Record<string, unknown> } | undefined)?.data;
@@ -124,17 +148,32 @@ function AcceptInvitationInner() {
         }
         setStatus('form');
       } catch {
-        setStatus('error');
+        setStatus('failed');
       }
     })();
   }, [token]);
+
+  const tooMany = t('acceptInvitation.problem.busy', 'There were too many tries from your network, so your invitation wasn’t checked. Wait a few minutes and try again.');
+  const notReached = t('acceptInvitation.problem.failed', 'We couldn’t check your invitation just now. The problem is on our side or in your connection, not in your link. Try again.');
+  const problems: Record<Problem, string> = {
+    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it.'),
+    used: t('acceptInvitation.problem.used', 'This invitation has already been accepted. Sign in to continue.'),
+    expired: t('acceptInvitation.problem.expired', 'This invitation has expired. Ask whoever invited you for a new one.'),
+    replaced: t('acceptInvitation.problem.replaced', 'There is a newer invitation than this one. Use the link in the latest email.'),
+    withdrawn: t('acceptInvitation.problem.withdrawn', 'This invitation was withdrawn or declined. Ask whoever invited you for a new one.'),
+    closed: t('acceptInvitation.problem.closed', 'This invitation can’t be used now. Ask whoever invited you.'),
+    suspended: t('acceptInvitation.suspended', 'Your access to this workspace has been suspended. Contact an administrator.'),
+    seats: t('acceptInvitation.problem.seats', 'This workspace has reached its staff limit. Ask an administrator to make room, then open the link again.'),
+    busy: tooMany,
+    failed: notReached,
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 
     if (!token || invitation === null) {
-      setStatus('error');
+      setStatus('unknown');
       return;
     }
 
@@ -162,10 +201,6 @@ function AcceptInvitationInner() {
         setStatus('accepted');
         return;
       }
-      if (response.status === 409) {
-        setStatus('suspended');
-        return;
-      }
       if (response.status === 422) {
         const body = (failure ?? {}) as { error?: unknown };
         setError(
@@ -176,11 +211,15 @@ function AcceptInvitationInner() {
         return;
       }
 
-      // 400 (invalid/expired/used) and anything else — the backend never
-      // distinguishes those, and neither do we.
-      setStatus('error');
+      const problem = problemOf(response.status, failure);
+      if (problem === 'busy' || problem === 'failed') {
+        // The invitation still stands, and so does what they typed.
+        setError(problem === 'busy' ? tooMany : notReached);
+        return;
+      }
+      setStatus(problem);
     } catch {
-      setStatus('error');
+      setError(notReached);
     } finally {
       setSubmitting(false);
     }
@@ -351,34 +390,16 @@ function AcceptInvitationInner() {
         </div>
       )}
 
-      {status === 'suspended' && (
-        <div className="space-y-4" data-testid="accept-invitation-suspended">
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t(
-                'acceptInvitation.suspended',
-                'Your access to this workspace has been suspended. Contact an administrator.'
-              )}
-            </AlertDescription>
+      {status !== 'loading' && status !== 'form' && status !== 'accepted' && (
+        <div className="space-y-4" data-testid={`accept-invitation-${status}`}>
+          <Alert variant={status === 'used' ? 'default' : 'destructive'}>
+            <AlertDescription>{problems[status]}</AlertDescription>
           </Alert>
-          <p className="text-sm text-center text-muted-foreground">
-            <Link href="/login" className="font-medium text-link hover:underline">
-              {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-            </Link>
-          </p>
-        </div>
-      )}
-
-      {status === 'error' && (
-        <div className="space-y-4" data-testid="accept-invitation-error">
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t(
-                'acceptInvitation.error.invalidLink',
-                'This invitation link is invalid, has expired, or has already been used. Ask an administrator to send you a new one.'
-              )}
-            </AlertDescription>
-          </Alert>
+          {(status === 'busy' || status === 'failed') && (
+            <Button className="w-full" onClick={() => window.location.reload()}>
+              {t('acceptInvitation.tryAgain', 'Try again')}
+            </Button>
+          )}
           <p className="text-sm text-center text-muted-foreground">
             <Link href="/login" className="font-medium text-link hover:underline">
               {t('acceptInvitation.backToSignIn', 'Back to sign in')}
