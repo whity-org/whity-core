@@ -80,6 +80,9 @@ final class McpExposureTest extends TestCase
             'GET /api/me/workspaces/{workspaceId:\d+}/leave',
             'POST /api/me/workspaces/{workspaceId:\d+}/leave/identity-check',
             'POST /api/me/workspaces/{workspaceId:\d+}/leave',
+            'GET /api/me/workspaces/{workspaceId:\d+}/export',
+            'POST /api/me/workspaces/{workspaceId:\d+}/export',
+            'GET /api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',
             'POST /api/me/workspaces/{workspaceId:\d+}/owners/offers',
             'DELETE /api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}',
             // WHIT-802: the authorization server's workspace lookup.

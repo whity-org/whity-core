@@ -9658,6 +9658,23 @@ $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/leave',         
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [$leaveWorkspaceHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'leave'], null);
 
+// WHIT-1367 (MW.5): "Download everything", for the workspace's owners. The
+// worker makes the copy. No permission slug, so never on MCP or API keys.
+$workspaceExportsHandler = new \Whity\Api\WorkspaceExportsApiHandler(
+    $db->getPdo(),
+    $workspaceFromPath,
+    new \Whity\Core\Tenant\Export\WorkspaceExports($db->getPdo()),
+    $storageDriver,
+    $queueService,
+    $gatedApproval,
+    $auditLogger,
+    new \Whity\Core\Tenant\Export\WorkspaceExportNotifier($db->getPdo(), $notificationDispatcher, $frontendUrls, $brandedEmailSender, $profileEmailRepository),
+);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'show'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [$workspaceExportsHandler, 'identityCheck'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'request'], null);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',  [$workspaceExportsHandler, 'file'], null);
+
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
     $mcpSignIns->record($principal, $clientName);

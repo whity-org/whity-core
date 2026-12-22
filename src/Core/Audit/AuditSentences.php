@@ -237,6 +237,8 @@ final class AuditSentences
      *   audit.sentence.webhook_paused = {actor} paused webhook {target}
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.sentence.workspace_export_downloaded = {actor} downloaded a copy of everything in the workspace
+     *   audit.sentence.workspace_export_requested = {actor} asked for a copy of everything in the workspace
      *   audit.sentence.workspace_left = {actor} left the workspace
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
@@ -458,6 +460,8 @@ final class AuditSentences
         'webhook.paused' => '{actor} paused webhook {target}',
         'webhook.resumed' => '{actor} resumed webhook {target}',
         'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
+        'workspace.export_downloaded' => '{actor} downloaded a copy of everything in the workspace',
+        'workspace.export_requested' => '{actor} asked for a copy of everything in the workspace',
         'workspace.left' => '{actor} left the workspace',
     ];
 

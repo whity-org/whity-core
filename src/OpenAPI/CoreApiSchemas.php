@@ -6118,6 +6118,26 @@ final class CoreApiSchemas
                 'nameLanguage' => self::str() + ['description' => 'The language of the original name.'],
                 'handle' => self::str(),
             ], []),
+            // A copy of everything in a workspace (WHIT-1367).
+            'WorkspaceExport' => self::object([
+                'id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'making', 'ready', 'failed', 'expired']],
+                'failure' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_space', 'error', 'stopped', null]],
+                'requested_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
+                'requested_at' => self::str(),
+                'finished_at' => self::str(true),
+                'expires_at' => self::str(true) + ['description' => 'The file goes then, 7 days after it was ready.'],
+                'downloaded_at' => self::str(true),
+                'byte_size' => self::int(true),
+                'record_count' => self::int(true),
+                'file_count' => self::int(true),
+                'missing_files' => self::int() + ['description' => 'Files that could not be read; the README in the copy names them.'],
+                'missing_plugins' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data is not in the copy.'],
+            ], ['id', 'status', 'failure', 'requested_by', 'requested_at', 'finished_at', 'expires_at', 'downloaded_at', 'byte_size', 'record_count', 'file_count', 'missing_files', 'missing_plugins']),
+            'WorkspaceExportStateResponse' => self::dataEnvelope(self::object([
+                'export' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceExport')], 'description' => 'The newest copy, or null.'],
+                'next_allowed_at' => self::str(true) + ['description' => 'One copy a day: when the next may be asked for, or null for now.'],
+            ], ['export', 'next_allowed_at'])),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -15802,6 +15822,51 @@ final class CoreApiSchemas
                     429 => self::errorResponse('Too many wrong codes'),
                     503 => self::errorResponse('Confirming it is you is not available'),
                 ] + $notYours + self::authErrors(),
+            ]),
+        );
+        // WHIT-1367: everything in a workspace, for its owners.
+        $mayNotExport = [409 => self::errorResponse('A copy is being made (`export_running`), or one was made in the last day (`export_too_soon`, with `next_allowed_at`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/export', [
+                'summary' => 'The newest copy of everything in a workspace I own',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The copy and when the next may be asked for', 'WorkspaceExportStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [
+                'summary' => 'Start "confirm it is you" before asking for a copy',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotExport + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/export', [
+                'summary' => 'Ask for a copy of everything in a workspace I own; the owners are told when it is ready',
+                'parameters' => [$workspaceId],
+                'request' => 'GatedApprovalRequest',
+                'responses' => [
+                    202 => self::jsonResponse('Asked for', 'WorkspaceExportStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this, or the identity check failed'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotExport + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file', [
+                'summary' => 'Download a copy: a ZIP, for 7 days. `Range: bytes=N-` picks up a download that stopped.',
+                'parameters' => [$workspaceId, ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the copy.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    200 => ['description' => 'The ZIP', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    206 => ['description' => 'The rest of the ZIP', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    403 => self::errorResponse('Only an owner can do this'),
+                    404 => self::errorResponse('No such workspace of yours, or the copy is gone (`export_gone`)'),
+                    503 => self::errorResponse('The file storage does not answer'),
+                ] + $paused + self::authErrors(),
             ]),
         );
         foreach (array_slice($ownershipRoutes, 0, 6) as $route) {
