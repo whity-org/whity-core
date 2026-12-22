@@ -6,9 +6,9 @@ namespace Whity\Core\Chat\PrivateChats;
 
 use PDO;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Chat\ChatAttachments;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\ChatRepository;
-use Whity\Core\Chat\ChatService;
 use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
@@ -30,7 +30,7 @@ use Whity\Core\Log\ScrubbedErrorLog;
  */
 final class PrivateGroups
 {
-    public const PAGE = 50;
+    public const PAGE = PrivateChatLines::PAGE;
 
     /** The longest a pause can last, in days. */
     public const MAX_PAUSE_DAYS = 60;
@@ -38,41 +38,35 @@ final class PrivateGroups
     /** What the managers can change. */
     private const SETTINGS = ['everyone_writes', 'reply_privately', 'show_names', 'files'];
 
-    /** `$source` of a line somebody wrote, and of one that says what changed. */
-    private const WRITTEN = 'chat.private';
-    private const SAID = 'chat.private_event';
+    private readonly PrivateChatSwitch $switch;
+    private readonly PrivateChatLines $lines;
+    private readonly PrivateChatStops $stops;
 
     public function __construct(
         private readonly PDO $db,
         private readonly ChatRepository $repo,
         private readonly PrivateChatRule $rule,
         private readonly PrivateChatSettings $settings,
-        private readonly ChatListRegistry $registry,
+        ChatListRegistry $registry,
         private readonly ChatListCopy $copy,
         private readonly ?AuditLogger $audit = null,
+        ?ChatAttachments $attachments = null,
     ) {
+        $this->switch = new PrivateChatSwitch($db, $registry, $settings);
+        $this->lines = new PrivateChatLines($db, $repo, $attachments);
+        $this->stops = new PrivateChatStops($db);
     }
 
-    /**
-     * Whether private chats are something this workspace could have: a plugin
-     * supplies a list here, or it has groups from when one did. Where this is
-     * false nothing about them shows, not even the switch.
-     */
+    /** {@see PrivateChatSwitch::possible()} */
     public function possible(int $tenantId): bool
     {
-        if ($this->registry->types($tenantId) !== []) {
-            return true;
-        }
-        $stmt = $this->db->prepare('SELECT 1 FROM private_chats WHERE tenant_id = :tid LIMIT 1');
-        $stmt->execute([':tid' => $tenantId]);
-
-        return $stmt->fetchColumn() !== false;
+        return $this->switch->possible($tenantId);
     }
 
-    /** Possible here, and switched on by an administrator. */
+    /** {@see PrivateChatSwitch::on()} */
     public function on(int $tenantId): bool
     {
-        return $this->settings->get($tenantId)['enabled'] && $this->possible($tenantId);
+        return $this->switch->on($tenantId);
     }
 
     /**
@@ -113,7 +107,7 @@ final class PrivateGroups
      */
     public function make(int $tenantId, int $me, bool $isAdmin, string $type, string $key): array
     {
-        $this->mustBeOn($tenantId);
+        $this->switch->mustBeOn($tenantId);
         try {
             // The list may be newer than the copy: somebody just added it.
             $this->copy->refresh($tenantId, $type, $key);
@@ -179,13 +173,15 @@ final class PrivateGroups
             'settings' => $this->effective($tenantId, $row),
             'paused_until' => $this->pausedUntil($row),
             'ends_on' => $row['ends_on'] === null ? null : substr((string) $row['ends_on'], 0, 10),
+            'stopped_until' => $this->stops->of($tenantId, $id, $me)['until'] ?? null,
         ];
         if ($manages) {
             $limits = $this->settings->get($tenantId);
             $out['locked'] = array_keys(array_filter(PrivateChatSettings::LIMITS, static fn (string $limit): bool => $limits[$limit] === false));
             $out['without_account'] = (int) $row['without_account'];
+            $out['stopped'] = $this->stops->all($tenantId, $id);
             $out['changed_by'] = $row['changed_by_profile_id'] === null ? null : $this->repo->personName((int) $row['changed_by_profile_id']);
-            $out['changed_at'] = $row['changed_at'] === null ? null : self::iso((string) $row['changed_at']);
+            $out['changed_at'] = $row['changed_at'] === null ? null : PrivateChatLines::iso((string) $row['changed_at']);
         }
 
         return $out;
@@ -218,51 +214,131 @@ final class PrivateGroups
     {
         [$row, $reads] = $this->reach($tenantId, $me, $id);
 
-        return $this->present($tenantId, $me, $row, $reads, $this->repo->messages($tenantId, $id, 0, $after, $before, max(1, min(self::PAGE, $limit))));
+        return $this->present($tenantId, $me, $row, $reads, $this->lines->page($tenantId, $id, $after, $before, $limit));
     }
 
     /**
      * Write in the group. The same `client_id` again answers the message that
      * is already there.
      *
+     * @param list<int> $files {@see upload()}
      * @return array<string, mixed> the message
      */
-    public function post(int $tenantId, int $me, int $id, string $body, ?string $clientId = null): array
+    public function post(int $tenantId, int $me, int $id, string $body, ?string $clientId = null, array $files = []): array
     {
-        [$row, $reads] = $this->reach($tenantId, $me, $id);
-        $why = $this->whyNot($tenantId, $me, $row);
-        if ($why !== null) {
-            throw new ChatException(match ($why) {
-                'managers_only' => 'Only the managers write in this group.',
-                'paused' => 'Writing is paused for now.',
-                default => 'This group is read-only now.',
-            }, 403);
+        [$row, $reads] = $this->mustWrite($tenantId, $me, $id);
+        if ($files !== []) {
+            $this->mustSendFiles($tenantId, $row, $reads);
         }
-        $body = trim($body);
-        if ($body === '') {
-            throw new ChatException('The message is empty.');
-        }
-        if (mb_strlen($body) > ChatService::MAX_BODY) {
-            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).');
-        }
-        $clientId = $clientId !== null && preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $clientId) === 1 ? $clientId : null;
-        $messageId = $clientId === null ? null : $this->repo->sentBefore($tenantId, $id, $me, $clientId);
-        // The role is kept with the line: who wrote as what stays true after they leave.
-        $messageId ??= $this->repo->insertMessage($tenantId, $id, $me, false, self::WRITTEN, $body, ['role' => $reads], clientId: $clientId)
-            ?? $this->repo->sentBefore($tenantId, $id, $me, (string) $clientId);
-        if ($messageId === null) {
-            throw new ChatException('That did not work. Please try again.', 409);
-        }
-        $this->mark($tenantId, $me, $id, $messageId);
 
-        return $this->present($tenantId, $me, $row, $reads, array_values($this->repo->messagesByIds($tenantId, [$messageId])))[0] ?? ['id' => $messageId];
+        return $this->present($tenantId, $me, $row, $reads, [$this->lines->write($tenantId, $id, $me, $reads, $body, $clientId, files: $files)])[0];
+    }
+
+    /**
+     * Store a file for this group, not yet on a message.
+     *
+     * @return array<string, mixed>
+     */
+    public function upload(int $tenantId, int $me, int $id, string $bytes, ?string $type, ?string $filename): array
+    {
+        [$row, $reads] = $this->mustWrite($tenantId, $me, $id);
+        $this->mustSendFiles($tenantId, $row, $reads);
+
+        return $this->lines->upload($tenantId, $id, $me, $reads === PrivateChatRule::PERSON ? $this->settings->get($tenantId)['file_max_mb'] : null, $bytes, $type, $filename);
+    }
+
+    /** @return array{bytes: string, content_type: string, filename: string, inline: bool} */
+    public function file(int $tenantId, int $me, int $id, int $fileId): array
+    {
+        $this->reach($tenantId, $me, $id);
+
+        return $this->lines->download($tenantId, $id, $me, $fileId);
+    }
+
+    /** @return array<string, mixed> the message, which says "edited" from now on */
+    public function edit(int $tenantId, int $me, int $id, int $messageId, string $body): array
+    {
+        [$row, $reads] = $this->mustWrite($tenantId, $me, $id);
+
+        return $this->present($tenantId, $me, $row, $reads, [$this->lines->edit($tenantId, $id, $me, $messageId, $body)])[0];
+    }
+
+    /**
+     * Take a message away for everyone: one's own within 2 days, and for the
+     * managers any message at any time. Works in a group that is read-only.
+     */
+    public function remove(int $tenantId, int $me, int $id, int $messageId): void
+    {
+        [, $reads] = $this->reach($tenantId, $me, $id);
+        $line = $this->lines->written($tenantId, $id, $messageId);
+        if (PrivateChatLines::canChange($me, $line)) {
+            $this->lines->remove($tenantId, $line, PrivateChatLines::BY_AUTHOR);
+
+            return;
+        }
+        if ($reads !== PrivateChatRule::MANAGER) {
+            throw new ChatException((int) ($line['author_profile_id'] ?? 0) === $me
+                ? 'A message can be deleted for everyone up to 2 days after it was sent.'
+                : 'Only the managers can remove what others wrote.', 403);
+        }
+        $this->lines->remove($tenantId, $line, PrivateChatLines::BY_MANAGERS);
+        $this->audit($tenantId, $me, 'private_chat.message_removed', $id, ['message' => $messageId, 'author' => $line['author_profile_id']]);
+    }
+
+    /**
+     * The managers stop somebody writing in the group, who goes on reading.
+     *
+     * @return array<string, mixed> {@see show()}
+     */
+    public function stop(int $tenantId, int $me, int $id, int $profileId, mixed $for): array
+    {
+        $listId = $this->managersOnly($tenantId, $me, $id);
+        $role = $this->rule->readable($tenantId, $profileId, $listId)[$listId] ?? null;
+        if ($role === null) {
+            throw new ChatException('They are not in this group.', 404);
+        }
+        if ($role === PrivateChatRule::MANAGER) {
+            throw new ChatException('A manager can\'t be stopped. Take them off the list instead.', 409);
+        }
+        $this->stopFor($tenantId, $me, $id, $profileId, PrivateChatStops::check($for));
+
+        return $this->show($tenantId, $me, $id);
+    }
+
+    /** @return array<string, mixed> {@see show()} */
+    public function letWrite(int $tenantId, int $me, int $id, int $profileId): array
+    {
+        $this->managersOnly($tenantId, $me, $id);
+        if ($this->stops->undo($tenantId, $id, $profileId)) {
+            $this->audit($tenantId, $me, 'private_chat.person_may_write', $id, ['person' => $profileId]);
+        }
+
+        return $this->show($tenantId, $me, $id);
+    }
+
+    /** For {@see stop()} and a decided report: the caller has found that `$by` may. */
+    public function stopFor(int $tenantId, int $by, int $id, int $profileId, string $for): void
+    {
+        $this->stops->stop($tenantId, $id, $profileId, $by, $for);
+        $this->audit($tenantId, $by, 'private_chat.person_stopped', $id, ['person' => $profileId, 'for' => $for]);
+    }
+
+    /** The list of this group, when it is a group and this person can read it. */
+    public function listOf(int $tenantId, int $me, int $id): ?int
+    {
+        try {
+            [$row] = $this->reach($tenantId, $me, $id);
+        } catch (ChatException) {
+            return null;
+        }
+
+        return (int) $row['chat_list_id'];
     }
 
     public function read(int $tenantId, int $me, int $id, int $messageId): void
     {
         $this->reach($tenantId, $me, $id);
-        // Never past the last line, so a wrong number can't hide what comes next.
-        $this->mark($tenantId, $me, $id, min($messageId, $this->repo->maxMessageId($tenantId, $id)));
+        $this->lines->read($tenantId, $id, $me, $messageId);
     }
 
     /**
@@ -314,19 +390,74 @@ final class PrivateGroups
         $after = $this->effective($tenantId, $row);
         if ($before['everyone_writes'] !== $after['everyone_writes']) {
             $after['everyone_writes']
-                ? $this->say($tenantId, $id, 'everyone_writes', 'Everyone can write now. Your name shows when you write.')
-                : $this->say($tenantId, $id, 'managers_write', 'Only the managers write now.');
+                ? $this->lines->say($tenantId, $id, 'everyone_writes', 'Everyone can write now. Your name shows when you write.')
+                : $this->lines->say($tenantId, $id, 'managers_write', 'Only the managers write now.');
         }
         $paused = $this->pausedUntil($row) !== null;
         if ($after['everyone_writes'] && $paused !== $wasPaused) {
-            $paused ? $this->say($tenantId, $id, 'paused', 'Writing is paused for now.') : $this->say($tenantId, $id, 'resumed', 'You can write again.');
+            $paused ? $this->lines->say($tenantId, $id, 'paused', 'Writing is paused for now.') : $this->lines->say($tenantId, $id, 'resumed', 'You can write again.');
         }
         $this->audit($tenantId, $me, 'private_chat.group_changed', $id, $set);
 
         return $this->show($tenantId, $me, $id);
     }
 
+    /**
+     * Whether `$me` may answer this message one to one with a quote of it: it
+     * is `$author`'s, in a group `$me` can read now, whose managers and
+     * workspace allow it.
+     */
+    public function mayReplyPrivately(int $tenantId, int $me, int $messageId, int $author): bool
+    {
+        $line = $this->repo->messagesByIds($tenantId, [$messageId])[$messageId] ?? null;
+        if ($line === null || $line['deleted_at'] !== null || $line['source'] !== PrivateChatLines::WRITTEN || (int) ($line['author_profile_id'] ?? 0) !== $author) {
+            return false;
+        }
+        try {
+            [$row] = $this->reach($tenantId, $me, (int) $line['conversation_id']);
+        } catch (ChatException) {
+            return false;
+        }
+
+        return $this->effective($tenantId, $row)['reply_privately'];
+    }
+
     // ── Inside ───────────────────────────────────────────────────────────────
+
+    /** @return array{0: array<string, mixed>, 1: string} {@see reach()}, when they can write there now */
+    private function mustWrite(int $tenantId, int $me, int $id): array
+    {
+        [$row, $reads] = $this->reach($tenantId, $me, $id);
+        $why = $this->whyNot($tenantId, $me, $row);
+        if ($why !== null) {
+            throw new ChatException(match ($why) {
+                'managers_only' => 'Only the managers write in this group.',
+                'paused' => 'Writing is paused for now.',
+                'stopped' => 'The managers have stopped you writing here for now.',
+                default => 'This group is read-only now.',
+            }, 403);
+        }
+
+        return [$row, $reads];
+    }
+
+    /** @param array<string, mixed> $row */
+    private function mustSendFiles(int $tenantId, array $row, string $role): void
+    {
+        if ($role === PrivateChatRule::PERSON && !$this->effective($tenantId, $row)['files']) {
+            throw new ChatException('Only the managers send files in this group.', 403);
+        }
+    }
+
+    private function managersOnly(int $tenantId, int $me, int $id): int
+    {
+        [$row, $reads] = $this->reach($tenantId, $me, $id);
+        if ($reads !== PrivateChatRule::MANAGER) {
+            throw new ChatException('Only the people who manage this group can do this.', 403);
+        }
+
+        return (int) $row['chat_list_id'];
+    }
 
     /**
      * The group and what the person is in it, or "not found": nobody learns
@@ -336,7 +467,7 @@ final class PrivateGroups
      */
     private function reach(int $tenantId, int $me, int $id): array
     {
-        $this->mustBeOn($tenantId);
+        $this->switch->mustBeOn($tenantId);
         $row = $this->rows($tenantId, null, $id)[0] ?? null;
         $role = $row === null ? null : ($this->rule->readable($tenantId, $me, (int) $row['chat_list_id'])[(int) $row['chat_list_id']] ?? null);
         if ($row === null || $role === null) {
@@ -344,13 +475,6 @@ final class PrivateGroups
         }
 
         return [$row, $role];
-    }
-
-    private function mustBeOn(int $tenantId): void
-    {
-        if (!$this->on($tenantId)) {
-            throw ChatException::notFound();
-        }
     }
 
     /**
@@ -399,8 +523,8 @@ final class PrivateGroups
             'my_role' => $this->rule->readable($tenantId, $me, (int) $row['chat_list_id'])[(int) $row['chat_list_id']] ?? null,
             'can_write' => $why === null,
             'why_not' => $why,
-            'unread' => $this->unread($tenantId, $me, $id),
-            'last_message_at' => self::iso((string) $row['last_message_at']),
+            'unread' => $this->lines->unread($tenantId, $id, $me),
+            'last_message_at' => PrivateChatLines::iso((string) $row['last_message_at']),
         ];
     }
 
@@ -408,13 +532,16 @@ final class PrivateGroups
      * Why this person can't write now, or null when they can.
      *
      * @param array<string, mixed> $row
-     * @return 'ended'|'managers_only'|'paused'|null
+     * @return 'ended'|'managers_only'|'paused'|'stopped'|null
      */
     private function whyNot(int $tenantId, int $me, array $row): ?string
     {
         $role = $this->rule->roleOn($tenantId, (int) $row['chat_list_id'], $me);
         if ($role === null) {
             return 'ended';
+        }
+        if ($role !== PrivateChatRule::MANAGER && $this->stops->of($tenantId, (int) $row['conversation_id'], $me) !== null) {
+            return 'stopped';
         }
         if ($role !== PrivateChatRule::PERSON) {
             return null;
@@ -472,11 +599,12 @@ final class PrivateGroups
     {
         $staffReads = $reads !== PrivateChatRule::PERSON;
         $marks = $staffReads && $lines !== [] ? $this->readMarks($tenantId, (int) $row['conversation_id'], (int) $row['chat_list_id']) : [];
+        $details = $this->lines->details($tenantId, $lines);
         $out = [];
         foreach ($lines as $line) {
-            $meta = is_array($line['chat_meta'] ?? null) ? $line['chat_meta'] : [];
-            $event = $line['source'] === self::SAID ? (string) ($meta['event'] ?? '') : null;
-            if ($line['deleted_at'] !== null || ($event === null && $line['source'] !== self::WRITTEN)) {
+            $meta = PrivateChatLines::meta($line);
+            $event = $line['source'] === PrivateChatLines::SAID ? (string) ($meta['event'] ?? '') : null;
+            if ($event === null && $line['source'] !== PrivateChatLines::WRITTEN) {
                 continue;
             }
             $role = (string) ($meta['role'] ?? PrivateChatRule::PERSON);
@@ -493,8 +621,10 @@ final class PrivateGroups
                     'role' => $role,
                 ],
                 'mine' => $event === null && $author === $me,
-                'created_at' => self::iso((string) $line['created_at']),
-            ];
+                'can_edit' => $event === null && $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
+                'can_delete' => $event === null && $line['deleted_at'] === null && ($reads === PrivateChatRule::MANAGER || PrivateChatLines::canChange($me, $line)),
+                'created_at' => PrivateChatLines::iso((string) $line['created_at']),
+            ] + $details[(int) $line['id']];
             if ($staffReads && $event === null) {
                 $message['seen_by'] = count(array_filter($marks, static fn (int $mark): bool => $mark >= $message['id']));
             }
@@ -515,34 +645,6 @@ final class PrivateGroups
         $stmt->execute([':tid' => $tenantId, ':id' => $id, ':list' => $listId]);
 
         return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
-    }
-
-    private function unread(int $tenantId, int $me, int $id): int
-    {
-        $stmt = $this->db->prepare(
-            'SELECT COUNT(*) FROM messages m
-              WHERE m.tenant_id = :tid AND m.conversation_id = :id AND m.source = :source AND m.deleted_at IS NULL
-                AND (m.author_profile_id IS NULL OR m.author_profile_id <> :me)
-                AND m.id > COALESCE((SELECT s.last_read_message_id FROM private_chat_people s
-                                      WHERE s.tenant_id = :tid2 AND s.conversation_id = :id2 AND s.profile_id = :me2), 0)'
-        );
-        $stmt->execute([':tid' => $tenantId, ':id' => $id, ':source' => self::WRITTEN, ':me' => $me, ':tid2' => $tenantId, ':id2' => $id, ':me2' => $me]);
-
-        return (int) $stmt->fetchColumn();
-    }
-
-    private function mark(int $tenantId, int $me, int $id, int $messageId): void
-    {
-        $this->db->prepare(
-            'INSERT INTO private_chat_people (conversation_id, profile_id, tenant_id, last_read_message_id) VALUES (:id, :me, :tid, :mid)
-             ON CONFLICT (conversation_id, profile_id) DO UPDATE SET last_read_message_id = excluded.last_read_message_id
-              WHERE private_chat_people.last_read_message_id < excluded.last_read_message_id'
-        )->execute([':id' => $id, ':me' => $me, ':tid' => $tenantId, ':mid' => max(0, $messageId)]);
-    }
-
-    private function say(int $tenantId, int $id, string $event, string $text): void
-    {
-        $this->repo->insertMessage($tenantId, $id, null, false, self::SAID, $text, ['event' => $event]);
     }
 
     /** @return array<string, mixed>|null */
@@ -594,12 +696,5 @@ final class PrivateGroups
     private function audit(int $tenantId, int $me, string $action, int $id, array $what): void
     {
         $this->audit?->record($action, ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'private_chat', 'target_id' => $id, 'metadata' => $what]);
-    }
-
-    private static function iso(string $at): string
-    {
-        $ts = strtotime($at . ' UTC');
-
-        return $ts === false ? $at : gmdate('Y-m-d\TH:i:s\Z', $ts);
     }
 }
