@@ -71,6 +71,12 @@ final class ErrorScrubber
         '#(parameter \$\d+ = )\'[^\']*\'#i' => '$1[redacted]',
     ];
 
+    /** Quoted words that name a type or a column, never a person. */
+    private const CODE_WORDS = [
+        'array', 'bool', 'boolean', 'float', 'int', 'integer', 'json', 'jsonb', 'null', 'object', 'string', 'text', 'timestamp', 'uuid',
+        'code', 'data', 'date', 'email', 'fields', 'id', 'key', 'label', 'name', 'status', 'step', 'title', 'token', 'type', 'value',
+    ];
+
     /** Bound on any single stored string, so one enormous payload cannot bloat a row. */
     private const MAX_STRING = 4000;
 
@@ -100,9 +106,10 @@ final class ErrorScrubber
     }
 
     /**
-     * An exception's message. Quoted text stays only when it reads like a name
-     * from the code (`"user_id"`): a sentence, or anything not in plain Latin
-     * letters, may be what a person wrote (WHIT-1761).
+     * An exception's message. Quoted text stays only when it has the shape of
+     * code (`"user_id"`, `"App\Form"`) or is a common type or column word.
+     * Anything else, one plain word included, may be what a person wrote
+     * (WHIT-1761).
      */
     public function message(string $value): string
     {
@@ -110,7 +117,7 @@ final class ErrorScrubber
         foreach (['#"([^"]*)"#', "#(?<!\w)'([^']*)'(?!\w)#", '#“([^”]*)”#u'] as $pattern) {
             $result = preg_replace_callback(
                 $pattern,
-                static fn (array $m): string => preg_match('#^[\w.\\\\/:$()\[\]{}-]{0,120}$#', $m[1]) === 1
+                static fn (array $m): string => self::isCode($m[1])
                     ? $m[0]
                     : '"' . self::REDACTED . '"',
                 $value
@@ -119,6 +126,13 @@ final class ErrorScrubber
         }
 
         return $value;
+    }
+
+    private static function isCode(string $quoted): bool
+    {
+        return $quoted === ''
+            || in_array(strtolower($quoted), self::CODE_WORDS, true)
+            || preg_match('#^(?=.*[_.\\\\/\d()\[\]])[\w.\\\\/:$()\[\]{}-]{1,120}$#', $quoted) === 1;
     }
 
     /**

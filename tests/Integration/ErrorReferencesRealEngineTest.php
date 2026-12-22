@@ -77,13 +77,13 @@ final class ErrorReferencesRealEngineTest extends TestCase
     public function testTheEntryNamesTheCauseTheHandlerLogged(): void
     {
         $this->settings->set(SettingKeys::ENABLED, 'true');
-        $cause = new \LogicException('Undefined array key "total"');
+        $cause = new \LogicException('Undefined array key "total_due"');
         $this->tracker()->captureException(new HandledServerError(500, 'GET', '/api/v1/x', 'Failed', $cause), ['request_id' => 'abcd-0001']);
 
         $entry = $this->groups->summary((int) $this->references->groupId('abcd-0001'));
         self::assertNotNull($entry);
         self::assertSame(\LogicException::class, $entry['type']);
-        self::assertSame('GET /api/v1/x answered 500: Failed (Undefined array key "total")', $entry['message']);
+        self::assertSame('GET /api/v1/x answered 500: Failed (Undefined array key "total_due")', $entry['message']);
         self::assertSame($cause->getLine(), (int) $entry['line']);
     }
 
@@ -109,7 +109,7 @@ final class ErrorReferencesRealEngineTest extends TestCase
 
     public function testOnlyTheNewestReferencesOfOneEntryAreKept(): void
     {
-        $few = new ErrorReferenceRepository($this->pdo, 3);
+        $few = new ErrorReferenceRepository($this->pdo, 3, 1);
         $storm = $this->entry('storm');
         $other = $this->entry('other');
         $few->add($other, 'dddd-0000', null);

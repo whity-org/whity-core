@@ -18,8 +18,14 @@ final class ErrorReferenceRepository
     /** Newest references kept for one entry, so an error storm can't fill the disk. */
     public const KEEP_PER_ENTRY = 1000;
 
-    public function __construct(private readonly PDO $pdo, private readonly int $keep = self::KEEP_PER_ENTRY)
-    {
+    /** One insert in this many also removes what is over the cap, so a storm isn't slowed by it. */
+    private const TRIM_EVERY = 50;
+
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly int $keep = self::KEEP_PER_ENTRY,
+        private readonly int $trimEvery = self::TRIM_EVERY,
+    ) {
     }
 
     public function add(int $groupId, string $reference, ?int $tenantId): void
@@ -30,6 +36,9 @@ final class ErrorReferenceRepository
         }
         $this->pdo->prepare('INSERT INTO error_references (error_group_id, reference, tenant_id) VALUES (:group, :reference, :tenant)')
             ->execute([':group' => $groupId, ':reference' => $reference, ':tenant' => $tenantId]);
+        if ((int) $this->pdo->lastInsertId() % $this->trimEvery !== 0) {
+            return;
+        }
 
         // @tenant-guard-ignore: the cap is per entry of the operator's list, whichever workspace met the error
         $trim = $this->pdo->prepare(

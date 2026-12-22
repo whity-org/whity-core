@@ -34,6 +34,8 @@ final class ErrorScrubberTest extends TestCase
         yield 'an answer of the wrong kind' => ['invalid input syntax for type integer: "seventeen"', 'seventeen'];
         yield 'a bound value' => ["CONTEXT:  unnamed portal parameter $1 = 'Lina'", 'Lina'];
         yield 'a quoted sentence' => ['Could not send "see you at noon"', 'noon'];
+        yield 'a name in quotes' => ['Unknown person "Lina"', 'Lina'];
+        yield 'a name with a hyphen' => ["Unknown person 'Lina-Rose'", 'Rose'];
         yield 'a quoted word in Arabic' => ['Unknown answer "نعم"', 'نعم'];
         yield 'an IPv4 address' => ['refused from 203.0.113.7', '203.0.113.7'];
         yield 'an IPv6 address' => ['refused from 2001:db8::7', 'db8'];
@@ -48,7 +50,7 @@ final class ErrorScrubberTest extends TestCase
 
     public function testWhatADeveloperNeedsStays(): void
     {
-        $message = "Undefined array key \"user_id\" in Whity\\Core\\Abe::call at 12:30:45, constraint 'people_name', version 1.2.3";
+        $message = "Undefined array key \"user_id\" of type \"string\" in Whity\\Core\\Abe::call at 12:30:45, constraint 'people_name', version 1.2.3";
 
         self::assertSame($message, $this->scrubber->message($message));
     }
