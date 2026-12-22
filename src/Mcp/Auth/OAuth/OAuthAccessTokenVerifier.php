@@ -160,7 +160,8 @@ final class OAuthAccessTokenVerifier
         }
 
         $scope = self::scopeFrom($claims);
-        if ($scope === []) {
+        // Areas alone open nothing: a token must name what it may do.
+        if (array_intersect(McpScope::CAPABILITIES, $scope) === []) {
             throw new OAuthTokenRefusedException(
                 'The token grants none of the MCP scopes (' . implode(', ', McpScope::CAPABILITIES) . '). Reconnect and allow access.'
             );
@@ -207,7 +208,7 @@ final class OAuthAccessTokenVerifier
                 userId: $profileId,
                 tenantId: $tenantId,
                 principalKind: AgentScopeGrant::AGENT_KIND,
-                scope: [...$scope, ...$active['entries']],
+                scope: self::agentScope($scope, $active['entries']),
                 jti: self::AGENT_ID_PREFIX . substr(hash('sha256', self::clientOf($claims) . "\n" . $profileId), 0, 40),
                 agentId: $active['principalId'],
                 resourceSplit: $split,
@@ -362,8 +363,32 @@ final class OAuthAccessTokenVerifier
     }
 
     /**
+     * The token's scope and the agent's own entries as one. Where both name
+     * areas the agent reaches only what both allow (WHIT-1730).
+     *
+     * @param list<string> $scope
+     * @param list<string> $entries
+     * @return list<string>
+     */
+    private static function agentScope(array $scope, array $entries): array
+    {
+        $rest = array_values(array_filter(
+            [...$scope, ...$entries],
+            static fn (string $entry): bool => !str_starts_with($entry, McpScope::TOOLSET_PREFIX),
+        ));
+
+        return [...$rest, ...McpScope::narrowerToolsets($scope, $entries)];
+    }
+
+    /**
      * The MCP scopes the token grants: RFC 9068 `scope` (space-separated), or
      * the `scp` some servers use instead.
+     *
+     * The capabilities, and the areas the person chose on the consent screen
+     * ({@see ScopeCatalogue}, WHIT-1730). An area is kept as written even when
+     * this server doesn't know it: it reaches nothing, while dropping it could
+     * leave no area at all, which means all of them. Anything else (a
+     * permission, an agent's grant) is not the sign-in server's to give.
      *
      * @param array<string, mixed> $claims
      * @return list<string>
@@ -373,7 +398,14 @@ final class OAuthAccessTokenVerifier
         $raw = $claims['scope'] ?? $claims['scp'] ?? null;
         $granted = is_string($raw) ? preg_split('/\s+/', trim($raw)) : (is_array($raw) ? $raw : []);
         $granted = array_filter((array) $granted, 'is_string');
-        return array_values(array_intersect(McpScope::CAPABILITIES, $granted));
+
+        return [
+            ...array_values(array_intersect(McpScope::CAPABILITIES, $granted)),
+            ...array_values(array_unique(array_filter(
+                $granted,
+                static fn (string $entry): bool => str_starts_with($entry, McpScope::TOOLSET_PREFIX),
+            ))),
+        ];
     }
 
     private static function env(string $name): ?string

@@ -36,6 +36,7 @@ final class CorePrompts
                     'then walk me through any missing configuration steps to make this tenant fully operational.',
                 ),
             ],
+            toolset: 'core.people',
         ));
 
         // 2. Role audit — requires admin role.
@@ -55,6 +56,7 @@ final class CorePrompts
                 ),
             ],
             requiredRole: 'admin',
+            toolset: 'core.people',
         ));
 
         // 3. Relation query — requires relations:read permission.
@@ -74,6 +76,7 @@ final class CorePrompts
                 ),
             ],
             requiredPermission: CorePermissions::RELATIONS_READ,
+            toolset: 'core.people',
         ));
 
         // 4. Permission summary — requires users:read permission.
@@ -92,6 +95,7 @@ final class CorePrompts
                 ),
             ],
             requiredPermission: CorePermissions::USERS_READ,
+            toolset: 'core.people',
         ));
     }
 }

@@ -12,6 +12,7 @@ use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Auth\McpScope;
+use Whity\Mcp\Tools\ToolSurfaceRequest;
 
 /**
  * MCP resources/list handler (WC-30513809, filtered WC-e8c4d228).
@@ -44,6 +45,8 @@ final class ResourcesListHandler implements MethodHandler
     {
         $principal = $this->principalOf($bearerToken);
         $tenantId = TenantContext::getTenantId();
+        // WHIT-1730: on a split, what is outside it doesn't exist.
+        $surface = ToolSurfaceRequest::fromParams($params);
 
         // Only the agent surface (ADR-0006 §4, WHIT-695): gated routes and
         // ungated ones that opted in.
@@ -56,6 +59,7 @@ final class ResourcesListHandler implements MethodHandler
                 $accessMap[(string) ($r['uri'] ?? '')] ?? [],
                 $principal,
                 $tenantId,
+                $surface,
             ),
         ));
 
@@ -65,6 +69,7 @@ final class ResourcesListHandler implements MethodHandler
                 $accessMap[(string) ($r['uriTemplate'] ?? '')] ?? [],
                 $principal,
                 $tenantId,
+                $surface,
             ),
         ));
 
@@ -74,7 +79,7 @@ final class ResourcesListHandler implements MethodHandler
             if ($this->pluginGranted !== null && !($this->pluginGranted)($resource['plugin'])) {
                 continue;
             }
-            if ($principal !== null && $this->callerCanUse(['requiredPermission' => $resource['requiredPermission']], $principal, $tenantId)) {
+            if ($principal !== null && $this->callerCanUse(['requiredPermission' => $resource['requiredPermission'], 'toolset' => $resource['toolset']], $principal, $tenantId, $surface)) {
                 $resources[] = [
                     'uri'         => $resource['uri'],
                     'name'        => $resource['name'],
@@ -105,8 +110,11 @@ final class ResourcesListHandler implements MethodHandler
     }
 
     /** @param array<string, mixed> $access */
-    private function callerCanUse(array $access, ?McpPrincipal $principal, ?int $tenantId): bool
+    private function callerCanUse(array $access, ?McpPrincipal $principal, ?int $tenantId, ToolSurfaceRequest $surface): bool
     {
+        if (!$surface->serves(is_string($access['toolset'] ?? null) ? $access['toolset'] : null)) {
+            return false;
+        }
         $requiredPermission = is_string($access['requiredPermission'] ?? null) ? $access['requiredPermission'] : null;
         $requiredRole       = is_string($access['requiredRole'] ?? null) ? $access['requiredRole'] : null;
 

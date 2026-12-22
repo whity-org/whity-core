@@ -149,6 +149,24 @@ final class McpOAuthAccessTokenRealEngineTest extends TestCase
         $this->verifier()->verify($this->token(['sub' => 'sub-1', 'scope' => 'openid email']));
     }
 
+    /** WHIT-1730: kept as written, known here or not, so none can turn into all. */
+    public function testTheAreasThePersonChoseStayOnTheToken(): void
+    {
+        $this->member($this->linkedProfile('sub-1'), 7);
+
+        $principal = $this->verifier()->verify($this->token(['sub' => 'sub-1', 'scope' => 'tools:call users:read toolset:core.forms:read toolset:nowhere']));
+
+        self::assertSame(['tools:call', 'toolset:core.forms:read', 'toolset:nowhere'], $principal?->scope);
+    }
+
+    public function testAreasWithoutACapabilityAreRefused(): void
+    {
+        $this->member($this->linkedProfile('sub-1'), 7);
+
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->verifier()->verify($this->token(['sub' => 'sub-1', 'scope' => 'openid toolset:core.forms']));
+    }
+
     /** @return array<string, array{array<string, mixed>}> */
     public static function invalidClaims(): array
     {

@@ -172,4 +172,42 @@ final class McpScopeToolsetTest extends TestCase
     {
         return new McpPrincipal(self::USER, self::USER, self::TENANT, 'user', $scope, 'jti-toolsets');
     }
+
+    /** @return array<string, array{list<string>, list<string>, list<string>}> */
+    public static function narrowerPairs(): array
+    {
+        return [
+            'neither names any'     => [['tools:call'], [], []],
+            'only one names any'    => [['tools:call'], ['toolset:acme'], ['toolset:acme']],
+            'the same'              => [['toolset:acme'], ['toolset:acme'], ['toolset:acme']],
+            'read wins'             => [['toolset:acme:read'], ['toolset:acme'], ['toolset:acme:read']],
+            'inside a wildcard'     => [['toolset:acme.*'], ['toolset:acme.orders:read'], ['toolset:acme.orders:read']],
+            'a wildcard that reads' => [['toolset:acme.*:read'], ['toolset:acme.orders'], ['toolset:acme.orders:read']],
+            'two wildcards'         => [['toolset:acme.*'], ['toolset:acme.orders.*'], ['toolset:acme.orders.*']],
+            'root is not its areas' => [['toolset:acme'], ['toolset:acme.orders'], [McpScope::NO_TOOLSET]],
+            'a longer name'         => [['toolset:acme.*'], ['toolset:acme-two'], [McpScope::NO_TOOLSET]],
+            'nothing shared'        => [['toolset:acme'], ['toolset:core.forms'], [McpScope::NO_TOOLSET]],
+        ];
+    }
+
+    /**
+     * @param list<string> $a
+     * @param list<string> $b
+     * @param list<string> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('narrowerPairs')]
+    public function testTwoScopesShareOnlyWhatBothReach(array $a, array $b, array $expected): void
+    {
+        self::assertSame($expected, McpScope::narrowerToolsets($a, $b));
+        self::assertSame($expected, McpScope::narrowerToolsets($b, $a));
+    }
+
+    public function testNoToolsetReachesNothing(): void
+    {
+        $none = new McpScope([McpScope::NO_TOOLSET]);
+
+        self::assertFalse($none->allowsToolset('core.forms', true));
+        self::assertFalse($none->allowsToolset(null, true));
+        self::assertFalse($none->reachesInto('acme'));
+    }
 }

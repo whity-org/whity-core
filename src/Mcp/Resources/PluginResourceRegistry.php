@@ -26,15 +26,16 @@ final class PluginResourceRegistry implements HostWiredService
     /** What a read may return, in bytes. */
     public const MAX_BYTES = 1_048_576;
 
-    /** @var array<string, array{uri: string, name: string, description: string, mimeType: string, requiredPermission: string, plugin: string, read: callable}> */
+    /** @var array<string, array{uri: string, name: string, description: string, mimeType: string, requiredPermission: string, plugin: string, toolset: ?string, read: callable}> */
     private array $resources = [];
 
     /**
-     * Register one descriptor. Returns why it was refused, or null.
+     * Register one descriptor. Returns why it was refused, or null. $toolset is
+     * the plugin's root toolset; without one the resource is on no split.
      *
      * @param array<mixed> $descriptor
      */
-    public function register(array $descriptor, string $pluginName): ?string
+    public function register(array $descriptor, string $pluginName, ?string $toolset = null): ?string
     {
         $path = $descriptor['path'] ?? null;
         if (!is_string($path) || preg_match('#^[a-z0-9][a-z0-9._/-]{0,119}$#', $path) !== 1 || str_contains($path, '..') || str_contains($path, '//')) {
@@ -72,19 +73,20 @@ final class PluginResourceRegistry implements HostWiredService
             'mimeType'           => $mimeType,
             'requiredPermission' => $permission,
             'plugin'             => $pluginName,
+            'toolset'            => $toolset,
             'read'               => $read,
         ];
 
         return null;
     }
 
-    /** @return list<array{uri: string, name: string, description: string, mimeType: string, requiredPermission: string, plugin: string, read: callable}> */
+    /** @return list<array{uri: string, name: string, description: string, mimeType: string, requiredPermission: string, plugin: string, toolset: ?string, read: callable}> */
     public function all(): array
     {
         return array_values($this->resources);
     }
 
-    /** @return array{uri: string, name: string, description: string, mimeType: string, requiredPermission: string, plugin: string, read: callable}|null */
+    /** @return array{uri: string, name: string, description: string, mimeType: string, requiredPermission: string, plugin: string, toolset: ?string, read: callable}|null */
     public function find(string $uri): ?array
     {
         return $this->resources[$uri] ?? null;
