@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support;
+
+use PDO;
+use Whity\Core\Tenant\WorkspaceData;
+use Whity\Core\Tenant\WorkspaceExportColumns;
+
+/**
+ * Workspaces with a row in EVERY table (WHIT-1367), so a test can say what an
+ * export or a deletion does to each of them, and to a table added tomorrow.
+ *
+ * Every row of a workspace has the same id, so all of them belong together:
+ * the message is in the chat, the chat in the workspace. Every text column
+ * says whose it is, `W9000001-contacts-note`, and a withheld one says SECRET.
+ * SQLite only: the rows are not real ones, so the checks are off.
+ */
+final class FullWorkspaces
+{
+    /** Ids from here up are free of what the migrations add. */
+    public const FIRST_ID = 9_000_001;
+
+    /** Null on PostgreSQL. */
+    public static function emptyDatabase(): ?PDO
+    {
+        $pdo = SchemaFromMigrations::make();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+            return null;
+        }
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        $pdo->exec('PRAGMA ignore_check_constraints = ON');
+
+        return $pdo;
+    }
+
+    /** @param array<string, array<string, int|string|null>> $values table => column => instead of the filler */
+    public static function fill(PDO $pdo, int $id, array $values = []): void
+    {
+        self::insert($pdo, 'tenants', $id, $values['tenants'] ?? []);
+        self::insert($pdo, 'profiles', $id, $values['profiles'] ?? []);
+        self::insert($pdo, 'profile_emails', $id, ['is_primary' => 1, ...$values['profile_emails'] ?? []]);
+        foreach (WorkspaceData::tables() as $table) {
+            self::insert($pdo, $table, $id, $values[$table] ?? []);
+        }
+    }
+
+    /** What the filler writes in a text column. */
+    public static function mark(int $id, string $table, string $column): string
+    {
+        return "W{$id}-{$table}-{$column}";
+    }
+
+    /** @param array<string, int|string|null> $values */
+    private static function insert(PDO $pdo, string $table, int $id, array $values): void
+    {
+        $withheld = WorkspaceExportColumns::withheld($table);
+        $row = [];
+        $columns = $pdo->query("PRAGMA table_info(\"{$table}\")");
+        foreach ($columns === false ? [] : $columns->fetchAll(PDO::FETCH_ASSOC) as $column) {
+            $name = (string) $column['name'];
+            $type = strtoupper((string) $column['type']);
+            $row[$name] = match (true) {
+                array_key_exists($name, $values) => $values[$name],
+                isset($withheld[$name]) && !str_contains($type, 'INT') => "SECRET{$id}-{$table}-{$name}",
+                str_contains($type, 'INT') || str_contains($type, 'SERIAL') => $id,
+                str_contains($type, 'BOOL') => 0,
+                self::isTime($name, $type) => '2026-01-02 03:04:05',
+                str_contains($type, 'NUMERIC') || str_contains($type, 'DECIMAL') || str_contains($type, 'REAL') => 1,
+                str_contains($name, 'currency') => 'JOD',
+                default => self::mark($id, $table, $name),
+            };
+        }
+        $columns = implode(', ', array_map(static fn (string $c): string => "\"{$c}\"", array_keys($row)));
+        $stmt = $pdo->prepare("INSERT INTO \"{$table}\" ({$columns}) VALUES (" . implode(', ', array_fill(0, count($row), '?')) . ')');
+        $stmt->execute(array_values($row));
+    }
+
+    private static function isTime(string $name, string $type): bool
+    {
+        return str_contains($type, 'TIME') || str_contains($type, 'DATE')
+            || preg_match('/(_at|_on|_until|_since|^date|_date|^day)$/', $name) === 1;
+    }
+}
