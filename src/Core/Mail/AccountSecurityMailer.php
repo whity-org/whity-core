@@ -111,7 +111,7 @@ final class AccountSecurityMailer
             notice: sprintf($w['notice'], $email),
             language: $lang,
             rowsFirst: true,
-        ));
+        ), new EmailOptions(whileClosing: true));
     }
 
     /** Two-step sign-in was turned off for this account. */
@@ -136,7 +136,7 @@ final class AccountSecurityMailer
             calloutLead: $w['off.lead'],
             notice: sprintf($w['notice'], $email),
             language: $lang,
-        ));
+        ), new EmailOptions(whileClosing: true));
     }
 
     private function isNewDevice(int $profileId, ?string $userAgent): bool

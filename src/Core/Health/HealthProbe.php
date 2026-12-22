@@ -190,7 +190,8 @@ final class HealthProbe
 
         // @tenant-guard-ignore: queue health is a property of the DEPLOYMENT, not of any one tenant — a stuck worker starves every tenant's jobs, so this reads the backlog across all of them (as the scheduler tick does). No tenant data is returned: the result is a single timestamp.
         $stmt = $this->pdo->query(
-            "SELECT MIN(available_at) AS oldest FROM jobs WHERE status = 'pending'"
+            // What a closing workspace waits for says nothing about the worker.
+            "SELECT MIN(available_at) AS oldest FROM jobs WHERE status = 'pending' AND " . \Whity\Core\Tenant\WorkspaceLifecycle::open('jobs.tenant_id')
         );
         $oldest = $stmt ? ($stmt->fetch(PDO::FETCH_ASSOC)['oldest'] ?? null) : null;
         if ($oldest === null) {

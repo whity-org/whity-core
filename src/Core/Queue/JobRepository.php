@@ -118,6 +118,8 @@ final class JobRepository
         // Postgres FOR UPDATE SKIP LOCKED gives contention-free parallel claims;
         // SQLite has no such clause but serialises writes, so the plain form is
         // already race-free there.
+        // A workspace that is closing: its rows wait, untouched (WHIT-1368).
+        $open = \Whity\Core\Tenant\WorkspaceLifecycle::openForJob('jobs');
         if ($this->driver() === 'pgsql') {
             // The queue worker claims the next runnable job ACROSS all
             // tenants (system infra); the job's origin tenant is restored per-handler via
@@ -127,6 +129,7 @@ final class JobRepository
                       WHERE id = (
                           SELECT id FROM jobs
                            WHERE status = 'pending' AND queue = :queue AND available_at <= NOW()
+                             AND {$open}
                            ORDER BY priority ASC, available_at ASC, id ASC
                            LIMIT 1 FOR UPDATE SKIP LOCKED
                       )
@@ -140,6 +143,7 @@ final class JobRepository
                       WHERE id = (
                           SELECT id FROM jobs
                            WHERE status = 'pending' AND queue = :queue AND available_at <= NOW()
+                             AND {$open}
                            ORDER BY priority ASC, available_at ASC, id ASC
                            LIMIT 1
                       )

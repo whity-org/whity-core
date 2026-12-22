@@ -367,6 +367,8 @@ final class SsoAuthHandler
             return null;
         }
 
+        \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
+
         return $this->signups->isOpen($tenantId) ? $tenantId : null;
     }
 

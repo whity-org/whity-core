@@ -195,6 +195,14 @@ class AuthHandler
         $this->proofThrottle = $throttle;
     }
 
+    /** Who may still sign in to a workspace that is closing (WHIT-1368). Null: nothing is closing. */
+    private ?\Whity\Core\Tenant\WorkspaceLifecycle $lifecycle = null;
+
+    public function useLifecycle(\Whity\Core\Tenant\WorkspaceLifecycle $lifecycle): void
+    {
+        $this->lifecycle = $lifecycle;
+    }
+
     /** Sends the confirmation link for a new address (WHIT-1246): set at boot once mail is wired. */
     private ?\Whity\Core\Identity\EmailVerificationProvider $emailVerificationProvider = null;
 
@@ -1047,6 +1055,14 @@ class AuthHandler
         // active one; this is the chokepoint that keeps it so.
         if ($confinedTenantId !== null && $confinedTenantId !== $activeTenantId) {
             return Response::error(TenantConfinement::REFUSAL, 403);
+        }
+
+        // WHIT-1368: a workspace that is closing opens for its owners only.
+        // Signing in, refreshing, switching and a device all end up here.
+        if ($this->lifecycle !== null && !$this->lifecycle->admits($activeTenantId, $profileId)) {
+            $told = $this->lifecycle->refusalFor($activeTenantId, $profileId);
+
+            return Response::error($told['message'] ?? 'Invalid credentials', 403, $told['more'] ?? []);
         }
 
         // Resolve role from the active membership (post-cutover: no legacy users row).

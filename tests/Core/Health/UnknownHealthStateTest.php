@@ -172,7 +172,8 @@ final class UnknownHealthStateTest extends TestCase
     private function pdoWithEverything(): PDO
     {
         $pdo = $this->pdoWithSamples();
-        $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, status TEXT, available_at TEXT)');
+        $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL DEFAULT 1, status TEXT, available_at TEXT)');
+        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, lifecycle TEXT NOT NULL DEFAULT 'active')");
         $pdo->exec('CREATE TABLE scheduled_jobs (id INTEGER PRIMARY KEY, enabled INTEGER, last_run_at TEXT)');
         $pdo->exec('CREATE TABLE app_settings (setting_key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)');
 
