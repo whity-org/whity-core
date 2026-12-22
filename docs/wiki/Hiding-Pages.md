@@ -24,6 +24,9 @@ Use either of these, or both. A page hidden by either one is hidden.
   It applies without a restart; the web server's route guard sees it within 30
   seconds.
 
+A product can also list ids under `hide` in its [product file](Product-File.md).
+That list applies until an administrator saves the setting.
+
 The value is a list of ids separated by commas:
 
 | To hide | Write | Example |

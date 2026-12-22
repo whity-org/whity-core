@@ -47,6 +47,7 @@ Welcome to the Whity Core documentation.
 - **[Document Render Service](Document-Render-Service.md)** — Operating the optional `whity_render` PDF tier: the published `ghcr.io/<repo>/render` image, why its tag must match the app's, the memory a render actually costs, and the settings that bound it.
 - **[Compatibility for products built on Whity](Downstream-Compatibility.md)** — What stays the same across minor releases (route manifest, nav ids, the #2386 variables and settings, theming keys), how removals are announced, and what can be themed today.
 - **[Same-origin setup](Same-Origin-Setup.md)** — Whity and another app on one origin behind Caddy: paths, cookies, CSRF, SSO, client IP and the service worker (#2386).
+- **[Product file](Product-File.md)** — one `product.json` that sets a product's name, theme, home page, hidden menu items and default settings, without ever overwriting an administrator (WHIT-1723).
 - **[Stable routes and ids](Stable-Routes-And-Ids.md)** — The route manifest at `/web-build/routes.json` and the nav and settings ids that stay the same across minor releases (#2386).
 - **[Hiding pages](Hiding-Pages.md)** — Remove menu items and Settings pages from an installation by id (`navigation.hidden_ids`, `WHITY_HIDDEN_NAV_IDS`); their routes answer 404 (#2386).
 - **[Home page and back link](Home-Page-And-Back-Link.md)** — Where people land after signing in (`navigation.home_path`, `WHITY_HOME_PATH`) and an optional link back to the product Whity runs beside (#2386).

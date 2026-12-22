@@ -63,6 +63,13 @@ The setting keys below, with the values they accept, are stable:
 - `app.installable`;
 - the theming keys under [What you can theme](#what-you-can-theme).
 
+### The product file
+
+`product.json` and the fields in [Product file](Product-File.md): `name`,
+`home`, `hide`, `theme` and `settings`, and `WHITY_PRODUCT_FILE`, which names
+another path. Its values are defaults: a saved setting and an environment
+variable both win.
+
 ### Headers and responses
 
 - `X-Whity-Client-Ip`, and `X-Whity-Client-Ip-Signature` in its `v1=` format:
