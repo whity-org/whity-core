@@ -121,7 +121,7 @@ final class JobRepository
         // A workspace that is closing: its rows wait, untouched (WHIT-1368).
         $open = \Whity\Core\Tenant\WorkspaceLifecycle::openForJob('jobs');
         if ($this->driver() === 'pgsql') {
-            // The queue worker claims the next runnable job ACROSS all
+            // @tenant-guard-ignore: the queue worker claims the next runnable job ACROSS all
             // tenants (system infra); the job's origin tenant is restored per-handler via
             // TenantContext before user code runs.
             $sql = "UPDATE jobs
