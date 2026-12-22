@@ -56,6 +56,7 @@ import { Input } from '@/components/ui/input';
 import { LocalizedNameField } from '@/components/localized-name-field';
 import { IconBuildingCommunity } from '@tabler/icons-react';
 import { AddonPacksPanel } from './addon-packs-panel';
+import { HANDLE_PATTERN, normalizeHandle, useHandleProblem } from '@/lib/workspaces/handle';
 import { type BilingualLanguage, cleanLocalizedText, localizedText, type LocalizedText, sameLocalizedText } from '@whity/ui/localized-text';
 
 export type Tenant = components['schemas']['Tenant'];
@@ -86,53 +87,6 @@ interface EntitlementOverride {
 
 /** The reserved tenant whose holders administer the platform. */
 const SYSTEM_TENANT_ID = 0;
-
-/**
- * The @handle's shape (design section 36, HD.1): a–z, 0–9 and single dashes,
- * 3 to 30 characters, starting with a letter. The server checks it again, with
- * the reserved words, availability and the 30-day rule.
- */
-const HANDLE_PATTERN = /^[a-z](?:[a-z0-9]|-(?=[a-z0-9])){2,29}$/;
-
-/** What a person typed, as a handle: trimmed, lower case, without a leading @. */
-function normalizeHandle(typed: string): string {
-  return typed.trim().toLowerCase().replace(/^@+/, '');
-}
-
-/** The server's `handle_*` refusal codes in plain words (section 36, HD.2). */
-function handleProblem(code: string, t: (key: string, fallback: string) => string): string | null {
-  switch (code) {
-    case 'handle_too_short':
-      return t('tenants.record.handle.tooShort', 'A handle needs at least 3 characters.');
-    case 'handle_too_long':
-      return t('tenants.record.handle.tooLong', 'A handle can have at most 30 characters.');
-    case 'handle_characters':
-      return t('tenants.record.handle.characters', 'Use only Latin letters (a to z), numbers and dashes.');
-    case 'handle_start':
-      return t('tenants.record.handle.start', 'Start the handle with a letter.');
-    case 'handle_end':
-      return t('tenants.record.handle.end', 'End the handle with a letter or a number.');
-    case 'handle_double_dash':
-      return t('tenants.record.handle.doubleDash', 'Use one dash at a time.');
-    case 'handle_generated':
-      return t('tenants.record.handle.generated', 'Handles that start with "ws-" are made by {product}. Try another.');
-    case 'handle_reserved':
-      return t('tenants.record.handle.reserved', "That handle is kept for Whity's own pages. Try another.");
-    case 'handle_taken':
-      return t('tenants.record.handle.taken', 'Another workspace already uses that handle.');
-    case 'handle_held':
-      return t(
-        'tenants.record.handle.held',
-        'Another workspace used that handle until recently. It becomes free after 90 days.'
-      );
-    case 'handle_too_soon':
-      return t('tenants.record.handle.tooSoon', 'You can change the handle once every 30 days.');
-    case 'handle_owner_only':
-      return t('tenants.record.handle.ownerOnly', "Only an owner can change the workspace's handle.");
-    default:
-      return null;
-  }
-}
 
 /** The em dash a stated value shows when the record carries none. */
 const EMPTY_VALUE = '—';
@@ -231,6 +185,7 @@ export function TenantRecordScreen({
 }: TenantRecordScreenProps) {
   const t = useTranslation('admin');
   const currentLanguage = useLanguageCode();
+  const handleProblem = useHandleProblem();
 
   const loaded = useRecordResource<Tenant | 'not-found'>(
     async () => {
@@ -398,7 +353,7 @@ export function TenantRecordScreen({
         errorBody !== null && typeof errorBody === 'object' && 'details' in errorBody
           ? String(((errorBody as { details?: { code?: unknown } }).details?.code ?? ''))
           : '';
-      const problem = handleProblem(code, t);
+      const problem = handleProblem(code);
       if (problem !== null) {
         setSlugError(problem);
         return;

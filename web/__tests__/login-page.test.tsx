@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import LoginPage from '@/app/login/page';
 import { AuthProvider } from '@/lib/auth-context';
+import { forgetLeftWorkspace, rememberLeftWorkspace } from '@/lib/workspaces/left-workspace';
 import { ToastProvider } from '@/lib/toast-context';
 import { ToastContainer } from '@/components/ui/toast-container';
 
@@ -91,6 +92,17 @@ describe('LoginPage - 2FA Flow', () => {
     // (POST /api/v1/auth/refresh) doesn't consume a Once-mock intended for the
     // login endpoint.
     (global.fetch as jest.Mock).mockResolvedValue({ ok: false, status: 401 });
+  });
+
+  test('says which workspace the person just left (WHIT-1366)', async () => {
+    rememberLeftWorkspace('Orbit');
+    const page = render(<ToastProvider><AuthProvider><LoginPage /></AuthProvider></ToastProvider>);
+    expect(await screen.findByTestId('login-left-workspace')).toHaveTextContent('You left Orbit.');
+    page.unmount();
+    forgetLeftWorkspace();
+    render(<ToastProvider><AuthProvider><LoginPage /></AuthProvider></ToastProvider>);
+    await screen.findByLabelText(/email/i);
+    expect(screen.queryByTestId('login-left-workspace')).toBeNull();
   });
 
   // Test 1: 202 response triggers 2FA input

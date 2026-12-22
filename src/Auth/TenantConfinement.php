@@ -41,6 +41,7 @@ final class TenantConfinement
         '#^/api(?:/v1)?/me/emails(?:/|$)#',
         '#^/api(?:/v1)?/me/identities(?:/|$)#',
         '#^/api(?:/v1)?/me/ownership-offers(?:/|$)#',
+        '#^/api(?:/v1)?/me/workspaces(?:/|$)#',
         '#^/api(?:/v1)?/me/sessions(?:/|$)#',
         '#^/api(?:/v1)?/me/logout-others$#',
         '#^/api(?:/v1)?/devices(?:/|$)#',
