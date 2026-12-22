@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\PasswordSignIn;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\PasswordPolicy;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimits;
@@ -172,7 +173,7 @@ final class InvitationAcceptHandler
         try {
             $result = $this->service->acceptAsPerson((int) ($params['id'] ?? 0), $profileId);
         } catch (\Throwable $e) {
-            error_log('[invitations] accept failed: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[invitations] accept failed', $e);
 
             return Response::error('Failed to accept the invitation', 500);
         }

@@ -10,6 +10,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\ProfileProvisioner;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\PasswordPolicy;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\i18n\LocalizedText;
@@ -603,7 +604,7 @@ class TenantsApiHandler
             // The audit row belongs to that workspace, not to the active one.
             return $this->applyUpdate($tenantId, $changes, $profileId, false, ['tenant_id' => $tenantId]);
         } catch (\Exception $e) {
-            error_log('[TenantsApiHandler] owner update failed: ' . $e->getMessage());
+            ScrubbedErrorLog::failure('[TenantsApiHandler] owner update failed', $e);
             return Response::error('Failed to update the workspace', 500);
         }
     }
