@@ -464,6 +464,8 @@ final class CorePermissions
     public const MESSAGES_READ = 'messages:read';
     public const MESSAGES_REPLY = 'messages:reply';
     public const MESSAGES_MANAGE = 'messages:manage';
+    // Reported messages of private people, and nothing else of their chats (WHIT-1744).
+    public const CHAT_MODERATE = 'chat:moderate';
     // CONVENING (migrations 130/131). Deliberative BODIES that meet, minute a
     // numbered decision, and — where the agenda item carried a document — drive
     // that document's existing approval route with the decision.
@@ -786,6 +788,7 @@ final class CorePermissions
             self::MESSAGES_READ,
             self::MESSAGES_REPLY,
             self::MESSAGES_MANAGE,
+            self::CHAT_MODERATE,
             self::CONVENING_READ,
             self::CONVENING_MANAGE,
             self::CONVENING_DECIDE,

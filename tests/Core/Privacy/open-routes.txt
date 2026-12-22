@@ -389,8 +389,10 @@ GET /odata/v1/
 GET /odata/v1/$metadata
 GET /odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}
 GET /odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}/$count
-# The list is the check (WHIT-1742): only groups of a list the caller is on, and of the others there
-# their managers' names and those who wrote. The settings ask for settings:write.
+# The list is the check (WHIT-1742, WHIT-1743): only chats with people of a list the caller is on. Of
+# the others there: the staff who take private messages, the managers, and those who wrote in the group.
+# The preferences are for staff; the settings ask for settings:write. Of their reports a private person
+# reads whether they were handled (WHIT-1744); the others are for the managers and chat:moderate.
 GET /api/me/private-chats
 POST /api/me/private-chats
 GET /api/me/private-chats/{id:\d+}
@@ -399,6 +401,36 @@ GET /api/me/private-chats/{id:\d+}/messages
 POST /api/me/private-chats/{id:\d+}/messages
 GET /api/me/private-chats/{id:\d+}/people
 POST /api/me/private-chats/{id:\d+}/read
+GET /api/me/private-chats/contacts
+GET /api/me/private-chats/contacts/{id:\d+}
+GET /api/me/private-chats/preferences
+PATCH /api/me/private-chats/preferences
+GET /api/me/private-chats/direct
+POST /api/me/private-chats/direct
+GET /api/me/private-chats/direct/{id:\d+}
+GET /api/me/private-chats/direct/{id:\d+}/messages
+POST /api/me/private-chats/direct/{id:\d+}/messages
+POST /api/me/private-chats/direct/{id:\d+}/read
+POST /api/me/private-chats/{id:\d+}/files
+GET /api/me/private-chats/{id:\d+}/files/{file:\d+}
+PATCH /api/me/private-chats/{id:\d+}/messages/{message:\d+}
+DELETE /api/me/private-chats/{id:\d+}/messages/{message:\d+}
+POST /api/me/private-chats/{id:\d+}/messages/{message:\d+}/report
+POST /api/me/private-chats/direct/{id:\d+}/files
+GET /api/me/private-chats/direct/{id:\d+}/files/{file:\d+}
+PATCH /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}
+DELETE /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}
+POST /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report
+POST /api/me/private-chats/{id:\d+}/stopped
+DELETE /api/me/private-chats/{id:\d+}/stopped/{person:\d+}
+PUT /api/me/private-chats/direct/{id:\d+}/closed
+DELETE /api/me/private-chats/direct/{id:\d+}/closed
+GET /api/me/private-chats/reports
+GET /api/me/private-chats/reports/to-decide
+GET /api/me/private-chats/reports/{id:\d+}
+GET /api/me/private-chats/reports/{id:\d+}/files/{file:\d+}
+POST /api/me/private-chats/reports/{id:\d+}/decide
+POST /api/me/private-chats/reports/{id:\d+}/open-again
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 

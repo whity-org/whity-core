@@ -328,6 +328,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1744: earlier words of private chats older than 30 days, once a day.
+        if ($now->format('H:i') === '02:50') {
+            $this->queue->dispatch(\Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'private-chat-kept-words-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1440 (AP.17): external-calendar failures older than a week
         // are deleted once a day, so that log never grows.
         if ($now->format('H:i') === '03:20') {

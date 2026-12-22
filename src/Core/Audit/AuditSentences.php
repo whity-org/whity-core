@@ -179,6 +179,13 @@ final class AuditSentences
      *   audit.sentence.plugin_upload = {actor} uploaded a plugin
      *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
      *   audit.sentence.private_chat_group_created = {actor} made a group from a list
+     *   audit.sentence.private_chat_closed = {actor} closed a chat with a private person
+     *   audit.sentence.private_chat_message_removed = {actor} removed a message from a group with private people
+     *   audit.sentence.private_chat_opened_again = {actor} opened a closed chat with a private person again
+     *   audit.sentence.private_chat_person_may_write = {actor} let a person write in a group again
+     *   audit.sentence.private_chat_person_stopped = {actor} stopped a person writing in a group
+     *   audit.sentence.private_chat_report_decided = {actor} decided a report about a private chat
+     *   audit.sentence.private_chat_reported = A message in a private chat was reported
      *   audit.sentence.private_chat_settings_changed = {actor} changed the workspace's private chats
      *   audit.sentence.profile_email_added = {actor} added an email address
      *   audit.sentence.profile_email_primary_set = {actor} changed their main email address
@@ -298,6 +305,13 @@ final class AuditSentences
         // WHIT-1742: chats with private people. Never the words.
         'private_chat.group_changed' => '{actor} changed a group with private people',
         'private_chat.group_created' => '{actor} made a group from a list',
+        'private_chat.closed' => '{actor} closed a chat with a private person',
+        'private_chat.message_removed' => '{actor} removed a message from a group with private people',
+        'private_chat.opened_again' => '{actor} opened a closed chat with a private person again',
+        'private_chat.person_may_write' => '{actor} let a person write in a group again',
+        'private_chat.person_stopped' => '{actor} stopped a person writing in a group',
+        'private_chat.report_decided' => '{actor} decided a report about a private chat',
+        'private_chat.reported' => 'A message in a private chat was reported',
         'private_chat.settings_changed' => '{actor} changed the workspace\'s private chats',
         // WHIT-1443 (AP.21): every read and change of a visit record.
         'calendar.visit.viewed' => '{actor} opened a visit record',

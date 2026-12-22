@@ -245,6 +245,8 @@ function WaitingForMe() {
           ? t('inbox.source.proposals', 'Agents asking you')
           : source.key === 'chat_held_lines'
             ? t('inbox.source.heldLines', 'Agents waiting in chats')
+            : source.key === 'private_chat_reports'
+              ? t('inbox.source.privateReports', 'Reported messages')
             : source.key === 'proposals'
               ? t('inbox.source.customerProposals', 'Proposals')
               : source.key === 'crm'

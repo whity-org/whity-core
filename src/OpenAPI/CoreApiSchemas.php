@@ -197,6 +197,7 @@ final class CoreApiSchemas
             SharedCalendarApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             RemoteApiSchemas::routes(),
+            self::privateChatSafetyRoutes(),
             GoalsApiSchemas::routes(),
             WebhooksApiSchemas::routes(),
             ConnectorsApiSchemas::routes(),
@@ -9000,11 +9001,13 @@ final class CoreApiSchemas
                 'settings' => self::object(['everyone_writes' => self::bool(), 'reply_privately' => self::bool(), 'show_names' => self::bool(), 'files' => self::bool()], ['everyone_writes', 'reply_privately', 'show_names', 'files']),
                 'paused_until' => self::str(true),
                 'ends_on' => self::str(true),
+                'stopped_until' => ['type' => 'string', 'nullable' => true, 'description' => 'When the caller may write again, if the managers stopped them for a time'],
+                'stopped' => ['type' => 'array', 'description' => 'For managers: who may not write now', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str(), 'until' => self::str(true)], ['profile_id', 'name', 'until'])],
                 'locked' => ['type' => 'array', 'items' => self::str(), 'description' => 'For managers: the settings the workspace has fixed to off'],
                 'without_account' => ['type' => 'integer', 'description' => 'For managers: how many on the list have no account yet'],
                 'changed_by' => self::str(true),
                 'changed_at' => self::str(true),
-            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on']),
+            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on', 'stopped_until']),
             'PrivateChatMessage' => self::object([
                 'id' => self::int(),
                 'kind' => ['type' => 'string', 'enum' => ['message', 'event']],
@@ -9016,10 +9019,17 @@ final class CoreApiSchemas
                     'role' => ['type' => 'string', 'enum' => ['manager', 'helper', 'person']],
                 ]],
                 'mine' => self::bool(),
+                'can_edit' => self::bool() + ['description' => 'Your own message, sent less than 2 days ago'],
+                'can_delete' => self::bool(),
+                'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatFile')],
+                'edited_at' => self::str(true),
+                'removed' => ['type' => 'string', 'nullable' => true, 'enum' => ['author', 'managers', 'moderators'], 'description' => 'Who took it away: its words and files are gone'],
                 'created_at' => self::str(),
                 'seen_by' => ['type' => 'integer', 'description' => 'For the staff of the list: how many private people have read it'],
-            ], ['id', 'kind', 'event', 'body', 'author', 'mine', 'created_at']),
-            'PrivateChatSettings' => self::object(self::privateChatSettings(), array_keys(self::privateChatSettings())),
+            ], ['id', 'kind', 'event', 'body', 'author', 'mine', 'can_edit', 'can_delete', 'files', 'edited_at', 'removed', 'created_at']),
+            'PrivateChatSettings' => self::object(self::privateChatSettings() + [
+                'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
+            ], [...array_keys(self::privateChatSettings()), 'moderators']),
             'PrivateChatSettingsRequest' => self::object(self::privateChatSettings(), []),
             'PrivateChatListResponse' => self::dataEnvelope(self::object([
                 'on' => self::bool(),
@@ -9036,6 +9046,85 @@ final class CoreApiSchemas
             'PrivateChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatMessage')]),
             'PrivateChatMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatMessage')),
             'PrivateChatSettingsResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatSettings')),
+            // Files, reports and closed chats (WHIT-1744).
+            'PrivateChatFile' => self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['image', 'video', 'file', 'voice']],
+                'content_type' => self::str(),
+                'byte_size' => self::int(),
+                'filename' => self::str(true),
+            ], ['id', 'kind', 'content_type', 'byte_size', 'filename']),
+            'PrivateChatFileResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatFile')),
+            'PrivateChatEditRequest' => self::object(['body' => self::str()], ['body']),
+            'PrivateChatStopRequest' => self::object(['profile_id' => self::int(), 'for' => ['type' => 'string', 'enum' => ['day', 'week', 'undone']]], ['profile_id', 'for']),
+            'PrivateChatReportRequest' => self::object(['reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS], 'note' => self::str()], ['reason']),
+            'PrivateChatDecideRequest' => self::object([
+                'actions' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::ACTIONS], 'description' => 'Empty dismisses the report. stop is for groups, close for one to one'],
+                'stop_for' => ['type' => 'string', 'enum' => ['day', 'week', 'undone'], 'description' => 'With stop'],
+            ], ['actions']),
+            'PrivateChatReport' => self::object(self::privateChatReport(), array_keys(self::privateChatReport())),
+            'PrivateChatReportDetail' => self::object(self::privateChatReport() + [
+                'messages' => ['type' => 'array', 'description' => 'The message and up to five before it, as they were. The message is there once for every wording it had in the last 30 days, in order. Empty once decided', 'items' => self::object([
+                    'message_id' => self::int(),
+                    'author' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
+                    'body' => self::str(),
+                    'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatFile')],
+                    'sent_at' => self::str(),
+                    'was' => ['type' => 'string', 'nullable' => true, 'enum' => ['changed', 'taken_back', 'removed'], 'description' => 'An earlier wording of the reported message: before its author changed it, before they took it back, or before somebody else removed it. Null for words that still stood'],
+                    'until' => self::str(true) + ['description' => 'When that happened'],
+                ], ['message_id', 'author', 'body', 'files', 'sent_at', 'was', 'until'])],
+            ], [...array_keys(self::privateChatReport()), 'messages']),
+            'PrivateChatReportResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatReportDetail')),
+            'PrivateChatReportsResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatReport')]),
+            'PrivateChatMyReportsResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'id' => self::int(), 'chat_id' => self::int(), 'message_id' => self::int(), 'reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS], 'handled' => self::bool(), 'created_at' => self::str(),
+            ], ['id', 'chat_id', 'message_id', 'reason', 'handled', 'created_at'])]),
+            // One to one (WHIT-1743).
+            'PrivateDirect' => self::object(self::privateDirect(), array_keys(self::privateDirect())),
+            'PrivateDirectDetail' => self::object(self::privateDirect() + [
+                'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName'), 'description' => 'The open lists that join the two'],
+                'staff' => ['type' => 'object', 'nullable' => true, 'description' => 'For a private person: what the member of staff says about answering', 'properties' => self::privateStaffState()],
+            ], [...array_keys(self::privateDirect()), 'lists', 'staff']),
+            'PrivateDirectMessage' => self::object([
+                'id' => self::int(),
+                'body' => self::str(),
+                'author' => self::object([
+                    'profile_id' => ['type' => 'integer', 'nullable' => true],
+                    'name' => self::str(),
+                    'role' => ['type' => 'string', 'enum' => ['staff', 'person']],
+                ], ['profile_id', 'name', 'role']),
+                'mine' => self::bool(),
+                'can_edit' => self::bool() + ['description' => 'Your own message, sent less than 2 days ago'],
+                'can_delete' => self::bool(),
+                'files' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatFile')],
+                'edited_at' => self::str(true),
+                'removed' => ['type' => 'string', 'nullable' => true, 'enum' => ['author', 'managers', 'moderators'], 'description' => 'Who took it away: its words and files are gone'],
+                'quote' => ['type' => 'object', 'nullable' => true, 'description' => 'The announcement it answers', 'properties' => ['id' => self::int(), 'chat_id' => self::int(), 'body' => self::str()]],
+                'created_at' => self::str(),
+            ], ['id', 'body', 'author', 'mine', 'can_edit', 'can_delete', 'files', 'edited_at', 'removed', 'quote', 'created_at']),
+            'PrivateChatPreferences' => self::object(self::privateStaffChoices() + ['allowed' => ['type' => 'boolean', 'description' => 'Whether the workspace allows private messages']], [...array_keys(self::privateStaffChoices()), 'allowed']),
+            'PrivateChatPreferencesRequest' => self::object(self::privateStaffChoices(), []),
+            'PrivateChatContactsResponse' => self::dataEnvelope(self::object([
+                'staff' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'name' => self::str(),
+                    'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName')],
+                ] + self::privateStaffState(), ['profile_id', 'name', 'lists', 'takes_messages', 'note', 'usual'])],
+                'lists' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => SchemaBuilder::ref('PrivateChatName'), 'people' => self::int()], ['id', 'name', 'people'])],
+            ], ['staff', 'lists'])),
+            'PrivateChatContactPeopleResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])]),
+            'PrivateChatPreferencesResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatPreferences')),
+            'PrivateDirectListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateDirect')]),
+            'PrivateDirectResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateDirectDetail')),
+            'PrivateDirectMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateDirectMessage')]),
+            'PrivateDirectMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateDirectMessage')),
+            'PrivateDirectOpenRequest' => self::object(['with' => ['type' => 'integer', 'description' => 'The other person\'s profile id']], ['with']),
+            'PrivateDirectPostRequest' => self::object([
+                'body' => self::str(),
+                'client_id' => self::str(),
+                'quote_message_id' => ['type' => 'integer', 'description' => 'Reply privately: the announcement this answers'],
+                'files' => ['type' => 'array', 'items' => self::int(), 'description' => 'Files uploaded to this chat. The words can then be empty'],
+            ], ['body']),
             'PrivateChatMakeRequest' => self::object(['type' => self::str(), 'id' => self::str()], ['type', 'id']),
             'PrivateChatChangeRequest' => self::object([
                 'everyone_writes' => self::bool(),
@@ -17540,6 +17629,157 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/private-chats/contacts',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whom the caller may write to one to one: their staff, and the lists they look after',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Staff and lists', 'PrivateChatContactsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/contacts/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The people on one list the caller looks after',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatContactPeopleResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/preferences',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What a member of staff chose for private messages to them',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their choices', 'PrivateChatPreferencesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/preferences',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take private messages or not, a sentence, and when they usually answer',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatPreferencesRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Their choices', 'PrivateChatPreferencesResponse'),
+                        422 => self::errorResponse('Not a choice, or hours that are not complete'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The caller\'s one to one chats with private people or their staff',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their chats', 'PrivateDirectListResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Open the chat with somebody on a list with the caller',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateDirectOpenRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The new chat', 'PrivateChatMadeResponse'),
+                        200 => self::jsonResponse('The chat they already had', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('Who it is with is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One chat: who with, the lists that join them, and why the caller can\'t write if so',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Its messages',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('after', 'integer', 'Only messages after this id'), self::queryParam('before', 'integer', 'Only messages before this id')],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages', 'PrivateDirectMessagesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in it, or reply privately to an announcement',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateDirectPostRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The message', 'PrivateDirectMessageResponse'),
+                        409 => self::errorResponse('This message can\'t be replied to privately'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/read',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Mark it read up to a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationReadRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse'),
+                        422 => self::errorResponse('message_id is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/private-chats/settings',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -25940,6 +26180,321 @@ final class CoreApiSchemas
         ];
     }
 
+    /**
+     * Files, taking back, stopping, closing and reports in private chats (WHIT-1744).
+     *
+     * @return list<array{method: string, path: string, requiredRole: string|null, requiredPermission: string|null, schema: array<string, mixed>}>
+     */
+    private static function privateChatSafetyRoutes(): array
+    {
+        $notFound = [404 => self::errorResponse('Not found, or not yours to see')];
+
+        return [
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/files',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Upload a file, to send with your next message there',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        201 => self::jsonResponse('The file, not sent yet', 'PrivateChatFileResponse'),
+                        422 => self::errorResponse('Empty, too large or not a type taken here'),
+                        429 => self::errorResponse('Too many files in an hour'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/files/{file:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read a file sent in the group',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => ['description' => 'The bytes of the file, with its type'],
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change the words of your own message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatEditRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The message', 'PrivateChatMessageResponse'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take a message back for everyone: your own within 2 days, or any as a manager',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('It is gone', 'PrivateChatMadeResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatReportRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The report', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('No reason, or the message is your own'),
+                        429 => self::errorResponse('Too many reports are waiting'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/files',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Upload a file, to send with your next message there',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        201 => self::jsonResponse('The file, not sent yet', 'PrivateChatFileResponse'),
+                        422 => self::errorResponse('Empty, too large or not a type taken here'),
+                        429 => self::errorResponse('Too many files in an hour'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/files/{file:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read a file sent in the chat',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => ['description' => 'The bytes of the file, with its type'],
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change the words of your own message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatEditRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The message', 'PrivateDirectMessageResponse'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take a message back for everyone, within 2 days',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('It is gone', 'PrivateChatMadeResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatReportRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The report', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('No reason, or the message is your own'),
+                        429 => self::errorResponse('Too many reports are waiting'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/stopped',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: stop somebody writing in the group',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatStopRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                        409 => self::errorResponse('A manager can\'t be stopped'),
+                        422 => self::errorResponse('Who, or for how long, is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/{id:\d+}/stopped/{person:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: let them write again',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/closed',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Staff: close this chat with this person',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/closed',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Staff: open the chat you closed again',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What the caller reported, and whether it was handled',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their reports', 'PrivateChatMyReportsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports/to-decide',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The reports the caller decides, newest first',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('decided', 'integer', '1 answers the decided ones too')],
+                    'responses' => [
+                        200 => self::jsonResponse('The reports', 'PrivateChatReportsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One report with the copy it keeps while it is open',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/files/{file:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Read a file on a message the report keeps',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => ['description' => 'The bytes of the file, with its type'],
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/decide',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Decide a report: remove the message, stop the person, close the chat, or dismiss it',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatDecideRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                        409 => self::errorResponse('It has been decided'),
+                        422 => self::errorResponse('Not something that can be done here'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/open-again',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Open the one to one chat again that this report closed. It shows nothing of the chat',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                        409 => self::errorResponse('It closed no chat, or the chat is open'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+        ];
+    }
+
     /** @return array<string, mixed> what both the list and one group say */
     private static function privateChat(): array
     {
@@ -25949,7 +26504,7 @@ final class CoreApiSchemas
             'name' => SchemaBuilder::ref('PrivateChatName'),
             'my_role' => ['type' => 'string', 'nullable' => true, 'enum' => ['manager', 'helper', 'person']],
             'can_write' => self::bool(),
-            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'managers_only', 'paused']],
+            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'managers_only', 'paused', 'stopped']],
             'unread' => self::int(),
             'last_message_at' => self::str(),
         ];
@@ -25965,6 +26520,73 @@ final class CoreApiSchemas
             'may_reply_privately' => self::bool(),
             'may_show_names' => self::bool(),
             'may_send_files' => self::bool(),
+            'private_messages' => self::bool(),
+            'file_max_mb' => ['type' => 'integer', 'description' => 'The largest file a private person sends, from 1 to 10'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateChatReport(): array
+    {
+        return [
+            'id' => self::int(),
+            'chat_id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['group', 'direct']],
+            'group' => ['type' => 'object', 'nullable' => true, 'properties' => ['en' => self::str(), 'ar' => self::str(true)]],
+            'message_id' => self::int(),
+            'about' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
+            'reported_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
+            'reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS],
+            'note' => self::str(true),
+            'outcome' => ['type' => 'array', 'nullable' => true, 'items' => ['type' => 'string', 'enum' => ['dismissed', 'remove', 'stop', 'close']]],
+            'can_open_again' => ['type' => 'boolean', 'description' => 'It closed a one to one chat, which is closed still'],
+            'decided_by' => self::str(true),
+            'decided_at' => self::str(true),
+            'created_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateDirect(): array
+    {
+        return [
+            'id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['direct']],
+            'with' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
+            'my_role' => ['type' => 'string', 'enum' => ['staff', 'person']],
+            'can_write' => self::bool(),
+            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'closed', 'off_here', 'not_taking']],
+            'closed_as' => ['type' => 'string', 'nullable' => true, 'enum' => ['staff', 'moderators'], 'description' => 'Who closed it. Closed after a report (moderators), it stays closed'],
+            'unread' => self::int(),
+            'last_message_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> what a private person is told about a member of staff */
+    private static function privateStaffState(): array
+    {
+        return [
+            'takes_messages' => self::bool(),
+            'note' => self::str(true),
+            'usual' => ['type' => 'object', 'nullable' => true, 'description' => 'When they usually answer, in the workspace\'s time zone', 'properties' => [
+                'days' => ['type' => 'array', 'items' => self::int(), 'description' => '0 is Sunday'],
+                'from' => self::str(),
+                'to' => self::str(),
+                'now' => self::bool(),
+                'next' => ['type' => 'string', 'description' => 'When the hours begin next, in UTC'],
+            ]],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateStaffChoices(): array
+    {
+        return [
+            'takes_messages' => self::bool(),
+            'note' => self::str(true),
+            'usual_days' => ['type' => 'array', 'nullable' => true, 'items' => self::int(), 'description' => '0 is Sunday'],
+            'usual_from' => self::str(true),
+            'usual_to' => self::str(true),
         ];
     }
 }
