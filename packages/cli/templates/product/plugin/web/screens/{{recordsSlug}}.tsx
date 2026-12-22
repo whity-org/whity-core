@@ -23,6 +23,7 @@ const words = {
   status: { en: 'Status', ar: 'الحالة' },
   open: { en: 'Open', ar: 'مفتوح' },
   done: { en: 'Done', ar: 'مكتمل' },
+  actions: { en: 'Actions', ar: 'إجراءات' },
   finish: { en: 'Mark done', ar: 'إكمال' },
   reopen: { en: 'Open again', ar: 'إعادة الفتح' },
   save: { en: 'Save', ar: 'حفظ' },
@@ -96,6 +97,7 @@ export function {{Records}}Screen({ feature }: WebExtensionScreenProps) {
         isLoading={rows === null}
         getRowId={(row) => String(row.id)}
         emptyState={{ title: text(words.empty) }}
+        rowActionsLabel={text(words.actions)}
         rowActions={
           canManage
             ? (row) => (
