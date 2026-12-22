@@ -96,6 +96,7 @@ function serve(mine: { workspaces?: unknown[]; offers?: unknown[]; invitations?:
   mockGet.mockImplementation((path: string) => {
     if (path === '/api/v1/me/workspaces') return Promise.resolve(ok({ workspaces: [], offers: [], invitations: [], ...mine }));
     if (path === '/api/v1/me/workspaces/{workspaceId}') return Promise.resolve(one === null ? refused(404, 'not_found') : ok(one));
+    if (path.endsWith('/export')) return Promise.resolve(ok({ export: null, next_allowed_at: null }));
     if (path.endsWith('/owners')) return Promise.resolve(ok({ owners: [], offers: [], candidates: [], is_owner: true }));
     throw new Error(`unexpected ${path}`);
   });
@@ -291,6 +292,76 @@ describe('leaving', () => {
     render(<MyWorkspacesPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'More for Orbit' }));
     expect(await screen.findByRole('menuitem', { name: 'Leave' })).toBeInTheDocument();
+  });
+});
+
+describe('download everything', () => {
+  const exportPath = '/api/v1/me/workspaces/{workspaceId}/export';
+  const copy = {
+    id: 5,
+    status: 'ready',
+    failure: null,
+    requested_by: { profile_id: 1, name: 'Sara' },
+    requested_at: '2026-12-22T10:00:00Z',
+    finished_at: '2026-12-22T10:05:00Z',
+    expires_at: '2026-12-29T10:05:00Z',
+    downloaded_at: null,
+    byte_size: 2_147_483_648,
+    record_count: 2310,
+    file_count: 412,
+    missing_files: 0,
+    missing_plugins: [],
+  };
+
+  function having(newest: unknown, next: string | null = null, one: unknown = northwind) {
+    serve({}, one);
+    const rest = mockGet.getMockImplementation()!;
+    mockGet.mockImplementation((path: string) =>
+      path === exportPath ? Promise.resolve(ok({ export: newest, next_allowed_at: next })) : rest(path),
+    );
+  }
+
+  it('asks who it is, then says the copy is being made', async () => {
+    having(null);
+    mockPost.mockResolvedValueOnce(ok({ method: 'totp', email_hint: null }));
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Make a copy' }));
+    expect(await screen.findByText('Confirm it’s you')).toBeInTheDocument();
+    expect(mockPost).toHaveBeenCalledWith(`${exportPath}/identity-check`, { params: { path: { workspaceId: 7 } } });
+
+    mockPost.mockResolvedValueOnce(ok({ export: { ...copy, status: 'waiting' }, next_allowed_at: null }));
+    await userEvent.type(screen.getAllByRole('textbox').at(-1)!, '246810');
+    const send = screen.queryByRole('button', { name: /confirm/i });
+    if (send) await userEvent.click(send);
+    expect(await screen.findByTestId('export-making')).toBeInTheDocument();
+    expect(mockPost).toHaveBeenLastCalledWith(exportPath, { params: { path: { workspaceId: 7 } }, body: { code: '246810' } });
+    expect(screen.queryByRole('button', { name: /Make a/ })).toBeNull();
+  });
+
+  it('offers the file, what is missing from it, and when the next may be made', async () => {
+    having({ ...copy, missing_files: 2, missing_plugins: ['Loans'] }, '2026-12-23T10:00:00Z');
+    render(<MyWorkspacePage />);
+    const ready = await screen.findByTestId('export-ready');
+    expect(within(ready).getByText(/Ready: 2 GB, with 2,310 records and 412 files/)).toBeInTheDocument();
+    expect(within(ready).getByRole('link', { name: 'Download' })).toHaveAttribute('href', '/api/v1/me/workspaces/7/export/5/file');
+    expect(within(ready).getByText(/could not be read: 2/)).toBeInTheDocument();
+    expect(within(ready).getByText(/Loans/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Make a new copy' })).toBeDisabled();
+  });
+
+  it('says why a copy could not be made, and lets the owner try again', async () => {
+    having({ ...copy, status: 'failed', failure: 'no_space' });
+    render(<MyWorkspacePage />);
+    expect(await screen.findByTestId('export-failed')).toHaveTextContent(/too little free space/);
+    expect(screen.getByRole('button', { name: 'Make a new copy' })).toBeEnabled();
+  });
+
+  it('is only for owners', async () => {
+    having(null, null, orbit);
+    render(<MyWorkspacePage />);
+    await screen.findByTestId('my-workspace');
+    expect(screen.queryByText('Download everything')).toBeNull();
+    expect(mockGet).not.toHaveBeenCalledWith(exportPath, expect.anything());
   });
 });
 
