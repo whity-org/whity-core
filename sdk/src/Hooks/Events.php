@@ -237,8 +237,11 @@ final class Events
      * Someone became an owner of a workspace: they accepted an offer to take it
      * over or to co-own it.
      *
-     * Payload: `tenant_id`, `profile_id`, `added_by` (the owner who offered),
-     * `offer_id`.
+     * over or to co-own it, or (since 1.233) the only owner's Whity ID was
+     * deleted and they were the longest-serving admin.
+     *
+     * Payload: `tenant_id`, `profile_id`, `added_by` (the owner who offered;
+     * null when promoted), `offer_id` (null when promoted).
      */
     public const WORKSPACE_OWNER_ADDED = 'workspace.owner_added';
 
@@ -246,8 +249,9 @@ final class Events
      * Someone stopped being an owner of a workspace.
      *
      * Payload: `tenant_id`, `profile_id`, `removed_by` (who caused it: the new
-     * owner on a hand-over, another owner, or themselves), `via` (`transfer`,
-     * `removed` or `left`).
+     * owner on a hand-over, another owner, or themselves; null when their
+     * Whity ID was deleted), `via` (`transfer`, `removed`, `left`, or
+     * `account_deleted` since 1.233).
      */
     public const WORKSPACE_OWNER_REMOVED = 'workspace.owner_removed';
 
@@ -260,6 +264,23 @@ final class Events
      * stay an admin otherwise).
      */
     public const WORKSPACE_OWNERSHIP_TRANSFERRED = 'workspace.ownership_transferred';
+
+    /**
+     * A person closed their Whity ID (since 1.233). They can't sign in and are
+     * signed out here; it is deleted 30 days later unless they reopen it.
+     * Global: runs with no workspace. Payload: `profile_id`, `tenant_ids` (the
+     * workspaces they are a member of).
+     */
+    public const IDENTITY_ACCOUNT_CLOSED = 'identity.account_closed';
+
+    /**
+     * A person's Whity ID was deleted (since 1.233). Their profile here is now
+     * "Deleted person" with no email or phone; their memberships stay. Stop
+     * anything that would still reach or charge them as a person, such as
+     * their own subscriptions renewing. Global: runs with no workspace.
+     * Payload: `profile_id`, `tenant_ids` (the workspaces they are a member of).
+     */
+    public const IDENTITY_ACCOUNT_DELETED = 'identity.account_deleted';
 
     // ---- documents (SDK 1.49; DOCUMENT-AUTOMATION.md) ----
     // Before a document is issued: a listener may veto with HookVetoException,

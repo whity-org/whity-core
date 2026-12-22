@@ -69,6 +69,8 @@ final class McpToolContext
      *                                   Builder". Null for a person (SDK 1.59).
      * @param string|null $subject       The person's Whity ID `sub` when the call came in
      *                                   with a Whity ID token; null otherwise (SDK 1.59).
+     * @param CallingApp|null $app       The connected AI app that made the call; null when
+     *                                   there is none or it is not known (SDK 1.239).
      */
     public function __construct(
         public readonly int $tenantId,
@@ -78,6 +80,7 @@ final class McpToolContext
         public readonly ?string $agentId = null,
         public readonly ?string $agentName = null,
         public readonly ?string $subject = null,
+        public readonly ?CallingApp $app = null,
     ) {
     }
 

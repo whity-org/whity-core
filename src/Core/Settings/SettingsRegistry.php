@@ -2085,7 +2085,8 @@ final class SettingsRegistry
     }
 
     /**
-     * The hardcoded fallback default for a known key.
+     * The default for a known key: the product's, when this installation has a
+     * product file that sets it ({@see ProductFile}), else Whity's own.
      *
      * @throws \InvalidArgumentException When the key is unknown.
      */
@@ -2095,7 +2096,10 @@ final class SettingsRegistry
             throw new \InvalidArgumentException("Unknown setting key: {$key}");
         }
 
-        return self::DEFAULTS[$key];
+        // An uploaded logo is a storage key, never a line in a file.
+        return self::kindFor($key) === 'asset'
+            ? self::DEFAULTS[$key]
+            : ProductFile::valid($key, self::DEFAULTS[$key], static fn (string $value): ?string => self::validate($key, $value));
     }
 
     /**
@@ -2105,7 +2109,12 @@ final class SettingsRegistry
      */
     public static function defaults(): array
     {
-        return self::DEFAULTS;
+        $defaults = [];
+        foreach (self::keys() as $key) {
+            $defaults[$key] = self::defaultFor($key);
+        }
+
+        return $defaults;
     }
 
     /**

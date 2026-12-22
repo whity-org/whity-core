@@ -80,6 +80,20 @@ groups:
             in the app container, then re-read /api/build. /api/health cannot see this:
             it reports a version constant, not the schema state.
 
+      # WHIT-1720: the app is up and cannot print. Also fires when the app
+      # itself is unreachable, so WhityHealthProbeDown comes with it then.
+      - alert: WhityPrintingDown
+        expr: probe_success{job="whity-printing"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "whity-core {{ $labels.env }} cannot print documents"
+          description: >-
+            {{ $labels.instance }} reports printing=down for >5m. Run
+            `php bin/whity-cli render:check` in the app container: it says why
+            and what to change.
+
   - name: whity-core-latency
     rules:
       # Health-probe round trip slow — a coarse latency SLI until the app

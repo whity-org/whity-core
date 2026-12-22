@@ -1,0 +1,129 @@
+# For products built on Whity: when there is a newer release, check the product
+# on it, run its tests, and open a pull request that moves to it. `whity new`
+# writes the workflow that calls this one (docs/wiki/Build-Your-Product.md).
+#
+# The rules in product-images.yml's header hold here too. The product's code
+# runs in the first job, which can only read; the second can write, and runs
+# none of it.
+name: Product update
+
+on:
+  workflow_call:
+    secrets:
+      plugin_npm_token:
+        description: 'For plugin/web libraries from a private npm registry.'
+        required: false
+
+permissions: {}
+
+jobs:
+  check:
+    name: Try the newest Whity
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.newer.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Is there a newer release?
+        id: newer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(jq -er '.whity | ltrimstr("v")' product.json)"
+          latest="$(gh release view --repo whity-org/whity-core --json tagName --jq .tagName)"
+          [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          newest="$(printf '%s\n' "$current" "${latest#v}" | sort -V | tail -n 1)"
+          if [ "$newest" = "$current" ]; then echo "On v$current, the newest."; exit 0; fi
+          there="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/whity/$latest" --jq length)"
+          if [ "$there" != 0 ]; then echo "There is already a branch whity/$latest."; exit 0; fi
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Get the whity command
+        if: steps.newer.outputs.version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: whity-org/whity-core
+          # An empty ref would quietly mean the default branch.
+          ref: ${{ job.workflow_sha || 'no-workflow-sha' }}
+          path: .whity/tool
+          sparse-checkout: packages/cli
+          persist-credentials: false
+
+      - name: Check the product on it
+        if: steps.newer.outputs.version
+        env:
+          PLUGIN_NPM_TOKEN: ${{ secrets.plugin_npm_token }}
+          VERSION: ${{ steps.newer.outputs.version }}
+        run: node .whity/tool/packages/cli/bin/whity.js check --whity "$VERSION" --save --verbose
+
+      - name: Setup PHP
+        if: steps.newer.outputs.version
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: none
+
+      - name: Run its tests on the new plugin SDK
+        if: steps.newer.outputs.version
+        run: |
+          set -euo pipefail
+          if [ -f composer.lock ]; then
+            composer update whity/plugin-sdk --no-interaction --prefer-dist
+          else
+            composer install --no-interaction --prefer-dist
+          fi
+          composer test
+          git diff --binary -- product.json composer.json composer.lock > "$RUNNER_TEMP/move.patch"
+
+      - name: Keep the change
+        if: steps.newer.outputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: whity-update
+          path: ${{ runner.temp }}/move.patch
+          retention-days: 1
+
+  open:
+    name: Open the pull request
+    needs: check
+    if: needs.check.outputs.version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Keeps its credentials: the push below needs them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: whity-update
+          path: ${{ runner.temp }}
+
+      - name: Open it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Only the files a move changes, whatever the patch holds.
+          git apply --include=product.json --include=composer.json --include=composer.lock "$RUNNER_TEMP/move.patch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --create "whity/$VERSION"
+          git commit --all --message "Move to Whity $VERSION"
+          git push origin "whity/$VERSION"
+          gh pr create --head "whity/$VERSION" --title "Move to Whity $VERSION" --body "Both images build on Whity $VERSION, the plugin loads there, and the PHP tests pass with its plugin SDK.
+
+          GitHub doesn't start other workflows for a pull request made by a workflow. To run them, close and reopen it.
+
+          [What changed in Whity](https://github.com/whity-org/whity-core/releases/tag/$VERSION)"

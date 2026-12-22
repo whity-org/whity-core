@@ -159,6 +159,8 @@ it('saves the selected blocks as a synced block and puts the reference in their 
     editor.commands.setTextSelection({ from: 2, to: editor.state.doc.child(0).nodeSize + 3 });
     editor.commands.focus();
   });
+  // The editor takes focus on the next frame. Landing after the menu opens, that would close it.
+  await waitFor(() => expect(editor.isFocused).toBe(true));
   // Hovering the first block shows its gutter (jsdom has no layout: every block is at 0).
   fireEvent.pointerMove(container.querySelector('.ProseMirror')!, { clientY: 0 });
   const handle = await screen.findByRole('button', { name: EDITOR_LABELS.dragHandle });

@@ -12,7 +12,7 @@ describe('brandThemeCss', () => {
       light: { primary: '#b74c05', 'plane-rest': '-3px 3px 0 0 #b74c05' },
       dark: { primary: '#e97c47' },
     });
-    expect(css).toBe(':root{--primary:#b74c05;--plane-rest:-3px 3px 0 0 #b74c05;}.dark{--primary:#e97c47;}');
+    expect(css).toBe(':root:where(:not(.dark)){--primary:#b74c05;--plane-rest:-3px 3px 0 0 #b74c05;}.dark{--primary:#e97c47;}');
   });
 
   it('is empty when the workspace has no main colour', () => {
@@ -32,7 +32,7 @@ describe('brandThemeCss', () => {
       },
       dark: 'not an object',
     });
-    expect(css).toBe(':root{--primary:#b74c05;}');
+    expect(css).toBe(':root:where(:not(.dark)){--primary:#b74c05;}');
   });
 });
 
@@ -54,11 +54,11 @@ describe('brandThemeCss with a theme (WHIT-1225)', () => {
       { light: { 'muted-foreground': '#484848' }, dark: { 'muted-foreground': '#c8c8c8' } },
     );
     expect(css).toBe(
-      ':root{--primary:#0b6e74;--plane-rest:0 2px 6px 0 #0b6e7440;' +
+      ':root:where(:not(.dark)){--primary:#0b6e74;--plane-rest:0 2px 6px 0 #0b6e7440;}:root{' +
         '--font-sans:var(--font-ibm-plex-sans), var(--font-ibm-plex-sans-arabic), ui-sans-serif, system-ui, sans-serif;' +
         '--text-sm:1rem;--control-h:44px;--wy-radius-card:16px;--dur-base:260ms;--ease-out:linear(0, 0.5, 1.012, 1);}' +
         '.dark{--primary:#5baeb4;}' +
-        ':root[data-contrast="high"]{--muted-foreground:#484848;}' +
+        ':root:where(:not(.dark))[data-contrast="high"]{--muted-foreground:#484848;}' +
         '.dark[data-contrast="high"]{--muted-foreground:#c8c8c8;}',
     );
   });
@@ -102,5 +102,26 @@ describe('brandThemeCss with a theme (WHIT-1225)', () => {
       },
     });
     expect(css).toBe(':root{--wy-buttons-radius-control:20px;--wy-cards-corner-shape:bevel;--wy-navigation-radius-control-selected:8px;}');
+  });
+});
+
+describe('brandThemeCss and a dark menu beside light pages (WHIT-1726)', () => {
+  it('puts the menu in its own colours when the theme makes it dark', () => {
+    const css = brandThemeCss({ light: { sidebar: '#24483a', 'sidebar-foreground': '#f3f6ee' }, dark: {} });
+    expect(css).toContain('[data-slot="app-sidebar"]{--foreground:var(--sidebar-foreground);');
+    expect(css).toContain('[data-sidebar-logo="only"]{background:#ffffff;');
+  });
+
+  it('leaves a light menu alone, and a menu that is dark only at night', () => {
+    expect(brandThemeCss({ light: { sidebar: '#f3faf6' }, dark: { sidebar: '#0f1f19' } })).not.toContain('app-sidebar');
+    expect(brandThemeCss({ light: { sidebar: 'black' }, dark: {} })).toBe('');
+  });
+});
+
+describe("a theme's light colours stay out of dark mode (WHIT-1726)", () => {
+  it('never sets a light colour on plain :root', () => {
+    expect(brandThemeCss({ light: { border: '#ebe5df' }, dark: { card: '#1c1814' } })).toBe(
+      ':root:where(:not(.dark)){--border:#ebe5df;}.dark{--card:#1c1814;}'
+    );
   });
 });

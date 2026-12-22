@@ -6,6 +6,8 @@ namespace Tests\Core\Health;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Document\Render\RenderServiceClient;
+use Whity\Core\Document\Render\RenderServiceClientInterface;
 use Whity\Core\Health\HealthProbe;
 use Whity\Core\Health\HealthSampleRepository;
 use Whity\Core\Health\HealthStatus;
@@ -135,7 +137,7 @@ final class UnknownHealthStateTest extends TestCase
 
     public function testAnUnconfiguredRenderServiceIsUnknownRatherThanOperational(): void
     {
-        self::assertSame('unknown', $this->statusAfterRun($this->pdoWithEverything(), 'render', ''));
+        self::assertSame('unknown', $this->statusAfterRun($this->pdoWithEverything(), 'render', new RenderServiceClient('', '')));
     }
 
     public function testMissingTablesAreUnknownRatherThanOperational(): void
@@ -156,10 +158,10 @@ final class UnknownHealthStateTest extends TestCase
     }
 
     /** Run the real collection pass and read back what it recorded. */
-    private function statusAfterRun(PDO $pdo, string $component, ?string $renderUrl): string
+    private function statusAfterRun(PDO $pdo, string $component, ?RenderServiceClientInterface $renderService): string
     {
         $repo = new HealthSampleRepository($pdo);
-        (new HealthProbe($pdo, $repo, $renderUrl))->runAll();
+        (new HealthProbe($pdo, $repo, $renderService))->runAll();
 
         $latest = $repo->latestPerComponent();
         self::assertArrayHasKey($component, $latest, "no sample was recorded for {$component}");

@@ -40,7 +40,7 @@ import { skinAttributes } from "@/lib/skin";
 // `adjustFontFallback: false` on the Latin-only faces: next/font otherwise puts
 // an Arial-based fallback face right behind each one, and Arial has Arabic
 // letters, so on a computer with Arial every Arabic word was drawn in Arial and
-// never reached the Arabic face that follows in the stack (found in WHIT-1722).
+// never reached the Arabic face that follows in the stack.
 const notoSans = Noto_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600"],

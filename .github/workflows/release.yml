@@ -571,6 +571,37 @@ jobs:
             --notes-file "$NOTES" \
             --verify-tag
 
+  # Products built on Whity run product-images.yml and product-update.yml in
+  # their own repositories, at the tag `product-v1`. Moving it is what gives
+  # them a change, so only a release does, and only the newest one: a hand-pushed
+  # older tag leaves it alone. It has no GitHub Release, so it can move. For a
+  # change that would break them, add `product-v2` here and stop moving this one.
+  product-workflows:
+    name: Move product-v1 to this release
+    runs-on: ubuntu-latest
+    needs: [resolve, release]
+    if: ${{ !cancelled() && needs.resolve.outputs.go == 'true' && needs.release.result == 'success' }}
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout the commit being released
+        uses: actions/checkout@v7
+
+      - name: Move the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          latest="$(gh release view --json tagName --jq .tagName)"
+          if [ "$latest" != "$RELEASE_TAG" ]; then
+            echo "::notice::$RELEASE_TAG is not the newest release ($latest is), so product-v1 stays."
+            exit 0
+          fi
+          git push --force origin HEAD:refs/tags/product-v1
+
   back-merge:
     name: Open the back-merge PR
     runs-on: ubuntu-latest

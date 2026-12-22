@@ -360,11 +360,12 @@ export function Sidebar() {
         <img
           src={branding.logoSquareUrl}
           alt={branding.siteName}
+          data-sidebar-logo={branding.logoSquareDarkUrl ? 'light' : 'only'}
           className={cn('mx-auto h-8 w-8 object-contain', branding.logoSquareDarkUrl && 'dark:hidden')}
         />
         {/* WHIT-1553: the dark-mode logo, when the workspace has one. */}
         {branding.logoSquareDarkUrl && (
-          <img src={branding.logoSquareDarkUrl} alt={branding.siteName} className="mx-auto hidden h-8 w-8 object-contain dark:block" />
+          <img src={branding.logoSquareDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="mx-auto hidden h-8 w-8 object-contain dark:block" />
         )}
       </>
     ) : (
@@ -385,10 +386,11 @@ export function Sidebar() {
           <img
             src={branding.logoWideUrl}
             alt={branding.siteName}
+            data-sidebar-logo={branding.logoWideDarkUrl ? 'light' : 'only'}
             className={cn('h-8 w-auto max-w-[180px] object-contain', branding.logoWideDarkUrl && 'dark:hidden')}
           />
           {branding.logoWideDarkUrl && (
-            <img src={branding.logoWideDarkUrl} alt={branding.siteName} className="hidden h-8 w-auto max-w-[180px] object-contain dark:block" />
+            <img src={branding.logoWideDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="hidden h-8 w-auto max-w-[180px] object-contain dark:block" />
           )}
         </>
       ) : branding.siteName === DEFAULT_SITE_NAME ? (

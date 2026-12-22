@@ -5,20 +5,20 @@
 # front-end bundle is built or shipped: the old fixed-canvas designer and its
 # React harness were removed in editor M4c.
 #
-# Build from the REPO ROOT (the build stage reads one file from outside
-# render-service/, src/Core/CoreVersion.php):
+# Build from the REPO ROOT (the build stage reads two files from outside
+# render-service/, src/Core/CoreVersion.php and RenderContract.php):
 #   docker build -f render-service/Dockerfile -t whity-render:dev .
 # `render-service/Dockerfile.dockerignore` (not the root .dockerignore) shapes
 # this build's context — see that file's header comment.
 #
 # Published by .github/workflows/release.yml as `ghcr.io/<repo>/render`, under
 # the SAME tags as the app and web images and from the same gated job, because
-# a render tier is only correct against the core release it was built from —
+# the app and its renderer must agree on the render contract (WHIT-1720) —
 # see docs/wiki/Document-Render-Service.md.
 #
-# Two stages: `build` only writes dist/build-info.json (it needs the core's
-# CoreVersion.php and the build-info script); `runtime` installs prod-only deps
-# and copies in that one file + the server source, so neither the PHP file nor
+# Two stages: `build` only writes dist/build-info.json (it needs those two PHP
+# files and the build-info script); `runtime` installs prod-only deps
+# and copies in that one file + the server source, so neither the PHP files nor
 # the build script ships in the image.
 
 FROM node:24.23.0-bookworm-slim AS build
@@ -41,6 +41,8 @@ COPY render-service/scripts/write-build-info.js ./scripts/write-build-info.js
 ARG WHITY_BUILD_COMMIT=""
 ENV WHITY_BUILD_COMMIT=$WHITY_BUILD_COMMIT
 COPY src/Core/CoreVersion.php /workspace/src/Core/CoreVersion.php
+# The render contract, from the class the app reads too (WHIT-1720).
+COPY src/Core/Document/Render/RenderContract.php /workspace/src/Core/Document/Render/RenderContract.php
 RUN npm run build:info
 
 # Liberation Serif (OFL, the metrics of Times New Roman) for forms printed in

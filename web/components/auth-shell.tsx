@@ -94,7 +94,7 @@ export function AuthShell({
                   <Lockup size={32} />
                 )}
                 <div className="space-y-1">
-                  <h1 className="text-2xl font-semibold text-heading">{title}</h1>
+                  <h1 className="font-heading text-2xl font-semibold text-heading">{title}</h1>
                   {subtitle ? <p className="text-muted-foreground">{subtitle}</p> : null}
                 </div>
               </div>
@@ -134,7 +134,7 @@ export function AuthShell({
           )}
           {icon}
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold text-heading">{title}</h1>
+            <h1 className="font-heading text-xl font-semibold text-heading">{title}</h1>
             {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
           </div>
         </div>

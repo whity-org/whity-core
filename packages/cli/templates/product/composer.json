@@ -1,0 +1,38 @@
+{
+  "name": "{{slug}}/{{slug}}",
+  "description": "{{name}}, a product built on Whity.",
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": ">=8.4"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^10.5",
+    "whity/plugin-sdk": "{{sdk}}"
+  },
+  "repositories": [
+    {
+      "type": "package",
+      "package": {
+        "name": "whity/plugin-sdk",
+        "version": "{{sdk}}",
+        "dist": {
+          "type": "zip",
+          "url": "https://github.com/whity-org/whity-core/archive/refs/tags/{{whity}}.zip"
+        },
+        "autoload": {
+          "psr-4": { "Whity\\Sdk\\": "sdk/src/" }
+        }
+      }
+    }
+  ],
+  "autoload": {
+    "psr-4": { "{{plugin}}\\": "plugin/" }
+  },
+  "autoload-dev": {
+    "psr-4": { "{{plugin}}\\Tests\\": "tests/" }
+  },
+  "scripts": {
+    "test": "phpunit"
+  }
+}

@@ -131,12 +131,16 @@ final class HomeLinks
             && !isset($parts['pass']);
     }
 
-    /** A stored instance setting, else the environment variable, trimmed; '' for neither. */
+    /**
+     * A stored instance setting, else the environment variable, else the
+     * product file's value ({@see \Whity\Core\Settings\ProductFile}), trimmed;
+     * '' for none.
+     */
     public static function pick(?SettingsService $settings, string $key, string $env): string
     {
         if ($settings !== null) {
             try {
-                $stored = trim($settings->getGlobal()[$key] ?? '');
+                $stored = trim($settings->storedGlobals()[$key] ?? '');
                 if ($stored !== '') {
                     return $stored;
                 }
@@ -146,6 +150,6 @@ final class HomeLinks
         }
         $value = $_ENV[$env] ?? getenv($env);
 
-        return is_string($value) ? trim($value) : '';
+        return is_string($value) && trim($value) !== '' ? trim($value) : trim(SettingsRegistry::defaultFor($key));
     }
 }

@@ -33,6 +33,7 @@ const path = require('node:path');
 const RENDER_SERVICE_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(RENDER_SERVICE_ROOT, '..');
 const CORE_VERSION_PHP = path.join(REPO_ROOT, 'src', 'Core', 'CoreVersion.php');
+const RENDER_CONTRACT_PHP = path.join(REPO_ROOT, 'src', 'Core', 'Document', 'Render', 'RenderContract.php');
 const OUT_FILE = path.join(RENDER_SERVICE_ROOT, 'dist', 'build-info.json');
 
 function readCoreVersion() {
@@ -57,9 +58,41 @@ function readCoreVersion() {
   return match[1];
 }
 
+/**
+ * The render contract (WHIT-1720), read from the PHP class the app itself uses,
+ * so the two sides cannot disagree about the number. Fatal when unreadable, as
+ * the version is: a renderer that reports no contract serves only the app of
+ * its own release.
+ */
+function readRenderContract() {
+  let source;
+  try {
+    source = fs.readFileSync(RENDER_CONTRACT_PHP, 'utf8');
+  } catch (err) {
+    throw new Error(
+      `cannot read ${RENDER_CONTRACT_PHP} (${err.code || err.message}). ` +
+        'An image build must COPY it into the build stage; see render-service/Dockerfile.'
+    );
+  }
+  const read = (name) => {
+    const match = new RegExp(`const ${name} = ([1-9][0-9]*);`).exec(source);
+    if (!match) {
+      throw new Error(`no RenderContract::${name} constant found in ${RENDER_CONTRACT_PHP}`);
+    }
+    return Number(match[1]);
+  };
+  const contract = read('CURRENT');
+  const oldest = read('OLDEST_SERVED');
+  if (oldest > contract) {
+    throw new Error(`RenderContract::OLDEST_SERVED (${oldest}) is above CURRENT (${contract})`);
+  }
+  return { render_contract: contract, render_contract_oldest: oldest };
+}
+
 function main() {
   const info = {
     core_version: readCoreVersion(),
+    ...readRenderContract(),
     commit: process.env.WHITY_BUILD_COMMIT || null,
   };
 
@@ -69,9 +102,13 @@ function main() {
   console.log(`[build-info] wrote ${OUT_FILE}: ${JSON.stringify(info)}`);
 }
 
-try {
-  main();
-} catch (err) {
-  console.error('[build-info] failed:', err && err.message ? err.message : err);
-  process.exit(1);
+if (require.main === module) {
+  try {
+    main();
+  } catch (err) {
+    console.error('[build-info] failed:', err && err.message ? err.message : err);
+    process.exit(1);
+  }
 }
+
+module.exports = { readRenderContract };

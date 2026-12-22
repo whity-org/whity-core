@@ -84,8 +84,11 @@ final class SanctionedGlobalTablesTest extends TestCase
         // 12 (WHIT-1617): email_sign_in_codes — one-time sign-in codes keyed by
         // an address that may have no account yet, as password_resets is by a
         // person; the form on a row only names where the person came from.
+        // 13 (WHIT-1635): identity_account_events — the ids of account events the
+        // trusted issuer pushed, so each applies once; an event is about a
+        // person, not a workspace (rows hold only an id, a name and a time).
         self::assertLessThanOrEqual(
-            12,
+            13,
             count(SanctionedGlobalTables::all()),
             'The sanctioned global-table allowlist should stay minimal; review any growth.'
         );

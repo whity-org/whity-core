@@ -1,0 +1,21 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.chalkboard",
+  "version": "1.0.0",
+  "name": { "en": "Chalkboard", "ar": "السبورة" },
+  "description": { "en": "A blackboard-green menu, paper pages and a chalk-yellow marker. For schools and training centres.", "ar": "قائمة بلون السبورة الخضراء، وصفحات كالورق، وعلامات بلون الطباشير الأصفر. للمدارس ومراكز التدريب." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#2f6048", "secondary": "#c98a00", "tertiary": "#2f6d9e" },
+    "neutral": "warm",
+    "overrides": {
+      "light": { "background": "#f7f4ea", "card": "#fffefa", "popover": "#fffefa", "border": "#e4dfcf", "divider": "#e4dfcf", "secondary": "#f1ede0", "muted": "#f1ede0", "accent": "#f1ede0", "table-header": "#f1ede0", "sidebar": "#24483a", "sidebar-foreground": "#f3f6ee", "sidebar-accent": "#2f5a49", "sidebar-accent-foreground": "#f3f6ee", "sidebar-border": "#3a6554", "sidebar-primary": "#f6d55c", "sidebar-primary-foreground": "#1d2b1f", "highlight": "#b78220", "highlighter": "#fbe38a", "on-highlighter": "#2b2a1c", "input": "#928f86", "muted-foreground": "#6d6a62", "chart-2": "#b67c0d", "chart-3": "#0573aa", "chart-4": "#4e2c7c", "chart-5": "#fb93b4" },
+      "dark": { "background": "#16211c", "card": "#1e2c26", "popover": "#1e2c26", "border": "#35493f", "divider": "#35493f", "secondary": "#2a3b33", "muted": "#2a3b33", "accent": "#2a3b33", "table-header": "#24352d", "sidebar": "#12302a", "sidebar-foreground": "#f3f6ee", "sidebar-accent": "#1d4038", "sidebar-accent-foreground": "#f3f6ee", "sidebar-border": "#2a4f45", "sidebar-primary": "#f6d55c", "sidebar-primary-foreground": "#1d2b1f", "highlight": "#f6d55c", "input": "#6b7872", "muted-foreground": "#9caaa3", "chart-2": "#ab7302", "chart-3": "#0079b3", "chart-4": "#ffd1d3", "chart-5": "#c9acff" }
+    }
+  },
+  "type": { "family": "rubik" },
+  "shape": { "preset": "soft", "components": { "chips": "round" } },
+  "elevation": { "style": "plane" },
+  "motion": { "preset": "standard" }
+}

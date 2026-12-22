@@ -198926,6 +198926,15 @@
                     "memory_usage_mb": {
                         "type": "number",
                         "format": "float"
+                    },
+                    "printing": {
+                        "type": "string",
+                        "enum": [
+                            "ok",
+                            "down",
+                            "off",
+                            "unknown"
+                        ]
                     }
                 },
                 "required": [
@@ -198935,7 +198944,8 @@
                     "workers_active",
                     "uptime_seconds",
                     "db_connected",
-                    "memory_usage_mb"
+                    "memory_usage_mb",
+                    "printing"
                 ]
             },
             "HelloGreeting": {

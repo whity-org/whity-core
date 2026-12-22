@@ -111,7 +111,7 @@ final class BrandingService
      */
     public function productName(): string
     {
-        $name = trim((string) ($this->settings->storedGlobals()[SettingsRegistry::SITE_NAME] ?? ''));
+        $name = trim((string) ($this->settings->getGlobal()[SettingsRegistry::SITE_NAME] ?? ''));
 
         return $name !== '' ? $name : (string) SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME);
     }
