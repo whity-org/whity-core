@@ -155,7 +155,7 @@ final class WorkspacePurgeRealEngineTest extends TestCase
             'remote_pairings' => ['session_id' => $gone],
         ]);
         self::assertEqualsCanonicalizing(
-            array_keys(WorkspacePurge::LINKS_FROM_OTHERS),
+            array_keys(WorkspacePurge::linksFromOthers()),
             array_keys((new PurgeTables($this->pdo))->pointingAt($gone)),
             'Every link that is meant to be is here, or this proves nothing about it.'
         );
@@ -177,7 +177,7 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         $values = [self::GONE => [], self::STAYS => []];
         $keys = [];
         foreach ((new PurgeTables($this->pdo))->linksBetweenWorkspaces() as $key => $link) {
-            if (isset(WorkspacePurge::LINKS_FROM_OTHERS[$key]) || !CoreTables::isCoreTable($link['parent']) || !CoreTables::isCoreTable($link['child'])) {
+            if (isset(WorkspacePurge::linksFromOthers()[$key]) || !CoreTables::isCoreTable($link['parent']) || !CoreTables::isCoreTable($link['child'])) {
                 continue;
             }
             $keys[] = $key;
