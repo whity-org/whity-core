@@ -53,6 +53,8 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer opening their bills' => ['/api/v1/customer-area/example-bakery/bills'];
         yield 'a customer moving a booking' => ['/api/v1/customer-area/example-bakery/bookings/12/move'];
         yield 'a customer reading a conversation' => ['/api/v1/customer-area/example-bakery/messages/7'];
+        yield 'a customer opening their private chats' => ['/api/v1/customer-area/example-bakery/private-chats'];
+        yield 'a customer writing in a private chat' => ['/api/v1/customer-area/example-bakery/private-chats/direct/12/messages'];
         yield 'a customer adding a loyalty card to their wallet' => ['/api/v1/customer-area/example-bakery/loyalty/wallet'];
         yield 'a customer reading the coupons given to them' => ['/api/v1/customer-area/example-bakery/coupons'];
         yield 'a customer reading their own referral code' => ['/api/v1/customer-area/example-bakery/referral'];
@@ -115,6 +117,8 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'the operator plan catalogue' => ['/api/v1/plans'];
         yield 'the operator promotion catalogue' => ['/api/v1/promotions'];
         yield 'anything else under a customer area' => ['/api/v1/customer-area/example-bakery/admin'];
+        yield 'the settings of private chats' => ['/api/v1/private-chats/settings'];
+        yield 'private chats outside a customer area' => ['/api/v1/me/private-chats'];
         yield 'a wallet card address that names no issuer' => ['/api/v1/public/wallet-cards/7'];
         yield 'deeper than a plugin screen token' => ['/api/v1/customer-area/example-bakery/x/courses/token/again'];
         yield 'deeper than a customer area booking' => ['/api/v1/customer-area/example-bakery/bookings/12/move/again'];

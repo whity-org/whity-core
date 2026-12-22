@@ -141,6 +141,9 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'POST /api/v1/customer-area/{handle}/loyalty/wallet', 'POST /api/v1/customer-area/{handle}/loyalty/{id}/join',
                     'GET /api/v1/customer-area/{handle}/messages', 'POST /api/v1/customer-area/{handle}/messages',
                     'GET /api/v1/customer-area/{handle}/messages/{id}', 'POST /api/v1/customer-area/{handle}/messages/{id}',
+                    'GET /api/v1/customer-area/{handle}/private-chats', 'GET /api/v1/customer-area/{handle}/private-chats/{rest}',
+                    'POST /api/v1/customer-area/{handle}/private-chats/{rest}',
+                    'PATCH /api/v1/customer-area/{handle}/private-chats/{rest}', 'DELETE /api/v1/customer-area/{handle}/private-chats/{rest}',
                     'GET /api/v1/customer-area/{handle}/referral', 'POST /api/v1/customer-area/{handle}/referral/open',
                 ],
             ],
@@ -175,7 +178,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 117: the apps' in-app messages and their two anonymous counters (WHIT-1605).
         // 119: asking for and using an emailed sign-in code, before anybody is signed in (WHIT-1617).
         // 120: which version of a public form a visitor is given while it is tested (WHIT-1707).
-        self::assertLessThanOrEqual(120, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 125: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
+        self::assertLessThanOrEqual(125, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

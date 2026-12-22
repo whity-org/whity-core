@@ -47,8 +47,10 @@ final class PrivateDirects
         private readonly PrivateGroups $groups,
         private readonly ?AuditLogger $audit = null,
         ?ChatAttachments $attachments = null,
+        /** @var (\Closure(int, int): void)|null {@see PrivateChatLines} */
+        private readonly ?\Closure $changed = null,
     ) {
-        $this->lines = new PrivateChatLines($db, $repo, $attachments);
+        $this->lines = new PrivateChatLines($db, $repo, $attachments, $changed);
     }
 
     /**
@@ -262,6 +264,7 @@ final class PrivateDirects
         $stmt->execute([':as' => $as, ':by' => $by, ':tid' => $tenantId, ':id' => $id]);
         if ($stmt->rowCount() > 0) {
             $this->audit($tenantId, $by, 'private_chat.closed', $id);
+            $this->tell($tenantId, $id);
         }
     }
 
@@ -280,6 +283,7 @@ final class PrivateDirects
         $opened = $stmt->rowCount() > 0;
         if ($opened) {
             $this->audit($tenantId, $by, 'private_chat.opened_again', $id);
+            $this->tell($tenantId, $id);
         }
 
         return $opened;
@@ -335,6 +339,13 @@ final class PrivateDirects
     {
         if ($role === PrivateChatRule::PERSON && !$this->settings->get($tenantId)['may_send_files']) {
             throw new ChatException('Files can\'t be sent here.', 403);
+        }
+    }
+
+    private function tell(int $tenantId, int $id): void
+    {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $id);
         }
     }
 

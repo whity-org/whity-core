@@ -42,8 +42,20 @@ final class PrivateChatLines
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     ];
 
-    public function __construct(private readonly PDO $db, private readonly ChatRepository $repo, private readonly ?ChatAttachments $attachments = null)
+    /** @param (\Closure(int, int): void)|null $changed told of every change: (workspace, chat) */
+    public function __construct(
+        private readonly PDO $db,
+        private readonly ChatRepository $repo,
+        private readonly ?ChatAttachments $attachments = null,
+        private readonly ?\Closure $changed = null,
+    ) {
+    }
+
+    private function tell(int $tenantId, int $id): void
     {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $id);
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -88,6 +100,7 @@ final class PrivateChatLines
             throw new ChatException('That did not work. Please try again.', 409);
         }
         $this->mark($tenantId, $id, $me, $messageId);
+        $this->tell($tenantId, $id);
 
         return $line;
     }
@@ -124,6 +137,7 @@ final class PrivateChatLines
         }
         self::notTooLong($body);
         $this->repo->editMessage($tenantId, $messageId, $body, self::meta($line));
+        $this->tell($tenantId, $id);
 
         return $this->written($tenantId, $id, $messageId);
     }
@@ -157,6 +171,7 @@ final class PrivateChatLines
         if ($files) {
             $this->forgetFiles($tenantId, $messageId);
         }
+        $this->tell($tenantId, (int) $line['conversation_id']);
     }
 
     /** The files of a line that is gone go too, unless an open report still holds them. */
@@ -303,6 +318,7 @@ final class PrivateChatLines
     public function say(int $tenantId, int $id, string $event, string $text): void
     {
         $this->repo->insertMessage($tenantId, $id, null, false, self::SAID, $text, ['event' => $event]);
+        $this->tell($tenantId, $id);
     }
 
     /** Never past the last line, so a wrong number can't hide what comes next. */
