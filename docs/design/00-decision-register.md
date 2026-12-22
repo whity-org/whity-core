@@ -1439,7 +1439,7 @@ The owner's direction: "accelerate this general use case of plugin devs using wh
 | SK.6 | Weights | A skin's own heading font may use its own weights, in headings only. Whity's own faces keep 400, 500 and 600 (3.6) (Q6) |
 | SK.7 | Order of work | Skins in the web app and the published SDK first, together: the foundation, then every page before sign-in and the error pages in the same release, and the developer tools (Q7) |
 
-**Known gap:** the offline page and the operator's first steps (`/onboarding`) keep Whity's own look when a skin is chosen. Every other page before sign-in and every error page follows the skin. Tracked in WHIT-1754.
+Every page before sign-in, every error page, the offline page and the operator's first steps (`/onboarding`) follow the skin (WHIT-1739, WHIT-1754).
 
 ## Carried forward, to be re-confirmed in their own stage
 
