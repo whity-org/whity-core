@@ -1165,6 +1165,8 @@ const VOCABULARY = {
   frontMatterKinds: [...FRONT_MATTER_KINDS],
   barcodeSymbologies: Object.keys(BARCODE_SYMBOLOGIES),
   pagePresets: Object.keys(PAGE_PRESETS),
+  notePositions: NOTE_POSITIONS,
+  slotWidths: SLOT_WIDTHS,
 };
 
 module.exports = {

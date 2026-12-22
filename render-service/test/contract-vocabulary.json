@@ -87,6 +87,14 @@
       "letter",
       "legal"
     ],
+    "notePositions": [
+      "end",
+      "afterText"
+    ],
+    "slotWidths": [
+      "equal",
+      "content"
+    ],
     "labelBlockTypes": [
       "heading",
       "paragraph",
@@ -148,6 +156,7 @@
       "block.notApplicable",
       "block.notCounted",
       "block.note",
+      "block.notePosition",
       "block.number",
       "block.onlyIfFits",
       "block.ordered",
@@ -219,6 +228,7 @@
       "spec.marks",
       "spec.page",
       "spec.qr",
+      "spec.slotWidths",
       "spec.stamp",
       "spec.startName"
     ]
