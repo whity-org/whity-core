@@ -19504,6 +19504,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/browser-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report an error in the browser (PUBLIC, unauthenticated, rate-limited)
+         * @description Sent by the web app itself, for the operator's error list: the kind of error, the places in the app's own scripts and the page as a pattern. Never the error's message or the address.
+         */
+        post: operations["post_api_v1_public_browser_errors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/calendar/feeds/{token}": {
         parameters: {
             query?: never;
@@ -26381,6 +26401,16 @@ export interface components {
             items?: {
                 [key: string]: unknown;
             }[];
+        };
+        BrowserErrorReport: {
+            /** @description The kind of error, such as `TypeError`. */
+            kind: string;
+            /** @description The page as a pattern, such as `/forms/[id]`. */
+            page: string;
+            /** @description Places in the app's own scripts, `/file.js:line:column`, nearest first. */
+            calls: string[];
+            /** @description React's own error number, when it has one. */
+            react?: number;
         };
         BuildIdentityResponse: {
             commit: string | null;
@@ -150747,6 +150777,82 @@ export interface operations {
                 };
             };
             /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_browser_errors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrowserErrorReport"];
+            };
+        };
+        responses: {
+            /** @description Received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not an error report */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many reports */
             429: {
                 headers: {
                     [name: string]: unknown;

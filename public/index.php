@@ -3152,6 +3152,12 @@ $errorsHandler = new \Whity\Api\ErrorsApiHandler(
     $roleChecker,
     new \Whity\Core\Observability\ErrorReferenceRepository($db->getPdo())
 );
+// Errors in people's browsers, on the same list (WHIT-1765). No reference: nobody was shown one.
+$browserErrorsHandler = new \Whity\Api\BrowserErrorsApiHandler(
+    new DatabaseSharedStore($db->getPdo()),
+    static fn (\Whity\Core\Observability\BrowserError $error) => $errorTracker->captureException($error, ['page' => $error->page, 'calls' => $error->calls]),
+);
+$router->register('POST',  '/api/public/browser-errors',       [$browserErrorsHandler, 'report'], null);
 $router->register('GET',   '/api/errors',                      [$errorsHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('GET',   '/api/errors/{id:\d+}',             [$errorsHandler, 'get'],    null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('PATCH', '/api/errors/{id:\d+}',             [$errorsHandler, 'update'], null, null, CorePermissions::SETTINGS_MANAGE);
