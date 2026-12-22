@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Agent;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpScope;
 
@@ -29,6 +30,12 @@ final class AgentAssignmentRepository
         // WHIT-992: tells plugins the agent's connections were disconnected.
         private readonly ?\Whity\Mcp\Auth\McpConnectionEvents $connectionEvents = null,
     ) {
+    }
+
+    /** Whether the workspace's agents are for this person: not for a private person. */
+    public function areFor(int $profileId, int $tenantId): bool
+    {
+        return !PrivatePeople::includes($this->db, $profileId, $tenantId);
     }
 
     public static function principalId(int $assignmentId): string

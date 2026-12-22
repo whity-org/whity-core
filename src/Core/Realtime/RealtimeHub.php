@@ -118,11 +118,12 @@ final class RealtimeHub
      * What a person listens to here, and the token that opens it.
      *
      * @param list<array{plugin: string, topic: string}> $pluginTopics the plugin topics this person may hear here ({@see PluginLiveTopics::readableBy()})
+     * @param bool $chats whether team chat is for them; without it only the plugin topics
      * @return array{token: string, topics: list<string>, expires_in: int}
      */
-    public function subscription(int $tenantId, int $profileId, bool $readsCustomers, array $pluginTopics = []): array
+    public function subscription(int $tenantId, int $profileId, bool $readsCustomers, array $pluginTopics = [], bool $chats = true): array
     {
-        $topics = [self::personTopic($tenantId, $profileId)];
+        $topics = $chats ? [self::personTopic($tenantId, $profileId)] : [];
         if ($readsCustomers) {
             $topics[] = self::customersTopic($tenantId);
         }

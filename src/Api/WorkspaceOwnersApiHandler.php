@@ -60,15 +60,15 @@ final class WorkspaceOwnersApiHandler
             return $caller;
         }
         [$tenantId, $profileId] = $caller;
-        if (!$this->ownership->isStaff($tenantId, $profileId)) {
-            return Response::error('Only people in this workspace can see its owners', 403);
-        }
         $owners = $this->ownership->owners()->list($tenantId);
         $isOwner = in_array($profileId, array_column($owners, 'profile_id'), true);
         // My workspaces gives everyone else the owners' names and nothing more
         // about anybody (WHIT-1365); this list carries addresses.
         if (!$isOwner && isset($params[WorkspaceFromPath::PARAM])) {
             return Response::error('Only an owner can do this', 403, ['code' => 'not_owner']);
+        }
+        if (!$isOwner && !$this->ownership->seesOwners($tenantId, $profileId)) {
+            return Response::error('Only the people who work in this workspace can see its owners', 403);
         }
 
         return Response::json(['data' => [

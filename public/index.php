@@ -1389,6 +1389,8 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'icon' => 'robot',
         'group' => 'ai',
         'order' => 1,
+        // Not for private people (WHIT-1751), whose list is empty.
+        'visibleIf' => 'not-a-private-person',
     ];
     $items[] = [
         'id' => 'ai-principals',
@@ -2378,6 +2380,7 @@ $navigationHandler = new NavigationApiHandler($hookManager, $roleChecker, [
     'messages-for-customer' => [new \Whity\Core\Messaging\MessagesNavConditions($db->getPdo()), 'isCustomerWithMessages'],
     // Team chat (CH.1): the people who work here.
     'chat-for-staff' => [new \Whity\Core\Chat\ChatNavConditions(new \Whity\Core\Chat\ChatRepository($db->getPdo())), 'isStaff'],
+    'not-a-private-person' => static fn (int $profileId, int $tenantId): bool => !\Whity\Core\Privacy\PrivatePeople::includes($db->getPdo(), $profileId, $tenantId),
     // WHIT-1519 (MK.2): a workspace that runs a platform.
     'owns-a-platform' => static fn (int $profileId, int $tenantId): bool => \Whity\Core\Platform\OwnedPlatform::of(new \Whity\Core\Inventory\InventoryDb($db->getPdo()), $tenantId) !== null,
 ], $settingsService);

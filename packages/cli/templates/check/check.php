@@ -115,6 +115,24 @@ if (!class_exists(ProductFile::class)) {
             if (!in_array($product['skin'], $skins, true)) {
                 $problems[] = "product.json uses the skin {$product['skin']}, which the plugin does not ship.";
             }
+            // What a skin names and this release doesn't have is left out without a word, so say it here.
+            $schema = json_decode((string) file_get_contents('/app/sdk/resources/skin.schema.json'), true);
+            $menu = [...($schema['$defs']['menuId']['anyOf'][1]['enum'] ?? []), ...array_map(static fn (string $id): string => "plugin-{$id}", $features)];
+            foreach ($loader->getPluginSkins() as $skinFolder) {
+                $skin = json_decode((string) file_get_contents($skinFolder . '/skin.json'), true);
+                foreach ($skin['shell']['menus'] ?? [] as $entries) {
+                    foreach (array_diff(array_column($entries['items'], 'id'), $menu) as $id) {
+                        $notes[] = "The skin {$skin['id']} puts {$id} in the menu, and there is no such entry.";
+                    }
+                }
+                foreach (array_keys($skin['words']['strings'] ?? []) as $key) {
+                    [$domain, $text] = explode(':', (string) $key, 2);
+                    $file = "/app/database/i18n/{$domain}.json";
+                    if (is_file($file) && !isset(json_decode((string) file_get_contents($file), true)['keys'][$text])) {
+                        $notes[] = "The skin {$skin['id']} changes the text {$key}, which this release does not have.";
+                    }
+                }
+            }
         }
     }
 }

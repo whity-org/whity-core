@@ -59,7 +59,7 @@ final class ChatSearch
         return "JOIN conversations c ON c.id = {$alias}.conversation_id AND c.tenant_id = {$alias}.tenant_id
                 LEFT JOIN chats h ON h.conversation_id = c.id AND h.tenant_id = c.tenant_id
                 LEFT JOIN chat_members me ON me.conversation_id = c.id AND me.tenant_id = c.tenant_id
-                      AND me.profile_id = :me AND me.removed_at IS NULL";
+                      AND me.profile_id = :me AND me.removed_at IS NULL" . ChatAudience::memberStays('me');
     }
 
     /**
