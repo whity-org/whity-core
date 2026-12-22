@@ -25,7 +25,9 @@ use Whity\Core\Tenant\Export\WorkspaceExportJob;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceCreator;
 use Whity\Core\Tenant\WorkspaceLifecycle;
+use Whity\Core\Tenant\OwnershipException;
 use Whity\Core\Tenant\WorkspaceOwners;
+use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Http\Middleware\ClosedWorkspaces;
 use Whity\Sdk\Http\Response;
 
@@ -209,6 +211,28 @@ final class ClosedWorkspacesRealEngineTest extends TestCase
         self::assertIsArray($path->enter($request, $at, false), 'reading still works');
         self::assertIsArray($path->enter($request, $at, true, whileClosing: true));
         self::assertIsArray($path->see($request, $at), 'and so does leaving');
+    }
+
+    /** An offer is answered by its own number, so no path says which workspace it is about. */
+    public function testNobodyBecomesAnOwnerOfItAndTheOfferWaits(): void
+    {
+        $ownership = new WorkspaceOwnership($this->pdo);
+        $offer = $ownership->offer($this->northwind, $this->sara, $this->omar, WorkspaceOwnership::KIND_CO_OWNER);
+        self::assertCount(1, $ownership->openForPerson($this->omar));
+
+        $this->close($this->northwind);
+        self::assertSame([], $ownership->openForPerson($this->omar));
+        try {
+            $ownership->accept($offer['id'], $this->omar);
+            self::fail('an offer was accepted in a closed workspace');
+        } catch (OwnershipException $e) {
+            self::assertSame(OwnershipException::NOT_OPEN, $e->getMessage());
+        }
+        self::assertFalse((new WorkspaceOwners($this->pdo))->isOwner($this->northwind, $this->omar));
+
+        $this->keep($this->northwind);
+        $ownership->accept($offer['id'], $this->omar);
+        self::assertTrue((new WorkspaceOwners($this->pdo))->isOwner($this->northwind, $this->omar));
     }
 
     public function testOnlyOwnersMaySignInToIt(): void
