@@ -45,6 +45,7 @@ final class PrivatePeopleListsTest extends TestCase
     private const ABOUT_THE_CALLER = [
         'Api/CustomerAreaApiHandler.php',
         'Api/MeHomeApiHandler.php',
+        'Api/MeWorkspacesApiHandler.php',
         'Auth/AuthHandler.php',
         'Core/Contacts/ContactRepository.php',
         'Core/Form/PrefillResolver.php',
