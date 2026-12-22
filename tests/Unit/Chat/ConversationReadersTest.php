@@ -52,7 +52,7 @@ final class ConversationReadersTest extends TestCase
         'ChatRepository::unreadCount' => 1,
         'ChatRepository::unreadLines' => 1,
         'ChatRepository::updateMessage' => 1,
-        // As above, and PrivateGroups, which asks PrivateChatRule first.
+        // As above, and PrivateGroups and PrivateDirects, which ask PrivateChatRule first.
         'ChatRepository::insertMessage' => 1,
         'ChatRepository::maxMessageId' => 1,
         'ChatRepository::messages' => 1,
@@ -115,8 +115,10 @@ final class ConversationReadersTest extends TestCase
         'MessageRepository::cancel' => 1,
         'MessageRepository::conversationForExternalIds' => 1,
         'MessageRepository::hasExternalIdInTenant' => 1,
-        // Counts for one person in one group, which rows() found by its kind.
-        'PrivateGroups::unread' => 1,
+        // Counts for one person in one private chat, which PrivateGroups or PrivateDirects found by its kind.
+        'PrivateChatLines::unread' => 1,
+        // Half of a query: the other half, in the same method, names the kind.
+        'PrivateDirects::rows' => 1,
     ];
 
     public function testEveryReaderOfConversationsNamesItsKindOrIsDecided(): void

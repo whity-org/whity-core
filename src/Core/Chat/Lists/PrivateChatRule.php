@@ -210,6 +210,117 @@ final class PrivateChatRule
         return (int) $row['manages'] === 1 ? self::MANAGER : self::HELPER;
     }
 
+    /**
+     * The staff this person may write to one to one, by name, each with the
+     * lists that join them (WHIT-1743).
+     *
+     * @return list<array{profile_id: int, name: string, lists: non-empty-list<array{en: string, ar: string|null}>}>
+     */
+    public function staffFor(int $tenantId, int $profileId): array
+    {
+        $out = [];
+        foreach ($this->partners($tenantId, $profileId, 'person', null) as $row) {
+            $id = (int) $row['other'];
+            $lists = [...($out[$id]['lists'] ?? []), self::name($row)];
+            $out[$id] = ['profile_id' => $id, 'name' => (string) $row['display_name'], 'lists' => $lists];
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * The open lists on which this member of staff takes private messages, by
+     * name, each with how many people they may write to there.
+     *
+     * @return list<array{id: int, name: array{en: string, ar: string|null}, people: int}>
+     */
+    public function listsToWriteTo(int $tenantId, int $profileId): array
+    {
+        $out = [];
+        foreach ($this->partners($tenantId, $profileId, 'staff', null) as $row) {
+            $id = (int) $row['id'];
+            $out[$id] = ['id' => $id, 'name' => self::name($row), 'people' => ($out[$id]['people'] ?? 0) + 1];
+        }
+        usort($out, static fn (array $a, array $b): int => [$a['name']['en'], $a['id']] <=> [$b['name']['en'], $b['id']]);
+
+        return $out;
+    }
+
+    /**
+     * The people on one list this member of staff may write to one to one, by
+     * name. Empty for a list they are not such staff on.
+     *
+     * @return list<array{profile_id: int, name: string}>
+     */
+    public function peopleToWriteTo(int $tenantId, int $profileId, int $listId): array
+    {
+        return array_map(
+            static fn (array $row): array => ['profile_id' => (int) $row['other'], 'name' => (string) $row['display_name']],
+            $this->partners($tenantId, $profileId, 'staff', $listId)
+        );
+    }
+
+    /** Whether they are active in the workspace, on any side. */
+    public function isHere(int $tenantId, int $profileId): bool
+    {
+        return McpCallerScope::active() === null && $this->holds(self::belongs('x'), $tenantId, $profileId);
+    }
+
+    /** Whether they are the workspace's own staff, and not a private person. */
+    public function isStaff(int $tenantId, int $profileId): bool
+    {
+        return McpCallerScope::active() === null && $this->holds(self::ordinaryStaff('x'), $tenantId, $profileId);
+    }
+
+    /**
+     * Everybody this person and one other may write to each other with, for
+     * each list that joins them: the rule of {@see shared()}, from one side.
+     *
+     * @param 'staff'|'person' $as the side they are on themselves
+     * @return list<array<string, mixed>>
+     */
+    private function partners(int $tenantId, int $profileId, string $as, ?int $listId): array
+    {
+        if (McpCallerScope::active() !== null) {
+            return [];
+        }
+        [$mine, $other] = $as === 'staff' ? ['s', 'p'] : ['p', 's'];
+        $stmt = $this->db->prepare(
+            "SELECT l.id, l.list_type, l.name_en, l.name_ar, {$other}.profile_id AS other, who.display_name
+               FROM chat_lists l
+               JOIN chat_list_people s ON s.chat_list_id = l.id AND s.tenant_id = l.tenant_id AND s.side = 'staff' AND s.takes_private_messages
+               JOIN chat_list_people p ON p.chat_list_id = l.id AND p.tenant_id = l.tenant_id AND p.side = 'person'
+               JOIN profiles who ON who.id = {$other}.profile_id
+              WHERE l.tenant_id = :tid AND {$mine}.profile_id = :me AND " . self::open() . '
+                AND ' . self::ordinaryStaff('s') . ' AND ' . self::belongs('p') . ($listId === null ? '' : ' AND l.id = :list') . '
+              ORDER BY who.display_name, who.id, l.name_en, l.id'
+        );
+        $stmt->execute([':tid' => $tenantId, ':me' => $profileId, ':since' => self::since()] + ($listId === null ? [] : [':list' => $listId]));
+
+        return array_values(array_filter(
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+            fn (array $row): bool => $this->registry->source((string) $row['list_type'], $tenantId) !== null
+        ));
+    }
+
+    /** @param string $condition one of this class's own, about the row `x` */
+    private function holds(string $condition, int $tenantId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM memberships x WHERE x.tenant_id = :tid AND x.profile_id = :pid AND {$condition}");
+        $stmt->execute([':tid' => $tenantId, ':pid' => $profileId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{en: string, ar: string|null}
+     */
+    private static function name(array $row): array
+    {
+        return ['en' => (string) $row['name_en'], 'ar' => $row['name_ar'] === null ? null : (string) $row['name_ar']];
+    }
+
     /** Whether the list `l` still counts. Binds `:since`. */
     private static function open(): string
     {

@@ -385,8 +385,9 @@ GET /odata/v1/
 GET /odata/v1/$metadata
 GET /odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}
 GET /odata/v1/{set:[A-Z][A-Za-z0-9]*|[a-z][a-z0-9_]*_[A-Z][A-Za-z0-9]*}/$count
-# The list is the check (WHIT-1742): only groups of a list the caller is on, and of the others there
-# their managers' names and those who wrote. The settings ask for settings:write.
+# The list is the check (WHIT-1742, WHIT-1743): only chats with people of a list the caller is on. Of
+# the others there: the staff who take private messages, the managers, and those who wrote in the group.
+# The preferences are for staff; the settings ask for settings:write.
 GET /api/me/private-chats
 POST /api/me/private-chats
 GET /api/me/private-chats/{id:\d+}
@@ -395,6 +396,16 @@ GET /api/me/private-chats/{id:\d+}/messages
 POST /api/me/private-chats/{id:\d+}/messages
 GET /api/me/private-chats/{id:\d+}/people
 POST /api/me/private-chats/{id:\d+}/read
+GET /api/me/private-chats/contacts
+GET /api/me/private-chats/contacts/{id:\d+}
+GET /api/me/private-chats/preferences
+PATCH /api/me/private-chats/preferences
+GET /api/me/private-chats/direct
+POST /api/me/private-chats/direct
+GET /api/me/private-chats/direct/{id:\d+}
+GET /api/me/private-chats/direct/{id:\d+}/messages
+POST /api/me/private-chats/direct/{id:\d+}/messages
+POST /api/me/private-chats/direct/{id:\d+}/read
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 

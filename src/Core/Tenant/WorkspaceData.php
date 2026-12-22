@@ -50,7 +50,7 @@ final class WorkspaceData
             'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
         "Chats with private people: an owner can't read them in Whity either." => [
-            'private_chat_people', 'private_chat_settings', 'private_chats',
+            'private_chat_people', 'private_chat_settings', 'private_chat_staff', 'private_chats',
         ],
         "A reviewer's private notes: an owner can't read them in Whity either." => [
             'route_opinion_notes',

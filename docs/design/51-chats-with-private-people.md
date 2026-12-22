@@ -111,6 +111,8 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 - Neither side can search for the other. A learner picks from "Your coaches"; a coach picks from their own classes.
 - The same two people have one chat, however many lists they share. Its header says which lists.
 - When the last shared list ends or one of them leaves it, the chat becomes read-only, and says why.
+- An opened chat shows in nobody's list until something is written in it.
+- Staff who take private messages must be the workspace's own staff. A private person who helps on a list (a learner who assists) can write in its group, and not one to one.
 
 ## 6. Every control
 
@@ -225,7 +227,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 1 Close team chat | `isStaff()`, `staff()`, #general, default channels and who is active leave private people out, for everyone. After PR #2978. Useful on its own | – | – |
 | 2 Lists (WHIT-1741) | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule` | 1.243 | 469 |
 | 3 Groups (WHIT-1742) | `private_chats`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
-| 4 One to one | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
+| 4 One to one (WHIT-1743) | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
 | 5 Safety | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |

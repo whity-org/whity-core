@@ -197,6 +197,7 @@ final class TenantOwnedTables
         'private_chats' => '470_create_private_chats.php',
         'private_chat_people' => '470_create_private_chats.php',
         'private_chat_settings' => '470_create_private_chats.php',
+        'private_chat_staff' => '471_add_private_direct_chats.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
