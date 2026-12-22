@@ -68,6 +68,11 @@ final class InternalErrorTracker implements ErrorTracker
                 $this->references->add($outcome['id'], $reference, is_int($tenantId) ? $tenantId : null);
             }
 
+            // Anyone can send one of these, so none of them sends mail (WHIT-1765).
+            if ($e instanceof BrowserError) {
+                return;
+            }
+
             // A 503 is often an answer on purpose: not set up, or down for
             // upkeep. It is on the list, and nobody is emailed about it.
             if ($e instanceof HandledServerError && $e->status !== 500) {
