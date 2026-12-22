@@ -37,6 +37,9 @@ final class WorkspaceData
             'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_template_items', 'workspace_template_parts',
             'workspace_template_runs',
         ],
+        "Core's copy of what a plugin holds; the plugin exports its own." => [
+            'chat_list_people', 'chat_lists',
+        ],
         'Counters Whity keeps to run the service.' => [
             'api_key_usage_daily', 'document_qr_scans', 'feed_usage_daily', 'tenant_monthly_customers', 'tenant_storage_usage',
             'usage_ledger',
