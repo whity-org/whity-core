@@ -30,6 +30,23 @@ final class LocalStorageDriverTest extends TestCase
         @rmdir($this->root);
     }
 
+    public function testAStreamIsWrittenWholeAndReadInRanges(): void
+    {
+        $d = new LocalStorageDriver($this->root);
+        $in = fopen('php://temp', 'w+b');
+        self::assertNotFalse($in);
+        fwrite($in, str_repeat('0123456789', 200000));
+        rewind($in);
+        $d->putStream('tenants/1/exports/a.zip', $in);
+        fclose($in);
+
+        self::assertSame(2000000, $d->size('tenants/1/exports/a.zip'));
+        self::assertSame('56789012', $d->readRange('tenants/1/exports/a.zip', 1999985, 8));
+        self::assertSame('89', $d->readRange('tenants/1/exports/a.zip', 1999998, 100));
+        self::assertSame('', $d->readRange('tenants/1/exports/a.zip', 2000000, 100));
+        self::assertSame(['tenants/1/exports/a.zip'], $d->list('tenants/1/exports/'), 'No partial file stays behind.');
+    }
+
     public function testPutGetExistsDelete(): void
     {
         $d = new LocalStorageDriver($this->root);
