@@ -172,7 +172,7 @@ describe('ConnectWizard', () => {
     api();
     renderWizard();
 
-    expect(await screen.findByRole('button', { name: /Claude Coming soon/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Claude\s*Coming soon/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /ChatGPT/ })).toBeDisabled();
   });
 
@@ -224,7 +224,7 @@ describe('ConnectWizard', () => {
 
     api(INFO);
     renderWizard(null, 'gemini');
-    expect(await screen.findByRole('button', { name: /Gemini Sign-in is not set up/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /Gemini\s*Sign-in is not set up/ })).toBeDisabled();
     expect(screen.queryByRole('link', { name: /open Gemini/ })).not.toBeInTheDocument();
   });
 

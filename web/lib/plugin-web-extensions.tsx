@@ -30,6 +30,9 @@ import {
   type WebExtension,
   type WebExtensionAction,
   type WebExtensionOverlay,
+  type WebExtensionRecordKind,
+  type WebExtensionRecordLink,
+  type WebExtensionRecordTab,
   type WebExtensionScreen,
   type WhityHost,
   type WhityToastTone,
@@ -38,7 +41,13 @@ import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plug
 import { useLanguageCode } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { useOptionalPluginFeatures } from '@/lib/plugin-features-context';
+import Link from 'next/link';
+import { Button } from '@whity/ui/button';
+import { Icon } from '@whity/ui/icon';
+import { ICONS, type IconName } from '@whity/ui/icon-map';
+import { TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useDirection } from '@/lib/direction-context';
 import { useToast } from '@/lib/toast-context';
 import { apiFetch } from '@/lib/api/client';
@@ -143,14 +152,69 @@ export function visibleWebExtensionOverlays(
   features: readonly PluginFeature[],
   can: (permission: string) => boolean
 ): { overlay: RegisteredWebExtensionOverlay; feature: PluginFeature }[] {
+  return visibleForFeatures(overlays, features, can).map(({ item, feature }) => ({ overlay: item, feature }));
+}
+
+/**
+ * The items whose feature is in the person's list and whose permission, when
+ * they name one, the person holds; each with its feature. Fail closed.
+ */
+function visibleForFeatures<T extends { feature: string; permission?: string }>(
+  items: readonly T[],
+  features: readonly PluginFeature[],
+  can: (permission: string) => boolean
+): { item: T; feature: PluginFeature }[] {
   const byId = new Map(features.map((feature) => [feature.id, feature]));
-  return overlays.flatMap((overlay) => {
-    const feature = byId.get(overlay.feature);
-    if (feature === undefined || (overlay.permission !== undefined && !can(overlay.permission))) {
+  return items.flatMap((item) => {
+    const feature = byId.get(item.feature);
+    if (feature === undefined || (item.permission !== undefined && !can(item.permission))) {
       return [];
     }
-    return [{ overlay, feature }];
+    return [{ item, feature }];
   });
+}
+
+/** A record tab with the plugin that declared it. */
+export interface RegisteredWebExtensionRecordTab extends WebExtensionRecordTab {
+  plugin: string;
+  assets: string;
+}
+
+/** A record link with the plugin that declared it. */
+export interface RegisteredWebExtensionRecordLink extends WebExtensionRecordLink {
+  plugin: string;
+}
+
+/** Every plugin's tabs for one kind of core record page, in registration order. */
+export function registeredWebExtensionRecordTabs(record: WebExtensionRecordKind): RegisteredWebExtensionRecordTab[] {
+  return extensions.flatMap((extension) =>
+    (extension.recordTabs ?? [])
+      .filter((tab) => tab.record === record)
+      .map((tab) => ({
+        ...tab,
+        plugin: extension.plugin,
+        assets: extensionAssets.get(extension.plugin) ?? pluginAssetsPath(extension.plugin),
+      }))
+  );
+}
+
+/** Every plugin's links for one kind of core record, in registration order. */
+export function registeredWebExtensionRecordLinks(record: WebExtensionRecordKind): RegisteredWebExtensionRecordLink[] {
+  return extensions.flatMap((extension) =>
+    (extension.recordLinks ?? [])
+      .filter((link) => link.record === record)
+      .map((link) => ({ ...link, plugin: extension.plugin }))
+  );
+}
+
+/** Where a record link goes for one record: `{id}` filled, relative to its feature or an app address. */
+export function webExtensionRecordLinkHref(link: WebExtensionRecordLink, recordId: number): string {
+  return resolveExtensionHref(featureHref(link.feature), link.to.split('{id}').join(String(recordId)));
+}
+
+/** The tab value a plugin tab uses, so it never collides with core's own (`agenda`, …). */
+export function webExtensionRecordTabValue(tab: { plugin: string; id: string }): string {
+  return `plugin:${tab.plugin}:${tab.id}`;
 }
 
 /** True when a plugin web extension renders this feature, sub-paths included. */
@@ -292,11 +356,11 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
 }
 
 /**
- * Drops an overlay that throws, so a broken tour never takes a core page down
- * with it. The page carries on; the error goes to the console for whoever
+ * Drops a plugin overlay or tab that throws, so a broken one never takes a
+ * core page down with it. The page carries on; the error goes to the console for whoever
  * runs the installation.
  */
-class OverlayBoundary extends Component<{ name: string; children: ReactNode }, { failed: boolean }> {
+class ExtensionBoundary extends Component<{ name: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError(): { failed: boolean } {
@@ -304,7 +368,7 @@ class OverlayBoundary extends Component<{ name: string; children: ReactNode }, {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error(`Plugin overlay ${this.props.name} stopped:`, error, info.componentStack);
+    console.error(`Plugin ${this.props.name} stopped:`, error, info.componentStack);
   }
 
   render(): ReactNode {
@@ -337,14 +401,98 @@ export function WebExtensionOverlays(): ReactNode {
           const Overlay = overlay.component;
           const name = `${overlay.plugin}/${overlay.id}`;
           return (
-            <OverlayBoundary key={name} name={name}>
+            <ExtensionBoundary key={name} name={name}>
               <ExtensionHost feature={feature} assets={overlay.assets}>
                 <Overlay feature={feature} />
               </ExtensionHost>
-            </OverlayBoundary>
+            </ExtensionBoundary>
           );
         })}
       </Suspense>
     </div>
   );
+}
+
+function useVisibleRecordItems<T extends { feature: string; permission?: string }>(
+  items: readonly T[]
+): { item: T; feature: PluginFeature }[] {
+  const features = useOptionalPluginFeatures()?.features;
+  // The hook core screens already use, so a screen's own tests mock one thing.
+  const { has } = useCapabilities();
+  return useMemo(() => visibleForFeatures(items, features ?? [], has), [items, features, has]);
+}
+
+function useRecordTabs(record: WebExtensionRecordKind) {
+  const tabs = useMemo(() => registeredWebExtensionRecordTabs(record), [record]);
+  return useVisibleRecordItems(tabs);
+}
+
+/**
+ * Plugins' tab triggers for a core record page, rendered inside the page's
+ * own `<TabsList>` after core's tabs. Nothing when no plugin adds one.
+ */
+export function ExtensionRecordTabTriggers({ record }: { record: WebExtensionRecordKind }): ReactNode {
+  const visible = useRecordTabs(record);
+  const language = useLanguageCode() ?? 'en';
+  return visible.map(({ item }) => (
+    <TabsTrigger key={webExtensionRecordTabValue(item)} value={webExtensionRecordTabValue(item)} data-plugin-tab={item.id}>
+      {resolveText(item.label, language) ?? item.id}
+    </TabsTrigger>
+  ));
+}
+
+/**
+ * Plugins' tab panels for a core record page, rendered inside the page's own
+ * `<Tabs>`. Each gets the host, with its feature, and the record's id; one
+ * that throws is dropped and the page carries on.
+ */
+export function ExtensionRecordTabContents({
+  record,
+  recordId,
+  className,
+}: {
+  record: WebExtensionRecordKind;
+  recordId: number;
+  className?: string;
+}): ReactNode {
+  const visible = useRecordTabs(record);
+  return visible.map(({ item, feature }) => {
+    const Tab = item.component;
+    const value = webExtensionRecordTabValue(item);
+    return (
+      <TabsContent key={value} value={value} className={className}>
+        <ExtensionBoundary name={`${item.plugin}/${item.id}`}>
+          <Suspense fallback={null}>
+            <ExtensionHost feature={feature} assets={item.assets}>
+              <Tab feature={feature} recordId={recordId} />
+            </ExtensionHost>
+          </Suspense>
+        </ExtensionBoundary>
+      </TabsContent>
+    );
+  });
+}
+
+/**
+ * Plugins' links for one core record, as small outline buttons beside the
+ * record's own. Nothing when no plugin adds one.
+ */
+export function ExtensionRecordLinks({
+  record,
+  recordId,
+}: {
+  record: WebExtensionRecordKind;
+  recordId: number;
+}): ReactNode {
+  const links = useMemo(() => registeredWebExtensionRecordLinks(record), [record]);
+  const visible = useVisibleRecordItems(links);
+  const language = useLanguageCode() ?? 'en';
+  return visible.map(({ item }) => (
+    <Button key={`${item.plugin}/${item.id}`} asChild variant="outline" size="sm">
+      <Link href={webExtensionRecordLinkHref(item, recordId)} data-plugin-link={item.id}>
+        {item.icon !== undefined && item.icon in ICONS && <Icon name={item.icon as IconName} />}
+        {resolveText(item.label, language) ?? item.id}
+      </Link>
+    </Button>
+  ));
 }
