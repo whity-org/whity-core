@@ -1109,8 +1109,15 @@ Asked for 22 November 2026: a place where people manage their own workspaces (ha
 | MW.3 | Owners | Rename, change the handle, co-owners, hand over (also to an email), step down, download everything, delete; through `/api/me/workspaces`, the same services as Settings › Owners |
 | MW.4 | Leaving | Anyone but the last owner leaves; what they hold is listed first and handed back to the admins; what they made stays under their name; confirmed by a plain dialog |
 | MW.5 | Export | Download everything: a ZIP of JSON, CSV, files and issued PDFs with a bilingual README, for owners, link valid 7 days, plugins add parts; no secrets |
-| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups age out within 30 days; Whity's invoices and the audit log stay |
+| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups keep a copy for a limited time, with the operator's own number of days where it is set (no default); Whity's invoices and the audit log stay |
 | MW.7 | Switcher | Manage workspaces as the last item; @handle under each name; Closing shown and only owners may enter |
+| MW.8 | Join (asked for by the owner, 22 December 2026) | Invitations waiting for you are on top of the list, beside ownership offers, with Accept and Decline. Only for addresses your account has confirmed; accepting follows the same rules as the emailed link; the workspace sees Declined and can invite again |
+| MW.9 | Invite (asked for by the owner, 22 December 2026) | Invite people from a workspace's page, for whoever may invite there (`users:write`), through the same invitations, limits and roles as Users › Invite people, without switching in |
+| MW.10 | Private messages in an export | Direct messages and reviewers' private notes are left out of Download everything, and the export says how many |
+| MW.11 | Telling customers | Customers with bookings are told when the 14 days end; bookings inside the 14 days are listed for the owner at the start |
+| MW.12 | The workspace's own bucket | Whity leaves the files in a bucket the workspace connected itself, and says so |
+| MW.13 | Where owners may delete | On by default only where people can create workspaces; the operator can switch it on elsewhere |
+| MW.14 | A deleted workspace's audit log | Kept; how long is set with the open retention question (CO-6) |
 
 ## Appointments you can rely on (decided 25 November 2026)
 

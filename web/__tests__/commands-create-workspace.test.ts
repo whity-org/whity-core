@@ -72,3 +72,14 @@ describe('Create a workspace in Ctrl+K, typed without a trailing space', () => {
     expect(command(c, 'new')!.options('workspace').map((r) => r.id)).toContain('new-workspace');
   });
 });
+
+describe('My workspaces in Ctrl+K (WHIT-1365)', () => {
+  it('is there only when it is useful to the person', () => {
+    const labels = (c: CommandContext) => command(c, 'go')?.options('').map((o) => o.label);
+    expect(labels(ctx())).not.toContain('My workspaces');
+    const c = ctx({ canManageWorkspaces: true });
+    expect(labels(c)).toContain('My workspaces');
+    command(c, 'switch')?.options('').at(-1)?.run();
+    expect(c.go).toHaveBeenCalledWith('/workspaces');
+  });
+});

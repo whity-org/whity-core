@@ -64,6 +64,11 @@ final class PaymentWall
      *    the owner of an expired workspace could never open it to reach
      *    Billing, and someone sitting in one could never leave (2026-11-22,
      *    Sunrise Org. on app.whity.dev).
+     *  - `/api/v1/me/workspaces` — My workspaces (WHIT-1365): which workspaces
+     *    the person has, and how to open one's Billing. These routes act in the
+     *    workspace their PATH names, not the active one, so each applies this
+     *    wall to that workspace itself ({@see self::refusalFor()}). A lapsed
+     *    active workspace must not lock a person out of their others.
      *
      * NARROW ON PURPOSE. These are matched as PREFIXES, so `/api/v1/me` would
      * unwall notifications, emails, inbox and preferences in one stroke.
@@ -76,6 +81,7 @@ final class PaymentWall
         '/api/v1/payments',
         '/api/v1/me/capabilities',
         '/api/v1/auth/switch-tenant',
+        '/api/v1/me/workspaces',
     ];
 
     private SubscriptionService $subscriptions;
@@ -127,10 +133,7 @@ final class PaymentWall
         $decision = $this->subscriptions->decide($tenantId, $isWrite);
 
         if (!$decision->allowed) {
-            $this->logBlock($request, $tenantId, $decision);
-
-            return Response::error('Payment Required', 402, ['status' => $decision->status])
-                ->withHeaders($this->blockHeaders($decision));
+            return $this->refuse($request, $tenantId, $decision);
         }
 
         $response = $next($request);
@@ -141,6 +144,28 @@ final class PaymentWall
         }
 
         return $response;
+    }
+
+    /**
+     * The wall for a workspace a route names in its path, rather than the
+     * active one (WHIT-1365). Null when the request may go on.
+     */
+    public function refusalFor(Request $request, int $tenantId, bool $isWrite): ?Response
+    {
+        if (!$this->enabled || $tenantId === SubscriptionService::SYSTEM_TENANT_ID) {
+            return null;
+        }
+        $decision = $this->subscriptions->decide($tenantId, $isWrite);
+
+        return $decision->allowed ? null : $this->refuse($request, $tenantId, $decision);
+    }
+
+    private function refuse(Request $request, int $tenantId, SubscriptionDecision $decision): Response
+    {
+        $this->logBlock($request, $tenantId, $decision);
+
+        return Response::error('Payment Required', 402, ['status' => $decision->status])
+            ->withHeaders($this->blockHeaders($decision));
     }
 
     private function isExempt(Request $request): bool
