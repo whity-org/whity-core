@@ -554,9 +554,10 @@ final class PluginRoleSeeder
     private function markPrivate(int $roleId, bool $private, string $pluginName, int $tenantId): void
     {
         try {
-            $current = $this->pdo->prepare('SELECT private_set_by FROM roles WHERE id = :id AND COALESCE(tenant_id, 0) = :tenant_id');
+            $current = $this->pdo->prepare('SELECT private_set_by FROM roles WHERE id = :id AND (tenant_id = :tenant_id OR (tenant_id IS NULL AND 0 = :no_tenant))');
             $current->bindValue(':id', $roleId, PDO::PARAM_INT);
             $current->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+            $current->bindValue(':no_tenant', $tenantId, PDO::PARAM_INT);
             $current->execute();
             $setBy = $current->fetchColumn();
             if ($private ? $setBy === 'plugin' : $setBy !== 'plugin') {
@@ -565,10 +566,11 @@ final class PluginRoleSeeder
             if (!$this->mayGrantTo($roleId, $pluginName, $tenantId)) {
                 return;
             }
-            $stmt = $this->pdo->prepare('UPDATE roles SET private_set_by = :by WHERE id = :id AND COALESCE(tenant_id, 0) = :tenant_id');
+            $stmt = $this->pdo->prepare('UPDATE roles SET private_set_by = :by WHERE id = :id AND (tenant_id = :tenant_id OR (tenant_id IS NULL AND 0 = :no_tenant))');
             $stmt->bindValue(':by', $private ? 'plugin' : null, $private ? PDO::PARAM_STR : PDO::PARAM_NULL);
             $stmt->bindValue(':id', $roleId, PDO::PARAM_INT);
             $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+            $stmt->bindValue(':no_tenant', $tenantId, PDO::PARAM_INT);
             $stmt->execute();
         } catch (PDOException $e) {
             $this->log(
