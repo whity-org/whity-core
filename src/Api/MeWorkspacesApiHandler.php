@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Closure;
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Billing\WorkspacePause;
 use Whity\Core\Billing\WorkspaceTrial;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Identity\InvitationService;
@@ -51,6 +52,7 @@ final class MeWorkspacesApiHandler
         private readonly Handles $handles,
         private readonly RoleChecker $roles,
         private readonly WorkspaceTrial $trial,
+        private readonly WorkspacePause $pause,
         private readonly BrandingService $branding,
     ) {
     }
@@ -164,7 +166,10 @@ final class MeWorkspacesApiHandler
             $tenantId = (int) $m['tenant_id'];
             $isCustomer = $m['kind'] === 'customer';
             // A private person, such as a learner, sees no more of the business than a customer does (WHIT-1735).
-            $isOutside = $isCustomer || PrivatePeople::includes($this->db, $profileId, $tenantId);
+            $isPrivate = PrivatePeople::includes($this->db, $profileId, $tenantId);
+            $isOutside = $isCustomer || $isPrivate;
+            // A paused one tells them only that, as its paused page does (WHIT-1751): it isn't theirs to get paid.
+            $hidesOwners = $isPrivate && $this->pause->stateFor($tenantId) !== null;
             $handle = is_string($m['tenant_slug'] ?? null) ? $m['tenant_slug'] : null;
             [$logo, $logoDark] = $this->branding->squareLogo($tenantId);
             $out[] = [
@@ -181,7 +186,7 @@ final class MeWorkspacesApiHandler
                 'roles'            => $m['roles'],
                 'is_owner'         => $m['is_owner'],
                 // Names only: whom to ask, never an address.
-                'owners'           => array_map(
+                'owners'           => $hidesOwners ? [] : array_map(
                     static fn (array $o): array => ['profile_id' => $o['profile_id'], 'name' => $o['display_name']],
                     $this->ownership->owners()->list($tenantId)
                 ),

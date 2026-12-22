@@ -3699,13 +3699,14 @@ $workspaceTrial = new \Whity\Core\Billing\WorkspaceTrial(
 $externalBillingHandler->useWorkspaceTrial($workspaceTrial);
 // 2026-11-22: an expired or canceled workspace is paused; members who can't pay
 // are told so and who its owners are, instead of meeting a 402.
-$externalBillingHandler->useWorkspacePause(new \Whity\Core\Billing\WorkspacePause(
+$workspacePause = new \Whity\Core\Billing\WorkspacePause(
     new \Whity\Core\Subscription\SubscriptionService(
         new \Whity\Core\Subscription\SubscriptionRepository($db->getPdo()),
         $settingsService
     ),
     new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
-));
+);
+$externalBillingHandler->useWorkspacePause($workspacePause);
 $cashPaymentsHandler = new \Whity\Api\CashPaymentsApiHandler($cashPayments, $auditLogger);
 $router->register('GET', '/api/billing/cash-payments', [$cashPaymentsHandler, 'list'], null, null, CorePermissions::PLANS_MANAGE);
 $router->register('POST', '/api/billing/cash-payments', [$cashPaymentsHandler, 'record'], null, null, CorePermissions::PLANS_MANAGE);
@@ -9083,6 +9084,7 @@ $meWorkspacesHandler = new \Whity\Api\MeWorkspacesApiHandler(
     $workspaceHandles,
     $roleChecker,
     $workspaceTrial,
+    $workspacePause,
     $brandingService,
 );
 $router->register('GET',    '/api/me/workspaces',                            [$meWorkspacesHandler, 'list'], null);
