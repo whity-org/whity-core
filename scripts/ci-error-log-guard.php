@@ -23,7 +23,7 @@ declare(strict_types=1);
  */
 
 /** Bare error_log() calls in src/, as of WHIT-1349. */
-const CEILING = 547;
+const CEILING = 546;
 
 $root = dirname(__DIR__);
 

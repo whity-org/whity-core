@@ -60,7 +60,7 @@ final class FormRepository
                              public_enabled, public_slug, public_alias, public_opens_at, public_closes_at,
                              public_enabled_at, public_enabled_by_profile_id, public_requires_sign_in,
                              final_template_id, final_document_to_applicant, document_left_out,
-                             guided_fill, guided_share, sent_back_email, approved_email,
+                             guided_fill, guided_share, sent_back_email, approved_email, draft_reminders_since,
                              ' . self::WINDOW_OPEN_SQL . ' AS public_window_open';
 
     /**
@@ -815,6 +815,8 @@ final class FormRepository
             // workspace's own words for the approval email.
             'sent_back_email' => DbBool::of($row['sent_back_email'] ?? false),
             'approved_email' => isset($row['approved_email']) ? (LocalizedText::decode((string) $row['approved_email'], languages: LocalizedText::BILINGUAL) ?: null) : null,
+            // WHIT-1762: reminders to people who started it and did not send it.
+            'draft_reminders' => ($row['draft_reminders_since'] ?? null) !== null,
             // The questions a person chose to keep out of that document.
             'document_left_out' => self::decodeLeftOut($row['document_left_out'] ?? null),
             // WHIT-1707: off, offered or test on this form; null follows the workspace.

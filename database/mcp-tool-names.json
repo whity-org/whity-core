@@ -992,6 +992,10 @@
     "en": "Show a form ready to fill in",
     "ar": "عرض نموذج جاهز للتعبئة"
   },
+  "get_api_forms_id_unfinished": {
+    "en": "Count who started a form and hasn't sent it",
+    "ar": "عدد من بدؤوا نموذجاً ولم يرسلوه"
+  },
   "get_api_forms_id_suggestions": {
     "en": "See the suggested answers set on a form",
     "ar": "عرض الإجابات المقترحة في نموذج"
