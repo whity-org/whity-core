@@ -37,6 +37,7 @@ final class PrivatePeopleListsTest extends TestCase
     private const ABOUT_THE_CALLER = [
         'Api/CustomerAreaApiHandler.php',
         'Api/MeHomeApiHandler.php',
+        'Api/MeWorkspacesApiHandler.php',
         'Auth/AuthHandler.php',
         'Core/Contacts/ContactRepository.php',
         'Core/Form/PrefillResolver.php',
@@ -44,6 +45,7 @@ final class PrivatePeopleListsTest extends TestCase
         'Core/Loyalty/LoyaltyAccounts.php',
         'Core/Signup/CustomerSignupService.php',
         'Core/Tenant/FederatedWorkspaceProvisioner.php',
+        'Core/Tenant/LeavingNotifier.php',
     ];
 
     /** Names people who are not private by what they are: owners, founders, service accounts, new sign-ups. */

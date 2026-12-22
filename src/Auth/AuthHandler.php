@@ -1295,6 +1295,28 @@ class AuthHandler
     }
 
     /**
+     * Whether a workspace's two-step rule would refuse this person a session
+     * there right now ({@see self::twoFactorPolicyRefusal()}): asked by the
+     * /api/me/workspaces routes, which act in a workspace without switching
+     * into it and must not be a way around its rule (WHIT-1365).
+     */
+    public function twoStepBlocks(int $profileId, int $tenantId): bool
+    {
+        if ($this->twoFactorPolicyResolver === null
+            || self::dbTruthy($this->profileTwoFactorEnabled($profileId))
+            || $this->usesEmailCodes($profileId, $tenantId)) {
+            return false;
+        }
+        $deadline = $this->twoFactorPolicyResolver->enforcementDeadline(
+            $tenantId,
+            $profileId,
+            $this->activeMembershipOuId($profileId, $tenantId)
+        );
+
+        return $deadline !== null && time() >= $deadline;
+    }
+
+    /**
      * WC-525 grace-period nag: the enrollment deadline to surface in a
      * successful login response (`two_factor_enrollment_required` +
      * `two_factor_enrollment_deadline`), or null when nothing should be
@@ -1363,7 +1385,7 @@ class AuthHandler
      * @param int $profileId The profile whose memberships to query.
      * @return list<array{tenant_id:int, tenant_name:string, tenant_name_language:string, tenant_names:array<string, string>|\stdClass, role:string, roles:list<string>, kind:string}>
      */
-    private function listActiveMemberships(int $profileId): array
+    public function listActiveMemberships(int $profileId): array
     {
         try {
             // m.* rather than m.kind: schemas from before migration 222 have
@@ -1687,6 +1709,61 @@ class AuthHandler
             // caller's existing session row (matched by its current access jti).
             rotateSessionFromJti: isset($claims['jti']) && is_string($claims['jti']) ? $claims['jti'] : null
         );
+    }
+
+    /**
+     * What becomes of the caller's own session when they leave a workspace
+     * (WHIT-1366). Asked before they leave, while their token still counts.
+     *
+     * A browser session in that workspace moves on to the person's next one, as
+     * switch-tenant would, skipping any whose two-step rule refuses them. An
+     * app that keeps its own tokens switches itself first, unless it has
+     * nowhere to switch to.
+     */
+    public function sessionWhenLeaving(Request $request, int $tenantId): LeavingSession
+    {
+        $claims = $this->resolveAccessClaims($request);
+        $profileId = $claims['profile_id'] ?? null;
+        if ($claims === null || !is_int($profileId) || ($claims['active_tenant_id'] ?? null) !== $tenantId) {
+            return new LeavingSession();
+        }
+        $others = array_values(array_filter(
+            array_column($this->listActiveMemberships($profileId), 'tenant_id'),
+            static fn (int $id): bool => $id !== $tenantId,
+        ));
+        if (self::isTokenMode($request) || CookieManager::getAccessToken() === null) {
+            return new LeavingSession(isHere: true, mustSwitchFirst: $others !== []);
+        }
+        // The System workspace is the installation's own, so it comes last.
+        usort($others, static fn (int $a, int $b): int => [$a === 0, $a] <=> [$b === 0, $b]);
+        $email = is_string($claims['email'] ?? null) ? $claims['email'] : '';
+        $jti = is_string($claims['jti'] ?? null) ? $claims['jti'] : null;
+
+        return new LeavingSession(isHere: true, move: function () use ($request, $profileId, $others, $email, $jti): ?int {
+            foreach ($others as $next) {
+                if ($this->twoStepBlocks($profileId, $next)) {
+                    continue;
+                }
+                $moved = $this->issueSessionForProfile(
+                    $profileId,
+                    $next,
+                    $email,
+                    $this->currentProfileTokenEpoch($profileId),
+                    $request,
+                    false,
+                    'auth.tenant_switch',
+                    ['to_tenant_id' => $next],
+                    rotateSessionFromJti: $jti,
+                );
+                if ($moved->getStatusCode() === 200) {
+                    return $next;
+                }
+            }
+            CookieManager::clearAccessToken();
+            CookieManager::clearRefreshToken();
+
+            return null;
+        });
     }
 
     // MIN_PASSWORD_LENGTH is now the single PasswordPolicy::MIN_LENGTH constant.
