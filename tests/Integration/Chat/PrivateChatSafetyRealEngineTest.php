@@ -471,7 +471,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
             }
         }
         sort($named);
-        self::assertSame(['CoreTables.php', 'PrivateChatLines.php', 'TenantOwnedTables.php'], $named);
+        self::assertSame(['CoreTables.php', 'PrivateChatLines.php', 'TenantOwnedTables.php', 'WorkspaceData.php'], $named, 'WorkspaceData only says that no export has them.');
     }
 
     public function testTheOneItIsAboutNeverLearnsOfItAndTheOneWhoReportedLearnsItWasHandled(): void
