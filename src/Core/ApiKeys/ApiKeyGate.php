@@ -10,6 +10,7 @@ use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimited;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Report\Feed\Keys\FeedAccess;
+use Whity\Http\CredentialRefusal;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
@@ -98,9 +99,8 @@ final class ApiKeyGate
         if ($key === null) {
             $this->lockout->failed($ipHash);
 
-            return Response::error(
+            return CredentialRefusal::error(
                 'This API key is not valid. It may have expired or been revoked. Make a new one under Settings, Connections.',
-                401,
                 ['code' => 'invalid_key']
             )->withHeaders(['WWW-Authenticate' => 'Bearer error="invalid_token"']);
         }

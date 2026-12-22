@@ -1,10 +1,10 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useBranding, type WorkspaceBrand } from '@/lib/branding-context';
+import type { WorkspaceBrand } from '@/lib/branding-context';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { PublicShell } from '@/components/auth/public-shell';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,7 +58,6 @@ interface InvitationPreview {
 function AcceptInvitationInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
-  const branding = useBranding();
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
 
@@ -192,234 +191,224 @@ function AcceptInvitationInner() {
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;
 
-  const logo = branding.logoWideUrl ? (
-    <Image
-      src={branding.logoWideUrl}
-      alt={branding.siteName}
-      width={220}
-      height={40}
-      className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-    />
-  ) : null;
+  const title = customer
+      ? workspace !== ''
+        ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
+        : t('acceptInvitation.customer.titlePlain', 'Your account')
+      : t('acceptInvitation.title', 'Accept your invitation');
+  const description = status === 'accepted'
+      ? t('acceptInvitation.subtitle.accepted', 'You are all set')
+      : customer
+        ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
+        : workspace !== ''
+          ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
+          : t('acceptInvitation.subtitle', 'Join the workspace you were invited to');
+  const content = (
+    <>
+      {status === 'loading' && (
+        <p className="text-sm text-center text-muted-foreground">
+          {t('acceptInvitation.loading', 'Checking your invitation…')}
+        </p>
+      )}
 
-  const card = (
-      <Card className="w-full max-w-md" data-testid={customer ? 'accept-invitation-customer' : undefined}>
-        <CardHeader className="text-center">
-          {!customer && logo}
-          <CardTitle className="text-2xl">
-            {customer
-              ? workspace !== ''
-                ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
-                : t('acceptInvitation.customer.titlePlain', 'Your account')
-              : t('acceptInvitation.title', 'Accept your invitation')}
-          </CardTitle>
-          <CardDescription>
-            {status === 'accepted'
-              ? t('acceptInvitation.subtitle.accepted', 'You are all set')
-              : customer
-                ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
-                : workspace !== ''
-                  ? t('acceptInvitation.subtitle.workspace', 'You have been invited to join a workspace')
-                  : t('acceptInvitation.subtitle', 'Join the workspace you were invited to')}
-          </CardDescription>
-        </CardHeader>
+      {status === 'form' && invitation !== null && (
+        <form onSubmit={handleSubmit} className="space-y-4" data-testid="accept-invitation-form">
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        <CardContent>
-          {status === 'loading' && (
-            <p className="text-sm text-center text-muted-foreground">
-              {t('acceptInvitation.loading', 'Checking your invitation…')}
+          {customer ? (
+            <Alert>
+              <AlertDescription data-testid="invitation-customer-summary">
+                {invitation.requiresPassword
+                  ? t('acceptInvitation.customer.summaryNew', 'This account is for {email}. Choose a password to open it.', { email: invitation.email })
+                  : t('acceptInvitation.customer.summaryExisting', 'This account is for {email}.', { email: invitation.email })}
+              </AlertDescription>
+            </Alert>
+          ) : (
+          <Alert>
+            <AlertDescription>
+              {workspace !== ''
+                ? t('acceptInvitation.summary.workspace', 'You have been invited to join {workspace} as {email}.', {
+                    workspace,
+                    email: invitation.email,
+                  })
+                : t('acceptInvitation.summary', 'You have been invited to join as {email}.', {
+                    email: invitation.email,
+                  })}
+              {invitation.inviterName !== null && (
+                <span className="mt-1 block" data-testid="invitation-inviter">
+                  {t('acceptInvitation.invitedBy', 'Invited by {name}.', { name: invitation.inviterName })}
+                </span>
+              )}
+              {invitation.roleName !== null && (
+                <span className="mt-1 block" data-testid="invitation-role">
+                  {t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName })}
+                </span>
+              )}
+            </AlertDescription>
+          </Alert>
+          )}
+
+          {!invitation.passwordSignIn ? (
+            // Accept by signing in: the provider brings them back, the
+            // invitation is accepted for the address it went to, and they
+            // land in the workspace (WHIT-1168).
+            <div className="space-y-3" data-testid="accept-invitation-provider">
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  'acceptInvitation.providerOnly',
+                  'Continue to accept. If you are new, this also creates your account.'
+                )}
+              </p>
+              <SsoLoginButtons invite={token ?? undefined} />
+            </div>
+          ) : invitation.requiresPassword ? (
+            <>
+              <div className="space-y-2">
+                <label htmlFor="password" className="text-sm font-medium">
+                  {t('acceptInvitation.password.label', 'Choose a password')}
+                </label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder={t('acceptInvitation.password.placeholder', 'Enter a password')}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="confirmPassword" className="text-sm font-medium">
+                  {t('acceptInvitation.confirmPassword.label', 'Confirm password')}
+                </label>
+                <Input
+                  id="confirmPassword"
+                  type="password"
+                  placeholder={t(
+                    'acceptInvitation.confirmPassword.placeholder',
+                    'Re-enter the password'
+                  )}
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+            </>
+          ) : (
+            // They already have an account. Say so, and ask for nothing —
+            // accepting adds a workspace, it does not change a credential.
+            <p className="text-sm text-muted-foreground">
+              {customer
+                ? t(
+                    'acceptInvitation.customer.existingAccount',
+                    'You already have an account with this address. Opening this one adds it to that account. Your password does not change.'
+                  )
+                : t(
+                    'acceptInvitation.existingAccount',
+                    'You already have an account with this address. Accepting adds this workspace to it — your password does not change.'
+                  )}
             </p>
           )}
 
-          {status === 'form' && invitation !== null && (
-            <form onSubmit={handleSubmit} className="space-y-4" data-testid="accept-invitation-form">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
-              {customer ? (
-                <Alert>
-                  <AlertDescription data-testid="invitation-customer-summary">
-                    {invitation.requiresPassword
-                      ? t('acceptInvitation.customer.summaryNew', 'This account is for {email}. Choose a password to open it.', { email: invitation.email })
-                      : t('acceptInvitation.customer.summaryExisting', 'This account is for {email}.', { email: invitation.email })}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-              <Alert>
-                <AlertDescription>
-                  {workspace !== ''
-                    ? t('acceptInvitation.summary.workspace', 'You have been invited to join {workspace} as {email}.', {
-                        workspace,
-                        email: invitation.email,
-                      })
-                    : t('acceptInvitation.summary', 'You have been invited to join as {email}.', {
-                        email: invitation.email,
-                      })}
-                  {invitation.inviterName !== null && (
-                    <span className="mt-1 block" data-testid="invitation-inviter">
-                      {t('acceptInvitation.invitedBy', 'Invited by {name}.', { name: invitation.inviterName })}
-                    </span>
-                  )}
-                  {invitation.roleName !== null && (
-                    <span className="mt-1 block" data-testid="invitation-role">
-                      {t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName })}
-                    </span>
-                  )}
-                </AlertDescription>
-              </Alert>
-              )}
-
-              {!invitation.passwordSignIn ? (
-                // Accept by signing in: the provider brings them back, the
-                // invitation is accepted for the address it went to, and they
-                // land in the workspace (WHIT-1168).
-                <div className="space-y-3" data-testid="accept-invitation-provider">
-                  <p className="text-sm text-muted-foreground">
-                    {t(
-                      'acceptInvitation.providerOnly',
-                      'Continue to accept. If you are new, this also creates your account.'
-                    )}
-                  </p>
-                  <SsoLoginButtons invite={token ?? undefined} />
-                </div>
-              ) : invitation.requiresPassword ? (
-                <>
-                  <div className="space-y-2">
-                    <label htmlFor="password" className="text-sm font-medium">
-                      {t('acceptInvitation.password.label', 'Choose a password')}
-                    </label>
-                    <Input
-                      id="password"
-                      type="password"
-                      placeholder={t('acceptInvitation.password.placeholder', 'Enter a password')}
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      disabled={submitting}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="confirmPassword" className="text-sm font-medium">
-                      {t('acceptInvitation.confirmPassword.label', 'Confirm password')}
-                    </label>
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      placeholder={t(
-                        'acceptInvitation.confirmPassword.placeholder',
-                        'Re-enter the password'
-                      )}
-                      value={confirmPassword}
-                      onChange={(e) => {
-                        setConfirmPassword(e.target.value);
-                        if (error) setError(null);
-                      }}
-                      disabled={submitting}
-                    />
-                  </div>
-                </>
-              ) : (
-                // They already have an account. Say so, and ask for nothing —
-                // accepting adds a workspace, it does not change a credential.
-                <p className="text-sm text-muted-foreground">
-                  {customer
-                    ? t(
-                        'acceptInvitation.customer.existingAccount',
-                        'You already have an account with this address. Opening this one adds it to that account. Your password does not change.'
-                      )
-                    : t(
-                        'acceptInvitation.existingAccount',
-                        'You already have an account with this address. Accepting adds this workspace to it — your password does not change.'
-                      )}
-                </p>
-              )}
-
-              {invitation.passwordSignIn && (
-                <Button type="submit" className="w-full" disabled={submitting}>
-                  {submitting
-                    ? t('acceptInvitation.submit.pending', 'Accepting…')
-                    : customer
-                      ? t('acceptInvitation.customer.submit', 'Open my account')
-                      : t('acceptInvitation.submit', 'Accept invitation')}
-                </Button>
-              )}
-            </form>
+          {invitation.passwordSignIn && (
+            <Button type="submit" className="w-full" disabled={submitting}>
+              {submitting
+                ? t('acceptInvitation.submit.pending', 'Accepting…')
+                : customer
+                  ? t('acceptInvitation.customer.submit', 'Open my account')
+                  : t('acceptInvitation.submit', 'Accept invitation')}
+            </Button>
           )}
+        </form>
+      )}
 
-          {status === 'accepted' && (
-            <div className="space-y-4 text-center" data-testid="accept-invitation-accepted">
-              <Alert>
-                <AlertDescription>
-                  {customer
-                    ? t('acceptInvitation.customer.accepted', 'Your account is ready. Sign in to open it.')
-                    : t(
-                        'acceptInvitation.accepted',
-                        'Your invitation has been accepted. Sign in to continue.'
-                      )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href={areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login'}>
-                  {t('acceptInvitation.continue', 'Continue to sign in')}
-                </Link>
-              </Button>
-            </div>
-          )}
-
-          {status === 'suspended' && (
-            <div className="space-y-4" data-testid="accept-invitation-suspended">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  {t(
-                    'acceptInvitation.suspended',
-                    'Your access to this workspace has been suspended. Contact an administrator.'
+      {status === 'accepted' && (
+        <div className="space-y-4 text-center" data-testid="accept-invitation-accepted">
+          <Alert>
+            <AlertDescription>
+              {customer
+                ? t('acceptInvitation.customer.accepted', 'Your account is ready. Sign in to open it.')
+                : t(
+                    'acceptInvitation.accepted',
+                    'Your invitation has been accepted. Sign in to continue.'
                   )}
-                </AlertDescription>
-              </Alert>
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
-          )}
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href={areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login'}>
+              {t('acceptInvitation.continue', 'Continue to sign in')}
+            </Link>
+          </Button>
+        </div>
+      )}
 
-          {status === 'error' && (
-            <div className="space-y-4" data-testid="accept-invitation-error">
-              <Alert variant="destructive">
-                <AlertDescription>
-                  {t(
-                    'acceptInvitation.error.invalidLink',
-                    'This invitation link is invalid, has expired, or has already been used. Ask an administrator to send you a new one.'
-                  )}
-                </AlertDescription>
-              </Alert>
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {status === 'suspended' && (
+        <div className="space-y-4" data-testid="accept-invitation-suspended">
+          <Alert variant="destructive">
+            <AlertDescription>
+              {t(
+                'acceptInvitation.suspended',
+                'Your access to this workspace has been suspended. Contact an administrator.'
+              )}
+            </AlertDescription>
+          </Alert>
+          <p className="text-sm text-center text-muted-foreground">
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('acceptInvitation.backToSignIn', 'Back to sign in')}
+            </Link>
+          </p>
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="space-y-4" data-testid="accept-invitation-error">
+          <Alert variant="destructive">
+            <AlertDescription>
+              {t(
+                'acceptInvitation.error.invalidLink',
+                'This invitation link is invalid, has expired, or has already been used. Ask an administrator to send you a new one.'
+              )}
+            </AlertDescription>
+          </Alert>
+          <p className="text-sm text-center text-muted-foreground">
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('acceptInvitation.backToSignIn', 'Back to sign in')}
+            </Link>
+          </p>
+        </div>
+      )}
+    </>
   );
 
   // WHIT-1534: a customer's invitation is a public page of the workspace's,
   // in its brand (SU.1, SU.10), like its customer area's front door.
   if (customer) {
-    return <PublicShell brand={areaBrand}>{card}</PublicShell>;
+    return (
+      <PublicShell brand={areaBrand}>
+        <Card className="w-full max-w-md" data-testid="accept-invitation-customer">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">{title}</CardTitle>
+            <CardDescription>{description}</CardDescription>
+          </CardHeader>
+          <CardContent>{content}</CardContent>
+        </Card>
+      </PublicShell>
+    );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      {card}
-    </div>
+    <AuthCardPage title={title} description={description}>
+      {content}
+    </AuthCardPage>
   );
 }
 
