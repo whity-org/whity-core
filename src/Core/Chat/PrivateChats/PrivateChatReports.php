@@ -27,8 +27,10 @@ use Whity\Core\Tenant\WorkspaceOwners;
  * needs someone else, and nothing of the report ({@see needsSomebodyElse()}).
  *
  * WHAT IT KEEPS: a copy of the message and the five before it, so deleting it
- * afterwards doesn't hide it. This is the only way words of a private chat
- * reach somebody who isn't in it. The copy goes when the report is decided.
+ * afterwards doesn't hide it. Of the message itself, also the wordings it had
+ * in the last 30 days, so that changing it or taking it back first doesn't
+ * hide it either. This is the only way words of a private chat reach somebody
+ * who isn't in it. The copy goes when the report is decided.
  */
 final class PrivateChatReports
 {
@@ -53,7 +55,8 @@ final class PrivateChatReports
     }
 
     /**
-     * Report a message in a chat this person can read. Again is the same report.
+     * Report a message in a chat this person can read. Again is the same
+     * report, unless that one was decided and the words were changed since.
      *
      * @return array{id: int}
      */
@@ -71,10 +74,13 @@ final class PrivateChatReports
             throw new ChatException('What you wrote is too long (500 characters at most).');
         }
         $had = $this->reportOf($tenantId, $me, $messageId, $id);
-        if ($had !== null) {
-            return ['id' => $had];
+        if ($had !== null && $had['decided_at'] === null) {
+            return ['id' => $had['id']];
         }
-        $line = $this->lines->written($tenantId, $id, $messageId);
+        ['line' => $line, 'earlier' => $earlier] = $this->lines->reportable($tenantId, $id, $messageId);
+        if ($had !== null && max([(string) ($line['edited_at'] ?? $line['created_at']), ...array_column($earlier, 'written_at')]) <= $had['decided_at']) {
+            return ['id' => $had['id']];
+        }
         $about = (int) ($line['author_profile_id'] ?? 0);
         if ($about === $me) {
             throw new ChatException('This message is yours. You can delete it instead.');
@@ -87,7 +93,7 @@ final class PrivateChatReports
         $manager = PrivateChatRule::MANAGER;
         $forModerators = $listId === null || (PrivateChatLines::meta($line)['role'] ?? null) === $manager || ($this->rule->readable($tenantId, $about, $listId)[$listId] ?? null) === $manager;
 
-        $report = $this->inOneGo(function () use ($tenantId, $id, $messageId, $about, $me, $reason, $note, $forModerators, $line): ?int {
+        $report = $this->lines->inOneGo(function () use ($tenantId, $id, $messageId, $about, $me, $reason, $note, $forModerators, $line, $earlier): ?int {
             $stmt = $this->db->prepare(
                 'INSERT INTO private_chat_reports (tenant_id, conversation_id, message_id, reported_profile_id, reporter_profile_id, reason, note, for_moderators)
                  VALUES (:tid, :id, :mid, :about, :me, :reason, :note, :mods) ON CONFLICT DO NOTHING RETURNING id'
@@ -109,24 +115,33 @@ final class PrivateChatReports
                 static fn (array $l): bool => $l['source'] === PrivateChatLines::WRITTEN && $l['deleted_at'] === null
             );
             $copy = $this->db->prepare(
-                'INSERT INTO private_chat_report_lines (report_id, message_id, tenant_id, author_profile_id, author_name, body, sent_at)
-                 VALUES (:report, :mid, :tid, :author, :name, :body, :sent)'
+                'INSERT INTO private_chat_report_lines (report_id, message_id, tenant_id, author_profile_id, author_name, body, sent_at, was, until)
+                 VALUES (:report, :mid, :tid, :author, :name, :body, :sent, :was, :until)'
             );
-            foreach ([...$kept, $line] as $one) {
+            // The message in every wording it had, the one it has now last, if it is still there.
+            $wordings = array_map(static fn (array $was): array => ['body_text' => $was['body'], 'created_at' => $was['written_at'], 'was' => $was['was'], 'until' => $was['gone_at']] + $line, $earlier);
+            if ($line['deleted_at'] === null) {
+                $wordings[] = ['created_at' => $line['edited_at'] ?? $line['created_at']] + $line;
+            }
+            foreach ([...$kept, ...$wordings] as $one) {
                 $copy->execute([
                     ':report' => $report, ':mid' => (int) $one['id'], ':tid' => $tenantId, ':author' => $one['author_profile_id'],
                     ':name' => mb_substr((string) ($one['author_name'] ?? ''), 0, 255), ':body' => (string) $one['body_text'], ':sent' => (string) $one['created_at'],
+                    ':was' => $one['was'] ?? null, ':until' => $one['until'] ?? null,
                 ]);
             }
 
             return (int) $report;
         });
         if ($report !== null) {
-            // The record says that something was reported, and not by whom.
-            $this->audit?->record('private_chat.reported', ['tenant_id' => $tenantId, 'target_type' => 'private_chat', 'target_id' => $id, 'metadata' => ['report' => $report, 'reason' => $reason]]);
+            // The record says that something was reported: not by whom, and not in which chat, which in one to one says the same.
+            $this->audit?->record('private_chat.reported', [
+                'tenant_id' => $tenantId, 'actor_user_id' => null, 'ip_address' => null,
+                'target_type' => 'private_chat_report', 'target_id' => $report, 'metadata' => ['reason' => $reason],
+            ]);
         }
 
-        return ['id' => $report ?? (int) $this->reportOf($tenantId, $me, $messageId, $id)];
+        return ['id' => $report ?? $this->reportOf($tenantId, $me, $messageId, $id)['id'] ?? 0];
     }
 
     /**
@@ -151,7 +166,8 @@ final class PrivateChatReports
     }
 
     /**
-     * The reports this person decides, the newest first.
+     * The reports this person decides, the longest waiting first. With
+     * `$openOnly` false the last ones decided follow, the newest first.
      *
      * @return list<array<string, mixed>>
      */
@@ -166,7 +182,7 @@ final class PrivateChatReports
             return [];
         }
         $out = [];
-        foreach ($this->rows($tenantId, $openOnly) as $row) {
+        foreach ([...$this->rows($tenantId, true), ...($openOnly ? [] : $this->rows($tenantId, false))] as $row) {
             if ($this->isFor($row, $me, $moderates, $managed)) {
                 $out[] = $this->summary($row);
             }
@@ -264,8 +280,7 @@ final class PrivateChatReports
         $manages = !DbBool::of($report['for_moderators']) && ($this->rule->readable($tenantId, $me, $listId)[$listId] ?? null) === PrivateChatRule::MANAGER;
         $by = $manages ? PrivateChatLines::BY_MANAGERS : PrivateChatLines::BY_MODERATORS;
 
-        $kept = array_column($this->kept($tenantId, $reportId), 'message_id');
-        $this->inOneGo(function () use ($tenantId, $me, $reportId, $report, $id, $actions, $stopFor, $outcome, $by): void {
+        $this->lines->inOneGo(function () use ($tenantId, $me, $reportId, $report, $id, $actions, $stopFor, $outcome, $by): void {
             $stmt = $this->db->prepare(
                 'UPDATE private_chat_reports SET outcome = :outcome, decided_by_profile_id = :me, decided_at = NOW() WHERE tenant_id = :tid AND id = :rid AND decided_at IS NULL'
             );
@@ -276,7 +291,7 @@ final class PrivateChatReports
             $this->db->prepare('DELETE FROM private_chat_report_lines WHERE tenant_id = :tid AND report_id = :rid')->execute([':tid' => $tenantId, ':rid' => $reportId]);
             if (in_array('remove', $actions, true)) {
                 try {
-                    $this->lines->remove($tenantId, $this->lines->written($tenantId, $id, (int) $report['message_id']), $by, false);
+                    $this->lines->remove($tenantId, $this->lines->written($tenantId, $id, (int) $report['message_id']), $by);
                 } catch (ChatException) {
                     // Its author has taken it back since.
                 }
@@ -287,12 +302,8 @@ final class PrivateChatReports
             if (in_array('close', $actions, true)) {
                 $this->directs->closeAs($tenantId, $me, $id, PrivateDirects::BY_MODERATORS);
             }
-            $this->audit?->record('private_chat.report_decided', ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'private_chat', 'target_id' => $id, 'metadata' => ['report' => $reportId, 'outcome' => $outcome]]);
+            $this->audit?->record('private_chat.report_decided', ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'private_chat_report', 'target_id' => $reportId, 'metadata' => ['outcome' => $outcome]]);
         });
-        // Files this report kept of lines that are gone. After the rest is saved: bytes can't be rolled back.
-        foreach ($kept as $messageId) {
-            $this->lines->forgetFiles($tenantId, $messageId);
-        }
 
         return $this->show($tenantId, $me, $reportId);
     }
@@ -360,7 +371,7 @@ final class PrivateChatReports
     {
         if ($this->groups->on($tenantId) && $this->rule->isStaff($tenantId, $me)) {
             $managed = array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
-            $row = $this->rows($tenantId, false, $reportId)[0] ?? null;
+            $row = $this->rows($tenantId, null, $reportId)[0] ?? null;
             if ($row !== null && $this->isFor($row, $me, $this->moderators->has($tenantId, $me), $managed)) {
                 return $row;
             }
@@ -369,8 +380,13 @@ final class PrivateChatReports
         throw new ChatException('Report not found', 404);
     }
 
-    /** @return list<array<string, mixed>> */
-    private function rows(int $tenantId, bool $openOnly, ?int $reportId = null): array
+    /**
+     * Every open report, the longest waiting first, or the last 500 decided.
+     *
+     * @param bool|null $open null for the one `$reportId`, open or not
+     * @return list<array<string, mixed>>
+     */
+    private function rows(int $tenantId, ?bool $open, ?int $reportId = null): array
     {
         $stmt = $this->db->prepare(
             'SELECT r.*, g.type, g.chat_list_id, g.closed_as, l.name_en, l.name_ar, about.display_name AS about_name, teller.display_name AS reporter_name, judge.display_name AS decided_by
@@ -380,10 +396,13 @@ final class PrivateChatReports
                LEFT JOIN profiles about ON about.id = r.reported_profile_id
                LEFT JOIN profiles teller ON teller.id = r.reporter_profile_id
                LEFT JOIN profiles judge ON judge.id = r.decided_by_profile_id
-              WHERE r.tenant_id = :tid' . ($openOnly ? ' AND r.decided_at IS NULL' : '') . ($reportId === null ? '' : ' AND r.id = :rid') . '
-              ORDER BY r.id DESC LIMIT 500'
+              WHERE r.tenant_id = :tid' . match ($open) {
+                  true => ' AND r.decided_at IS NULL ORDER BY r.id',
+                  false => ' AND r.decided_at IS NOT NULL ORDER BY r.id DESC LIMIT 500',
+                  null => ' AND r.id = :rid',
+              }
         );
-        $stmt->execute([':tid' => $tenantId] + ($reportId === null ? [] : [':rid' => $reportId]));
+        $stmt->execute([':tid' => $tenantId] + ($open === null ? [':rid' => $reportId] : []));
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
@@ -421,10 +440,10 @@ final class PrivateChatReports
         return $this->summary($row) + ['messages' => $this->kept($tenantId, (int) $row['id'])];
     }
 
-    /** @return list<array{message_id: int, author: array{profile_id: int|null, name: string}, body: string, files: list<array<string, mixed>>, sent_at: string}> */
+    /** @return list<array{message_id: int, author: array{profile_id: int|null, name: string}, body: string, files: list<array<string, mixed>>, sent_at: string, was: string|null, until: string|null}> */
     private function kept(int $tenantId, int $reportId): array
     {
-        $stmt = $this->db->prepare('SELECT * FROM private_chat_report_lines WHERE tenant_id = :tid AND report_id = :rid ORDER BY message_id');
+        $stmt = $this->db->prepare('SELECT * FROM private_chat_report_lines WHERE tenant_id = :tid AND report_id = :rid ORDER BY message_id, id');
         $stmt->execute([':tid' => $tenantId, ':rid' => $reportId]);
         $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
         $files = $this->lines->filesOf($tenantId, array_map(static fn (array $row): int => (int) $row['message_id'], $rows));
@@ -435,37 +454,18 @@ final class PrivateChatReports
             'body' => (string) $row['body'],
             'files' => $files[(int) $row['message_id']] ?? [],
             'sent_at' => PrivateChatLines::iso((string) $row['sent_at']),
+            'was' => $row['was'] === null ? null : (string) $row['was'],
+            'until' => $row['until'] === null ? null : PrivateChatLines::iso((string) $row['until']),
         ], $rows);
     }
 
-    private function reportOf(int $tenantId, int $me, int $messageId, int $id): ?int
+    /** @return array{id: int, decided_at: string|null}|null their last report of this message */
+    private function reportOf(int $tenantId, int $me, int $messageId, int $id): ?array
     {
-        $stmt = $this->db->prepare('SELECT id FROM private_chat_reports WHERE tenant_id = :tid AND reporter_profile_id = :me AND message_id = :mid AND conversation_id = :id');
+        $stmt = $this->db->prepare('SELECT id, decided_at FROM private_chat_reports WHERE tenant_id = :tid AND reporter_profile_id = :me AND message_id = :mid AND conversation_id = :id ORDER BY id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':me' => $me, ':mid' => $messageId, ':id' => $id]);
-        $report = $stmt->fetchColumn();
+        $report = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $report === false ? null : (int) $report;
-    }
-
-    /**
-     * @template T
-     * @param \Closure(): T $do
-     * @return T
-     */
-    private function inOneGo(\Closure $do): mixed
-    {
-        if ($this->db->inTransaction()) {
-            return $do();
-        }
-        $this->db->beginTransaction();
-        try {
-            $out = $do();
-            $this->db->commit();
-
-            return $out;
-        } catch (\Throwable $e) {
-            $this->db->rollBack();
-            throw $e;
-        }
+        return is_array($report) ? ['id' => (int) $report['id'], 'decided_at' => $report['decided_at'] === null ? null : (string) $report['decided_at']] : null;
     }
 }

@@ -130,6 +130,18 @@ function outcomeLine(t: TranslateFn, action: string): string {
   }
 }
 
+/** What an earlier wording of the reported message is, and until when it stood. */
+function wasLine(t: TranslateFn, was: 'changed' | 'taken_back' | 'removed', time: string): string {
+  switch (was) {
+    case 'changed':
+      return t('private.reports.wasChanged', 'Before it was changed, {time}', { time });
+    case 'taken_back':
+      return t('private.reports.wasTakenBack', 'Taken back, {time}', { time });
+    default:
+      return t('private.reports.wasRemoved', 'Removed, {time}', { time });
+  }
+}
+
 function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: number; onBack: () => void; onChanged: () => void }) {
   const t = useTranslation('chat');
   const { dateTime } = useDateDisplay();
@@ -200,7 +212,9 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
       setAsking(null);
     }
   };
-  const offered: [ReportAction, string][] = [['remove', t('private.decide.remove', 'Remove the message for everybody')]];
+  // Taken back or removed before it was reported: only its earlier words are here.
+  const gone = report.messages.length > 0 && report.messages.every((m) => m.message_id !== report.message_id || m.was !== null);
+  const offered: [ReportAction, string][] = gone ? [] : [['remove', t('private.decide.remove', 'Remove the message for everybody')]];
   if (report.type === 'direct') offered.push(['close', t('private.decide.close', 'Close this chat: nobody writes in it, both can read it')]);
   else if (report.about !== null) offered.push(['stop', t('private.decide.stop', 'Stop {name} from writing in this group', { name: about })]);
   const howLong: [StopFor, string][] = [
@@ -235,14 +249,16 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
       {report.outcome === null ? (
         <>
           <ol className="grid gap-3" aria-label={t('private.reports.messages', 'The reported message and those before it')}>
-            {report.messages.map((m) => {
+            {report.messages.map((m, i) => {
               const it = m.message_id === report.message_id;
               return (
-                <li key={m.message_id} className={cn('grid gap-1 rounded-card border border-border p-3', it ? 'bg-card ring-2 ring-ring' : 'bg-muted/40')} data-testid={it ? 'private-reported-message' : undefined}>
+                // The reported message is there once for every wording it had.
+                <li key={i} className={cn('grid gap-1 rounded-card border border-border p-3', it ? 'bg-card ring-2 ring-ring' : 'bg-muted/40')} data-testid={it ? 'private-reported-message' : undefined}>
                   <span className="flex flex-wrap items-center gap-2 text-sm">
                     <strong className="font-semibold">{m.author?.name ?? left}</strong>
                     <bdi className="text-muted-foreground">{dateTime(m.sent_at)}</bdi>
                     {it && <Badge variant="warning">{t('private.reports.this', 'Reported')}</Badge>}
+                    {m.was !== null && <Badge variant="secondary">{wasLine(t, m.was, dateTime(m.until) ?? '')}</Badge>}
                   </span>
                   {m.body !== '' && <MessageBody text={m.body} mentions={[]} />}
                   <MessageAttachments t={t} attachments={m.files.map((f) => ({ ...f, width: null, height: null, duration_ms: null, transcript: null, message_id: m.message_id, url: api.reportFileUrl(id, f.id) }))} />
@@ -255,6 +271,7 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
             <p aria-hidden="true" className="font-semibold">
               {t('private.decide.title', 'What should happen?')}
             </p>
+            {gone && <p className="text-sm text-muted-foreground">{t('private.reports.isGone', 'The message isn’t in the chat any more, so there is nothing to remove.')}</p>}
             {offered.map(([action, label]) => (
               <label key={action} className="flex min-h-10 cursor-pointer items-center gap-3 text-sm max-sm:min-h-12 max-sm:text-lg">
                 <Checkbox checked={actions.includes(action)} onCheckedChange={(on) => setActions((now) => (on === true ? [...now, action] : now.filter((a) => a !== action)))} />

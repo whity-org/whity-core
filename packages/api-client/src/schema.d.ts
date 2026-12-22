@@ -39266,7 +39266,11 @@ export interface components {
                 role?: "manager" | "helper" | "person";
             } | null;
             mine: boolean;
+            /** @description Your own message, sent less than 2 days ago */
+            can_edit: boolean;
             can_delete: boolean;
+            /** @description A message of somebody else. One that is gone can be reported for 30 days */
+            can_report: boolean;
             files: components["schemas"]["PrivateChatFile"][];
             edited_at: string | null;
             /**
@@ -39377,7 +39381,7 @@ export interface components {
             decided_by: string | null;
             decided_at: string | null;
             created_at: string;
-            /** @description The message and up to five before it, as they were. Empty once decided */
+            /** @description The message and up to five before it, as they were. The message is there once for every wording it had in the last 30 days, in order. Empty once decided */
             messages: {
                 message_id: number;
                 author: {
@@ -39387,6 +39391,13 @@ export interface components {
                 body: string;
                 files: components["schemas"]["PrivateChatFile"][];
                 sent_at: string;
+                /**
+                 * @description An earlier wording of the reported message: before its author changed it, before they took it back, or before somebody else removed it. Null for words that still stood
+                 * @enum {string|null}
+                 */
+                was: "changed" | "taken_back" | "removed" | null;
+                /** @description When that happened */
+                until: string | null;
             }[];
         };
         PrivateChatReportRequest: {
@@ -39511,7 +39522,11 @@ export interface components {
                 role: "staff" | "person";
             };
             mine: boolean;
+            /** @description Your own message, sent less than 2 days ago */
+            can_edit: boolean;
             can_delete: boolean;
+            /** @description A message of somebody else. One that is gone can be reported for 30 days */
+            can_report: boolean;
             files: components["schemas"]["PrivateChatFile"][];
             edited_at: string | null;
             /**

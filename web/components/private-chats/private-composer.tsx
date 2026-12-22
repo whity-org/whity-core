@@ -118,6 +118,7 @@ export function PrivateComposer({
       ) : (
         quote && <ComposerBanner tone="reply" title={t('private.answering', 'Answering privately')} text={quote.body} closeLabel={t('compose.cancelReply', 'Stop replying')} onClose={onStop} />
       )}
+      {editing && <p className="text-sm text-muted-foreground">{t('private.edit.kept', 'The earlier words disappear for everyone here. If somebody reports the message, those who handle reports can still see them for 30 days.')}</p>}
       {!editing && (
         <PendingFiles
           t={t}

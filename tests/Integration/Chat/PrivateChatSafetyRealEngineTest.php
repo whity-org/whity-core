@@ -6,8 +6,10 @@ namespace Tests\Integration\Chat;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PrivateChatSafetyApiHandler;
+use Whity\Core\Audit\AuditContext;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatAttachments;
 use Whity\Core\Chat\ChatException;
@@ -15,6 +17,7 @@ use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
+use Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob;
 use Whity\Core\Chat\PrivateChats\PrivateChatLines;
 use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
 use Whity\Core\Chat\PrivateChats\PrivateChatReports;
@@ -34,6 +37,8 @@ use Whity\Sdk\Chat\ChatList;
 use Whity\Sdk\Chat\ChatListSource;
 use Whity\Sdk\Chat\ChatListStaff;
 use Whity\Storage\LocalStorageDriver;
+use Whity\Storage\StorageDriverInterface;
+use Whity\Storage\StorageException;
 
 /**
  * What makes private chats safe to open (WHIT-1744, design section 51 §8).
@@ -126,8 +131,27 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         }
         $this->refused(422, fn () => $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $id, ' '));
 
+        $this->pdo->exec("UPDATE messages SET created_at = '2026-01-01 00:00:00' WHERE id = {$id}");
+        $this->refused(403, fn () => $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $id, 'Changed'), 'after two days');
+        $line = array_column($this->groups->messages(self::LEARNCO, self::LINA, $this->group, null, null), null, 'id')[$id];
+        self::assertSame([false, false], [$line['can_edit'], $line['can_delete']]);
+
+        $new = $this->say(self::LINA, 'New');
+        self::assertTrue(array_column($this->groups->messages(self::LEARNCO, self::LINA, $this->group, null, null), 'can_edit', 'id')[$new]);
         $this->groups->stop(self::LEARNCO, self::CARLA, $this->group, self::LINA, 'day');
-        $this->refused(403, fn () => $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $id, 'Changed'));
+        $this->refused(403, fn () => $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $new, 'Changed'));
+    }
+
+    public function testAMessageIsChangedOnlySoOften(): void
+    {
+        $id = $this->say(self::LINA, 'Words 0');
+        for ($i = 1; $i <= PrivateChatLines::CHANGES; $i++) {
+            $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $id, "Words {$i}");
+        }
+        $this->refused(429, fn () => $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $id, 'Once more'));
+        $this->groups->edit(self::LEARNCO, self::LINA, $this->group, $id, 'Words ' . PrivateChatLines::CHANGES);
+        self::assertSame(PrivateChatLines::CHANGES, $this->rows('SELECT COUNT(*) FROM private_chat_kept_words'), 'the same words again are no change');
+        $this->groups->remove(self::LEARNCO, self::LINA, $this->group, $id);
     }
 
     public function testTakingAMessageBackLeavesATraceThatSaysWho(): void
@@ -188,6 +212,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
 
         $this->groups->remove(self::LEARNCO, self::LINA, $this->group, $sent['id']);
         $this->refused(404, fn () => $this->groups->file(self::LEARNCO, self::LINA, $this->group, $file['id']));
+        $this->monthLater();
         self::assertSame(0, $this->rows("SELECT COUNT(*) FROM chat_attachments WHERE id = {$file['id']}"));
     }
 
@@ -278,7 +303,177 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         $this->refused(422, fn () => $this->report(self::NOUR, $after, 'because'));
         $this->refused(422, fn () => $this->report(self::LINA, $after));
         $this->refused(404, fn () => $this->report(self::ADAM, $after), 'not in the group');
-        $this->refused(404, fn () => $this->report(self::OMAR, $bad), 'it is gone');
+    }
+
+    // ── What a line said before ──────────────────────────────────────────────
+
+    public function testAThreatTakenBackCanStillBeReported(): void
+    {
+        $chat = $this->direct();
+        $file = $this->directs->upload(self::LEARNCO, self::CARLA, $chat, self::PNG . 'threat', 'image/png', 'threat.png')['id'];
+        $bad = $this->directs->post(self::LEARNCO, self::CARLA, $chat, 'Kumquat', files: [$file])['id'];
+        $this->directs->remove(self::LEARNCO, self::CARLA, $chat, $bad);
+        $trace = fn (int $who): array => array_column($this->directs->messages(self::LEARNCO, $who, $chat, null, null), null, 'id')[$bad];
+        self::assertSame(['', true, false], [$trace(self::LINA)['body'], $trace(self::LINA)['can_report'], $trace(self::CARLA)['can_report']]);
+        $id = $this->reports->report(self::LEARNCO, self::LINA, $chat, $bad, 'threat', null)['id'];
+
+        $shown = $this->reports->show(self::LEARNCO, self::ADAM, $id);
+        self::assertSame([['Good morning', null], ['Kumquat', 'taken_back']], array_map(static fn (array $m): array => [$m['body'], $m['was']], $shown['messages']));
+        self::assertNotNull($shown['messages'][1]['until']);
+        self::assertSame('Carla Coach', $shown['about']['name']);
+        self::assertSame(self::PNG . 'threat', $this->reports->file(self::LEARNCO, self::ADAM, $id, $file)['bytes']);
+        foreach ([self::LINA, self::CARLA] as $who) {
+            $this->refused(404, fn () => $this->directs->file(self::LEARNCO, $who, $chat, $file));
+        }
+
+        // Taken away by the managers, it is the same.
+        $rude = $this->say(self::NOUR, 'Rude words');
+        $this->groups->remove(self::LEARNCO, self::CARLA, $this->group, $rude);
+        $last = $this->reports->show(self::LEARNCO, self::ADAM, $this->report(self::LINA, $rude))['messages'];
+        self::assertSame(['Rude words', 'removed'], [end($last)['body'], end($last)['was']]);
+    }
+
+    public function testAReportShowsEveryWordingOfTheMessageItIsAbout(): void
+    {
+        $before = $this->say(self::HALA, 'Helo');
+        $this->groups->edit(self::LEARNCO, self::HALA, $this->group, $before, 'Hello');
+        $bad = $this->say(self::NOUR, 'Kumquat');
+        $this->groups->edit(self::LEARNCO, self::NOUR, $this->group, $bad, 'Persimmon');
+        $this->groups->edit(self::LEARNCO, self::NOUR, $this->group, $bad, 'Have a nice day');
+        $id = $this->report(self::LINA, $bad);
+        $wordings = static fn (array $report): array => array_map(static fn (array $m): array => [$m['body'], $m['was']], $report['messages']);
+
+        self::assertSame(
+            [['Hello', null], ['Kumquat', 'changed'], ['Persimmon', 'changed'], ['Have a nice day', null]],
+            $wordings($this->reports->show(self::LEARNCO, self::ADAM, $id)),
+            'and of the lines before it, only what they say now'
+        );
+        // Dismissed, then changed for the worse: that is a new report. Unchanged, it is the one they made.
+        $this->reports->decide(self::LEARNCO, self::ADAM, $id, [], null);
+        self::assertSame($id, $this->report(self::LINA, $bad));
+        $this->pdo->exec("UPDATE private_chat_reports SET decided_at = '2026-01-01 00:00:00'");
+        self::assertGreaterThan($id, $this->report(self::LINA, $bad));
+    }
+
+    public function testAfterThirtyDaysTheEarlierWordsAreGoneUnlessAnOpenReportHoldsThem(): void
+    {
+        $file = $this->groups->upload(self::LEARNCO, self::NOUR, $this->group, self::PNG, 'image/png', 'a.png')['id'];
+        $held = $this->groups->post(self::LEARNCO, self::NOUR, $this->group, 'Held', null, [$file])['id'];
+        for ($i = 0; $i < 5; $i++) {
+            $this->say(self::OMAR, 'Between');
+        }
+        $taken = $this->say(self::NOUR, 'Kumquat');
+        $edited = $this->say(self::NOUR, 'Persimmon');
+        $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $held);
+        $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $taken);
+        $this->groups->edit(self::LEARNCO, self::NOUR, $this->group, $edited, 'Good morning');
+        $id = $this->report(self::LINA, $held);
+
+        self::assertSame(['deleted' => 0], (new PrivateChatKeptWordsJob($this->lines(...)))->handle([]), 'not yet');
+        $this->monthLater();
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM private_chat_kept_words'));
+        $this->refused(404, fn () => $this->report(self::LINA, $taken));
+        self::assertNotContains('Persimmon', array_column($this->reports->show(self::LEARNCO, self::ADAM, $this->report(self::LINA, $edited))['messages'], 'body'));
+        $this->refused(404, fn () => $this->report(self::HALA, $held), 'held for the open report alone');
+        self::assertSame(['Held'], array_column($this->reports->show(self::LEARNCO, self::ADAM, $id)['messages'], 'body'));
+        self::assertSame(self::PNG, $this->reports->file(self::LEARNCO, self::ADAM, $id, $file)['bytes']);
+
+        $this->reports->decide(self::LEARNCO, self::ADAM, $id, [], null);
+        $this->monthLater();
+        self::assertSame([0, 0], [$this->rows('SELECT COUNT(*) FROM private_chat_kept_words'), $this->rows("SELECT COUNT(*) FROM chat_attachments WHERE id = {$file}")]);
+    }
+
+    public function testAFileThatCannotBeDeletedHoldsUpNothingElse(): void
+    {
+        $gone = [];
+        foreach (['stuck', 'fine'] as $name) {
+            $file = $this->groups->upload(self::LEARNCO, self::NOUR, $this->group, self::PNG . $name, 'image/png', "{$name}.png")['id'];
+            $gone[$name] = $this->groups->post(self::LEARNCO, self::NOUR, $this->group, 'Kumquat', null, [$file])['id'];
+        }
+        $gone['words'] = $this->say(self::NOUR, 'Persimmon');
+        foreach ($gone as $id) {
+            $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $id);
+        }
+        $this->pdo->exec("UPDATE private_chat_kept_words SET gone_at = '" . gmdate('Y-m-d H:i:s', time() - 31 * 86400) . "'");
+        $key = $this->pdo->query("SELECT f.storage_key FROM stored_files f WHERE f.filename = 'stuck.png'");
+        $key = $key === false ? '' : (string) $key->fetchColumn();
+        $disk = new LocalStorageDriver($this->root);
+        $broken = self::createStub(StorageDriverInterface::class);
+        $broken->method('delete')->willReturnCallback(static fn (string $one) => $one === $key ? throw new StorageException("Cannot delete key: {$one}") : $disk->delete($one));
+        $log = new class () extends AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $message . json_encode($context);
+            }
+        };
+
+        try {
+            (new PrivateChatKeptWordsJob(fn (): PrivateChatLines => new PrivateChatLines($this->pdo, new ChatRepository($this->pdo), new ChatAttachments($this->pdo, $broken)), $log))->handle([]);
+            self::fail('the job hid the failure');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('1 earlier wordings of private chats could not be deleted (2 were)', $e->getMessage());
+        }
+        self::assertSame([1, $gone['stuck']], [$this->rows('SELECT COUNT(*) FROM private_chat_kept_words'), $this->rows('SELECT message_id FROM private_chat_kept_words')]);
+        self::assertCount(1, $log->lines);
+        self::assertStringContainsString((string) $gone['stuck'], $log->lines[0]);
+        foreach (['Kumquat', 'stuck', $key] as $never) {
+            self::assertStringNotContainsString($never, $log->lines[0]);
+        }
+        self::assertTrue($disk->exists($key));
+
+        self::assertSame(['deleted' => 1], (new PrivateChatKeptWordsJob($this->lines(...), $log))->handle([]), 'the next run');
+        self::assertFalse($disk->exists($key));
+
+        // Where files aren't set up, words still go.
+        $id = $this->say(self::NOUR, 'Quince');
+        $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $id);
+        $this->pdo->exec("UPDATE private_chat_kept_words SET gone_at = '2026-01-01 00:00:00'");
+        self::assertSame(['deleted' => 1, 'failed' => 0], (new PrivateChatLines($this->pdo, new ChatRepository($this->pdo)))->forgetOld());
+    }
+
+    /** Only a report's copy reads the kept words: no other PHP names their table. */
+    public function testNobodyElseReachesTheKeptWords(): void
+    {
+        $bad = $this->say(self::NOUR, 'Kumquat');
+        $this->groups->edit(self::LEARNCO, self::NOUR, $this->group, $bad, 'Persimmon');
+        $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $bad);
+        $id = $this->report(self::LINA, $bad);
+        $seen = [];
+        foreach ([self::CARLA, self::HALA, self::LINA, self::NOUR] as $who) {
+            $seen[] = $this->groups->messages(self::LEARNCO, $who, $this->group, null, null);
+            $seen[] = $this->groups->show(self::LEARNCO, $who, $this->group);
+            $seen[] = $this->groups->mine(self::LEARNCO, $who);
+        }
+        $seen[] = [$this->reports->toDecide(self::LEARNCO, self::ADAM), $this->reports->mine(self::LEARNCO, self::LINA)];
+        $seen[] = (new PrivateReportsInboxSource(fn (): PrivateChatReports => $this->reports))->list(self::LEARNCO, self::ADAM, true, 10, 0);
+        $log = $this->pdo->query('SELECT * FROM audit_log');
+        $seen[] = $log === false ? [] : $log->fetchAll(PDO::FETCH_ASSOC);
+        $words = json_encode($seen, JSON_THROW_ON_ERROR);
+        foreach (['Kumquat', 'Persimmon'] as $never) {
+            self::assertStringNotContainsString($never, $words);
+        }
+        foreach ([self::NOUR, self::LINA, self::HALA] as $who) {
+            $this->refused(404, fn () => $this->reports->show(self::LEARNCO, $who, $id));
+        }
+
+        $root = dirname(__DIR__, 3);
+        $named = [];
+        foreach (['src', 'plugins', 'public'] as $dir) {
+            if (!is_dir("{$root}/{$dir}")) {
+                continue;
+            }
+            /** @var \SplFileInfo $file */
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator("{$root}/{$dir}", \FilesystemIterator::SKIP_DOTS)) as $file) {
+                if ($file->getExtension() === 'php' && str_contains((string) file_get_contents($file->getPathname()), 'private_chat_kept_words')) {
+                    $named[] = $file->getFilename();
+                }
+            }
+        }
+        sort($named);
+        self::assertSame(['CoreTables.php', 'PrivateChatLines.php', 'TenantOwnedTables.php'], $named);
     }
 
     public function testTheOneItIsAboutNeverLearnsOfItAndTheOneWhoReportedLearnsItWasHandled(): void
@@ -355,7 +550,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         }
         self::assertSame([$by], array_column($this->reports->toDecide(self::LEARNCO, self::CARLA), 'id'));
         self::assertSame([$about], array_column($this->reports->toDecide(self::LEARNCO, self::OMAR), 'id'));
-        self::assertSame([$by, $about], array_column($this->reports->toDecide(self::LEARNCO, self::ADAM), 'id'));
+        self::assertSame([$about, $by], array_column($this->reports->toDecide(self::LEARNCO, self::ADAM), 'id'), 'the longest waiting first');
     }
 
     /** Whoever may handle the report undoes the closing, sees nothing of the chat, and it is in the record. */
@@ -454,6 +649,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         self::assertSame(self::PNG . 'shown', $this->reports->file(self::LEARNCO, self::ADAM, $id, $shown)['bytes']);
         $this->reports->decide(self::LEARNCO, self::ADAM, $id, [], null);
         $this->refused(404, fn () => $this->reports->file(self::LEARNCO, self::ADAM, $id, $shown));
+        $this->monthLater();
         self::assertSame([0, 1], [$this->rows("SELECT COUNT(*) FROM chat_attachments WHERE id = {$shown}"), $this->rows("SELECT COUNT(*) FROM chat_attachments WHERE id = {$other}")]);
 
         foreach (CoreApiSchemas::routes() as $route) {
@@ -496,6 +692,48 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         self::assertSame([], $app, 'a connected app gets no row');
     }
 
+    /** In a one to one chat, the chat alone would tell its member of staff who reported them. */
+    public function testTheAuditLogTellsNobodyWhoReportedThem(): void
+    {
+        $chat = $this->direct();
+        // Numbers that no other id in the rows can be.
+        $this->pdo->exec("INSERT INTO private_chat_reports (id, tenant_id, conversation_id, message_id, reason, for_moderators, decided_at) SELECT 7000, 1, {$chat}, MIN(id), 'spam', true, CURRENT_TIMESTAMP FROM messages");
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->pdo->exec("SELECT setval(pg_get_serial_sequence('private_chat_reports', 'id'), 7000)");
+        }
+        $said = $this->directs->post(self::LEARNCO, self::CARLA, $chat, 'Kumquat')['id'];
+        AuditContext::set(self::LINA, '192.0.2.7');
+        try {
+            $id = $this->reports->report(self::LEARNCO, self::LINA, $chat, $said, 'threat', 'It hurt.')['id'];
+            AuditContext::set(self::ADAM, '192.0.2.8');
+            $this->reports->decide(self::LEARNCO, self::ADAM, $id, [], null);
+        } finally {
+            AuditContext::reset();
+        }
+        $stmt = $this->pdo->query("SELECT action, actor_user_id, actor_kind, on_behalf_of_profile_id, target_type, target_id, metadata, ip_address FROM audit_log WHERE action LIKE 'private_chat.report%' ORDER BY id");
+        $rows = $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        self::assertSame(['private_chat.reported', 'private_chat.report_decided'], array_column($rows, 'action'));
+        self::assertSame([[null, null], [self::ADAM, '192.0.2.8']], array_map(static fn (array $r): array => [$r['actor_user_id'] === null ? null : (int) $r['actor_user_id'], $r['ip_address']], $rows), 'who decided is named, who reported is not');
+        foreach ($rows as $row) {
+            self::assertSame(['private_chat_report', (string) $id], [$row['target_type'], (string) $row['target_id']]);
+            self::assertSame([], array_intersect(array_keys((array) json_decode((string) $row['metadata'], true)), ['chat', 'conversation', 'message', 'report', 'author']));
+            $all = json_encode($row, JSON_THROW_ON_ERROR);
+            self::assertDoesNotMatchRegularExpression("/\\b(?:{$chat}|{$said}|" . self::LINA . '|' . self::CARLA . ')\\b|Lina|Carla|Kumquat|hurt/', str_replace('192.0.2.8', '', $all));
+        }
+    }
+
+    public function testTheOldestOpenReportsAreNeverCutOff(): void
+    {
+        $id = $this->report(self::LINA, $this->say(self::NOUR, 'Kumquat'));
+        $insert = $this->pdo->prepare("INSERT INTO private_chat_reports (tenant_id, conversation_id, message_id, reason, for_moderators) SELECT tenant_id, conversation_id, message_id, 'spam', true FROM private_chat_reports WHERE id = {$id}");
+        for ($i = 0; $i < 501; $i++) {
+            $insert->execute();
+        }
+
+        self::assertSame([502, $id], [count($this->reports->toDecide(self::LEARNCO, self::ADAM)), $this->reports->toDecide(self::LEARNCO, self::ADAM)[0]['id']]);
+    }
+
     public function testOnePersonCannotBuryTheOthersInReports(): void
     {
         $lines = [];
@@ -535,6 +773,18 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
     private function say(int $who, string $words): int
     {
         return $this->groups->post(self::LEARNCO, $who, $this->group, $words)['id'];
+    }
+
+    private function lines(): PrivateChatLines
+    {
+        return new PrivateChatLines($this->pdo, new ChatRepository($this->pdo), new ChatAttachments($this->pdo, new LocalStorageDriver($this->root)));
+    }
+
+    /** What was changed or taken away so far is 31 days old, and the daily job runs. */
+    private function monthLater(): void
+    {
+        $this->pdo->exec("UPDATE private_chat_kept_words SET gone_at = '" . gmdate('Y-m-d H:i:s', time() - 31 * 86400) . "'");
+        (new PrivateChatKeptWordsJob($this->lines(...)))->handle([]);
     }
 
     private function report(int $who, int $message, string $reason = 'unkind', ?string $note = null): int

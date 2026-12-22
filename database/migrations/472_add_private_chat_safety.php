@@ -19,6 +19,8 @@ use Whity\Database\Database;
  * - `private_chat_reports` and `private_chat_report_lines`: a reported message,
  *   and the copy of it and the five before it. The copy goes when the report is
  *   decided.
+ * - `private_chat_kept_words`: the words of a line before its author changed
+ *   them, or of a line taken away, for 30 days and for a report's copy alone.
  * - `private_chat_settings.file_max_mb`: the largest file a private person
  *   sends.
  * - `chat:moderate`, given to the roles that set up the workspace
@@ -61,13 +63,14 @@ final class AddPrivateChatSafety
                 outcome                VARCHAR(60),
                 decided_by_profile_id  INTEGER     REFERENCES profiles(id) ON DELETE SET NULL,
                 decided_at             TIMESTAMP,
-                created_at             TIMESTAMP   NOT NULL DEFAULT NOW(),
-                UNIQUE (message_id, reporter_profile_id)
+                created_at             TIMESTAMP   NOT NULL DEFAULT NOW()
             )
         ");
+        $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS private_chat_reports_open_unique ON private_chat_reports (message_id, reporter_profile_id) WHERE decided_at IS NULL');
         $db->exec('CREATE INDEX IF NOT EXISTS private_chat_reports_tenant_idx ON private_chat_reports (tenant_id, decided_at, id)');
         $db->exec('
             CREATE TABLE IF NOT EXISTS private_chat_report_lines (
+                id                 BIGSERIAL    PRIMARY KEY,
                 report_id          BIGINT       NOT NULL REFERENCES private_chat_reports(id) ON DELETE CASCADE,
                 message_id         BIGINT       NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
                 tenant_id          INTEGER      NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -75,10 +78,26 @@ final class AddPrivateChatSafety
                 author_name        VARCHAR(255) NOT NULL,
                 body               TEXT         NOT NULL,
                 sent_at            TIMESTAMP    NOT NULL,
-                PRIMARY KEY (report_id, message_id)
+                was                VARCHAR(12),
+                until              TIMESTAMP
             )
         ');
+        $db->exec('CREATE INDEX IF NOT EXISTS private_chat_report_lines_report_idx ON private_chat_report_lines (report_id)');
         $db->exec('CREATE INDEX IF NOT EXISTS private_chat_report_lines_message_idx ON private_chat_report_lines (tenant_id, message_id)');
+        // `was`: 'changed', 'taken_back' (by its author) or 'removed' (by the managers or the workspace).
+        $db->exec('
+            CREATE TABLE IF NOT EXISTS private_chat_kept_words (
+                id          BIGSERIAL   PRIMARY KEY,
+                tenant_id   INTEGER     NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+                message_id  BIGINT      NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+                body        TEXT        NOT NULL,
+                was         VARCHAR(12) NOT NULL,
+                written_at  TIMESTAMP   NOT NULL,
+                gone_at     TIMESTAMP   NOT NULL DEFAULT NOW()
+            )
+        ');
+        $db->exec('CREATE INDEX IF NOT EXISTS private_chat_kept_words_message_idx ON private_chat_kept_words (tenant_id, message_id)');
+        $db->exec('CREATE INDEX IF NOT EXISTS private_chat_kept_words_gone_idx ON private_chat_kept_words (gone_at)');
 
         $db->query(
             'INSERT INTO permissions (name, description, created_at) VALUES (:name, :description, NOW()) ON CONFLICT (name) DO NOTHING',
@@ -100,7 +119,7 @@ final class AddPrivateChatSafety
     {
         $db->query('DELETE FROM role_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE name = :name)', [':name' => CorePermissions::CHAT_MODERATE]);
         $db->query('DELETE FROM permissions WHERE name = :name', [':name' => CorePermissions::CHAT_MODERATE]);
-        foreach (['private_chat_report_lines', 'private_chat_reports', 'private_chat_stopped'] as $table) {
+        foreach (['private_chat_kept_words', 'private_chat_report_lines', 'private_chat_reports', 'private_chat_stopped'] as $table) {
             $db->exec("DROP TABLE IF EXISTS {$table}");
         }
         $db->exec('ALTER TABLE private_chat_settings DROP COLUMN IF EXISTS file_max_mb');

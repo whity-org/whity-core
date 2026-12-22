@@ -273,7 +273,7 @@ final class PrivateGroups
     {
         [, $reads] = $this->reach($tenantId, $me, $id);
         $line = $this->lines->written($tenantId, $id, $messageId);
-        if (PrivateChatLines::canTakeBack($me, $line)) {
+        if (PrivateChatLines::canChange($me, $line)) {
             $this->lines->remove($tenantId, $line, PrivateChatLines::BY_AUTHOR);
 
             return;
@@ -626,7 +626,9 @@ final class PrivateGroups
                     'role' => $role,
                 ],
                 'mine' => $event === null && $author === $me,
-                'can_delete' => $event === null && $line['deleted_at'] === null && ($reads === PrivateChatRule::MANAGER || PrivateChatLines::canTakeBack($me, $line)),
+                'can_edit' => $event === null && $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
+                'can_delete' => $event === null && $line['deleted_at'] === null && ($reads === PrivateChatRule::MANAGER || PrivateChatLines::canChange($me, $line)),
+                'can_report' => $event === null && PrivateChatLines::canReport($me, $line),
                 'created_at' => PrivateChatLines::iso((string) $line['created_at']),
             ] + $details[(int) $line['id']];
             if ($staffReads && $event === null) {

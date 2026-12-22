@@ -226,15 +226,20 @@ final class ChatAttachments
 
     /**
      * When a message is deleted for everyone, its files go too.
+     *
+     * @param bool $bytesMustGo throw, with the row still there to try again, when a file can't be deleted
      */
-    public function deleteForMessage(int $tenantId, int $messageId): void
+    public function deleteForMessage(int $tenantId, int $messageId, bool $bytesMustGo = false): void
     {
         $stmt = $this->db->prepare('SELECT f.storage_key FROM ' . self::FROM . ' WHERE a.tenant_id = :tid AND a.message_id = :mid');
         $stmt->execute([':tid' => $tenantId, ':mid' => $messageId]);
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $key) {
             try {
                 $this->storage->delete((string) $key);
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                if ($bytesMustGo) {
+                    throw $e;
+                }
                 // The row goes either way; a stray object costs storage, not privacy (nothing points at it).
             }
             \Whity\Core\Storage\StoredFiles::forget($this->db, $tenantId, (string) $key);

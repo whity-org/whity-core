@@ -46,7 +46,7 @@ const groupDetail = {
 };
 const direct = { id: 9, type: 'direct', with: { profile_id: 10, name: 'Carla Coach' }, my_role: 'person', can_write: true, why_not: null, closed_as: null, unread: 0, last_message_at: '2026-12-22T08:00:00Z' };
 const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } } };
-const line = (over: Record<string, unknown>) => ({ id: 70, body: 'Bring your books', author: { profile_id: 10, name: 'Carla Coach', role: 'manager' }, mine: false, can_delete: false, files: [], edited_at: null, removed: null, created_at: '2026-12-22T09:00:00Z', ...over });
+const line = (over: Record<string, unknown>) => ({ id: 70, body: 'Bring your books', author: { profile_id: 10, name: 'Carla Coach', role: 'manager' }, mine: false, can_edit: false, can_delete: false, can_report: true, files: [], edited_at: null, removed: null, created_at: '2026-12-22T09:00:00Z', ...over });
 
 type Answer = { status?: number; data?: unknown; error?: string };
 let answers: Record<string, Answer | ((init: RequestInit) => Answer)>;
@@ -195,4 +195,29 @@ test('days that follow each other read as a range, over the week’s end too', (
   expect(daysLine([4, 3, 2, 1, 0], 'en', to)).toBe('Sunday to Thursday');
   expect(daysLine([5, 6, 0], 'en', to)).toBe('Friday to Sunday');
   expect(daysLine([1, 3], 'en', to)).toBe('Monday and Wednesday');
+});
+
+test('whoever deletes or edits is told that a report still shows it, and a deleted message can be reported', async () => {
+  serve(AREA);
+  answers['GET /direct'] = { data: [direct] };
+  answers['GET /direct/9/messages'] = {
+    data: [line({ id: 90, body: 'Hello', mine: true, can_edit: true, can_delete: true, can_report: false }), line({ id: 91, body: '', removed: 'author' }), line({ id: 92, body: '', removed: 'author', can_report: false })],
+  };
+  answers['POST /direct/9/messages/91/report'] = { status: 201, data: { id: 1 } };
+  render(<Home start={9} />);
+
+  // The third has no menu: its words are gone for good.
+  const [mine, gone] = await screen.findAllByRole('button', { name: 'Actions for this message' });
+  expect(screen.getAllByRole('button', { name: 'Actions for this message' })).toHaveLength(2);
+  await userEvent.click(mine);
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+  expect(await screen.findByText(/^The earlier words disappear for everyone here\./)).toHaveTextContent('can still see them for 30 days');
+  await userEvent.click(mine);
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  const sure = await screen.findByRole('alertdialog');
+  expect(sure).toHaveTextContent('It disappears for everyone here. If somebody reports it, those who handle reports can still see it for 30 days.');
+  await userEvent.click(within(sure).getByRole('button', { name: 'Keep it' }));
+
+  await userEvent.click(gone);
+  expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Report']);
 });

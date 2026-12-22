@@ -57,8 +57,8 @@ const report = {
   created_at: '2026-12-22T09:00:00Z',
 };
 const lines = [
-  { message_id: 69, author: { profile_id: 20, name: 'Lina Learner' }, body: 'Who has the book?', files: [], sent_at: '2026-12-22T08:58:00Z' },
-  { message_id: 70, author: { profile_id: 22, name: 'Nour Learner' }, body: 'Not you', files: [], sent_at: '2026-12-22T08:59:00Z' },
+  { message_id: 69, author: { profile_id: 20, name: 'Lina Learner' }, body: 'Who has the book?', files: [], sent_at: '2026-12-22T08:58:00Z', was: null, until: null },
+  { message_id: 70, author: { profile_id: 22, name: 'Nour Learner' }, body: 'Not you', files: [], sent_at: '2026-12-22T08:59:00Z', was: null, until: null },
 ];
 
 type Answer = { status?: number; data?: unknown; error?: string };
@@ -125,6 +125,20 @@ test('one to one: nothing is wrong sends no action, and a chat closed after a re
   await userEvent.click(await screen.findByRole('button', { name: 'Open this chat again' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Open this chat again' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Open this chat again' })).not.toBeInTheDocument());
+});
+
+test('a message changed and taken back shows every wording, and nothing is left to remove', async () => {
+  const messages = [lines[0], { ...lines[1], body: 'Kumquat', was: 'changed', until: '2026-12-22T09:01:00Z' }, { ...lines[1], body: 'Have a nice day', was: 'taken_back', until: '2026-12-22T09:02:00Z' }];
+  answers[`GET ${BASE}/3`] = { data: { ...report, messages } };
+  render(<Screen start={3} />);
+  const shown = await screen.findAllByTestId('private-reported-message');
+  expect(shown).toHaveLength(2);
+  expect(shown[0]).toHaveTextContent('Before it was changed, 2026-12-22T09:01:00Z');
+  expect(shown[0]).toHaveTextContent('Kumquat');
+  expect(shown[1]).toHaveTextContent('Taken back, 2026-12-22T09:02:00Z');
+  expect(screen.queryByRole('checkbox', { name: 'Remove the message for everybody' })).not.toBeInTheDocument();
+  expect(screen.getByText(/nothing to remove/)).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'Stop Nour Learner from writing in this group' })).toBeInTheDocument();
 });
 
 test('a report that isn’t the reader’s says so', async () => {
