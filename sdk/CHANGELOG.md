@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.233
+
+WHITY ID ACCOUNTS (WHIT-1635): two hook events, `Events::IDENTITY_ACCOUNT_CLOSED` (`identity.account_closed`) when a person closes their Whity ID and `Events::IDENTITY_ACCOUNT_DELETED` (`identity.account_deleted`) when it is deleted 30 days later, both with `profile_id` and `tenant_ids` (the workspaces they are a member of) and fired with no workspace. On deletion the profile is already "Deleted person" with no email or phone and its memberships stay; a plugin stops what would still reach or charge that person, such as their own subscriptions renewing. `workspace.owner_added` now also fires when the only owner's Whity ID is deleted and the longest-serving admin becomes the owner (`added_by` and `offer_id` null), and `workspace.owner_removed` has a fourth `via`, `account_deleted` (`removed_by` null).
+
+Purely additive: two new event constants and a new value for an existing payload key; nothing is deprecated.
+
 ## 1.232
 
 PRINT A BLOCKS SCREEN (#2864): every `screen: 'blocks'` screen gets "Print or save as PDF", a dated snapshot of what the person has on screen with the values its selectors hold, made through Whity Render with the person's own session, so it never shows more than they can see. The header says who made it and when. Two optional descriptor keys: `printable` (`false` takes the button off and the host refuses to print the screen) and `printOrientation` (`'portrait'`, the default, or `'landscape'`). Charts print as the register says a chart prints on paper: grey, the one bar that matters in ink, values on the bars, no legend.

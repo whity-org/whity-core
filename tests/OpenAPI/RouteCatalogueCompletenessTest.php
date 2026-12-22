@@ -32,6 +32,10 @@ final class RouteCatalogueCompletenessTest extends TestCase
      * @var list<string>
      */
     private const KNOWN_UNDOCUMENTED = [
+        // WHIT-1635: Whity ID's account-event push (RFC 8935). A protocol
+        // endpoint for one machine caller, documented in docs/wiki like /mcp;
+        // its body is a signed token, not JSON.
+        'POST /api/identity/account-events',
         // WHIT-765: MCP splits and their metadata, protocol endpoints like /mcp;
         // the splits a caller can reach are documented with the MCP wiki pages.
         'GET /.well-known/oauth-protected-resource/mcp/{split}',
