@@ -20,7 +20,7 @@ use Whity\Core\Tenant\Deletion\WorkspacePurge;
  *  - No, it is meant to link rows of one workspace: add the line. If it
  *    happens all the same, the deletion waits and says which key it is.
  *  - Yes: add the line, and what is meant to happen to
- *    {@see WorkspacePurge::LINKS_FROM_OTHERS}, with a row in
+ *    {@see WorkspacePurge::linksFromOthers()}, with a row in
  *    WorkspacePurgeRealEngineTest.
  */
 final class WorkspaceLinksTest extends TestCase
