@@ -68,8 +68,16 @@ final class FullWorkspaces
         self::insert($pdo, 'tenants', $id, ['lifecycle' => 'active', ...$values['tenants'] ?? []]);
         self::insert($pdo, 'profiles', $id, $values['profiles'] ?? []);
         self::insert($pdo, 'profile_emails', $id, ['is_primary' => 1, ...$values['profile_emails'] ?? []]);
+        $refused = [];
         foreach (WorkspaceData::tables() as $table) {
-            self::insert($pdo, $table, $id, $values[$table] ?? []);
+            try {
+                self::insert($pdo, $table, $id, $values[$table] ?? []);
+            } catch (\PDOException $e) {
+                $refused[] = "{$table}: {$e->getMessage()}";
+            }
+        }
+        if ($refused !== []) {
+            throw new \RuntimeException("The database refused the row for:\n" . implode("\n", $refused));
         }
     }
 
@@ -87,7 +95,7 @@ final class FullWorkspaces
         foreach (self::columns($pdo, $table) as [$name, $type, $length]) {
             $value = match (true) {
                 array_key_exists($name, $values) => $values[$name],
-                isset($withheld[$name]) && !str_contains($type, 'INT') && !str_contains($type, 'JSON') => "SECRET{$id}-{$table}-{$name}",
+                isset($withheld[$name]) && preg_match('/CHAR|TEXT|BYTEA/', $type) === 1 => "SECRET{$id}-{$table}-{$name}",
                 str_contains($type, 'SMALLINT') => 1,
                 str_contains($type, 'INT') || str_contains($type, 'SERIAL') => $id,
                 str_contains($type, 'BOOL') => 0,
