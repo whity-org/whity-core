@@ -17,7 +17,8 @@ const colours = (tokens: ThemeTokens, mode: 'light' | 'dark'): string => {
   return Object.entries(ROLES).map(([name, role]) => `--${name}:${all[role]};`).join('');
 };
 
-const px = (value: string | undefined, fallback: string): string => (value !== undefined && /^\d{1,3}(?:\.\d+)?px$/.test(value) ? value : fallback);
+/** The first of these corners that is a plain length: a button's or a card's own, then the skin's for everything. */
+const px = (values: (string | undefined)[], fallback: string): string => values.find((value) => value !== undefined && /^\d{1,4}(?:\.\d+)?px$/.test(value)) ?? fallback;
 
 /**
  * The offline page is drawn without the network and without the app's
@@ -38,7 +39,7 @@ export function offlineSkin(skin: SkinPayload | null, tokens: ThemeTokens): Offl
   return {
     css:
       skinFontCss(fonts) +
-      `:root{color-scheme:light dark;${colours(tokens, 'light')}--body:${body.css};--heading:${heading.css};--control:${px(tokens.vars['wy-radius-control'], '10px')};--corner:${px(tokens.vars['wy-radius-card'], '16px')}}` +
+      `:root{color-scheme:light dark;${colours(tokens, 'light')}--body:${body.css};--heading:${heading.css};--control:${px([tokens.vars['wy-buttons-radius-control'], tokens.vars['wy-radius-control']], '10px')};--corner:${px([tokens.vars['wy-cards-radius-card'], tokens.vars['wy-radius-card']], '16px')}}` +
       `@media (prefers-color-scheme:dark){:root{${colours(tokens, 'dark')}}}`,
     logo,
     art: skin.art.empty,

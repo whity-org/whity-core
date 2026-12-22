@@ -222,6 +222,11 @@ describe('the offline page in a skin (WHIT-1754)', () => {
     expect(await (await w.fetchEvent(at(font)))?.text()).toBe('kept');
   });
 
+  it('gives a button its own corners when the skin sets them apart', () => {
+    const tokens = { ...parseTokens(compiled.comet), vars: { 'wy-radius-control': '6px', 'wy-radius-card': '6px', 'wy-buttons-radius-control': '22px' } };
+    expect(offlineSkin(parseSkin(compiled.comet.payload), tokens)!.css).toContain('--control:22px;--corner:6px');
+  });
+
   it('without a skin there is nothing to keep and the page is what it was', () => {
     expect(offlineSkin(null, parseTokens(null))).toBeNull();
     expect(installName('Comet Juniors', 'ar', 'كوميت للناشئين')).toBe('كوميت للناشئين');
