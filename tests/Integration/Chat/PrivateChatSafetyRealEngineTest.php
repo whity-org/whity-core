@@ -6,6 +6,7 @@ namespace Tests\Integration\Chat;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PrivateChatSafetyApiHandler;
 use Whity\Core\Audit\AuditContext;
@@ -36,6 +37,8 @@ use Whity\Sdk\Chat\ChatList;
 use Whity\Sdk\Chat\ChatListSource;
 use Whity\Sdk\Chat\ChatListStaff;
 use Whity\Storage\LocalStorageDriver;
+use Whity\Storage\StorageDriverInterface;
+use Whity\Storage\StorageException;
 
 /**
  * What makes private chats safe to open (WHIT-1744, design section 51 §8).
@@ -376,6 +379,57 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         $this->reports->decide(self::LEARNCO, self::ADAM, $id, [], null);
         $this->monthLater();
         self::assertSame([0, 0], [$this->rows('SELECT COUNT(*) FROM private_chat_kept_words'), $this->rows("SELECT COUNT(*) FROM chat_attachments WHERE id = {$file}")]);
+    }
+
+    public function testAFileThatCannotBeDeletedHoldsUpNothingElse(): void
+    {
+        $gone = [];
+        foreach (['stuck', 'fine'] as $name) {
+            $file = $this->groups->upload(self::LEARNCO, self::NOUR, $this->group, self::PNG . $name, 'image/png', "{$name}.png")['id'];
+            $gone[$name] = $this->groups->post(self::LEARNCO, self::NOUR, $this->group, 'Kumquat', null, [$file])['id'];
+        }
+        $gone['words'] = $this->say(self::NOUR, 'Persimmon');
+        foreach ($gone as $id) {
+            $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $id);
+        }
+        $this->pdo->exec("UPDATE private_chat_kept_words SET gone_at = '" . gmdate('Y-m-d H:i:s', time() - 31 * 86400) . "'");
+        $key = $this->pdo->query("SELECT f.storage_key FROM stored_files f WHERE f.filename = 'stuck.png'");
+        $key = $key === false ? '' : (string) $key->fetchColumn();
+        $disk = new LocalStorageDriver($this->root);
+        $broken = self::createStub(StorageDriverInterface::class);
+        $broken->method('delete')->willReturnCallback(static fn (string $one) => $one === $key ? throw new StorageException("Cannot delete key: {$one}") : $disk->delete($one));
+        $log = new class () extends AbstractLogger {
+            /** @var list<string> */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $message . json_encode($context);
+            }
+        };
+
+        try {
+            (new PrivateChatKeptWordsJob(fn (): PrivateChatLines => new PrivateChatLines($this->pdo, new ChatRepository($this->pdo), new ChatAttachments($this->pdo, $broken)), $log))->handle([]);
+            self::fail('the job hid the failure');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('1 earlier wordings of private chats could not be deleted (2 were)', $e->getMessage());
+        }
+        self::assertSame([1, $gone['stuck']], [$this->rows('SELECT COUNT(*) FROM private_chat_kept_words'), $this->rows('SELECT message_id FROM private_chat_kept_words')]);
+        self::assertCount(1, $log->lines);
+        self::assertStringContainsString((string) $gone['stuck'], $log->lines[0]);
+        foreach (['Kumquat', 'stuck', $key] as $never) {
+            self::assertStringNotContainsString($never, $log->lines[0]);
+        }
+        self::assertTrue($disk->exists($key));
+
+        self::assertSame(['deleted' => 1], (new PrivateChatKeptWordsJob($this->lines(...), $log))->handle([]), 'the next run');
+        self::assertFalse($disk->exists($key));
+
+        // Where files aren't set up, words still go.
+        $id = $this->say(self::NOUR, 'Quince');
+        $this->groups->remove(self::LEARNCO, self::NOUR, $this->group, $id);
+        $this->pdo->exec("UPDATE private_chat_kept_words SET gone_at = '2026-01-01 00:00:00'");
+        self::assertSame(['deleted' => 1, 'failed' => 0], (new PrivateChatLines($this->pdo, new ChatRepository($this->pdo)))->forgetOld());
     }
 
     /** Only a report's copy reads the kept words: no other PHP names their table. */
