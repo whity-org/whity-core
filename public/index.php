@@ -2358,6 +2358,7 @@ $router->register('PATCH', '/api/tenants/{id:\d+}', [$tenantsHandler, 'update'],
 // vocabulary already exists, `admin` already holds it, and `roles:*`/`users:*`
 // draw the same line.
 $router->register('DELETE', '/api/tenants/{id:\d+}', [$tenantsHandler, 'delete'], null, null, CorePermissions::TENANTS_DELETE);
+$router->register('POST', '/api/tenants/{id:\d+}/deletion/identity-check', [$tenantsHandler, 'deleteIdentityCheck'], null, null, CorePermissions::TENANTS_DELETE);
 
 $permissionsHandler = new PermissionsApiHandler($db->getPdo(), null, $tenantPluginRepository);
 // The permission CATALOGUE, gated on `permissions:read` (#990) — the same slug
@@ -9692,8 +9693,10 @@ $workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
     $hookManager,
     $auditLogger,
     new \Whity\Core\Tenant\Deletion\WorkspaceRenewal($billingPortal),
+    // The installation's own storage, never the workspace's.
+    new \Whity\Core\Tenant\Deletion\DeletedWorkspaces($defaultStorageDriver),
 );
-$tenantsHandler->useDeletion($workspaceDeletion);
+$tenantsHandler->useDeletion($workspaceDeletion, $gatedApproval);
 \Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
     $db->getPdo(),
     $brandedEmailSender,

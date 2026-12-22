@@ -239,7 +239,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
     {
         $this->assertRefused(409, DeletionRefused::NOT_CLOSING, $this->keep($this->nour));
         $this->start();
-        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '2026-01-01 00:00:00' WHERE id = {$this->northwind}");
+        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '" . gmdate('Y-m-d H:i:s', time() - 90000) . "' WHERE id = {$this->northwind}");
         self::assertTrue($this->state()['closing']['is_late']);
         $kept = $this->keep($this->nour);
         self::assertSame(['renewal' => 'untouched'], json_decode($kept->getBody(), true)['data']);
@@ -249,7 +249,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame(Events::WORKSPACE_DELETION_CANCELLED, $this->events[1]['event']);
 
         $this->start();
-        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '2026-01-01 00:00:00' WHERE id = {$this->northwind}");
+        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '" . gmdate('Y-m-d H:i:s', time() - 90000) . "' WHERE id = {$this->northwind}");
         $this->pdo->exec("UPDATE tenants SET lifecycle = 'purging' WHERE id = {$this->northwind}");
         self::assertGreaterThanOrEqual(400, $this->keep($this->sara)->getStatusCode());
         self::assertSame('purging', $this->lifecycle());
@@ -419,7 +419,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
 
         $this->start();
         self::assertCount(0, $this->sent, 'customers hear nothing while it can still be kept');
-        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '2026-01-01 00:00:00' WHERE id = {$this->northwind}");
+        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '" . gmdate('Y-m-d H:i:s', time() - 90000) . "' WHERE id = {$this->northwind}");
         $result = $this->purge()->run($this->northwind);
         self::assertSame(PurgeResult::DELETED, $result->state, implode(' ', $result->reasons));
         self::assertSame(['nour@northwind.example', 'rana@example.test', 'sara@northwind.example'], $this->toldTo());

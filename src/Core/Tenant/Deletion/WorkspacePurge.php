@@ -56,6 +56,9 @@ final class WorkspacePurge
 
     private const LOCK = 0x57485753; // 'WHWS'
 
+    /** Whoever first looks this long after the date did not wait 14 days: it is an old request that came back. */
+    private const LATE = 2 * 86400;
+
     /** Days before the end that the owners are reminded. */
     private const REMIND_BEFORE = 3;
 
@@ -69,6 +72,29 @@ final class WorkspacePurge
         'platforms.owner_tenant_id' => 'delete',
         'referral_attributions.funded_by_tenant_id' => 'clear',
         'two_factor_recovery_requests.first_approver_tenant_id' => 'clear',
+    ];
+
+    /** A column nobody has answered for: its rows aren't touched, and the deletion waits. */
+    private const WAIT = 'wait';
+
+    /**
+     * The one way a delete reaches a row it doesn't name: a foreign key that
+     * deletes or clears a row of ANOTHER workspace along with its parent here.
+     * These are the ones that can happen and are meant to. A row that points at
+     * this workspace by any other key stops the deletion before it begins.
+     */
+    public const LINKS_FROM_OTHERS = [
+        // Still on the platform, and DeletionBlocks waits. Only invitations, refusals and those who left get here.
+        'platform_vendors.platform_id' => 'A place on this workspace\'s platform goes with the platform.',
+        'platform_vendors.plan_id+platform_id' => 'As above: the plan is the platform\'s.',
+        'platform_vendors.commission_rule_id+platform_id' => 'As above: the rule is the platform\'s.',
+        'platform_applications.platform_id' => 'An application to the platform goes with it.',
+        'platform_applications.form_submission_id' => 'The answers are in the platform\'s workspace and go with it.',
+        'platform_subscriptions.platform_id' => 'What it paid the platform for ended with its place there.',
+        'platform_subscriptions.plan_id+platform_id' => 'As above: the plan is the platform\'s.',
+        // A session follows the person from workspace to workspace. One that is in this workspace ends.
+        'push_subscriptions.session_id' => 'The browser is signed out, so it gets no more notifications until the next sign-in.',
+        'remote_pairings.session_id' => 'The phone is signed out, so it is paired again after the next sign-in.',
     ];
 
     private readonly PurgeTables $tables;
@@ -183,16 +209,32 @@ final class WorkspacePurge
         return array_values(array_unique($back));
     }
 
+    /**
+     * After a restore: workspaces that are closing by a request an owner has
+     * taken back since. They stay closed until an owner keeps them again.
+     *
+     * @return list<int>
+     */
+    public function keptBefore(): array
+    {
+        $stmt = $this->db->query("SELECT id, created_at, deletion_requested_at FROM tenants WHERE id > 0 AND lifecycle = 'closing' ORDER BY id");
+        $kept = array_filter(
+            $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_ASSOC),
+            fn (array $row): bool => $this->deleted->wasKept((int) $row['id'], (string) $row['created_at'], (string) $row['deletion_requested_at']),
+        );
+
+        return array_values(array_map(static fn (array $row): int => (int) $row['id'], $kept));
+    }
+
     /** Close a workspace that came back, with its 14 days already over. */
     public function closeAgain(int $tenantId): void
     {
         if (!in_array($tenantId, $this->cameBack(), true)) {
             throw new PurgeRefused('This workspace is not on the list of deleted ones.');
         }
-        $this->db->prepare("UPDATE tenants SET lifecycle = 'closing', deletion_purge_at = :at WHERE id = :t AND lifecycle = 'active'")
-            ->execute([':at' => gmdate('Y-m-d H:i:s', time() - 60), ':t' => $tenantId]);
-        $this->db->prepare("UPDATE tenants SET deletion_purge_at = :at WHERE id = :t AND lifecycle = 'closing'")
-            ->execute([':at' => gmdate('Y-m-d H:i:s', time() - 60), ':t' => $tenantId]);
+        // A request of its own, so that it isn't taken for an older one an owner took back.
+        $this->db->prepare("UPDATE tenants SET lifecycle = 'closing', deletion_requested_at = :now, deletion_purge_at = :at WHERE id = :t AND lifecycle IN ('active', 'closing')")
+            ->execute([':now' => gmdate('Y-m-d H:i:s'), ':at' => gmdate('Y-m-d H:i:s', time() - 60), ':t' => $tenantId]);
     }
 
     private function step(int $tenantId): PurgeResult
@@ -201,6 +243,11 @@ final class WorkspacePurge
         if ($row['lifecycle'] === WorkspaceLifecycle::CLOSING) {
             if ($row['deletion_purge_at'] === null || (string) $row['deletion_purge_at'] > gmdate('Y-m-d H:i:s')) {
                 throw new PurgeRefused('This workspace can still be kept: its date has not come.');
+            }
+            $progress = DeletionProgress::of($this->db, $tenantId);
+            if ($progress->lookedAt === null) {
+                $progress->lookedAt = time();
+                $progress->save($this->db, $tenantId);
             }
             $held = $this->heldBy($tenantId);
             if ($held !== []) {
@@ -228,9 +275,17 @@ final class WorkspacePurge
      */
     public function heldBy(int $tenantId): array
     {
-        $held = [];
+        $held = $this->heldByItsAge($tenantId);
         foreach ($this->tables->undescribed($tenantId, ($this->described)()) as $table) {
             $held[] = "The table {$table} has data of this workspace, and no installed plugin has described it.";
+        }
+        foreach ($this->tables->namedElsewhere() as [$table, $column]) {
+            if (self::answerFor($table, $column) === self::WAIT && ($count = $this->tables->countOfOthers($table, $column, $tenantId)) > 0) {
+                $held[] = "{$count} rows in {$table} name this workspace in {$column}, and nobody has said what happens to them.";
+            }
+        }
+        foreach (array_diff_key($this->tables->pointingAt($tenantId), self::LINKS_FROM_OTHERS) as $key => $count) {
+            $held[] = "{$count} rows of another workspace belong to rows of this one ({$key}), and would go or change with it.";
         }
         $held = [...$held, ...array_values((new DeletionBlocks($this->db))->of($tenantId))];
         try {
@@ -241,6 +296,35 @@ final class WorkspacePurge
         }
 
         return $held;
+    }
+
+    /**
+     * Restoring a backup brings old requests back, and by then their date is
+     * over: without this, a workspace its owner kept would be deleted at once.
+     *
+     * @return list<string>
+     */
+    private function heldByItsAge(int $tenantId): array
+    {
+        $row = $this->row($tenantId);
+        if ($row['lifecycle'] !== WorkspaceLifecycle::CLOSING) {
+            return [];
+        }
+        try {
+            if ($this->deleted->wasKept($tenantId, (string) $row['created_at'], (string) $row['deletion_requested_at'])) {
+                return ['An owner kept this workspace, and a restored backup has brought the old request back. It is not deleted. An owner opens it again with "Keep the workspace" in My workspaces.'];
+            }
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[workspace-purge] the kept workspaces, for workspace ' . $tenantId, $e);
+
+            return ['Whether an owner kept this workspace can not be read from the file storage.'];
+        }
+        $looked = DeletionProgress::of($this->db, $tenantId)->lookedAt ?? time();
+        $late = $row['deletion_purge_at'] === null ? 0 : $looked - (int) strtotime($row['deletion_purge_at'] . ' UTC');
+
+        return $late <= self::LATE ? [] : [
+            'Its date had passed ' . intdiv($late, 86400) . ' days before anybody looked, as after a restored backup or a worker that stood still. If it should still go, delete it again on the Tenants page.',
+        ];
     }
 
     /**
@@ -263,7 +347,7 @@ final class WorkspacePurge
             $count = $this->tables->count($table, $column, $tenantId);
             if ($count > 0) {
                 $what = "{$table}.{$column}";
-                (self::NAMED_ELSEWHERE[$what] ?? 'delete') === 'keep' ? $kept[$what] = $count : $rows[$what] = $count;
+                in_array(self::answerFor($table, $column), ['delete', 'clear'], true) ? $rows[$what] = $count : $kept[$what] = $count;
             }
         }
 
@@ -402,7 +486,7 @@ final class WorkspacePurge
 
         $steps = [];
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
-            $steps[] = [$table, $column, self::NAMED_ELSEWHERE["{$table}.{$column}"] ?? 'keep'];
+            $steps[] = [$table, $column, self::answerFor($table, $column)];
         }
         foreach ($this->tables->toEmpty() as $table) {
             $steps[] = [$table, 'tenant_id', 'delete'];
@@ -410,7 +494,7 @@ final class WorkspacePurge
         foreach ($steps as [$table, $column, $do]) {
             try {
                 $gone = match ($do) {
-                    'keep' => 0,
+                    'keep', self::WAIT => 0,
                     'clear' => $this->clear($table, $column, $tenantId),
                     default => $this->remove($table, $column, $tenantId),
                 };
@@ -445,7 +529,12 @@ final class WorkspacePurge
             }
         }
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
-            if ((self::NAMED_ELSEWHERE["{$table}.{$column}"] ?? null) !== 'keep' && ($count = $this->tables->count($table, $column, $tenantId)) > 0) {
+            $count = match (self::answerFor($table, $column)) {
+                'keep' => 0,
+                self::WAIT => $this->tables->countOfOthers($table, $column, $tenantId),
+                default => $this->tables->count($table, $column, $tenantId),
+            };
+            if ($count > 0) {
                 $left[] = "{$count} rows in {$table} ({$column})";
             }
         }
@@ -465,6 +554,12 @@ final class WorkspacePurge
         }
 
         return $left;
+    }
+
+    /** The one place that says what happens to a column that names a workspace: delete, clear, keep or wait. */
+    private static function answerFor(string $table, string $column): string
+    {
+        return self::NAMED_ELSEWHERE["{$table}.{$column}"] ?? self::WAIT;
     }
 
     /**
@@ -608,7 +703,7 @@ final class WorkspacePurge
         if ($tenantId <= 0) {
             throw new PurgeRefused('The System workspace holds the installation and is never deleted.');
         }
-        $stmt = $this->db->prepare('SELECT name, slug, created_at, lifecycle, deletion_purge_at FROM tenants WHERE id = :t');
+        $stmt = $this->db->prepare('SELECT name, slug, created_at, lifecycle, deletion_requested_at, deletion_purge_at FROM tenants WHERE id = :t');
         $stmt->execute([':t' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 

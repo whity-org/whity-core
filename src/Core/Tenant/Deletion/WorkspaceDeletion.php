@@ -33,6 +33,8 @@ final class WorkspaceDeletion
     public const AUDIT_REQUESTED = 'workspace.deletion_requested';
     public const AUDIT_KEPT = 'workspace.deletion_cancelled';
     public const AUDIT_NOW = 'workspace.deletion_brought_forward';
+    /** For the operator: a backup from the days it was closing must not be restored without looking. */
+    public const AUDIT_NOT_NOTED = 'workspace.kept_not_noted';
 
     /** What renewal is after the workspace was kept. */
     public const RENEWAL_ON = 'on';
@@ -46,22 +48,23 @@ final class WorkspaceDeletion
         private readonly HookManager $hooks,
         private readonly ?AuditLogger $audit = null,
         private readonly ?WorkspaceRenewal $renewal = null,
+        private readonly ?DeletedWorkspaces $list = null,
     ) {
     }
 
     /**
-     * Whether owners may delete their workspaces here. By default only where
-     * people create their own (MW.13): on an installation with one workspace,
-     * deleting it would delete the site.
+     * Whether owners may delete their workspaces here. Off until the operator
+     * says so. 'auto' is only where people create their own (MW.13): on an
+     * installation with one workspace, deleting it would delete the site.
      */
     public function isAvailable(): bool
     {
         $settings = $this->settings->getGlobal();
 
-        return match ($settings[SettingsRegistry::WORKSPACES_SELF_DELETE] ?? 'auto') {
+        return match ($settings[SettingsRegistry::WORKSPACES_SELF_DELETE] ?? 'off') {
             'on' => true,
-            'off' => false,
-            default => ($settings[SettingsRegistry::WORKSPACES_SELF_CREATE_ENABLED] ?? 'false') === 'true',
+            'auto' => ($settings[SettingsRegistry::WORKSPACES_SELF_CREATE_ENABLED] ?? 'false') === 'true',
+            default => false,
         };
     }
 
@@ -143,22 +146,18 @@ final class WorkspaceDeletion
 
     /**
      * The operator, for one that is closing already: its days are over now. The
-     * worker deletes it on its next turn, if nothing stands in the way.
+     * worker deletes it on its next turn, if nothing stands in the way. For one
+     * whose days were over long ago, this is the word the worker waits for.
      *
      * @throws DeletionRefused
      */
     public function now(int $tenantId, ?int $profileId): string
     {
         $now = gmdate('Y-m-d H:i:s');
-        $stmt = $this->db->prepare("UPDATE tenants SET deletion_purge_at = :now WHERE id = :t AND id > 0 AND lifecycle = 'closing' AND deletion_purge_at > :now2");
-        $stmt->execute([':now' => $now, ':now2' => $now, ':t' => $tenantId]);
+        $stmt = $this->db->prepare("UPDATE tenants SET deletion_purge_at = :now WHERE id = :t AND id > 0 AND lifecycle = 'closing'");
+        $stmt->execute([':now' => $now, ':t' => $tenantId]);
         if ($stmt->rowCount() !== 1) {
-            $row = $this->row($tenantId);
-            if ($row['lifecycle'] !== WorkspaceLifecycle::CLOSING) {
-                throw new DeletionRefused(DeletionRefused::NOT_CLOSING);
-            }
-
-            return (string) $row['deletion_purge_at'];
+            throw new DeletionRefused(DeletionRefused::NOT_CLOSING);
         }
         $this->record(0, $tenantId, $profileId, self::AUDIT_NOW, []);
 
@@ -174,6 +173,7 @@ final class WorkspaceDeletion
     public function keep(int $tenantId, int $profileId): string
     {
         $renewalStopped = DeletionProgress::of($this->db, $tenantId)->renewalStopped;
+        $was = $this->row($tenantId);
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare(
@@ -191,12 +191,29 @@ final class WorkspaceDeletion
             throw $e;
         }
 
+        $this->noteKept($tenantId, $was);
         $renewal = $renewalStopped ? $this->resumeRenewal($tenantId) : self::RENEWAL_UNTOUCHED;
         $this->record($tenantId, $tenantId, $profileId, self::AUDIT_KEPT, ['renewal' => $renewal]);
         $this->hooks->dispatch(Events::WORKSPACE_DELETION_CANCELLED, ['tenant_id' => $tenantId, 'kept_by' => $profileId]);
         $this->tell($tenantId, DeletionNoticeJob::KEPT, $profileId);
 
         return $renewal;
+    }
+
+    /**
+     * Outside the database, for a backup from the days it was closing. The
+     * workspace is open again whether or not this works.
+     *
+     * @param array<string, mixed> $was its row before
+     */
+    private function noteKept(int $tenantId, array $was): void
+    {
+        try {
+            $this->list?->addKept($tenantId, (string) $was['created_at'], (string) $was['deletion_requested_at']);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[workspace-deletion] noting that workspace ' . $tenantId . ' was kept', $e);
+            $this->record(0, $tenantId, null, self::AUDIT_NOT_NOTED, []);
+        }
     }
 
     /** @param array<string, mixed> $how */
@@ -324,7 +341,7 @@ final class WorkspaceDeletion
     /** @return array<string, mixed> */
     private function row(int $tenantId): array
     {
-        $stmt = $this->db->prepare('SELECT name, slug, lifecycle, deletion_purge_at FROM tenants WHERE id = :t');
+        $stmt = $this->db->prepare('SELECT name, slug, created_at, lifecycle, deletion_requested_at FROM tenants WHERE id = :t');
         $stmt->execute([':t' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Api\Exception\SystemTenantProtectedException;
 use Whity\Core\Plan\DefaultPlanAssigner;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -12,6 +11,7 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\PasswordPolicy;
+use Whity\Core\Security\GatedApproval;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTexts;
@@ -57,6 +57,7 @@ class TenantsApiHandler
     private Handles $handles;
 
     private ?WorkspaceDeletion $deletion = null;
+    private ?GatedApproval $deletionGate = null;
 
     public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null)
     {
@@ -66,9 +67,10 @@ class TenantsApiHandler
     }
 
     /** Set once the payment portal exists, far below this handler in public/index.php. */
-    public function useDeletion(WorkspaceDeletion $deletion): void
+    public function useDeletion(WorkspaceDeletion $deletion, ?GatedApproval $gate = null): void
     {
         $this->deletion = $deletion;
+        $this->deletionGate = $gate;
     }
 
     /**
@@ -792,68 +794,29 @@ class TenantsApiHandler
     }
 
     /**
-     * DELETE /api/tenants/{id} - Delete a tenant
+     * DELETE /api/tenants/{id} - Delete a tenant. Body: { code }.
+     *
+     * The operator's alone, from the System workspace, and after "Confirm it's
+     * you" ({@see self::deleteIdentityCheck()}). An owner deletes their own from
+     * My workspaces. Off MCP (`expose` in the schema), and an API key never
+     * belongs to the System workspace.
      */
     public function delete(Request $request, array $params): Response
     {
         try {
-            $id = $params['id'] ?? null;
-            if ($id === null || $id === '') {
-                return Response::error('Tenant ID is required', 400);
+            $asked = $this->toDelete($request, $params);
+            if ($asked instanceof Response) {
+                return $asked;
             }
-            $id = (int)$id;
-
-            // Protect the system tenant: it anchors the platform and must never
-            // be deleted, regardless of who is asking. This guard runs before
-            // authorization so that even a system user cannot remove tenant 0.
-            if ($id === self::SYSTEM_TENANT_ID) {
-                throw SystemTenantProtectedException::forAction('delete');
-            }
-
-            // System users may delete any tenant; regular users only their own.
-            if (!$this->canManageTenant($id)) {
-                error_log(sprintf(
-                    '[tenants] denied delete: tenant_id=%s target_tenant_id=%d',
-                    var_export(TenantContext::getTenantId(), true),
-                    $id
-                ));
-                return Response::error('Unauthorized: Cannot delete other tenants', 403);
-            }
-
-            $stmt = $this->db->prepare('SELECT lifecycle FROM tenants WHERE id = ?');
-            $stmt->execute([$id]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            // One that is being deleted, or was, is no workspace any more.
-            if (!is_array($row) || !in_array($row['lifecycle'], [WorkspaceLifecycle::ACTIVE, WorkspaceLifecycle::CLOSING], true)) {
-                return Response::error('Tenant not found', 404);
-            }
-            $isClosing = $row['lifecycle'] === WorkspaceLifecycle::CLOSING;
-            // Ending the 14 days early is the operator's alone.
-            if ($isClosing && TenantContext::getTenantId() !== self::SYSTEM_TENANT_ID) {
-                return Response::error('This workspace is closing already', 409, ['code' => DeletionRefused::ALREADY_CLOSING]);
-            }
-
-            // Check if tenant has ACTIVE members (ROLE/TENANT data: memberships are
-            // the authoritative tenant-scoped membership table, ADR 0005 §3). Only
-            // active memberships block deletion — a tenant whose only memberships are
-            // invited/suspended has no active occupants and can be deleted.
-            $checkStmt = $this->db->prepare(
-                "SELECT COUNT(DISTINCT profile_id) as count FROM memberships WHERE tenant_id = ? AND status = 'active'"
-            );
-            $checkStmt->execute([$id]);
-            $activeMembers = (int) $checkStmt->fetchColumn();
-            if (!$isClosing && $activeMembers > 0) {
-                return Response::error('Cannot delete tenant with ' . $activeMembers . ' member(s)', 409);
-            }
-
-            if ($this->deletion === null) {
-                return Response::error('Deleting workspaces is not available', 503);
+            [$id, $isClosing, $actor, $deletion] = $asked;
+            $method = GatedApprovalHttp::confirm($this->deletionGate, self::SYSTEM_TENANT_ID, $actor, GatedApproval::WORKSPACE_DELETION, self::deletionSubject($id, $isClosing), JsonBody::parsed($request));
+            if ($method instanceof Response) {
+                return $method;
             }
             // WHIT-1368: the same way as for its owner. It closes for 14 days,
             // and then everything it has is deleted in the background. Asked
             // again while it is closing, its days are over now.
-            $actor = is_object($request->user) && isset($request->user->profile_id) && is_int($request->user->profile_id) ? $request->user->profile_id : null;
-            $until = $isClosing ? $this->deletion->now($id, $actor) : $this->deletion->startAsOperator($id, $actor);
+            $until = $isClosing ? $deletion->now($id, $actor) : $deletion->startAsOperator($id, $actor);
 
             return Response::json(['data' => [
                 'id' => $id,
@@ -862,24 +825,91 @@ class TenantsApiHandler
             ]], 200);
         } catch (DeletionRefused $e) {
             return $e->reason === DeletionRefused::BLOCKED
-                ? Response::error('Something has to end before this workspace can be deleted', 409, ['code' => $e->reason, 'blocks' => $e->blocks])
+                ? self::blocked($e->blocks)
                 : Response::error($e->reason === DeletionRefused::BILLING ? 'The payment service did not answer, so nothing changed' : 'This workspace changed a moment ago. Look again.', $e->reason === DeletionRefused::BILLING ? 503 : 409, ['code' => $e->reason]);
-        } catch (SystemTenantProtectedException $e) {
-            error_log(sprintf(
-                '[tenants] blocked system tenant deletion: tenant_id=%s, detail=%s',
-                var_export(TenantContext::getTenantId(), true),
-                $e->getMessage()
-            ));
-            // Safe, explicit domain message — never the raw exception text. This is
-            // a deliberate 400 for a known guard (system tenant id=0 is protected),
-            // not a generic failure, so the client gets actionable but leak-free text.
-            // The literal mirrors SystemTenantProtectedException::forAction('delete')
-            // so the client contract is unchanged while no $e->getMessage() reaches it.
-            return Response::error('Cannot delete system tenant', 400);
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] delete failed: ' . $e->getMessage());
             return Response::error('Failed to delete tenant', 500);
         }
+    }
+
+    /**
+     * POST /api/tenants/{id}/deletion/identity-check - Start "Confirm it's you" before {@see self::delete()}.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function deleteIdentityCheck(Request $request, array $params): Response
+    {
+        $asked = $this->toDelete($request, $params);
+
+        return $asked instanceof Response
+            ? $asked
+            : GatedApprovalHttp::start($this->deletionGate, self::SYSTEM_TENANT_ID, $asked[2], GatedApproval::WORKSPACE_DELETION, self::deletionSubject($asked[0], $asked[1]));
+    }
+
+    /** @param list<string> $blocks */
+    private static function blocked(array $blocks): Response
+    {
+        return Response::error('Something has to end before this workspace can be deleted', 409, ['code' => DeletionRefused::BLOCKED, 'blocks' => $blocks]);
+    }
+
+    /** A code for closing it is not one for ending its days, and neither is an owner's. */
+    private static function deletionSubject(int $id, bool $isClosing): string
+    {
+        return $isClosing ? "operator-now-{$id}" : "operator-{$id}";
+    }
+
+    /**
+     * Everything but the identity check.
+     *
+     * @param array<string, mixed> $params
+     * @return array{0: int, 1: bool, 2: int, 3: WorkspaceDeletion}|Response the workspace, whether it is closing already, and who asks
+     */
+    private function toDelete(Request $request, array $params): array|Response
+    {
+        $id = $params['id'] ?? null;
+        if ($id === null || $id === '') {
+            return Response::error('Tenant ID is required', 400);
+        }
+        $id = (int) $id;
+        // The system tenant anchors the platform and is never deleted, whoever asks.
+        if ($id === self::SYSTEM_TENANT_ID) {
+            return Response::error('Cannot delete system tenant', 400);
+        }
+        if (!$this->isSystemUser()) {
+            error_log(sprintf('[tenants] denied delete: tenant_id=%s target_tenant_id=%d', var_export(TenantContext::getTenantId(), true), $id));
+
+            return Response::error('Only the System workspace can delete workspaces here', 403);
+        }
+        $actor = $this->callerProfileId($request);
+        if ($actor === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $stmt = $this->db->prepare('SELECT lifecycle FROM tenants WHERE id = ?');
+        $stmt->execute([$id]);
+        $lifecycle = $stmt->fetchColumn();
+        // One that is being deleted, or was, is no workspace any more.
+        if (!in_array($lifecycle, [WorkspaceLifecycle::ACTIVE, WorkspaceLifecycle::CLOSING], true)) {
+            return Response::error('Tenant not found', 404);
+        }
+        $isClosing = $lifecycle === WorkspaceLifecycle::CLOSING;
+
+        // Only ACTIVE memberships (ADR 0005 §3) stand in the way: one with only
+        // invited or suspended people has nobody in it.
+        $members = $this->db->prepare("SELECT COUNT(DISTINCT profile_id) FROM memberships WHERE tenant_id = ? AND status = 'active'");
+        $members->execute([$id]);
+        $count = (int) $members->fetchColumn();
+        if (!$isClosing && $count > 0) {
+            return Response::error('Cannot delete tenant with ' . $count . ' member(s)', 409);
+        }
+
+        if ($this->deletion === null) {
+            return Response::error('Deleting workspaces is not available', 503);
+        }
+        // Before a code is sent, not after it is used up.
+        $blocks = $isClosing ? [] : $this->deletion->blocks($id);
+
+        return $blocks === [] ? [$id, $isClosing, $actor, $this->deletion] : self::blocked($blocks);
     }
 
     /**

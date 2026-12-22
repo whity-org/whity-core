@@ -175,6 +175,7 @@ final class SettingsRegistry
     // Whether owners may delete their workspaces (WHIT-1368, MW.13). Global/
     // operator-level. 'auto' follows workspaces.self_create_enabled: where
     // people can't create a workspace, deleting one could delete the whole site.
+    // Off until the operator chooses, for as long as deletion is new.
     public const WORKSPACES_SELF_DELETE = 'workspaces.self_delete';
 
     // Handles no workspace may take, besides Whity's own reserved words
@@ -1583,7 +1584,7 @@ final class SettingsRegistry
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
-        self::WORKSPACES_SELF_DELETE => 'auto',
+        self::WORKSPACES_SELF_DELETE => 'off',
         self::HANDLES_RESERVED => '',
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',

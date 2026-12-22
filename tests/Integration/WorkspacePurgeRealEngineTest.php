@@ -8,6 +8,8 @@ use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\FullWorkspaces;
+use Psr\Log\NullLogger;
+use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
@@ -15,6 +17,7 @@ use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\CoreTables;
+use Whity\Core\Tenant\Deletion\DeletedWorkspaces;
 use Whity\Core\Tenant\Deletion\PurgeRefused;
 use Whity\Core\Tenant\Deletion\PurgeResult;
 use Whity\Core\Tenant\Deletion\PurgeTables;
@@ -24,6 +27,7 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceData;
 use Whity\Sdk\Hooks\HookVetoException;
 use Whity\Storage\LocalStorageDriver;
+use Whity\Storage\StorageDriverInterface;
 
 /**
  * Deleting a workspace (WHIT-1368): one with a row in EVERY table beside
@@ -142,6 +146,81 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertSame($gone, $this->scalar("SELECT from_tenant_id FROM chat_participants WHERE tenant_id = {$stays}"), 'It reads as "Deleted workspace".');
         self::assertSame(['funded_by_tenant_id' => null], $this->row("SELECT funded_by_tenant_id FROM loy_entries WHERE tenant_id = {$stays}"));
         self::assertSame(['funded_by_tenant_id' => null], $this->row("SELECT funded_by_tenant_id FROM referral_attributions WHERE tenant_id = {$stays}"));
+    }
+
+    /**
+     * A foreign key can delete a row the purge never names. Those of another
+     * workspace that point at this one, and are meant to go with it, go; and
+     * nothing else of theirs does.
+     */
+    public function testRowsOfOthersThatHangOnItGoWithItAndNothingElseDoes(): void
+    {
+        $gone = self::GONE;
+        $onItsPlatform = ['platform_id' => $gone, 'plan_id' => $gone];
+        $this->fillBoth(['platform_applications' => ['form_submission_id' => null]], [
+            'platform_vendors' => [...$onItsPlatform, 'commission_rule_id' => $gone, 'status' => 'left'],
+            'platform_applications' => ['platform_id' => $gone, 'form_submission_id' => $gone],
+            'platform_subscriptions' => $onItsPlatform,
+            'push_subscriptions' => ['session_id' => $gone],
+            'remote_pairings' => ['session_id' => $gone],
+        ]);
+        self::assertEqualsCanonicalizing(
+            array_keys(WorkspacePurge::LINKS_FROM_OTHERS),
+            array_keys((new PurgeTables($this->pdo))->pointingAt($gone)),
+            'Every link that is meant to be is here, or this proves nothing about it.'
+        );
+        $goes = ['platform_vendors', 'platform_applications', 'platform_subscriptions', 'push_subscriptions', 'remote_pairings'];
+        $before = array_diff_key($this->others(), array_flip($goes));
+
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run($gone)->state, $this->reasons());
+
+        self::assertSame($before, array_diff_key($this->others(), array_flip($goes)));
+        foreach ($goes as $table) {
+            self::assertSame(0, $this->rowsOf($table, self::STAYS), $table);
+        }
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM platforms WHERE owner_tenant_id = ' . self::STAYS), 'Its own platform is its own.');
+    }
+
+    /** By every other key: the row of another workspace is safe, because nothing begins. */
+    public function testARowOfAnotherWorkspaceThatPointsAtItByAnyOtherKeyStopsIt(): void
+    {
+        $values = [self::GONE => [], self::STAYS => []];
+        $keys = [];
+        foreach ((new PurgeTables($this->pdo))->linksBetweenWorkspaces() as $key => $link) {
+            if (isset(WorkspacePurge::LINKS_FROM_OTHERS[$key]) || !CoreTables::isCoreTable($link['parent']) || !CoreTables::isCoreTable($link['child'])) {
+                continue;
+            }
+            $keys[] = $key;
+            // Swapped, so a unique column stays unique.
+            foreach ([[self::GONE, self::STAYS], [self::STAYS, self::GONE]] as [$one, $other]) {
+                $parent = FullWorkspaces::rowFor($this->pdo, $link['parent'], $other);
+                foreach ($link['pairs'] as $from => $to) {
+                    $values[$one][$link['child']][$from] = $parent[$to];
+                }
+            }
+        }
+        self::assertGreaterThan(300, count($keys));
+        $this->fillBoth($values[self::GONE], $values[self::STAYS]);
+
+        self::assertSame([], array_diff($keys, array_keys((new PurgeTables($this->pdo))->pointingAt(self::GONE))));
+        $this->assertHeld('(contacts.company_id)');
+    }
+
+    public function testAColumnNobodyHasAnsweredForStopsItBeforeAnythingIsGone(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_transfers (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, to_tenant_id INTEGER)');
+        $this->pdo->exec('INSERT INTO acme_transfers (id, tenant_id, to_tenant_id) VALUES (1, ' . self::STAYS . ', ' . self::GONE . '), (2, ' . self::GONE . ', ' . self::GONE . ')');
+        $this->described = ['acme_transfers'];
+        $this->fillBoth();
+        $this->assertHeld('1 rows in acme_transfers name this workspace in to_tenant_id');
+        $what = $this->purge()->preview(self::GONE);
+        self::assertArrayHasKey('acme_transfers.to_tenant_id', $what['kept']);
+        self::assertArrayNotHasKey('acme_transfers.to_tenant_id', $what['rows']);
+
+        // Its own row goes with its table.
+        $this->pdo->exec('UPDATE acme_transfers SET to_tenant_id = NULL WHERE id = 1');
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM acme_transfers'));
     }
 
     public function testEveryColumnThatNamesAWorkspaceHasAnAnswer(): void
@@ -282,6 +361,7 @@ final class WorkspacePurgeRealEngineTest extends TestCase
             new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
             new QueueService(new JobRepository($this->pdo)),
             $this->hooks,
+            list: new DeletedWorkspaces($this->files),
         );
         $deletion->start(self::GONE, self::GONE);
         self::assertSame([], $this->purge()->due());
@@ -322,6 +402,84 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         $purge->closeAgain(self::GONE);
     }
 
+    /**
+     * A backup from the days it was closing, restored after an owner had kept
+     * it and after its date: the request is back, the owner's answer is not.
+     */
+    public function testAWorkspaceThatWasKeptIsNotDeletedAfterARestore(): void
+    {
+        $this->fillBoth(['tenants' => ['lifecycle' => 'active', 'deletion_requested_at' => null, 'deletion_purge_at' => null]]);
+        $deletion = $this->deletion();
+        $deletion->start(self::GONE, self::GONE);
+        $backup = $this->row('SELECT lifecycle, deletion_requested_at, deletion_purge_at, deletion_progress FROM tenants WHERE id = ' . self::GONE);
+        self::assertSame([], $this->purge()->keptBefore());
+        $deletion->keep(self::GONE, self::GONE);
+
+        // An hour after its date, so nothing but the owner's answer speaks for it.
+        $backup = [...$backup, 'deletion_purge_at' => gmdate('Y-m-d H:i:s', time() - 3600), 'deletion_progress' => null];
+        $this->restore($backup);
+        self::assertSame([self::GONE], $this->purge()->due());
+        self::assertSame([self::GONE], $this->purge()->keptBefore());
+        $this->assertHeld('An owner kept this workspace');
+
+        // The owner keeps it again; or asks again, which is another request.
+        $deletion->keep(self::GONE, self::GONE);
+        self::assertSame([], $this->purge()->keptBefore());
+        $backup['deletion_requested_at'] = gmdate('Y-m-d H:i:s', time() - 7200);
+        $this->restore($backup);
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
+    }
+
+    public function testKeepingItWorksWhenTheStorageDoesNotAndTheOperatorIsTold(): void
+    {
+        $this->fillBoth(['tenants' => ['lifecycle' => 'active', 'deletion_purge_at' => null]]);
+        $files = $this->createStub(StorageDriverInterface::class);
+        $files->method('put')->willThrowException(new \RuntimeException('no'));
+        $deletion = $this->deletion(new DeletedWorkspaces($files));
+        $deletion->start(self::GONE, self::GONE);
+        $deletion->keep(self::GONE, self::GONE);
+
+        self::assertSame('active', $this->row('SELECT lifecycle FROM tenants WHERE id = ' . self::GONE)['lifecycle']);
+        self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM audit_log WHERE tenant_id = 0 AND action = 'workspace.kept_not_noted' AND target_id = '" . self::GONE . "'"));
+    }
+
+    /** Whatever brought it back: a date long past is not carried out without a word from the operator. */
+    public function testARequestWhoseDateIsLongPastWaitsForTheOperator(): void
+    {
+        $this->fillBoth(['tenants' => ['deletion_purge_at' => gmdate('Y-m-d H:i:s', time() - 5 * 86400)]]);
+        $this->assertHeld('Its date had passed 5 days before anybody looked');
+
+        $this->purge()->run(self::GONE);
+        $this->deletion()->now(self::GONE, null);
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
+    }
+
+    /** One that waited for something else, and was looked at in time, goes when that ends. */
+    public function testWaitingLongForSomethingElseIsNotLate(): void
+    {
+        $this->fillBoth(['pay_refunds' => ['state' => 'pending'], 'tenants' => ['deletion_purge_at' => gmdate('Y-m-d H:i:s', time() - 5 * 86400), 'deletion_progress' => (string) json_encode(['lookedAt' => time() - 5 * 86400 + 600])]]);
+        self::assertSame(['A refund is still in progress.'], $this->purge()->heldBy(self::GONE));
+    }
+
+    private function deletion(?DeletedWorkspaces $list = null): WorkspaceDeletion
+    {
+        return new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $this->hooks,
+            new AuditLogger($this->pdo, new NullLogger()),
+            list: $list ?? new DeletedWorkspaces($this->files),
+        );
+    }
+
+    /** @param array<string, mixed> $row its row, as the backup has it */
+    private function restore(array $row): void
+    {
+        $this->pdo->prepare('UPDATE tenants SET ' . implode(', ', array_map(static fn (string $c): string => "{$c} = ?", array_keys($row))) . ' WHERE id = ?')
+            ->execute([...array_values($row), self::GONE]);
+    }
+
     private function assertHeld(string $says): void
     {
         $before = $this->everything();
@@ -355,7 +513,7 @@ final class WorkspacePurgeRealEngineTest extends TestCase
     private function fillBoth(array $values = [], array $others = []): void
     {
         FullWorkspaces::fill($this->pdo, self::GONE, [...$values, 'tenants' => [
-            'slug' => 'northwind', 'lifecycle' => 'closing', 'deletion_purge_at' => '2026-01-01 00:00:00', 'deletion_progress' => null,
+            'slug' => 'northwind', 'lifecycle' => 'closing', 'deletion_purge_at' => gmdate('Y-m-d H:i:s', time() - 3600), 'deletion_progress' => null,
             ...$values['tenants'] ?? [],
         ]]);
         FullWorkspaces::fill($this->pdo, self::STAYS, [...$others, 'tenants' => ['deletion_progress' => null]]);

@@ -11,7 +11,9 @@ use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
+use Tests\Support\FixedCodeGate;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Security\GatedApproval;
 use Whity\Api\TenantsApiHandler;
 use Whity\Auth\JwtParser;
 use Whity\Core\Hooks\HookManager;
@@ -97,13 +99,15 @@ class TenantManagementRbacTest extends TestCase
             new SettingsService(new GlobalSettingsRepository($db), new TenantSettingsRepository($db)),
             new QueueService(new JobRepository($db)),
             new HookManager(),
-        ));
+        ), $gate = FixedCodeGate::make($db));
+        $gate->start(0, 1, GatedApproval::WORKSPACE_DELETION, 'operator-7');
 
-        $request = new Request('DELETE', '/api/tenants/7', ['Authorization' => 'Bearer sys.token']);
+        $request = new Request('DELETE', '/api/tenants/7', ['Authorization' => 'Bearer sys.token'], (string) json_encode(['code' => FixedCodeGate::CODE]));
 
         $capturedTenantId = null;
         $next = function (Request $req) use ($handler, &$capturedTenantId): Response {
             $capturedTenantId = TenantContext::getTenantId();
+            $req->user = (object) ['profile_id' => 1];
             return $handler->delete($req, ['id' => 7]);
         };
 

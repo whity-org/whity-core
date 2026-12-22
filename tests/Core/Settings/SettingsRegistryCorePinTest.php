@@ -382,7 +382,7 @@ final class SettingsRegistryCorePinTest extends TestCase
             'auth.sso_self_provision_workspace' => 'false',
             'workspaces.self_create_enabled' => 'false',
             'workspaces.max_owned_per_person' => '0',
-            'workspaces.self_delete' => 'auto',
+            'workspaces.self_delete' => 'off',
             'handles.reserved' => '',
             'workspaces.additional_plan' => '',
             'workspaces.additional_trial_days' => '30',

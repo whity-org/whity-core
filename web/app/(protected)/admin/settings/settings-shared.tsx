@@ -445,7 +445,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.workspaces.self_delete.label', 'Owners delete their workspaces'),
       help: t(
         'settings.meta.workspaces.self_delete.help',
-        'An owner can delete a workspace from My workspaces. It closes for 14 days first, and any owner can keep it until then. Normally this is on only where people create their own workspaces.'
+        'An owner can delete a workspace from My workspaces. It closes for 14 days first, and any owner can keep it until then.'
       ),
     },
     'handles.reserved': {

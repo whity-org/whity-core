@@ -243,6 +243,7 @@ final class AuditSentences
      *   audit.sentence.workspace_deleted = Everything in {target} is gone
      *   audit.sentence.workspace_export_downloaded = {actor} downloaded a copy of everything in the workspace
      *   audit.sentence.workspace_export_requested = {actor} asked for a copy of everything in the workspace
+     *   audit.sentence.workspace_kept_not_noted = {target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it
      *   audit.sentence.workspace_left = {actor} left the workspace
      *   audit.sentence.workspace_purge_started = Deleting {target} began
      *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
@@ -472,6 +473,7 @@ final class AuditSentences
         'workspace.deleted' => 'Everything in {target} is gone',
         'workspace.export_downloaded' => '{actor} downloaded a copy of everything in the workspace',
         'workspace.export_requested' => '{actor} asked for a copy of everything in the workspace',
+        'workspace.kept_not_noted' => '{target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it',
         'workspace.left' => '{actor} left the workspace',
         'workspace.purge_started' => 'Deleting {target} began',
         'workspace.purge_waiting' => 'Deleting {target} is waiting',
