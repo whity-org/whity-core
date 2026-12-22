@@ -433,7 +433,10 @@ function renderQuestion(block, direction) {
   }
   const note = block.note ? `<div class="flow-question-note">${isolateForeignRuns(block.note, direction)}</div>` : '';
   const answer = renderAnswer(block.answer, direction);
-  const bodyHtml = choices || note || answer ? `<div class="flow-question-body">${choices}${note}${answer}</div>` : '';
+  // notePosition "afterText": the note right under the question's text, before
+  // its choices (a translation of the question reads with the question).
+  const parts = block.notePosition === 'afterText' ? `${note}${choices}${answer}` : `${choices}${note}${answer}`;
+  const bodyHtml = parts ? `<div class="flow-question-body">${parts}</div>` : '';
   return (
     `${unitOpen(block, 'question')}${number}` +
     `<span class="flow-question-text">${isolateForeignRuns(block.text, direction)}</span>${marks}${bodyHtml}</div>`

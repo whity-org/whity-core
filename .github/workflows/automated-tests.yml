@@ -1929,6 +1929,11 @@ jobs:
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-tall-blocks.js
 
+      # A running band may share its width by content, and a question's note may
+      # print under its text; both off by default.
+      - name: Flowing render running-band widths and question notes
+        run: docker exec whity_render_ci node scripts/check-flow-running-and-notes.js
+
       - name: Flowing render round-trip (LTR)
         run: |
           curl -fsS -X POST http://127.0.0.1:18130/render/flow \

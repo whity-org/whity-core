@@ -6,6 +6,10 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+### Added
+
+- **A question's note can print right under it, and a long running-footer text can print whole.** Two opt-in options for flowing PDFs. On a question block, `notePosition: "afterText"` prints its note, such as the question in a second language, under the question text instead of after the choices. On a header or footer, `slotWidths: "content"` lets each slot take the room its text needs, so a long code is no longer cut with "…" when the other slots are short. Without them, PDFs print exactly as before (WHIT-1721).
+
 ## [0.2.40] - 2026-12-22
 
 ### Added
