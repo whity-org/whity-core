@@ -32,7 +32,11 @@ final class SkinLibrary
         return getenv(self::FLAG) === '1';
     }
 
-    /** The skin this request asks to see, compiled; null when it asks for none. @return array{payload: array<string, mixed>, theme: array<string, mixed>, adjustments: list<array<string, mixed>>}|null */
+    /**
+     * The skin this request asks to see, compiled; null when it asks for none.
+     *
+     * @return array{payload: array<string, mixed>, theme: array<string, mixed>, adjustments: list<array<string, mixed>>}|null
+     */
     public function requested(): ?array
     {
         $id = $_GET['skin'] ?? $_COOKIE[self::COOKIE] ?? null;

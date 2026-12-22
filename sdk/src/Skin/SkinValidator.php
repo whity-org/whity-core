@@ -43,8 +43,9 @@ final class SkinValidator
         if ($problems !== []) {
             return $problems;
         }
-        /** @var array<string, mixed> $skin */
-        foreach (self::assets($skin) as $path => $asset) {
+        /** @var array<string, mixed> $checked */
+        $checked = $skin;
+        foreach (self::assets($checked) as $path => $asset) {
             if (!is_file($folder . '/' . $asset)) {
                 $problems[] = ['path' => $path, 'message' => "{$asset} isn't in the skin's folder.", 'fix' => 'Add the file or correct the path.'];
             } elseif (str_ends_with($asset, '.svg') && preg_match('/<script|<foreignObject|\son\w+\s*=|(?:href|src)\s*=\s*["\'](?!#|data:image\/)/i', (string) file_get_contents($folder . '/' . $asset)) === 1) {

@@ -36,7 +36,11 @@ final class Skin
         return new self(['$schema' => self::SCHEMA, 'schemaVersion' => 1, 'id' => $id, 'version' => $version, 'name' => self::words2($name, $arabic)]);
     }
 
-    /** Read a skin written elsewhere, to change it. @param array<string, mixed> $skin */
+    /**
+     * Read a skin written elsewhere, to change it.
+     *
+     * @param array<string, mixed> $skin
+     */
     public static function from(array $skin): self
     {
         return new self($skin);
@@ -84,7 +88,7 @@ final class Skin
      *
      * @param list<'latin'|'arabic'> $scripts
      * @param list<array{path: string, weight: 400|500|600, script?: 'latin'|'arabic'}> $files
-     * @param array{id: string, file: string, holder?: string, webUse?: bool} $licence
+     * @param array{id: string, file?: string, holder?: string, webUse?: bool} $licence
      */
     public function font(string $id, string $family, array $scripts, array $files, array $licence): self
     {

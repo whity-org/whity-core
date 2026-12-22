@@ -32,6 +32,9 @@ final class RouteCatalogueCompletenessTest extends TestCase
      * @var list<string>
      */
     private const KNOWN_UNDOCUMENTED = [
+        // WHIT-1722: a skin's own files, fetched by the browser from addresses
+        // the branding answer gives; bytes, not an API a client calls.
+        'GET /api/skins/{skin}/{file}',
         // WHIT-765: MCP splits and their metadata, protocol endpoints like /mcp;
         // the splits a caller can reach are documented with the MCP wiki pages.
         'GET /.well-known/oauth-protected-resource/mcp/{split}',
