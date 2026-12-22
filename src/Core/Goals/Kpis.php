@@ -143,7 +143,7 @@ final class Kpis
             'metrics' => $metrics,
             'people' => array_map(static fn (array $p): array => ['profile_id' => (int) $p['id'], 'name' => (string) $p['display_name']], $this->db->all(
                 "SELECT DISTINCT p.id, p.display_name FROM memberships m JOIN profiles p ON p.id = m.profile_id
-                  WHERE m.tenant_id = :tenant_id AND m.status = 'active' ORDER BY p.display_name, p.id",
+                  WHERE m.tenant_id = :tenant_id AND m.status = 'active'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . ' ORDER BY p.display_name, p.id',
                 [':tenant_id' => $tenantId]
             )),
             'branches' => array_map(static fn (array $b): array => ['id' => (int) $b['id'], 'name' => (string) $b['name']], $branches),

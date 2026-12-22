@@ -14,7 +14,7 @@
  *   roles.record.activity.subtitle = Changes recorded against this role.
  *   roles.record.activity.title = History
  *   roles.record.back = Back to roles
- *   roles.record.details.subtitle = The role's name and description, as they appear everywhere it is used.
+ *   roles.record.details.subtitle = The role's name and description, and whether its people are private.
  *   roles.record.details.title = Details
  *   roles.record.description.label = Description
  *   roles.record.description.placeholder = Role description
@@ -38,13 +38,16 @@
  *   roles.record.details.readOnly.permission = You don't have permission to change roles, so these details are read-only.
  *   roles.record.permissions.readOnly.permission = You may see what this role grants, but not change it.
  *   roles.record.readOnly.systemRole = This is a global base role. Only the system tenant can change it.
+ *   roles.record.private.hint = Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.
+ *   roles.record.private.label = Keep these people private
+ *   roles.record.private.locked = The plugin that made this role keeps it private.
  *   roles.record.save = Save changes
  *   roles.record.stat.scope.global = Global base role
  *   roles.record.subtitle = Role record
  *   roles.record.success = Role updated successfully
  *   roles.record.validation.descriptionRequired = Description is required
  *   roles.record.validation.nameRequired = Name is required
- *   roles.record.changed.details = name or description
+ *   roles.record.changed.details = name, description or privacy
  *   roles.record.changed.permissions = permissions
  *   roles.record.changed.summary = Changed: {fields}
  *   roles.record.discard = Discard
@@ -65,6 +68,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Input } from '@whity/ui/input';
+import { Switch } from '@whity/ui/switch';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { SaveBar } from '@whity/ui/save-bar';
 import { IconAlertTriangle, IconShieldLock } from '@tabler/icons-react';
@@ -321,6 +325,7 @@ export function RoleRecordScreen({
     id: number;
     name: string;
     description: string;
+    private: boolean;
     permissionIds: number[];
   } | null>(null);
   const [saved, setSaved] = useState<RoleWithPermissions | null>(null);
@@ -332,6 +337,7 @@ export function RoleRecordScreen({
       id: source.id,
       name: source.name ?? '',
       description: source.description ?? '',
+      private: source.private === true,
       permissionIds: (source.permissions ?? []).map((p) => p.id),
     });
     setFieldError(null);
@@ -392,7 +398,9 @@ export function RoleRecordScreen({
       original.length === form.permissionIds.length &&
       new Set(form.permissionIds).size === new Set([...form.permissionIds, ...original]).size;
     const detailsChanged =
-      form.name !== (current.name ?? '') || form.description !== (current.description ?? '');
+      form.name !== (current.name ?? '') ||
+      form.description !== (current.description ?? '') ||
+      form.private !== (current.private === true);
     return {
       details: canEditDetails && detailsChanged,
       permissions: canEditPermissions && !sameSet,
@@ -429,6 +437,9 @@ export function RoleRecordScreen({
       // PAGE.
       const result = await adapter.updateRole(current.id, {
         ...(canEditDetails ? { name: form.name, description: form.description } : {}),
+        ...(canEditDetails && form.private !== (current.private === true)
+          ? { private: form.private }
+          : {}),
         ...(canEditPermissions ? { permissions: form.permissionIds } : {}),
       });
       // SAFETY NET (WC-222): the page is already gated on `manageable`, but a
@@ -447,7 +458,9 @@ export function RoleRecordScreen({
       onNotify?.(t('roles.record.success', 'Role updated successfully'), 'success');
       const next: RoleWithPermissions = {
         ...current,
-        ...(canEditDetails ? { name: form.name, description: form.description } : {}),
+        ...(canEditDetails
+          ? { name: form.name, description: form.description, private: form.private }
+          : {}),
         ...(canEditPermissions
           ? {
               permissions: catalogue.filter((p) => form.permissionIds.includes(p.id)),
@@ -515,12 +528,16 @@ export function RoleRecordScreen({
   //
   // The `key` is the same string the server keyed its verdict by. One name, so a
   // region and the ruling that governs it cannot drift apart.
+  const privateHint = t(
+    'roles.record.private.hint',
+    "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them."
+  );
   const detailsSection: RecordSectionSpec = {
     key: 'details',
     title: t('roles.record.details.title', 'Details'),
     description: t(
       'roles.record.details.subtitle',
-      "The role's name and description, as they appear everywhere it is used."
+      "The role's name and description, and whether its people are private."
     ),
     access: detailsAccess,
     editor: (
@@ -552,6 +569,26 @@ export function RoleRecordScreen({
             placeholder={t('roles.record.description.placeholder', 'Role description')}
           />
         </div>
+        <div className="flex items-start gap-3">
+          <Switch
+            id="role-record-private"
+            checked={form.private}
+            disabled={current.privateLocked === true}
+            aria-describedby="role-record-private-hint"
+            onCheckedChange={(checked) => setDraft({ ...form, private: checked === true })}
+          />
+          <div className="space-y-1">
+            <label htmlFor="role-record-private" className="block text-base font-medium text-foreground">
+              {t('roles.record.private.label', 'Keep these people private')}
+            </label>
+            <p id="role-record-private-hint" className="text-base text-muted-foreground">
+              {privateHint}
+              {current.privateLocked === true
+                ? ` ${t('roles.record.private.locked', 'The plugin that made this role keeps it private.')}`
+                : ''}
+            </p>
+          </div>
+        </div>
         {fieldError !== null && (
           <p className="text-sm text-destructive" role="alert">
             {fieldError}
@@ -576,6 +613,14 @@ export function RoleRecordScreen({
           </dt>
           <dd className="text-sm text-foreground">{current.description}</dd>
         </div>
+        {current.private === true && (
+          <div className="space-y-1.5">
+            <dt className="text-base font-medium text-foreground">
+              {t('roles.record.private.label', 'Keep these people private')}
+            </dt>
+            <dd className="text-base text-foreground">{privateHint}</dd>
+          </div>
+        )}
       </dl>
     ),
   };
@@ -705,7 +750,7 @@ export function RoleRecordScreen({
   );
 
   const changedFields = [
-    changes.details ? t('roles.record.changed.details', 'name or description') : null,
+    changes.details ? t('roles.record.changed.details', 'name, description or privacy') : null,
     changes.permissions ? t('roles.record.changed.permissions', 'permissions') : null,
   ].filter((part): part is string => part !== null);
   const anyEditable = canEditDetails || canEditPermissions;

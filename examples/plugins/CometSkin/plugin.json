@@ -1,0 +1,10 @@
+{
+  "manifest": "whity.plugin/1",
+  "plugin": {
+    "name": "CometSkin",
+    "version": "1.0.0",
+    "label": { "en": "Comet Juniors", "ar": "كوميت للناشئين" }
+  },
+  "requires": { "sdk": "^1.238" },
+  "skins": ["skin"]
+}

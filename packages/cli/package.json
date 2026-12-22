@@ -21,7 +21,11 @@
     "node": ">=20"
   },
   "scripts": {
+    "skin-tools": "node scripts/build-skin-tools.mjs",
     "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1"
   },
   "publishConfig": {
     "access": "public",

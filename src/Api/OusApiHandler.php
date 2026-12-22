@@ -1155,7 +1155,7 @@ class OusApiHandler
                 JOIN profiles p ON p.id = m.profile_id
                 JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
                 JOIN roles r ON r.id = m.role_id
-                WHERE m.ou_id = ? AND m.tenant_id = ? AND m.status = 'active'
+                WHERE m.ou_id = ? AND m.tenant_id = ? AND m.status = 'active'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
                 ORDER BY m.created_at DESC
             ");
             $stmt->execute([$id, $tenantId]);

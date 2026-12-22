@@ -2523,6 +2523,8 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 
 **The manifest is checked as a whole, and refused as a whole.** A role may grant only permissions the manifest declares. A screen must be gated by one of them, and its blocks must pass the block contract. A data type must live in a table declared under `tables` with scope `tenant`, and a limit's key must start with the plugin's lowercase name. Every label needs `en` and `ar`, and an unknown key anywhere is an error, not a silent no-op. When anything fails, the constructor throws `InvalidManifestException` with every error, and the plugin doesn't load. Loading half of it would leave a role granting a permission that was dropped.
 
+**A role can be private since SDK 1.241.** `"private": true` on a role says its holders are private people, such as the learners of a school. Core leaves them out of its lists of people for connected AI apps, and they are not part of team chat. See [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md#private-roles-whit-1735). Your own routes and tools decide for themselves.
+
 **More of it is data since SDK 1.163 (D4).** `plugin.json` also takes `settings`, `notifications`, `jobs`, `dashboard`, `onboarding`, `contactFields` and `themes`, each in the shape its PHP interface returns (`PluginSettingsInterface`, `PluginNotificationsInterface`, `PluginDashboardInterface`, `PluginOnboardingInterface`, `PluginContactFieldsInterface`, `PluginThemesInterface`):
 
 ```json
@@ -2541,7 +2543,7 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 }
 ```
 
-A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
+A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. `skins` lists skin folders (SDK 1.238), such as `["skin"]`, each with a `skin.json` ([50-skins](../design/50-skins.md)). An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
 
 **Check it before you install it.** `whity-cli plugin validate <plugin directory>` runs the same check offline, with no database and no running Whity, and also reads each theme file. It prints every problem with its path and exits non-zero; `--json` gives the result to a script.
 

@@ -6,6 +6,17 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.242
+
+SKIN NAMES (WHIT-1738): a skin's check now knows what it names in Whity. `MENU_IDS` and the type `MenuId` list Whity's own menu entries, the skin schema offers them while you type, and `validateSkin` warns about an entry that doesn't exist and suggests the nearest one. A plugin's screen is `plugin-<feature id>`. With the new option `texts` (key to words) it also warns about a key in `words` that no text has. The `whity` command does all of this without installing anything: `whity skin make`, `check`, `preview`, `build` and `words`.
+
+Purely additive: one list, one type and one option. An unknown id or key stays a warning, so every skin that was accepted still is.
+## 1.241
+
+PRIVATE ROLES (WHIT-1735): a plugin can say that the people who hold one of its roles are private, such as the learners of a school. `'private' => true` in `getRoles()`, or `"private": true` on a role in `plugin.json`. Core's lists of people, searches and pickers leave somebody out for a connected AI app when all their active roles in the workspace are private. People in Whity and API keys see the lists as before, and headcounts still count everybody. The mark is stored with the role, so it stays when the plugin is disabled, and an administrator can't remove it. The plugin still decides what its own routes and tools answer (`Mcp\CallingApp`).
+
+Additive: a role without the key is ordinary, and an older host ignores it. A `plugin.json` with it needs `"sdk": "^1.241"`, because an older host refuses a key it doesn't know.
+
 ## 1.240
 
 PRIVATE ANSWERS (WHIT-1734): an answer sent with `Cache-Control: no-store` is handed over once and the host keeps no copy of it. `Http\PrivateAnswer::mark($response)` sets that header on a route's answer; a hand-written MCP tool returns `new PrivateAnswer($data)`. Before, a call with an idempotency key had its answer kept for 24 hours, and an approved proposal and an undo record could hold it for longer. Now a retry with the same key does not run again and is told that the answer was already handed over (a `GET` runs again instead), an approved run keeps only that it ran, and no undo is recorded. `class_exists(PrivateAnswer::class)` tells a plugin that the host does this.
@@ -17,6 +28,12 @@ Additive: one new class. A route that already sent `no-store` changes: its answe
 WHICH APP IS CALLING (WHIT-1729): `Mcp\CallingApp` tells a plugin which connected AI app made the current MCP call, so a screen that asks a person to confirm something can name the app that asked. A route handler reads it with `CallingApp::of($request)`; an authored tool or a resource reads `McpToolContext::$app`. It has the app's `id`, the same as in `McpConnections::apps()`, its `name` and its `kind`. It is null when no app made the call or the host can't tell which. The name is what the app calls itself, so it is not proof of who the app is. No token, token id or client id is in it.
 
 Purely additive: a new class and one new optional constructor argument, last; nothing is deprecated.
+
+## 1.238
+
+SKINS (WHIT-1722): one folder, `skin.json` and its files, that brands the web app. `Skin\Skin` builds it in PHP and `defineSkin` (`@whity/plugin-sdk/skin`) in TypeScript, and both write the same file; `resources/skin.schema.json` is its schema. `Skin\SkinValidator::folder($dir)` lists what is wrong, where, and how to fix it. A plugin ships skins with `Contribute\PluginSkinsInterface::getSkins()`, or lists the folder under `skins` in `plugin.json`. `product.json` or an administrator chooses one for the installation, and a workspace may choose another for its own look. `PluginScope::skin()` (`Skin\WorkspaceSkin`; `Context\Service::SKIN`) gives server code the live colours, a readable label for any colour, and the skin's words. In the browser, `useWhityHost().skin` (or `useWhitySkin()`) gives screens the same, with the chart colours, real font families and the brand's name, and a web extension may fill two named places, `sign-in.aside` and `home.hero`, while its own skin is in use. A skin's `theme` is a theme v1 body, unchanged.
+
+Purely additive: new classes, one optional contribution interface, one new host service, one new key on the host object and one new optional key on a web extension. Themes and `getThemes()` work as before.
 
 ## 1.233
 

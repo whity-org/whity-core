@@ -1,6 +1,6 @@
 {
   "name": "@whity/plugin-sdk",
-  "version": "1.240.0",
+  "version": "1.242.0",
   "description": "What a Whity plugin's frontend needs: the block contract and types, a typed builder, a client for the plugin's own routes, page walking, bilingual text and test helpers. Versioned in lockstep with the PHP SDK, whity/plugin-sdk.",
   "license": "MIT",
   "repository": {
@@ -12,10 +12,18 @@
   "exports": {
     ".": "./src/index.ts",
     "./testing": "./src/testing.ts",
-    "./web": "./src/web.ts"
+    "./web": "./src/web.ts",
+    "./skin": "./src/skin/index.ts",
+    "./skin/node": "./src/skin/node.ts",
+    "./skin/testing": "./src/skin/testing.ts",
+    "./skin.schema.json": "./src/skin/skin.schema.json"
+  },
+  "imports": {
+    "#skin/*": "./src/skin/*.ts"
   },
   "types": "./src/index.ts",
   "files": [
+    "bin",
     "src"
   ],
   "scripts": {
@@ -26,5 +34,8 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "typescript": "^5"
+  },
+  "bin": {
+    "whity-skin": "./bin/whity-skin.mjs"
   }
 }

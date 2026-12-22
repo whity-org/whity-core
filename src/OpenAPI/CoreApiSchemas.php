@@ -978,7 +978,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Update confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, or a plugin keeps the role private'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -5150,6 +5150,10 @@ final class CoreApiSchemas
             // Shipped to every workspace: the same fact as `global`, under the name
             // the screens use.
             'builtIn' => self::bool(),
+            // WHIT-1735: people who hold only private roles are left out of lists for connected AI apps.
+            'private' => self::bool(),
+            // A plugin keeps it private; it can't be turned off here.
+            'privateLocked' => self::bool(),
             // True when the current tenant may update/delete this role. A global
             // NULL-tenant base role is visible but not manageable by a regular
             // tenant (only the SYSTEM tenant may manage it); the admin UI gates
@@ -10651,6 +10655,7 @@ final class CoreApiSchemas
                 // `empty()` rejects it, so "" is a 400 as surely as an omission.
                 'name' => self::name(nonEmpty: true) + ['description' => 'Role name, unique among the roles this tenant can see.'],
                 'description' => self::text() + ['description' => 'What the role is for.'],
+                'private' => self::bool() + ['description' => 'Leave people who hold only private roles out of the lists connected AI apps read.'],
                 // Mixed id-or-`resource:action` notation. A DIGIT-STRING is read
                 // as an id, never as a name, and a reference that resolves to
                 // nothing is dropped silently rather than refused.
@@ -10661,6 +10666,7 @@ final class CoreApiSchemas
             'RoleUpdateRequest' => self::object([
                 'name' => self::name(nonEmpty: true) + ['description' => 'New role name.'],
                 'description' => self::text() + ['description' => 'New description.'],
+                'private' => self::bool() + ['description' => 'Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private.'],
                 // A full REPLACE of the role's grants, so `[]` revokes every one
                 // of them. Omitting the key leaves the grants untouched — the
                 // two are emphatically not the same request.
@@ -12328,6 +12334,7 @@ final class CoreApiSchemas
                     'required' => ['light', 'dark'],
                 ],
                 'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
+                'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
             ], ['name', 'logo_wide_url', 'logo_square_url', 'main_color', 'theme']),
             'PublicBookingRequest' => self::object([
                 'service_id' => self::int() + ['description' => 'The service. Leave out when sending `services`.'],
@@ -14329,6 +14336,7 @@ final class CoreApiSchemas
                 'logoSquareDarkUrl' => ['type' => 'string', 'nullable' => true, 'description' => 'The square logo for dark mode and dark surfaces, or null to show the light one.'],
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
                 'productName' => ['type' => 'string', 'description' => 'The installation\'s product name (the instance\'s site_name, else Whity): what {product} reads in every string. Never a workspace\'s own name.'],
+                'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
                 // WHIT-1597: what the phone and desktop apps need before sign-in.
                 // On GET /api/branding only.
                 'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],

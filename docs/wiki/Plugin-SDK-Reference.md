@@ -30,6 +30,7 @@ $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
 $ctx->http(AddressPolicy::publicOnly())->send('GET', $urlSomeoneTyped, []);
 $ctx->themes()->current()['light']['primary'] ?? null;   // 1.125: Theme\WorkspaceTheme, read-only
+$ctx->skin()->colour('primary');                                      // 1.238: Skin\WorkspaceSkin, the live look for emails and documents
 $ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
@@ -218,6 +219,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginInboxSourcesInterface` | Inbox sources (`Inbox\InboxSource`, `Inbox\KeysetInboxSource`) | Plugin-Development |
 | `Contribute\CorePermissionRequestsInterface` | Core permissions your roles need, granted only when an operator approves them per role and workspace (1.130). Check with the host service `Contribute\CorePermissionGrants`. | this page |
 | `Contribute\PluginThemesInterface` | Theme files (the format of `schemas/theme/v1.json`), each checked on load; they appear in the workspace's theme picker, where a person chooses one (1.125). Read the result with `$ctx->themes()`, a `Theme\WorkspaceTheme`. | [30-themes](../design/30-themes.md) |
+| `Contribute\PluginSkinsInterface` | Skin folders, each with a `skin.json` that brands the web app: colour, fonts, component variants, shell, sign-in and words. Build one with `Skin\Skin`, check it with `Skin\SkinValidator::folder()` (1.238), or list the folder under `skins` in `plugin.json`. The product or a workspace chooses it. Read the live one with `$ctx->skin()`, a `Skin\WorkspaceSkin`. | [50-skins](../design/50-skins.md) |
 | `Contribute\WorkspaceQuoteConversion` | What an accepted quote turns into: `key()`, `label()`, `canConvert()` and `convert()`, given a read-only `Sales\QuoteSnapshot` and answering a `Sales\ConversionCheck` or `Sales\ConversionResult` (1.154). Core's inventory (sales orders) and accounting (invoices) implement it. | [34-quotes-receipts-and-import](../design/34-quotes-receipts-and-import.md) |
 | `PluginThemeInterface` | **Deprecated 1.125**, use `PluginThemesInterface`. One of your own GET routes that answers design-token overrides (`{"data": {"primary": "#rrggbb"}}`). The host validates every key and value and falls back to no overrides on any error. | this page |
 | `Rbac\PluginResourceTypesInterface` | Resource types roles can be granted on | Plugin-Development |

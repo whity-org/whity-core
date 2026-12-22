@@ -303,6 +303,39 @@ describe('a save carries only the regions this caller may write', () => {
     expect(body).not.toHaveProperty('description');
   });
 
+  it('marks a role private, and sends the mark only when it changed', async () => {
+    const user = userEvent.setup();
+    const updateRole = jest.fn().mockResolvedValue('ok');
+    renderFor(
+      { ...ROLE, private: false, sections: { details: EDITABLE, permissions: permissionDenied(null) } },
+      { updateRole }
+    );
+
+    await user.click(await screen.findByRole('switch', { name: 'Keep these people private' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(updateRole).toHaveBeenCalledTimes(1));
+    expect(updateRole.mock.calls[0][1].private).toBe(true);
+
+    await user.type(screen.getByDisplayValue('Support'), '!');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(updateRole).toHaveBeenCalledTimes(2));
+    expect(updateRole.mock.calls[1][1]).not.toHaveProperty('private');
+  });
+
+  it('does not let anybody turn off the mark a plugin keeps', async () => {
+    renderFor({
+      ...ROLE,
+      private: true,
+      privateLocked: true,
+      sections: { details: EDITABLE, permissions: permissionDenied(null) },
+    });
+
+    expect(await screen.findByRole('switch', { name: 'Keep these people private' })).toBeDisabled();
+    expect(screen.getByText(/The plugin that made this role keeps it private/)).toBeInTheDocument();
+  });
+
   it('does not light up Save for an edit the caller could not have made', async () => {
     const user = userEvent.setup();
     renderFor({

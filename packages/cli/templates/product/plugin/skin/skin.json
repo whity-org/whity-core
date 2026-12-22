@@ -1,0 +1,62 @@
+{
+  "$schema": "https://whity.dev/schema/skin/v1.json",
+  "schemaVersion": 1,
+  "id": "{{slug}}.brand",
+  "version": "1.0.0",
+  "name": {
+    "en": "{{name}}",
+    "ar": "{{name}}"
+  },
+  "brand": {
+    "name": {
+      "en": "{{name}}",
+      "ar": "{{name}}"
+    },
+    "colour": "#0f766e"
+  },
+  "theme": {
+    "colour": {
+      "scheme": "tonal",
+      "neutral": "cool"
+    },
+    "shape": {
+      "preset": "soft"
+    },
+    "type": {
+      "family": "noto"
+    }
+  },
+  "components": {
+    "button": "filled",
+    "card": "bordered",
+    "table": "lines",
+    "field": "boxed",
+    "navigation": "pill"
+  },
+  "shell": {
+    "layout": "sidebar",
+    "tone": "page",
+    "menus": [
+      {
+        "roles": [
+          "*"
+        ],
+        "items": [
+          {
+            "id": "plugin-{{slug}}-{{recordsSlug}}"
+          },
+          {
+            "id": "dashboard"
+          },
+          {
+            "id": "inbox"
+          }
+        ],
+        "rest": "after"
+      }
+    ]
+  },
+  "signIn": {
+    "layout": "centred"
+  }
+}

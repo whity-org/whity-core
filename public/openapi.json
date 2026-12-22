@@ -138486,7 +138486,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists",
+                        "description": "Role name already exists, or a plugin keeps the role private",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -172399,6 +172399,11 @@
                     "productName": {
                         "type": "string",
                         "description": "The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name."
+                    },
+                    "skin": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen."
                     },
                     "names": {
                         "type": "object",
@@ -223874,6 +223879,11 @@
                     "built_on_whity": {
                         "type": "boolean",
                         "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
+                    },
+                    "skin": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen."
                     }
                 },
                 "required": [
@@ -225719,6 +225729,12 @@
                     "builtIn": {
                         "type": "boolean"
                     },
+                    "private": {
+                        "type": "boolean"
+                    },
+                    "privateLocked": {
+                        "type": "boolean"
+                    },
                     "manageable": {
                         "type": "boolean"
                     },
@@ -225811,6 +225827,10 @@
                         "type": "string",
                         "maxLength": 10000,
                         "description": "What the role is for."
+                    },
+                    "private": {
+                        "type": "boolean",
+                        "description": "Leave people who hold only private roles out of the lists connected AI apps read."
                     },
                     "permissions": {
                         "type": "array",
@@ -226089,6 +226109,10 @@
                         "type": "string",
                         "maxLength": 10000,
                         "description": "New description."
+                    },
+                    "private": {
+                        "type": "boolean",
+                        "description": "Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private."
                     },
                     "permissions": {
                         "type": "array",

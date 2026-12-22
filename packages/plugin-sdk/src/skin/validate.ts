@@ -1,0 +1,275 @@
+/**
+ * Checks a skin and says what it found in plain words: what is wrong, why, and
+ * what to do. Three levels:
+ *
+ *   - `error`: the skin is refused.
+ *   - `warning`: it works, and something a customer sees will look unfinished.
+ *   - `changed`: a guard rail moved a colour so people can read it. Nothing is
+ *     changed silently, and the brand colour itself is never changed.
+ */
+import { compileSkin, type ResolvedSkin } from '#skin/compile';
+import { MENU_IDS } from '#skin/names.generated';
+import { SKIN_SCHEMA } from '#skin/schema.generated';
+import { ARABIC_FACES, LATIN_FACES, type Skin, type SkinFont } from '#skin/types';
+import type { Adjustment, Mode } from '#skin/theme';
+
+export interface SkinIssue {
+  level: 'error' | 'warning' | 'changed';
+  /** Stable, for tools: `unknown-key`, `contrast`, `font-script`, … */
+  code: string;
+  /** Where in the file: `typography.body.arabic`. */
+  path: string;
+  message: string;
+  /** What to do about it. */
+  fix: string;
+  mode?: Mode;
+  was?: string;
+  now?: string;
+  ratio?: number;
+  needed?: number;
+}
+
+export interface SkinReport {
+  /** True when there are no errors. */
+  ok: boolean;
+  issues: SkinIssue[];
+  /** The compiled skin, when there are no errors. */
+  resolved: ResolvedSkin | null;
+}
+
+export interface ValidateOptions {
+  /** Says whether a file named by the skin exists. Without it files aren't checked. */
+  hasAsset?: (path: string) => boolean;
+  /** The skin named by `extends`, already loaded. */
+  base?: Skin;
+  /**
+   * Whity's texts by their key, such as `admin:contacts.title`, to find keys in
+   * `words` that nothing uses (SDK 1.242). Only the domains given are checked.
+   */
+  texts?: Readonly<Record<string, string>>;
+}
+
+type Schema = Record<string, any>;
+
+export function validateSkin(input: unknown, options: ValidateOptions = {}): SkinReport {
+  const issues: SkinIssue[] = [];
+  check(input, SKIN_SCHEMA as Schema, '', issues);
+  if (issues.length > 0) return { ok: false, issues, resolved: null };
+  const skin = input as Skin;
+  meaning(skin, options, issues);
+  if (issues.some((i) => i.level === 'error')) return { ok: false, issues, resolved: null };
+  const resolved = compileSkin(skin, { base: options.base });
+  for (const adjustment of resolved.adjustments) issues.push(explain(adjustment));
+  return { ok: true, issues, resolved };
+}
+
+/** The part of JSON Schema the skin format uses, with messages for people. */
+function check(value: unknown, schema0: Schema, path: string, issues: SkinIssue[]): void {
+  const schema: Schema = schema0.$ref ? (SKIN_SCHEMA as Schema).$defs[schema0.$ref.slice(8)] : schema0;
+  const where = path === '' ? 'The skin' : path;
+  const error = (code: string, message: string, fix: string) => issues.push({ level: 'error', code, path, message, fix });
+  if (schema.anyOf) {
+    const tries = (schema.anyOf as Schema[]).map((s) => {
+      const found: SkinIssue[] = [];
+      check(value, s, path, found);
+      return found;
+    });
+    if (!tries.some((t) => t.length === 0)) issues.push(...tries[0]);
+    return;
+  }
+  if ('const' in schema && value !== schema.const) {
+    if (path === 'schemaVersion' && typeof value === 'number' && value > schema.const) {
+      return void error('newer-schema', 'This skin was made for a newer Whity.', 'Update Whity, or build the skin with this version of the SDK.');
+    }
+    return void error('value', `${where} must be ${JSON.stringify(schema.const)}.`, `Set it to ${JSON.stringify(schema.const)}.`);
+  }
+  if (schema.enum && !schema.enum.includes(value)) {
+    const near = typeof value === 'string' ? closest(value, schema.enum.map(String)) : null;
+    return void error('value', `${where} is ${JSON.stringify(value)}, which isn't one of the choices.`, `${near ? `Did you mean "${near}"? ` : ''}Choose one of: ${schema.enum.join(', ')}.`);
+  }
+  const type = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+  if (schema.type && type !== schema.type) {
+    return void error('type', `${where} must be ${{ object: 'an object', array: 'a list', string: 'text', boolean: 'true or false' }[schema.type as string] ?? schema.type}.`, 'Check the shape against the schema.');
+  }
+  if (type === 'string') {
+    const text = value as string;
+    if (schema.maxLength && text.length > schema.maxLength) error('length', `${where} is longer than ${schema.maxLength} characters.`, 'Shorten it.');
+    if (schema.minLength && text.trim().length < schema.minLength) error('empty', `${where} is empty.`, 'Write something, or leave the key out.');
+    else if (schema.pattern && !new RegExp(schema.pattern).test(text)) error(...pattern(schema0.$ref, path, text));
+  }
+  if (type === 'array') {
+    const list = value as unknown[];
+    if (schema.minItems && list.length < schema.minItems) error('empty', `${where} needs at least ${schema.minItems}.`, 'Add one, or leave the key out.');
+    if (schema.maxItems && list.length > schema.maxItems) error('length', `${where} has more than ${schema.maxItems}.`, 'Remove some.');
+    list.forEach((item, i) => check(item, schema.items, `${path}[${i}]`, issues));
+  }
+  if (type === 'object') {
+    const object = value as Record<string, unknown>;
+    const join = (key: string) => (path === '' ? key : `${path}.${key}`);
+    for (const key of schema.required ?? []) {
+      if (object[key] === undefined) issues.push({ level: 'error', code: 'missing', path: join(key), message: `${join(key)} is missing.`, fix: `Add ${join(key)}.` });
+    }
+    if (schema.maxProperties && Object.keys(object).length > schema.maxProperties) error('length', `${where} has more than ${schema.maxProperties} entries.`, 'Remove some.');
+    for (const [key, item] of Object.entries(object)) {
+      if (item === undefined) continue;
+      if (schema.properties?.[key]) check(item, schema.properties[key], join(key), issues);
+      else if (schema.additionalProperties === false) {
+        const near = closest(key, Object.keys(schema.properties ?? {}));
+        issues.push({ level: 'error', code: 'unknown-key', path: join(key), message: `${join(key)} isn't part of a skin.`, fix: near ? `Did you mean "${near}"?` : `Remove it. Allowed here: ${Object.keys(schema.properties ?? {}).join(', ')}.` });
+      } else {
+        if (schema.propertyNames?.pattern && !new RegExp(schema.propertyNames.pattern).test(key)) error('key', `${where}: "${key}" isn't a name it can hold.`, 'Check the name.');
+        if (typeof schema.additionalProperties === 'object') check(item, schema.additionalProperties, join(key), issues);
+      }
+    }
+  }
+}
+
+function pattern(ref: string | undefined, path: string, text: string): [string, string, string] {
+  const name = ref?.slice(8);
+  if (name === 'hex') return ['colour', `${path} is "${text}", not a colour like #0e7c66.`, 'Write six hex digits. For oklch(), hsl() or a token file use themeFromCssVariables or themeFromDesignTokens.'];
+  if (name === 'asset') return ['asset-path', `${path} is "${text}", which isn't a file in the skin's assets folder.`, 'Use a path like assets/art.svg. A skin can\'t load anything from another address.'];
+  if (name === 'face') return ['face', `${path} is "${text}", which isn't a font Whity knows.`, 'Use skin:<id> for a font listed in `fonts`, or a face Whity hosts.'];
+  if (name === 'text') return ['text', `${path} has < > { or } in it.`, 'Use plain text.'];
+  if (path === 'id' || path === 'extends') return ['id', `${path} is "${text}".`, 'Use vendor.name in lowercase letters, digits and hyphens.'];
+  if (path === 'version') return ['version', `version is "${text}".`, 'Use a version like 1.0.0.'];
+  return ['pattern', `${path} is "${text}", which doesn't fit.`, 'Check it against the schema.'];
+}
+
+/** What the schema can't say: fonts cover their scripts, files exist, Arabic isn't forgotten. */
+function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): void {
+  const add = (level: SkinIssue['level'], code: string, path: string, message: string, fix: string) => issues.push({ level, code, path, message, fix });
+  if (skin.extends && !options.base) add('warning', 'base-not-loaded', 'extends', `${skin.extends} wasn't given, so its choices aren't checked here.`, 'Pass the base skin as `base`.');
+  if (skin.extends && options.base && options.base.id !== skin.extends) add('error', 'base', 'extends', `extends names ${skin.extends}, but ${options.base.id} was given.`, 'Give the skin it names.');
+  if (options.base?.extends) add('error', 'base-chain', 'extends', `${options.base.id} starts from another skin itself.`, 'Start from a complete skin. One step of inheritance keeps it clear where a value comes from.');
+  const fonts = new Map<string, SkinFont>([...(options.base?.fonts ?? []), ...(skin.fonts ?? [])].map((f) => [f.id, f]));
+
+  (skin.fonts ?? []).forEach((font, i) => {
+    const at = `fonts[${i}]`;
+    if (!font.files.some((f) => f.weight === 400) && !font.files.some((f) => f.weight === 600)) add('error', 'font-weight', `${at}.files`, `${font.family} has neither a 400 nor a 600 file.`, 'Add the regular cut as 400 or the strong cut as 600.');
+    if (font.licence.id !== 'commercial' && !font.licence.file) {
+      add('error', 'font-licence', `${at}.licence`, `${font.family} is open, and its licence asks for its text to travel with it.`, 'Put the licence text in `assets/` and name it in `licence.file`.');
+    }
+    if (font.licence.id === 'commercial' && (!font.licence.holder || font.licence.webUse !== true)) {
+      add('error', 'font-licence', `${at}.licence`, `${font.family} is a commercial font, and the skin doesn't say who holds a licence that covers web use.`, 'Fill in `holder` and set `webUse: true` once you have checked the licence.');
+    }
+    for (const file of font.files) if (!file.path.endsWith('.woff2')) add('error', 'font-file', `${at}.files`, `${file.path} isn't a woff2 file.`, 'Convert the font to woff2.');
+  });
+
+  for (const use of ['body', 'heading'] as const) {
+    for (const script of ['latin', 'arabic'] as const) {
+      const face = skin.typography?.[use]?.[script];
+      if (face === undefined) continue;
+      const path = `typography.${use}.${script}`;
+      if (face.startsWith('skin:')) {
+        const font = fonts.get(face.slice(5));
+        if (!font) add('error', 'font-missing', path, `${path} names ${face}, but \`fonts\` has no "${face.slice(5)}".`, fonts.size > 0 ? `Use one of: ${[...fonts.keys()].map((id) => `skin:${id}`).join(', ')}.` : 'Add the font to `fonts`.');
+        else if (!font.scripts.includes(script)) add('error', 'font-script', path, `${font.family} has no ${script === 'arabic' ? 'Arabic' : 'Latin'} letters, so that text would fall back to a system font.`, `Choose another face for ${script}, for example ${script === 'arabic' ? 'noto-sans-arabic' : 'noto-sans'}.`);
+      } else if (!(script === 'arabic' ? ARABIC_FACES : LATIN_FACES).includes(face as never)) {
+        add('error', 'font-script', path, `${face} isn't one of Whity's ${script === 'arabic' ? 'Arabic' : 'Latin'} faces.`, `Choose one of: ${(script === 'arabic' ? ARABIC_FACES : LATIN_FACES).join(', ')}.`);
+      }
+    }
+  }
+
+  if (options.hasAsset) {
+    for (const [path, file] of assetsOf(skin)) if (!options.hasAsset(file)) add('error', 'asset-missing', path, `${file} isn't in the skin's folder.`, 'Add the file or correct the path.');
+  }
+  (skin.shell?.menus ?? []).forEach((menu, i) =>
+    menu.items.forEach(({ id }, j) => {
+      if (id.startsWith('plugin-') || (MENU_IDS as readonly string[]).includes(id)) return;
+      const near = closest(id, MENU_IDS);
+      add('warning', 'unknown-menu-id', `shell.menus[${i}].items[${j}].id`, `Whity has no menu entry "${id}", so it won't show.`, `${near ? `Did you mean "${near}"? ` : ''}A plugin's own screen is plugin-<its feature id>.`);
+    })
+  );
+  if (options.texts) {
+    const known = Object.keys(options.texts);
+    const domains = new Set(known.map((key) => key.split(':')[0]));
+    for (const key of Object.keys(skin.words?.strings ?? {})) {
+      const domain = key.split(':')[0];
+      if (!domains.has(domain) || options.texts[key] !== undefined) continue;
+      const near = closest(key, known.filter((k) => k.startsWith(`${domain}:`)));
+      add('warning', 'unknown-text', `words.strings.${key}`, `This Whity has no text "${key}", so these words won't show.`, near ? `Did you mean "${near}"?` : 'Find the key by its words with: whity skin words "<the words>"');
+    }
+  }
+  walkBilingual(skin, '', (path) => add('warning', 'no-arabic', path, `${path} has no Arabic.`, 'Add `ar`. Until then Arabic readers see the English.'));
+  if (skin.signIn?.layout === 'cover' && !(skin.signIn.artwork ?? options.base?.signIn?.artwork)) add('warning', 'no-artwork', 'signIn.artwork', 'The cover sign-in has no artwork, so it shows a plain brand colour.', 'Add `signIn.artwork`.');
+  if (!skin.brand?.colour && !skin.theme?.colour?.seeds?.primary && !options.base) add('warning', 'no-colour', 'brand.colour', "No colour is set, so the skin keeps Whity's blue.", 'Set `brand.colour`.');
+}
+
+/** Every file a skin names, with where it names it. */
+export function assetsOf(skin: Skin): [string, string][] {
+  const out: [string, string][] = [];
+  const pair = (path: string, art?: { light: string; dark?: string }) => {
+    if (art?.light) out.push([`${path}.light`, art.light]);
+    if (art?.dark) out.push([`${path}.dark`, art.dark]);
+  };
+  pair('brand.logo', skin.brand?.logo);
+  pair('brand.mark', skin.brand?.mark);
+  pair('signIn.artwork', skin.signIn?.artwork);
+  if (skin.art?.empty) out.push(['art.empty', skin.art.empty]);
+  (skin.fonts ?? []).forEach((font, i) => {
+    font.files.forEach((f, j) => out.push([`fonts[${i}].files[${j}].path`, f.path]));
+    if (font.licence.file) out.push([`fonts[${i}].licence.file`, font.licence.file]);
+  });
+  return out;
+}
+
+function walkBilingual(value: unknown, path: string, found: (path: string) => void): void {
+  if (typeof value !== 'object' || value === null) return;
+  const object = value as Record<string, unknown>;
+  if (typeof object.en === 'string') {
+    if (typeof object.ar !== 'string') found(path);
+    return;
+  }
+  for (const [key, item] of Object.entries(object)) walkBilingual(item, Array.isArray(value) ? `${path}[${key}]` : path === '' ? key : `${path}.${key}`, found);
+}
+
+const PLAIN: Record<string, string> = {
+  primary: 'the main button and links', 'primary-foreground': 'the label on the main button', brand: 'the brand colour',
+  'brand-foreground': 'text on the brand colour', 'primary-tint-foreground': 'text on the soft brand tint',
+  'sidebar-primary-foreground': 'the open page in the menu', ring: 'the focus ring', highlight: 'the marker on the open tab',
+  heading: 'headings', link: 'text links', 'muted-foreground': 'quiet text', input: 'the edge of a field', tertiary: 'the accent colour',
+  'on-highlighter': 'text on the highlighter', background: 'the page', card: 'cards', sidebar: 'the menu', foreground: 'text',
+  'primary-tint': 'the soft brand tint', 'sidebar-primary': 'the open page\'s fill', 'primary-hover': 'the main button while pointed at',
+  'primary-pressed': 'the main button while pressed',
+};
+const say = (role: string | undefined): string => (role ? (PLAIN[role] ?? role) : 'its background');
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A guard rail's change as a sentence a developer can act on. */
+export function explain(a: Adjustment): SkinIssue {
+  const numbers = a.ratio !== undefined ? ` (contrast ${a.ratio}, needs ${a.needed})` : '';
+  const base = { path: `theme.colour.overrides.${a.mode}.${a.role}`, mode: a.mode, was: a.was, now: a.now, ratio: a.ratio, needed: a.needed };
+  const against = say(a.against);
+  switch (a.change) {
+    case 'seed-kept':
+      return { ...base, level: 'warning', code: 'contrast-kept', message: `${upper(say(a.role))} stays ${a.was}, as you asked, but it is hard to see on ${against} in ${a.mode} mode${numbers}.`, fix: 'Leave out `exactSeeds` to let Whity adjust it, or use the colour only as a surface.' };
+    case 'brand-large-text':
+      return { ...base, path: 'brand.colour', level: 'warning', code: 'brand-large-text', message: `Your brand colour ${a.was} is kept exactly. Small text can't reach ${a.needed} on it in black or white (best is ${a.ratio}), so large titles and artwork use it as it is, and menus and buttons use the nearest shade that can be read.`, fix: 'Nothing to do.' };
+    case 'chart-colours-kept':
+      return { ...base, level: 'changed', code: 'chart-colours', message: `Charts use your main colour first and Whity's for the rest in ${a.mode} mode: all of yours together would look alike to people who are colour-blind.`, fix: 'Give `seeds.secondary` and `seeds.tertiary` hues further apart.' };
+    case 'override-dropped':
+      return { ...base, level: 'changed', code: 'contrast', message: `${upper(say(a.role))} can't be ${a.was} in ${a.mode} mode: it is too close to ${against}${numbers}. Whity used ${a.now ?? 'its own colour'} instead.`, fix: `Choose a ${a.role} further from ${against}, or remove the override.` };
+    default:
+      return { ...base, level: 'changed', code: 'contrast', message: `${upper(say(a.role))}: ${a.was} is hard to read against ${against} in ${a.mode} mode${numbers}. Whity uses ${a.now}.`, fix: `Set ${`theme.colour.overrides.${a.mode}.${a.role}`} yourself if you want a different one. Your brand colour is not changed.` };
+  }
+}
+
+/** The closest known word, for "did you mean". */
+export function closest(word: string, known: readonly string[]): string | null {
+  let best: [string, number] | null = null;
+  for (const k of known) {
+    const d = distance(word.toLowerCase(), k.toLowerCase());
+    if (d <= Math.max(1, Math.floor(k.length / 3)) && (best === null || d < best[1])) best = [k, d];
+  }
+  return best?.[0] ?? null;
+}
+
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
