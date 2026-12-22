@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\InvitationMailer;
 use Whity\Core\Identity\InvitationService;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RateLimit\RateLimited;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\RBAC\CorePermissions;
@@ -328,6 +329,10 @@ final class InvitationsApiHandler
                 return $named;
             }
             $tenantId = $named[0];
+            // The page offers a private person no "Invite people"; the route agrees (WHIT-1735).
+            if (PrivatePeople::includes($this->db, $named[1], $tenantId)) {
+                return Response::error('You can\'t invite people to this workspace', 403, ['code' => 'not_allowed']);
+            }
         }
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 403);

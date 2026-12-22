@@ -6084,12 +6084,12 @@ final class CoreApiSchemas
                 'roles' => ['type' => 'array', 'items' => self::str()],
                 'is_owner' => self::bool(),
                 'owners' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
-                'plan' => ['type' => 'object', 'nullable' => true, 'description' => 'Null when nothing is billed here, and for a customer.', 'properties' => [
+                'plan' => ['type' => 'object', 'nullable' => true, 'description' => 'Null when nothing is billed here, and for a customer or a private person.', 'properties' => [
                     'name' => self::str(),
                     'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'read_only']],
                     'trial_ends_at' => self::str(true),
                 ], 'required' => ['name', 'state', 'trial_ends_at']],
-                'staff_count' => self::int(true) + ['description' => 'Null for a customer.'],
+                'staff_count' => self::int(true) + ['description' => 'Null for a customer or a private person.'],
                 'can_invite' => self::bool(),
                 'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],

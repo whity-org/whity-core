@@ -10,6 +10,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Billing\WorkspaceTrial;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Identity\InvitationService;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -17,8 +18,8 @@ use Whity\Core\Seat\SeatService;
 use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
 use Whity\Core\Tenant\WorkspaceOwnership;
-use Whity\Http\JsonBody;
 use Whity\Core\i18n\LocalizedTexts;
+use Whity\Http\JsonBody;
 
 /**
  * My workspaces (WHIT-1365, design section 36, MW.1 to MW.3, MW.8 and MW.9):
@@ -162,6 +163,8 @@ final class MeWorkspacesApiHandler
         foreach ($memberships as $m) {
             $tenantId = (int) $m['tenant_id'];
             $isCustomer = $m['kind'] === 'customer';
+            // A private person, such as a learner, sees no more of the business than a customer does (WHIT-1735).
+            $isOutside = $isCustomer || PrivatePeople::includes($this->db, $profileId, $tenantId);
             $handle = is_string($m['tenant_slug'] ?? null) ? $m['tenant_slug'] : null;
             [$logo, $logoDark] = $this->branding->squareLogo($tenantId);
             $out[] = [
@@ -183,9 +186,9 @@ final class MeWorkspacesApiHandler
                     $this->ownership->owners()->list($tenantId)
                 ),
                 // The plan and the size of the staff are the business's own.
-                'plan'             => $isCustomer ? null : $this->planOf($tenantId),
-                'staff_count'      => $isCustomer ? null : ($staff[$tenantId] ?? 0),
-                'can_invite'       => !$isCustomer && $this->roles->hasPermissionForProfile($profileId, CorePermissions::USERS_WRITE, $tenantId),
+                'plan'             => $isOutside ? null : $this->planOf($tenantId),
+                'staff_count'      => $isOutside ? null : ($staff[$tenantId] ?? 0),
+                'can_invite'       => !$isOutside && $this->roles->hasPermissionForProfile($profileId, CorePermissions::USERS_WRITE, $tenantId),
             ];
         }
 

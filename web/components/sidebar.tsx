@@ -33,7 +33,8 @@ import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
 import { useCurrentLanguage, useLanguageCode, useI18nEnabled, useTranslation } from '@whity/features/i18n';
 import { roleLabel } from '@whity/features/roles/role-label';
 import { RoleSummary } from '@whity/ui/role-summary';
-import { roleLabels } from '@/lib/workspace-memberships';
+import { roleLabels, roleNames } from '@/lib/workspace-memberships';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
 import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
@@ -74,10 +75,6 @@ interface TenantSwitcherProps {
   collapsed: boolean;
 }
 
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 export function TenantSwitcher({ memberships, activeTenantId, collapsed }: TenantSwitcherProps) {
   const { switchTenant } = useAuth();
   const router = useRouter();
@@ -89,6 +86,7 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
   const refusalMessage = useSwitchRefusalMessage();
   const currentLanguage = useLanguageCode();
   const [isSwitching, setIsSwitching] = useState(false);
+  const roleWords = useRoleWords();
   const roleSummaryLabels = useRoleSummaryLabels();
 
   const workspaces = useMemo(
@@ -100,9 +98,10 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
         // "Owner" first when they own it (WHIT-1169), then the first role and
         // "+N more" on one line (WHIT-1175).
         roleBefore: m.is_owner ? t('sidebar.tenantSwitcher.owner', 'Owner') : undefined,
-        roles: roleLabels(m).map(capitalise),
+        // A customer's stored role is a staff word; here they are a customer.
+        roles: m.kind === 'customer' ? [t('myWorkspaces.role.customer', 'Customer')] : roleNames(m).map(roleWords),
       })),
-    [memberships, currentLanguage, t],
+    [memberships, currentLanguage, t, roleWords],
   );
 
   const handleSwitch = useCallback(

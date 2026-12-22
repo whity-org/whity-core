@@ -5,8 +5,9 @@ import { useHomePath } from '@/lib/branding-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { useToast } from '@/lib/toast-context';
 import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
-import { roleLabels } from '@/lib/workspace-memberships';
+import { roleNames } from '@/lib/workspace-memberships';
 import type { MyWorkspace } from '@/lib/workspaces/my-workspaces';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -36,6 +37,7 @@ export function MyRole({ workspace }: { workspace: MyWorkspace }) {
   const t = useTranslation('common');
   const { user } = useAuth();
   const labels = useRoleSummaryLabels();
+  const roleWords = useRoleWords();
 
   if (workspace.is_owner) {
     const others = workspace.owners.filter((o) => o.profile_id !== user?.id).map((o) => o.name);
@@ -50,7 +52,7 @@ export function MyRole({ workspace }: { workspace: MyWorkspace }) {
   if (workspace.kind === 'customer') return <span>{t('myWorkspaces.role.customer', 'Customer')}</span>;
   return (
     <RoleSummary
-      roles={roleLabels(workspace).map((role) => role.charAt(0).toUpperCase() + role.slice(1))}
+      roles={roleNames(workspace).map(roleWords)}
       labels={labels}
       interactive
     />

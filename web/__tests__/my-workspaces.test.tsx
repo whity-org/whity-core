@@ -142,7 +142,7 @@ describe('the list', () => {
     serve({ workspaces: [northwind], invitations: [invitation] });
     mockPost.mockResolvedValue(ok({ status: 'joined' }));
     render(<MyWorkspacesPage />);
-    expect(await screen.findByText('Lina invited you to Learnco as admin')).toBeInTheDocument();
+    expect(await screen.findByText('Lina invited you to Learnco as Admin')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(sessionChanged).toHaveBeenCalledWith({ here: false }));
     expect(mockPost).toHaveBeenCalledWith('/api/v1/me/workspaces/invitations/{id}/accept', { params: { path: { id: 31 } } });

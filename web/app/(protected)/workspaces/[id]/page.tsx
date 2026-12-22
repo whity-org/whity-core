@@ -28,7 +28,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Skeleton } from '@whity/ui/skeleton';
-import { roleLabel } from '@whity/features/roles/role-label';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { useTranslation } from '@whity/features/i18n';
 
 type SentInvitation = components['schemas']['InvitationSentItem'];
@@ -103,6 +103,7 @@ function WorkspacePage({
   const nameOf = useWorkspaceName();
   const planText = usePlanText();
   const { open, opening } = useOpenWorkspace();
+  const roleWords = useRoleWords();
   const [inviting, setInviting] = useState(false);
   const [handOver, setHandOver] = useState<SentInvitation | null>(null);
   const reportDelivery = useReportDelivery(setHandOver);
@@ -174,10 +175,7 @@ function WorkspacePage({
         isOpen={inviting}
         onOpenChange={setInviting}
         workspaceName={name}
-        roleOptions={(workspace.invite_roles ?? []).map((role) => {
-          const label = roleLabel(role.name);
-          return { value: role.name, label: label.charAt(0).toUpperCase() + label.slice(1) };
-        })}
+        roleOptions={(workspace.invite_roles ?? []).map((role) => ({ value: role.name, label: roleWords(role.name) }))}
         send={(body) =>
           api.POST('/api/v1/me/workspaces/{workspaceId}/invitations', {
             params: { path: { workspaceId: workspace.id } },

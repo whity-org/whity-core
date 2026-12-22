@@ -210609,7 +210609,7 @@
                     "plan": {
                         "type": "object",
                         "nullable": true,
-                        "description": "Null when nothing is billed here, and for a customer.",
+                        "description": "Null when nothing is billed here, and for a customer or a private person.",
                         "properties": {
                             "name": {
                                 "type": "string"
@@ -210636,7 +210636,7 @@
                     "staff_count": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Null for a customer."
+                        "description": "Null for a customer or a private person."
                     },
                     "can_invite": {
                         "type": "boolean"

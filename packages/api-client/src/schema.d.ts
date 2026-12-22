@@ -36754,14 +36754,14 @@ export interface components {
                 profile_id: number;
                 name: string;
             }[];
-            /** @description Null when nothing is billed here, and for a customer. */
+            /** @description Null when nothing is billed here, and for a customer or a private person. */
             plan: {
                 name: string;
                 /** @enum {string} */
                 state: "active" | "trial" | "read_only";
                 trial_ends_at: string | null;
             } | null;
-            /** @description Null for a customer. */
+            /** @description Null for a customer or a private person. */
             staff_count: number | null;
             can_invite: boolean;
             /** @description On one workspace, for its owners: when the handle may change again. Null for now. */
