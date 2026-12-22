@@ -283,14 +283,9 @@ final class WorkspacePurge
      */
     public function heldBy(int $tenantId): array
     {
-<<<<<<< HEAD
         $held = $this->heldByItsAge($tenantId);
-        foreach ($this->tables->undescribed($tenantId, ($this->described)()) as $table) {
-=======
-        $held = [];
         $described = ($this->described)();
         foreach ($this->tables->undescribed($tenantId, $described) as $table) {
->>>>>>> feat/whit-1368-purge
             $held[] = "The table {$table} has data of this workspace, and no installed plugin has described it.";
         }
         foreach ($this->tables->unknown($described) as $table) {
