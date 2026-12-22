@@ -3892,6 +3892,14 @@ final class CoreApiSchemas
                     ),
                 ] + self::authErrors(),
             ]),
+            // WHIT-1760: what the operator should change, the list `whity-cli doctor` prints.
+            self::permissionRoute('GET', '/api/platform/checks', 'settings:manage', [
+                'summary' => 'What to change on this installation, each with its fix; empty when nothing is wrong (system tenant only)',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('What to change', 'PlatformChecksResponse'),
+                ] + self::authErrors(),
+            ]),
             // WHIT-587: the update pre-flight. Read-only; nothing is applied.
             self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
                 'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
@@ -13980,6 +13988,18 @@ final class CoreApiSchemas
                 'switched_on' => self::bool(),
                 'printing' => self::bool(),
             ], ['state', 'ready', 'app_version', 'render_version', 'message', 'fix', 'switched_on', 'printing']),
+
+            // GET /api/platform/checks (WHIT-1760). `key` is stable, and
+            // `values` are what the words name.
+            'PlatformCheck' => self::object([
+                'key' => self::str(),
+                'problem' => self::str(),
+                'fix' => self::str(),
+                'values' => ['type' => 'object', 'additionalProperties' => ['type' => ['string', 'integer']]],
+            ], ['key', 'problem', 'fix', 'values']),
+            'PlatformChecksResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformCheck']],
+            ], ['data']),
 
             // GET /api/platform/version/latest (WHIT-587). `check_failed` is a
             // 200 verdict, not an HTTP error — "could not tell" must never be
