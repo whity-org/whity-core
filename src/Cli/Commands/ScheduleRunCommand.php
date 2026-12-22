@@ -361,6 +361,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1761: errors past error_tracking.retention_days, once a day.
+        if ($now->format('H:i') === '03:45') {
+            $this->queue->dispatch(\Whity\Core\Observability\Jobs\PruneErrorsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'errors-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1583: the sync log of connected products older than 30 days, once a day.
         if ($now->format('H:i') === '03:40') {
             $this->queue->dispatch(\Whity\Core\Connectors\ConnectorsPruneJob::NAME, [], [

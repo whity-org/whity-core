@@ -370,6 +370,20 @@ final class CoreJobs
             );
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
+            // WHIT-1761: errors and their references past the retention setting. Internal: daily.
+            $registry->register(
+                \Whity\Core\Observability\Jobs\PruneErrorsJob::NAME,
+                new \Whity\Core\Observability\Jobs\PruneErrorsJob(
+                    new \Whity\Core\Observability\ErrorGroupRepository($pdo),
+                    new \Whity\Core\Observability\ErrorReferenceRepository($pdo),
+                    static function () use ($pdo): int {
+                        $days = (int) ((new \Whity\Core\Settings\GlobalSettingsRepository($pdo))->get(\Whity\Core\Observability\SettingKeys::RETENTION_DAYS) ?? '0');
+
+                        return $days > 0 ? $days : 90;
+                    }
+                ),
+                false
+            );
             // WHIT-1583: connected products. Each minute the scheduler queues a look at
             // which sync jobs are due, and once a day the log older than 30 days goes.
             // Both internal. The sync job itself needs the plugins' connectors, so

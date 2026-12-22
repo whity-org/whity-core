@@ -45160,6 +45160,28 @@ export interface components {
                         [key: string]: string;
                     }[];
                 }[];
+                /** @description The skins plugins ship, to choose with the branding_skin setting. */
+                skins: {
+                    /** @description The skin chosen here. Empty for Whity's own look, or in a workspace for the installation's skin. */
+                    current: string;
+                    /** @description The installation's skin, empty for none. */
+                    installation: string;
+                    items: {
+                        id: string;
+                        version: string;
+                        /** @description en, and ar when given. */
+                        name: {
+                            [key: string]: string;
+                        };
+                        description?: {
+                            [key: string]: string;
+                        } | null;
+                        /** @description Colours for light and dark, and the corner radii. */
+                        preview: {
+                            [key: string]: unknown;
+                        };
+                    }[];
+                };
                 tweaks?: {
                     shape: string | null;
                     density: string | null;

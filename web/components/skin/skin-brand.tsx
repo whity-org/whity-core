@@ -2,7 +2,7 @@
 
 /**
  * The brand as the skin shows it: its logo, or its name set in its own
- * heading font. `onBrand` picks the logo drawn for dark grounds.
+ * heading font. A name or logo set by hand in Settings wins over the skin's. `onBrand` picks the logo drawn for dark grounds.
  */
 import { cn } from '@whity/ui/utils';
 import { useLanguageCode } from '@whity/features/i18n';
@@ -12,8 +12,10 @@ import { inLanguage } from '@/lib/skin';
 export function SkinBrand({ className, onBrand = false }: { className?: string; onBrand?: boolean }) {
   const branding = useBranding();
   const language = useLanguageCode();
-  const name = inLanguage(branding.skin?.brand.name ?? branding.skin?.name, language) ?? branding.siteName;
-  const logo = branding.skin?.brand.logo;
+  // The server says which name won: the skin's own, or the one set by hand.
+  const own = branding.skin?.brand.name ?? branding.skin?.name;
+  const name = (own?.en === branding.siteName ? inLanguage(own, language) : null) ?? branding.siteName;
+  const logo = branding.skin?.brand.logo ?? (branding.logoWideUrl ? { light: branding.logoWideUrl, dark: branding.logoWideDarkUrl } : null);
   if (logo) {
     if (onBrand) return <img src={logo.dark ?? logo.light} alt={name} className={cn('h-8 w-auto object-contain', className)} />;
     return (

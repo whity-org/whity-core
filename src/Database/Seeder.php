@@ -88,6 +88,11 @@ class Seeder
         $pdo    = $db->getPdo();
         $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
 
+        // A new installation collects the errors people meet, in its own
+        // database (WHIT-1761). An older one keeps what it has and is told by
+        // the setup checks: switching it on there is its operator's choice.
+        self::collectErrorsOnANewInstallation($pdo);
+
         // ── Create default tenant ─────────────────────────────────────────────
         // Through {@see TenantProvisioner} — the way a tenant is created AND
         // given what a tenant must have — rather than through an INSERT of its
@@ -274,6 +279,19 @@ class Seeder
         \Whity\Core\Notification\NotificationTemplateSeeder::seed($pdo);
 
         return $bootstrapEmail;
+    }
+
+    /** New means no workspace yet besides the operator's own. */
+    private static function collectErrorsOnANewInstallation(PDO $pdo): void
+    {
+        $workspaces = $pdo->query('SELECT COUNT(*) FROM tenants WHERE id <> 0');
+        if ($workspaces === false || (int) $workspaces->fetchColumn() > 0) {
+            return;
+        }
+        $settings = new \Whity\Core\Settings\GlobalSettingsRepository($pdo);
+        if ($settings->get(\Whity\Core\Observability\SettingKeys::ENABLED) === null) {
+            $settings->set(\Whity\Core\Observability\SettingKeys::ENABLED, 'true');
+        }
     }
 
     /**
