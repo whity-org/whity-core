@@ -35825,6 +35825,7 @@ export interface components {
                 role_name: string | null;
                 customer_account?: boolean;
                 customer_area_path?: string | null;
+                for_chats?: boolean;
             };
         };
         InvitationRevokedResponse: {

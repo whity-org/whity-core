@@ -7288,7 +7288,7 @@
         "settings.privateChats.inviteAny": "أي عنوان",
         "settings.privateChats.inviteAnyHint": "ومنها العناوين الشخصية، مثل عناوين gmail.com. وإذا كان في القائمة عنوان خاطئ، فقد يفتح شخص غريب الحساب ويقرأ المجموعة.",
         "settings.privateChats.inviteBody": "يمكن لمسؤولي القائمة إرسال دعوة بالبريد إلى الموجودين فيها لفتح حساب. لا يكتب أحد أي عنوان، فالعناوين تأتي من الإضافة. وكل من يُدعى يصبح عميلًا، ولا يصبح موظفًا أبدًا.",
-        "settings.privateChats.inviteDomainOwn": "استخدام نطاق عنوانك:",
+        "settings.privateChats.inviteDomainUse": "استخدام نطاقك:",
         "settings.privateChats.inviteDomains": "النطاقات",
         "settings.privateChats.inviteDomainsHint": "ما يأتي بعد @ في عناوينهم. افصل بينها بمسافة إن كانت أكثر من واحد.",
         "settings.privateChats.inviteDomainsOnly": "عناوين النطاقات التي تكتبها فقط",

@@ -96,6 +96,15 @@ describe('the invitation page (WHIT-1534)', () => {
     expect(screen.queryByRole('button', { name: 'Try again' }) !== null).toBe(status === 429 || status === 500);
   });
 
+  it('speaks of messages to somebody on a list, not of bookings and bills', async () => {
+    GET.mockImplementation((path: string) =>
+      Promise.resolve(path === '/api/v1/invitations/accept' ? ok({ ...preview, customer_account: true, customer_area_path: '/@learnco/home', for_chats: true }) : ok({ workspace: { brand: null } }))
+    );
+    render(<AcceptInvitationPage />);
+    expect(await screen.findByText('Read announcements and get messages in one place.')).toBeInTheDocument();
+    expect(screen.queryByText(/bookings/)).toBeNull();
+  });
+
   it('keeps the form when there were too many tries, and says when it was the seats', async () => {
     GET.mockResolvedValue(ok({ ...preview, requires_password: false, customer_account: false, customer_area_path: null }));
     POST.mockReturnValueOnce(no(429)).mockReturnValueOnce(no(409, 'seat_limit'));

@@ -224,7 +224,7 @@ test('inviting people on a list needs their role and where to, and shows only wh
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText(/or choose any address/)).toBeInTheDocument();
   expect(mockPatch).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: /domain of your own address:\s*learnco.example/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Use yours: learnco.example' }));
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(mockPatch.mock.calls[0][1].body).toEqual({ invite_role_id: 31, may_invite: true, invite_domains: 'learnco.example' }));
   expect(await screen.findByText(/First turn on the customer area/)).toBeInTheDocument();

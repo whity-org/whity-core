@@ -751,7 +751,7 @@ final class InvitationService
      * HERE and only here — the caller holds a valid single-use token, which is
      * the same proof of mailbox control a password-reset link demands.
      *
-     * @return array{tenant_id: int, tenant_name: string, email: string, requires_password: bool, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null}|null
+     * @return array{tenant_id: int, tenant_name: string, email: string, requires_password: bool, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
      *         null for an unknown, expired, revoked, superseded or already-used
      *         token; {@see self::whyNot()} says which.
      */
@@ -775,6 +775,8 @@ final class InvitationService
             'customer_account' => ($isAccount = ($row['kind'] ?? self::KIND_MEMBER) === self::KIND_CUSTOMER && (($row['contact_id'] ?? null) !== null || ($row['chat_list_id'] ?? null) !== null)),
             // Where the new customer lands: their account's Home.
             'customer_area_path' => $isAccount && is_string($row['tenant_slug'] ?? null) && $row['tenant_slug'] !== '' ? '/@' . $row['tenant_slug'] . '/home' : null,
+            // WHIT-1749: from a plugin's list for private chats, so the page speaks of messages.
+            'for_chats' => $row['chat_list_id'] !== null,
         ];
     }
 

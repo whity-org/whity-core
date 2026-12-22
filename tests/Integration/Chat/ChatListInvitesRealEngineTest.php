@@ -233,6 +233,7 @@ final class ChatListInvitesRealEngineTest extends TestCase
         $token = $this->token(0);
         $preview = $this->invitations->preview($token);
         self::assertSame(['sara@learn.test', true, '/@learnco/home'], [$preview['email'] ?? null, $preview['customer_account'] ?? null, $preview['customer_area_path'] ?? null]);
+        self::assertTrue($preview['for_chats'] ?? null);
 
         $done = $this->invitations->accept($token, 'hash');
         self::assertSame(InvitationService::ACCEPT_JOINED, $done['result']);

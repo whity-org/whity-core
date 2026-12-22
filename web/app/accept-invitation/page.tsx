@@ -77,6 +77,8 @@ interface InvitationPreview {
   passwordSignIn: boolean;
   inviterName: string | null;
   roleName: string | null;
+  /** From a plugin's list for private chats (WHIT-1749). */
+  forChats: boolean;
 }
 
 function AcceptInvitationInner() {
@@ -126,6 +128,7 @@ function AcceptInvitationInner() {
           passwordSignIn: data?.password_sign_in !== false,
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
           roleName: typeof data?.role_name === 'string' ? data.role_name : null,
+          forChats: data?.for_chats === true,
         });
         // WHIT-1428: an invitation to a customer's account lands on its Home,
         // also after a sign-in provider's round trip.
@@ -230,13 +233,20 @@ function AcceptInvitationInner() {
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;
 
-  const title = customer
+  const stopped = status !== 'loading' && status !== 'form' && status !== 'accepted';
+  const title = stopped
+    ? t('acceptInvitation.problem.title', 'Your invitation')
+    : customer
       ? workspace !== ''
         ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
         : t('acceptInvitation.customer.titlePlain', 'Your account')
       : t('acceptInvitation.title', 'Accept your invitation');
-  const description = status === 'accepted'
+  const description = stopped
+    ? undefined
+    : status === 'accepted'
       ? t('acceptInvitation.subtitle.accepted', 'You are all set')
+      : customer && invitation?.forChats
+        ? t('acceptInvitation.customer.subtitleChats', 'Read announcements and get messages in one place.')
       : customer
         ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
         : workspace !== ''
@@ -390,7 +400,7 @@ function AcceptInvitationInner() {
         </div>
       )}
 
-      {status !== 'loading' && status !== 'form' && status !== 'accepted' && (
+      {stopped && (
         <div className="space-y-4" data-testid={`accept-invitation-${status}`}>
           <Alert variant={status === 'used' ? 'default' : 'destructive'}>
             <AlertDescription>{problems[status]}</AlertDescription>
@@ -400,11 +410,17 @@ function AcceptInvitationInner() {
               {t('acceptInvitation.tryAgain', 'Try again')}
             </Button>
           )}
-          <p className="text-sm text-center text-muted-foreground">
-            <Link href="/login" className="font-medium text-link hover:underline">
-              {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-            </Link>
-          </p>
+          {status === 'used' ? (
+            <Button asChild className="w-full">
+              <Link href="/login">{t('acceptInvitation.continue', 'Continue to sign in')}</Link>
+            </Button>
+          ) : (
+            <p className="text-sm text-center text-muted-foreground">
+              <Link href="/login" className="font-medium text-link hover:underline">
+                {t('acceptInvitation.backToSignIn', 'Back to sign in')}
+              </Link>
+            </p>
+          )}
         </div>
       )}
     </>

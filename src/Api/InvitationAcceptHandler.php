@@ -109,6 +109,7 @@ final class InvitationAcceptHandler
             // WHIT-1428: an invitation to a customer's account, and where it lands.
             'customer_account' => $preview['customer_account'],
             'customer_area_path' => $preview['customer_area_path'],
+            'for_chats' => $preview['for_chats'],
         ]], 200);
     }
 

@@ -210526,6 +210526,9 @@
                             "customer_area_path": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "for_chats": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
