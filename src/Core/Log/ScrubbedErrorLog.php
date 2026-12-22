@@ -18,6 +18,9 @@ use Whity\Core\Observability\ErrorScrubber;
  */
 final class ScrubbedErrorLog
 {
+    /** The last exception this request logged, so the error list can name the cause of a 5xx (WHIT-1761). */
+    private static ?\Throwable $lastFailure = null;
+
     public static function write(string $message): void
     {
         error_log((new ErrorScrubber())->text($message));
@@ -26,6 +29,16 @@ final class ScrubbedErrorLog
     /** `"{$prefix}: {exception message}"`, scrubbed. */
     public static function failure(string $prefix, \Throwable $e): void
     {
+        self::$lastFailure = $e;
         self::write($prefix . ': ' . $e->getMessage());
+    }
+
+    /** Hands it over once. The kernel also calls this at the end of every request, so none reaches the next. */
+    public static function takeLastFailure(): ?\Throwable
+    {
+        $last = self::$lastFailure;
+        self::$lastFailure = null;
+
+        return $last;
     }
 }

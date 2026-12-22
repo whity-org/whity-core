@@ -52,7 +52,8 @@ final class ErrorGroupRepository
             $stmt = $this->pdo->prepare(
                 'INSERT INTO error_groups
                     (fingerprint, level, type, message, file, line, stack, context, environment)
-                 VALUES (:fingerprint, :level, :type, :message, :file, :line, :stack, :context, :environment)'
+                 VALUES (:fingerprint, :level, :type, :message, :file, :line, :stack, :context, :environment)
+                 ON CONFLICT (fingerprint) DO NOTHING'
             );
             $stmt->execute([
                 ':fingerprint' => $fingerprint,
@@ -66,13 +67,16 @@ final class ErrorGroupRepository
                 ':environment' => $environment,
             ]);
 
-            $created = $this->findByFingerprint($fingerprint);
-
-            return [
-                'outcome' => 'new',
-                'id' => (int) ($created['id'] ?? 0),
-                'occurrences' => 1,
-            ];
+            $inserted = $stmt->rowCount() > 0;
+            $existing = $this->findByFingerprint($fingerprint);
+            if ($inserted || $existing === null) {
+                return [
+                    'outcome' => 'new',
+                    'id' => (int) ($existing['id'] ?? 0),
+                    'occurrences' => 1,
+                ];
+            }
+            // Another worker recorded the same new error a moment ago: count this one too.
         }
 
         $wasResolved = ($existing['status'] ?? 'unresolved') === 'resolved';
@@ -125,6 +129,20 @@ final class ErrorGroupRepository
     public function find(int $id): ?array
     {
         $stmt = $this->pdo->prepare('SELECT * FROM error_groups WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
+    }
+
+    /** @return array<string, mixed>|null One entry as the listing has it. */
+    public function summary(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, fingerprint, level, type, message, file, line, environment,
+                    occurrences, status, first_seen_at, last_seen_at
+               FROM error_groups WHERE id = :id'
+        );
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 

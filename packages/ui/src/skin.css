@@ -351,11 +351,16 @@
 }
 
 [data-layout="cover"] [data-slot="skin-sign-in-panel"] { position: absolute; inset: 0; }
-[data-layout="cover"] [data-slot="skin-sign-in-form"] { align-items: end; padding: 11rem 0 0; }
+/* On a phone the picture is a band above the form, so it shows whole. */
+[data-layout="cover"] [data-slot="skin-sign-in-art"] { height: 16rem; }
+[data-layout="cover"] [data-slot="skin-sign-in-form"] { align-items: stretch; min-height: 100vh; padding: 16rem 0 0; }
+/* The form is on the other side in Arabic, so a picture behind it turns with it. */
+[data-layout="cover"] [data-slot="skin-sign-in-art"]:dir(rtl) { transform: scaleX(-1); }
 [data-layout="cover"] [data-slot="skin-sign-in-form"] > div { max-width: none; background: var(--card); padding: 1.75rem 1.25rem 2.5rem; }
 /* No room for words beside artwork on a phone. */
 [data-layout="cover"] [data-slot="skin-sign-in-words"] { display: none; }
 @media (min-width: 1024px) {
+  [data-layout="cover"] [data-slot="skin-sign-in-art"] { height: 100%; }
   [data-layout="cover"] [data-slot="skin-sign-in-form"] { align-items: center; justify-content: end; padding: 3rem max(3rem, 7vw); }
   [data-layout="cover"] [data-slot="skin-sign-in-form"] > div { max-width: 27rem; padding: 2.25rem; border-radius: var(--radius-dialog); }
   [data-layout="cover"] [data-slot="skin-sign-in-words"] { display: grid; position: absolute; inset-block-end: 4rem; inset-inline-start: max(3rem, 7vw); max-width: 40vw; padding: 0; }
