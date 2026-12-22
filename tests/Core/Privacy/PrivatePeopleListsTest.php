@@ -40,6 +40,8 @@ final class PrivatePeopleListsTest extends TestCase
         'Api/MeWorkspacesApiHandler.php',
         'Auth/AuthHandler.php',
         'Core/Contacts/ContactRepository.php',
+        // Reads one person at a time, to write to them by their own name.
+        'Core/Form/FormDraftReminders.php',
         'Core/Form/PrefillResolver.php',
         'Core/Identity/OperatorSignIn.php',
         'Core/Loyalty/LoyaltyAccounts.php',
