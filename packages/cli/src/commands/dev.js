@@ -3,6 +3,7 @@ import { CliError } from '../errors.js';
 import { readIfPresent } from '../files.js';
 import { m } from '../messages.js';
 import { devEnv, readProduct, writeDevStack } from '../product.js';
+import { skinProblems } from './skin.js';
 import { checkDocker, outputOf, stack } from '../stack.js';
 
 const FIRST_PORT = 3200;
@@ -46,6 +47,8 @@ export async function dev({ dir, core, port, stop, reset, logs, verbose }, deps)
     await step(m.devStopping(), ['stop']);
     return;
   }
+  const brand = await skinProblems(join(dir, 'plugin', 'skin'));
+  if (brand) deps.log(m.skinDevNote(brand));
   if (reset) await step(m.devResetting(), ['down', '--volumes']);
 
   await step(m.devGetting(product.whity, Boolean(core)), ['build']);

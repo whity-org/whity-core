@@ -6,7 +6,7 @@ import { CliError } from './errors.js';
 import { parseEnv } from './envfile.js';
 import { readIfPresent } from './files.js';
 import { m } from './messages.js';
-import { IMAGES, REPO, normalizeVersion } from './release.js';
+import { IMAGES, REPO, compareVersions, normalizeVersion } from './release.js';
 
 const TEMPLATES = fileURLToPath(new URL('../templates/', import.meta.url));
 /** npm leaves dot files out of a package or renames them, so these two are stored without the dot. */
@@ -57,13 +57,20 @@ function pluralOf(word) {
   return /(s|x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
 }
 
-/** A new product's files, as [path, text]. */
+/** The first plugin SDK with skins. A product made for an older release gets a theme instead. */
+export const hasSkins = (sdk) => compareVersions(sdk, '1.238.0') >= 0;
+
+/** A new product's files, as [path, text]. `{{#skins}}...{{/skins}}` stays where the release has skins, `{{^skins}}` where it doesn't. */
 export function newProductFiles(values) {
-  const fill = (text) => text.replace(/\{\{(\w+)\}\}/g, (whole, key) => values[key] ?? whole);
+  const skins = hasSkins(values.sdk);
+  const fill = (text) => text
+    .replace(/\{\{([#^])skins\}\}([\s\S]*?)\{\{\/skins\}\}/g, (whole, sign, part) => ((sign === '#') === skins ? part : ''))
+    .replace(/\{\{(\w+)\}\}/g, (whole, key) => values[key] ?? whole);
   const root = join(TEMPLATES, 'product');
   return readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(root, join(entry.parentPath ?? entry.path, entry.name)))
+    .filter((path) => !path.replaceAll('\\', '/').startsWith(skins ? 'plugin/themes/' : 'plugin/skin/'))
     .map((path) => [fill(path).replace(DOTTED, '.$1'), fill(template('product', path))]);
 }
 

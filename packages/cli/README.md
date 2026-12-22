@@ -28,7 +28,7 @@ cd learnco
 whity dev
 ```
 
-That makes a repository with a plugin, a screen, a theme and tests, and runs it on a real Whity on
+That makes a repository with a plugin, a screen, a skin and tests, and runs it on a real Whity on
 your computer, reloading as you save. See
 [Build your product on Whity](https://github.com/whity-org/whity-core/blob/main/docs/wiki/Build-Your-Product.md).
 
