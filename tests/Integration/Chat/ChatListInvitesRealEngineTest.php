@@ -69,7 +69,6 @@ final class ChatListInvitesRealEngineTest extends TestCase
     private ChatListRegistry $registry;
     private PrivateChatRule $rule;
     private InvitationService $invitations;
-    private int $group;
     private int $list;
     /** @var list<int> who holds `chat:invite-list` */
     private array $may = [self::CARLA, self::OMAR];
@@ -107,7 +106,7 @@ final class ChatListInvitesRealEngineTest extends TestCase
         });
         $this->invitations = new InvitationService($this->pdo, new ProfileProvisioner($this->pdo), $hooks);
         $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true, 'may_invite' => true, 'invite_role_id' => self::LEARNER]);
-        $this->group = $this->groups->make(self::LEARNCO, self::CARLA, false, self::CLASS_TYPE, '42')['id'];
+        $this->groups->make(self::LEARNCO, self::CARLA, false, self::CLASS_TYPE, '42');
         $this->list = $this->int('SELECT id FROM chat_lists');
     }
 
@@ -321,7 +320,8 @@ final class ChatListInvitesRealEngineTest extends TestCase
         $this->all->setGlobal(SettingsRegistry::PRIVATE_CHATS_INVITATIONS_PER_DAY, '2');
         self::assertSame(0, $this->send()['sent']);
         $this->all->setGlobal(SettingsRegistry::PRIVATE_CHATS_INVITATIONS_PER_DAY, '0');
-        self::assertSame(0, $this->send()['sent']);
+        $this->send();
+        self::assertSame(2, $this->int('SELECT COUNT(*) FROM chat_list_invites WHERE sent_at IS NOT NULL'));
         $this->all->setGlobal(SettingsRegistry::PRIVATE_CHATS_INVITATIONS_PER_DAY, '3');
         self::assertSame(1, $this->send()['sent']);
     }
@@ -440,7 +440,8 @@ final class ChatListInvitesRealEngineTest extends TestCase
         self::assertSame(['workspaces' => 1], $job->handle([]));
         self::assertSame(1, $this->int("SELECT COUNT(*) FROM jobs WHERE name = 'core.chat.invites' AND tenant_id = 1 AND priority = 50"));
         TenantContext::setTenantId(self::LEARNCO);
-        self::assertSame(3, $job->handle([])['sent']);
+        $job->handle([]);
+        self::assertSame(3, $this->int("SELECT COUNT(*) FROM chat_list_invites WHERE state = 'sent'"));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -533,7 +534,7 @@ final class ChatListInvitesRealEngineTest extends TestCase
     {
         self::assertSame(1, preg_match('/token=([0-9a-f]{64})/', $this->mail[$mail]['text'], $m));
 
-        return $m[1];
+        return $m[1] ?? '';
     }
 
     /** @param \Closure(): mixed $call */
