@@ -102,7 +102,7 @@ final class RouteOpinions
                 $people[] = (int) $note['by'];
             }
         }
-        $names = $this->opinions->names($tenantId, array_values(array_filter($people)));
+        $names = $this->opinions->namesShown($tenantId, array_values(array_filter($people)));
         $person = static fn (?int $id): ?array => $id === null ? null : ['profile_id' => $id, 'name' => $names[$id] ?? ''];
 
         $list = [];
@@ -323,7 +323,7 @@ final class RouteOpinions
     public function forReviewer(int $tenantId, string $subjectType, int $subjectId, int $callerId): array
     {
         $rows = $this->opinions->listForReviewer($tenantId, $subjectType, $subjectId, $callerId);
-        $names = $this->opinions->names($tenantId, array_values(array_filter(array_column($rows, 'requested_by'))));
+        $names = $this->opinions->namesShown($tenantId, array_values(array_filter(array_column($rows, 'requested_by'))));
 
         return array_map(fn (array $row): array => [
             'id' => $row['id'],

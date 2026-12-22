@@ -207,7 +207,7 @@ final class FormSubmissionsApiHandler
             $fields = $this->fields->listForForm($tenantId, (int) $submission['form_id']);
 
             return Response::json([
-                'data' => $submission + [
+                'data' => $this->submissions->shown($tenantId, [$submission])[0] + [
                     'fields' => $fields,
                     'files' => self::publicFiles($this->filesOf($tenantId, (int) $submission['id'], $fields, $submission['data'] ?? null)),
                     // Stated rather than left for a client to compare: an answer
@@ -645,13 +645,13 @@ final class FormSubmissionsApiHandler
             $profileId = $forcedProfileId ?? self::intQuery($query, 'submitted_by');
 
             return Response::json([
-                'data' => $this->submissions->listForTenant(
+                'data' => $this->submissions->shown($tenantId, $this->submissions->listForTenant(
                     $tenantId,
                     $formId,
                     $profileId,
                     self::intQuery($query, 'limit') ?? 50,
                     self::intQuery($query, 'offset') ?? 0,
-                ),
+                )),
             ]);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] list failed: ' . $e->getMessage());

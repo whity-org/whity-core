@@ -260,7 +260,13 @@ final class ChatInbox
         $stmt->bindValue(':limit', self::CUSTOMER_LIMIT, PDO::PARAM_INT);
         $stmt->execute();
 
-        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, array_values($stmt->fetchAll(PDO::FETCH_ASSOC)), $tenantId, [
+            'customer_name' => 'customer_profile_id',
+            'contact_name' => 'customer_profile_id',
+            'contact_address' => 'customer_profile_id',
+            'assigned_name' => 'assigned_profile_id',
+            'last_author_name' => 'last_author_id',
+        ]);
     }
 
     /**

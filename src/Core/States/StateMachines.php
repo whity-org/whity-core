@@ -204,7 +204,7 @@ final class StateMachines
             $names[(int) $row['id']] = (string) $row['display_name'];
         }
 
-        return $names;
+        return \Whity\Core\Privacy\PrivatePeople::names($this->db->pdo, $names, $tenantId);
     }
 
     private function subject(string $subject): StateSubject
