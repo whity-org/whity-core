@@ -101,7 +101,7 @@ export function WorkspaceOwners({
   const [leaveAfter, setLeaveAfter] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   // Back from signing in again at Whity ID: the same approval, ready to approve.
-  const signInOutcome = useFreshSignInReturn<Pending>(setPending);
+  const signInOutcome = useFreshSignInReturn<Pending>(setPending, (kept) => kept.action === 'offer' || kept.action === 'remove');
   const [busy, setBusy] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

@@ -237,6 +237,7 @@ final class AuditSentences
      *   audit.sentence.webhook_paused = {actor} paused webhook {target}
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.sentence.workspace_left = {actor} left the workspace
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
      *   audit.target.agent = an agent
@@ -457,6 +458,7 @@ final class AuditSentences
         'webhook.paused' => '{actor} paused webhook {target}',
         'webhook.resumed' => '{actor} resumed webhook {target}',
         'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
+        'workspace.left' => '{actor} left the workspace',
     ];
 
     /**
