@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import type { Membership } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
+import { inLanguage } from '@/lib/skin';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useToast } from '@/lib/toast-context';
 import { Avatar } from '@whity/ui/avatar';
@@ -327,6 +328,7 @@ export function AccountMenu({
 export function Sidebar() {
   const { user, memberships } = useAuth();
   const branding = useBranding();
+  const language = useLanguageCode();
   const homePath = useHomePath();
   const t = useTranslation('common');
   const { groups } = useShellNav();
@@ -398,7 +400,7 @@ export function Sidebar() {
         </p>
       ) : (
         <p className="text-xl font-semibold" data-slot="sidebar-brand">
-          {branding.siteName}
+          {inLanguage(branding.skin?.brand.name, language) ?? branding.siteName}
         </p>
       )}
     </>

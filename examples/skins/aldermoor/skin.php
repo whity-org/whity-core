@@ -17,7 +17,7 @@ Skin::make('sample.aldermoor', 'Aldermoor Advocates', 'ألدرمور للمحا
     ->colour('#5b1a2a')
     ->productName('Aldermoor Advocates', 'ألدرمور للمحاماة')
     ->theme([
-        'colour' => ['scheme' => 'calm', 'neutral' => 'warm', 'seeds' => ['highlight' => '#a77f35']],
+        'colour' => ['scheme' => 'calm', 'neutral' => 'warm', 'seeds' => ['highlight' => '#a77f35'], 'overrides' => ['dark' => ['primary' => '#a8465a', 'primary-foreground' => '#ffffff']]],
         'type' => ['family' => 'naskh'],
         'shape' => ['preset' => 'square'],
         'density' => 'standard',

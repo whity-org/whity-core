@@ -169,9 +169,10 @@
   border-bottom: 1px solid var(--foreground);
   color: var(--foreground);
   font-family: var(--font-heading);
-  font-style: italic;
   font-size: var(--text-sm);
 }
+/* Arabic is never slanted. */
+[data-skin-table="ledger"]:not(:lang(ar)) [data-slot="table-head"] { font-style: italic; }
 [data-skin-table="ledger"] :is([data-slot="table-head"], [data-slot="table-cell"]):first-child {
   padding-inline-start: 0;
 }

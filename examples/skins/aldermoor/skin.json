@@ -20,6 +20,12 @@
       "neutral": "warm",
       "seeds": {
         "highlight": "#a77f35"
+      },
+      "overrides": {
+        "dark": {
+          "primary": "#a8465a",
+          "primary-foreground": "#ffffff"
+        }
       }
     },
     "type": {
