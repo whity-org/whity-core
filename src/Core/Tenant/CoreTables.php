@@ -411,6 +411,9 @@ final class CoreTables
         // order or any record (MK10, WHIT-1594). tenant_id is the OWNER; a guest's
         // own list is read by profile (ChatGuests, annotated).
         'chat_participants' => '436_create_chat_participants.php',
+        // Core's copy of plugins' lists for private chats (WHIT-1741).
+        'chat_lists' => '469_create_chat_lists.php',
+        'chat_list_people' => '469_create_chat_lists.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).

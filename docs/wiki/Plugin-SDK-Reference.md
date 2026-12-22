@@ -98,6 +98,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Setup\WorkspaceSetup` | Call core routes as the acting person during a guided setup. | current | 1.108 |
 | `Templates\TemplateLedger` | What applying workspace templates made, read and written by `Templates\TemplateEngine`; core keeps it in the database, `Templates\MemoryLedger` in memory for a dry run or a template's tests ([Plugin-Workspace-Templates](Plugin-Workspace-Templates.md)). | current | 1.169 |
 | `Chat\ObjectConversations` | A conversation about one of the workspace's records (an order) with people from outside it: `open()` one per record, `addGuest()` its customer or another workspace's staff (a courier, a vendor), `removeGuest()`, `close()` it (guests read 30 more days), `find()` it. Guests read and write at `/api/me/conversations` ([Marketplaces](Marketplaces.md#conversations-on-an-order-across-workspaces)). Refusals are `ConversationRefused`. In tests, `Testing\FakeObjectConversations`. | current | 1.216 |
+| `Chat\ChatLists` | Say that a list your plugin supplies for private chats changed: `changed('acme_classes:class', '42')` after you save, and core asks its source again within a minute. `group()` answers the list's group. Refusals are `ConversationRefused`. In tests, `Testing\FakeChatLists`. | current | 1.243 |
 | `Messaging\CustomerMessages` | Send a customer a message through the workspace's channels. | argument | 1.99 |
 | `Mail\WorkspaceEmails`, `Mail\BillingEmails` | Send a workspace-branded email; billing emails for a billing plugin. | argument | 1.100, 1.102 |
 | `Rbac\PermissionResolver`, `Rbac\ResourceScope` | Ask the same permission question the host's middleware answers, and what a person reaches. | argument | 1.22, 1.74 |
@@ -192,12 +193,14 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginRolesInterface`, `PluginCustomerPermissionsInterface` | Roles and their permissions; what customers may do | Plugin-Development |
 | `PluginCustomerScreensInterface` (1.174) | Screens in the customer area at /@handle, on routes declared `customer` | Plugin-Development |
 | `PluginFrontendInterface` | Screens: crud, action, blocks, embed | [Plugin-UI-Blocks](Plugin-UI-Blocks.md) |
+| `Contribute\PluginChatListsInterface` (1.243) | Who is on a class, a course or a club, as `Chat\ChatListSource`s, so its private people and its staff may chat; core keeps a copy and owns the chats | [design section 51](../design/51-chats-with-private-people.md) |
 | `Contribute\PluginLiveTopicsInterface` (1.223) | Live-updates topics and the permission needed to hear each; blocks follow them with `liveTopic` | [Plugin-UI-Blocks](Plugin-UI-Blocks.md#live-data-livetopic-refreshseconds-and-how-old-the-data-is-sdk-1223-2862) |
 | `PluginDashboardInterface`, `PluginHomeCardInterface` | Dashboard setup points and widgets; the older single home card (deprecated 1.124, D5: use a `stat` widget) | [Plugin-Dashboard](Plugin-Dashboard.md) |
 | `PluginOnboardingInterface` | A guided setup | sdk/README |
 | `PluginWorkspaceTemplatesInterface` | Workspace templates | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
 | `Contribute\PluginWorkspaceTemplateExtensionsInterface` | Pieces added to another plugin's workspace template (1.170) | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
 | `PluginWorkspaceLifecycleInterface` | Called when the plugin is turned on or off in a workspace | Workspace-Plugins |
+| `Contribute\WorkspaceExportPart` | The plugin's data in "Download everything" (1.244) | [Plugin-Development](Plugin-Development.md) |
 | `PluginInstallLifecycleInterface` | Called once when the plugin is installed and once per upgrade, after its migrations (1.152) | [Plugin-Development](Plugin-Development.md) |
 | `Contribute\PluginCapabilitiesInterface` | The context services and own tables the plugin uses (1.151) | [Plugin-Development](Plugin-Development.md) |
 | `Settings\PluginSettingsInterface`, `Secrets\PluginSecretFieldsInterface` | Settings, and the secret fields an admin fills | Plugin-Development |

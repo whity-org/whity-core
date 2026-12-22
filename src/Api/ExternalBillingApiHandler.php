@@ -22,6 +22,7 @@ use Whity\Core\Plan\PlanService;
 use Whity\Sdk\Billing\PlanPriceTerms;
 use Whity\Core\Billing\External\WebhookVerifier;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -75,6 +76,14 @@ final class ExternalBillingApiHandler
 
     private ?\Whity\Core\Billing\WorkspaceTrial $workspaceTrial = null;
     private ?\Whity\Core\Billing\WorkspacePause $workspacePause = null;
+
+    /** The plan is not for private people (WHIT-1751). */
+    private function isPrivatePerson(Request $request, int $tenantId): bool
+    {
+        $profileId = is_object($request->user) ? ($request->user->profile_id ?? null) : null;
+
+        return is_int($profileId) && PrivatePeople::includes($this->pdo, $profileId, $tenantId);
+    }
 
     // ── the tenant-facing surface ───────────────────────────────────────────
 
@@ -919,7 +928,7 @@ final class ExternalBillingApiHandler
             return Response::error('Tenant context is required', 403);
         }
         $trial = $this->workspaceTrial;
-        $state = $trial?->stateFor($tenantId);
+        $state = $this->isPrivatePerson($request, $tenantId) ? null : $trial?->stateFor($tenantId);
         if ($trial === null || $state === null) {
             return Response::json(['data' => null]);
         }
@@ -956,7 +965,13 @@ final class ExternalBillingApiHandler
             return Response::error('Tenant context is required', 403);
         }
 
-        return Response::json(['data' => $this->workspacePause?->stateFor($tenantId)]);
+        $state = $this->workspacePause?->stateFor($tenantId);
+        if ($state !== null && $this->isPrivatePerson($request, $tenantId)) {
+            // Every page they open is refused now, so they are told it is paused, but not who owns it.
+            $state['owners'] = [];
+        }
+
+        return Response::json(['data' => $state]);
     }
 
     private function pluginBridge(): ?SdkBillingPortalBridge

@@ -14,7 +14,7 @@ namespace Whity\Storage;
  * throw — branding URLs are built by BrandingService and served by the asset
  * route. Throws StorageException on all IO failures (uniform error surface).
  */
-final class LocalStorageDriver implements StorageDriverInterface
+final class LocalStorageDriver implements StorageDriverInterface, StreamingStorage
 {
     private string $root;
 
@@ -33,6 +33,46 @@ final class LocalStorageDriver implements StorageDriverInterface
         if (@file_put_contents($path, $contents) === false) {
             throw new StorageException("Cannot write key: {$key}");
         }
+    }
+
+    public function putStream(string $key, $stream, array $metadata = []): void
+    {
+        $path = $this->resolve($key);
+        $dir = dirname($path);
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new StorageException("Cannot create directory for key: {$key}");
+        }
+        // Written beside the file and then renamed, so a full disk never leaves half a file under the key.
+        $partial = $path . '.' . bin2hex(random_bytes(6)) . '.partial';
+        $out = @fopen($partial, 'xb');
+        if ($out === false) {
+            throw new StorageException("Cannot write key: {$key}");
+        }
+        $written = true;
+        while ($written && !feof($stream)) {
+            $chunk = fread($stream, 1 << 20);
+            $written = $chunk !== false && @fwrite($out, $chunk) === strlen($chunk);
+        }
+        $written = fclose($out) && $written;
+        if (!$written || !@rename($partial, $path)) {
+            @unlink($partial);
+            throw new StorageException("Cannot write key: {$key}");
+        }
+    }
+
+    public function readRange(string $key, int $offset, int $length): string
+    {
+        $stream = $this->getStream($key);
+        try {
+            $data = $length > 0 ? stream_get_contents($stream, $length, $offset) : '';
+        } finally {
+            fclose($stream);
+        }
+        if ($data === false) {
+            throw new StorageException("Cannot read key: {$key}");
+        }
+
+        return $data;
     }
 
     public function get(string $key): string

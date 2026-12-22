@@ -6,6 +6,7 @@ namespace Whity\Storage\S3;
 
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
+use Whity\Storage\StreamingStorage;
 
 /**
  * S3-compatible object-storage driver (WC-b8c5a271): AWS S3 / Cloudflare R2 /
@@ -17,8 +18,11 @@ use Whity\Storage\StorageException;
  * This is the operator's shared storage backend, selected + configured via global
  * admin settings; it is the "local ↔ cloud" swap seam behind the interface.
  */
-final class S3StorageDriver implements StorageDriverInterface
+final class S3StorageDriver implements StorageDriverInterface, StreamingStorage
 {
+    /** One part of a large upload. S3 takes at most 10,000 parts and none under 5 MiB but the last, so this reaches 156 GiB. */
+    private const PART_BYTES = 16 * 1024 * 1024;
+
     private SigV4Signer $signer;
     private string $scheme;
     private string $endpointHost;
@@ -45,6 +49,92 @@ final class S3StorageDriver implements StorageDriverInterface
 
         $res = $this->request('PUT', $key, ['Content-Type' => $contentType], $contents);
         $this->assertOk($res, $key, 'write');
+    }
+
+    public function putStream(string $key, $stream, array $metadata = []): void
+    {
+        $part = $this->readPart($stream, $key);
+        if (strlen($part) < self::PART_BYTES) {
+            $this->put($key, $part, $metadata);
+
+            return;
+        }
+
+        $contentType = is_string($metadata['ContentType'] ?? null) ? $metadata['ContentType'] : 'application/octet-stream';
+        $res = $this->request('POST', $key, ['Content-Type' => $contentType], '', ['uploads' => '']);
+        $this->assertOk($res, $key, 'write');
+        $upload = $this->xmlValue($res->body, 'UploadId');
+        if ($upload === null || $upload === '') {
+            throw new StorageException('S3StorageDriver: no upload id for ' . $key);
+        }
+
+        try {
+            $done = '';
+            for ($number = 1; $part !== ''; $number++) {
+                $res = $this->request('PUT', $key, [], $part, ['partNumber' => (string) $number, 'uploadId' => $upload]);
+                $this->assertOk($res, $key, 'write');
+                $etag = $res->header('etag') ?? throw new StorageException('S3StorageDriver: no ETag for a part of ' . $key);
+                $done .= '<Part><PartNumber>' . $number . '</PartNumber><ETag>' . htmlspecialchars($etag, ENT_XML1) . '</ETag></Part>';
+                $part = $this->readPart($stream, $key);
+            }
+            $res = $this->request(
+                'POST',
+                $key,
+                ['Content-Type' => 'application/xml'],
+                '<CompleteMultipartUpload>' . $done . '</CompleteMultipartUpload>',
+                ['uploadId' => $upload],
+            );
+            $this->assertOk($res, $key, 'write');
+            // S3 answers 200 before it has put the parts together, and says in the body if that failed.
+            if ($this->xmlValue($res->body, 'ETag') === null) {
+                throw new StorageException('S3StorageDriver: the parts of ' . $key . ' could not be put together');
+            }
+        } catch (\Throwable $e) {
+            // Parts of an upload that never finished are billed until somebody removes them.
+            try {
+                $this->request('DELETE', $key, [], null, ['uploadId' => $upload]);
+            } catch (\Throwable) {
+                // The first failure is the one to report.
+            }
+            throw $e;
+        }
+    }
+
+    public function readRange(string $key, int $offset, int $length): string
+    {
+        if ($length < 1) {
+            return '';
+        }
+        $res = $this->request('GET', $key, ['Range' => 'bytes=' . $offset . '-' . ($offset + $length - 1)]);
+        if ($res->status === 416) {
+            return '';
+        }
+        $this->assertOk($res, $key, 'read');
+        $this->assertComplete($res, $key);
+
+        // 200 instead of 206: the store ignored the range and sent the whole object.
+        return $res->status === 206 ? $res->body : substr($res->body, $offset, $length);
+    }
+
+    /** @param resource $stream */
+    private function readPart($stream, string $key): string
+    {
+        $part = stream_get_contents($stream, self::PART_BYTES);
+        if ($part === false) {
+            throw new StorageException('S3StorageDriver: could not read what to write to ' . $key);
+        }
+
+        return $part;
+    }
+
+    private function xmlValue(string $xml, string $element): ?string
+    {
+        $doc = new \DOMDocument();
+        if ($xml === '' || @$doc->loadXML($xml, LIBXML_NONET) !== true) {
+            return null;
+        }
+
+        return $doc->getElementsByTagName($element)->item(0)?->textContent;
     }
 
     public function get(string $key): string
@@ -266,8 +356,9 @@ final class S3StorageDriver implements StorageDriverInterface
      * Build, sign and send a request for an object key.
      *
      * @param array<string, string> $extraHeaders
+     * @param array<string, string> $query
      */
-    private function request(string $method, string $key, array $extraHeaders = [], ?string $body = null): ObjectHttpResponse
+    private function request(string $method, string $key, array $extraHeaders = [], ?string $body = null, array $query = []): ObjectHttpResponse
     {
         $host = $this->hostFor();
         $path = $this->objectPath($key);
@@ -283,13 +374,14 @@ final class S3StorageDriver implements StorageDriverInterface
         $headers['Authorization'] = $this->signer->authorizationHeader(
             $method,
             $path,
-            [],
+            $query,
             $headers,
             $payloadHash,
             $amzDate,
         );
 
-        $url = $this->scheme . '://' . $host . self::encodePath($this->objectPath($key));
+        $url = $this->scheme . '://' . $host . self::encodePath($this->objectPath($key))
+            . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
         return $this->transport->send($method, $url, $headers, $body);
     }
 

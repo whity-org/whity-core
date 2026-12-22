@@ -1669,7 +1669,9 @@ final class DocumentRouter
         ]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-        return is_array($row) ? (string) ($row['display_name'] ?? '') : null;
+        return is_array($row)
+            ? (string) (\Whity\Core\Privacy\PrivatePeople::onRecords($this->db, [$row], $tenantId, ['display_name' => 'actor_profile_id'])[0]['display_name'] ?? '')
+            : null;
     }
 
     /**

@@ -516,6 +516,14 @@ that the plugin was installed (`onInstalled($version)`) or upgraded
 throw is logged and the call is made again next time, so make both idempotent.
 Per-workspace set-up belongs in `PluginWorkspaceLifecycleInterface`.
 
+A plugin with tables of its own should implement
+`Whity\Sdk\Contribute\WorkspaceExportPart` (SDK 1.244), so an owner who presses
+"Download everything" gets its data too. Write each table with
+`$export->records('orders', $rows)`, from a generator when it can be large, and
+say what you leave out with `leftOut()`. Only this workspace's rows, no secrets,
+and nothing an owner can't read in Whity. Without it, the copy says that your
+plugin's data is missing.
+
 ## Step 3 — Discovery and auto-loading
 
 You do not register the plugin anywhere. When the application boots,

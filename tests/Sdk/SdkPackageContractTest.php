@@ -247,9 +247,9 @@ final class SdkPackageContractTest extends TestCase
     public function testSdkVersionIsPinnedAndItsChangelogEntryIsOnTop(): void
     {
         $this->assertSame(
-            '1.242.0',
+            '1.244.0',
             \Whity\Sdk\Sdk::VERSION,
-            'SDK 1.242: skin checks that know Whity\'s menu entries and texts (WHIT-1738). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
+            'SDK 1.244: a plugin\'s part of a workspace\'s export (WHIT-1367). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
         );
 
         $changelog = (string) file_get_contents(self::SDK_DIR . '/CHANGELOG.md');

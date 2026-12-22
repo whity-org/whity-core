@@ -58,6 +58,7 @@ import { searchSettings, useSettingsIndex, type SettingEntry } from '@/component
 import { SETTINGS_HOME_HREF } from '@/lib/settings/my-settings';
 
 const NEVER_HIDDEN = (): boolean => false;
+import { useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
 import { useCurrentWorkspace } from '@/components/settings/scope';
 import { useOptionalPluginFeatures } from '@/lib/plugin-features-context';
@@ -101,6 +102,7 @@ export function AppCommandPalette() {
   } = useThemeMode();
   const { user, memberships, switchTenant } = useAuth();
   const canCreateWorkspace = useCanOfferWorkspaceCreate();
+  const canManageWorkspaces = useCanManageWorkspaces();
   const { has } = useCapabilities();
   const { addToast } = useToast();
   // Plugin web extensions' own actions ("New exam"), for the features this
@@ -274,6 +276,7 @@ export function AppCommandPalette() {
       agents: data.agents,
       connectAgentHref: aiPage?.href ?? null,
       canCreateWorkspace,
+      canManageWorkspaces,
       isHidden,
     };
     return buildCoreCommands(commandT, ctx);
@@ -281,6 +284,7 @@ export function AppCommandPalette() {
     isHidden,
     settingsHidden,
     canCreateWorkspace,
+    canManageWorkspaces,
     commandT,
     has,
     navItems,
