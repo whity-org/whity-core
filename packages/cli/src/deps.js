@@ -7,21 +7,22 @@ import { createInterface as createLines } from 'node:readline';
 import { createInterface } from 'node:readline/promises';
 
 /**
- * Runs docker without a shell, so no argument is ever reinterpreted by
+ * Runs docker or git without a shell, so no argument is ever reinterpreted by
  * PowerShell, cmd or sh. A dump goes straight to a file descriptor, which keeps
  * it byte-exact: PowerShell 5.1's `>` re-encodes binary output.
  *
+ * @param {string} program
  * @param {string[]} args
  * @param {{cwd?: string, env?: object, stream?: boolean, onLine?: (line: string) => void, stdoutFile?: string}} options
  *   `stream` shows output live; otherwise it is captured and returned.
  *   `onLine` gets each line of output instead.
  */
-function exec(args, { cwd, env, stream = false, onLine, stdoutFile } = {}) {
+function run(program, args, { cwd, env, stream = false, onLine, stdoutFile } = {}) {
   return new Promise((done) => {
     // A dump holds customer data and password hashes, so only its owner may read it.
     const fd = stdoutFile ? openSync(stdoutFile, 'w', 0o600) : null;
     const stdout = fd ?? (stream ? 'inherit' : 'pipe');
-    const child = spawn('docker', args, {
+    const child = spawn(program, args, {
       cwd,
       env,
       stdio: ['ignore', stdout, stream ? 'inherit' : 'pipe'],
@@ -100,7 +101,8 @@ export function realDeps() {
     showing = false;
   };
   return {
-    exec,
+    exec: (args, options) => run('docker', args, options),
+    git: (args, options) => run('git', args, options),
     portIsFree,
     resolves,
     serverFacts,

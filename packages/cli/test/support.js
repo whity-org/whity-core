@@ -51,6 +51,12 @@ export function fakeDeps({ running = '0.2.21', target = '0.2.22', fail = {}, dum
     return ok();
   };
 
+  const git = async (args) => {
+    calls.push(`git ${args.join(' ')}`);
+    if (args.includes('clone')) mkdirSync(join(args.at(-1), '.git'), { recursive: true });
+    return ok(`${'a'.repeat(40)}\n`);
+  };
+
   const fetch = async (url) => {
     const text = String(url);
     if (text.endsWith('/api/health')) return json({ status: 'ok', version: live });
@@ -69,6 +75,7 @@ export function fakeDeps({ running = '0.2.21', target = '0.2.22', fail = {}, dum
     calls,
     logs,
     exec,
+    git,
     fetch,
     portIsFree: async () => true,
     log: (line) => logs.push(line),

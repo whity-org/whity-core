@@ -1,0 +1,88 @@
+# For products built on Whity: when there is a newer release, check the product
+# on it, run its tests, and open a pull request that moves to it. `whity new`
+# writes the workflow that calls this one (docs/wiki/Build-Your-Product.md).
+name: Product update
+
+on:
+  workflow_call:
+    secrets:
+      plugin_npm_token:
+        description: 'For plugin/web libraries from a private npm registry.'
+        required: false
+
+# No `permissions` here: the caller grants contents and pull-requests: write.
+jobs:
+  update:
+    name: Move to the newest Whity
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is there a newer release?
+        id: newer
+        run: |
+          set -euo pipefail
+          current="$(jq -er '.whity | ltrimstr("v")' product.json)"
+          latest="$(gh release view --repo whity-org/whity-core --json tagName --jq .tagName)"
+          newest="$(printf '%s\n' "$current" "${latest#v}" | sort -V | tail -n 1)"
+          if [ "$newest" = "$current" ]; then echo "On v$current, the newest."; exit 0; fi
+          if git ls-remote --exit-code --heads origin "whity/$latest" > /dev/null; then
+            echo "There is already a branch whity/$latest."; exit 0
+          fi
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Get the whity command
+        if: steps.newer.outputs.version
+        uses: actions/checkout@v7
+        with:
+          repository: whity-org/whity-core
+          ref: main
+          path: .whity/tool
+          sparse-checkout: packages/cli
+          persist-credentials: false
+
+      - name: Check the product on it
+        if: steps.newer.outputs.version
+        env:
+          PLUGIN_NPM_TOKEN: ${{ secrets.plugin_npm_token }}
+          VERSION: ${{ steps.newer.outputs.version }}
+        run: node .whity/tool/packages/cli/bin/whity.js check --whity "$VERSION" --save --verbose
+
+      - name: Setup PHP
+        if: steps.newer.outputs.version
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite
+          coverage: none
+
+      - name: Run its tests on the new plugin SDK
+        if: steps.newer.outputs.version
+        run: |
+          set -euo pipefail
+          if [ -f composer.lock ]; then
+            composer update whity/plugin-sdk --no-interaction --prefer-dist
+          else
+            composer install --no-interaction --prefer-dist
+          fi
+          composer test
+
+      - name: Open the pull request
+        if: steps.newer.outputs.version
+        env:
+          VERSION: ${{ steps.newer.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --create "whity/$VERSION"
+          git commit --all --message "Move to Whity $VERSION"
+          git push origin "whity/$VERSION"
+          gh pr create --head "whity/$VERSION" --title "Move to Whity $VERSION" --body "Both images build on Whity $VERSION, the plugin loads there, and the PHP tests pass with its plugin SDK.
+
+          GitHub doesn't start other workflows for a pull request made by a workflow. To run them, close and reopen it.
+
+          [What changed in Whity](https://github.com/whity-org/whity-core/releases/tag/$VERSION)"

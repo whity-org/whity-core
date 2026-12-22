@@ -7,6 +7,7 @@ import { readIfPresent } from './files.js';
 import { CliError } from './errors.js';
 import { m } from './messages.js';
 import { create } from './commands/new.js';
+import { check } from './commands/check.js';
 import { dev } from './commands/dev.js';
 import { install } from './commands/install.js';
 import { update } from './commands/update.js';
@@ -27,6 +28,7 @@ const OPTIONS = {
   core: { type: 'string' },
   whity: { type: 'string' },
   record: { type: 'string' },
+  save: { type: 'boolean', default: false },
   stop: { type: 'boolean', default: false },
   reset: { type: 'boolean', default: false },
   logs: { type: 'boolean', default: false },
@@ -82,6 +84,11 @@ async function run(argv, deps) {
   if (command === 'dev') {
     if (version) throw new CliError(m.unexpectedArgument(version), 2);
     await dev({ ...values, dir: resolve(values.dir ?? '.') }, deps);
+    return 0;
+  }
+  if (command === 'check') {
+    if (version) throw new CliError(m.unexpectedArgument(version), 2);
+    await check({ ...values, dir: resolve(values.dir ?? '.') }, deps);
     return 0;
   }
   if (command !== 'install' && command !== 'update') {

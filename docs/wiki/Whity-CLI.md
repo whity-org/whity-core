@@ -168,7 +168,8 @@ to carry on without restoring, add `--force`.
 ## Build a product
 
 `whity new <name>` makes a product's repository and `whity dev` runs it on a real Whity on your
-computer, reloading as you save. The guide is [Build your product on Whity](Build-Your-Product.md).
+computer, reloading as you save. `whity check` builds the images it ships as and says what doesn't
+fit a Whity release. The guide is [Build your product on Whity](Build-Your-Product.md).
 
 ## Language
 
@@ -176,7 +177,7 @@ The install speaks Arabic when the system language is Arabic (`LANG=ar_JO.UTF-8`
 the console can show it: Linux, macOS and Windows Terminal. Commands, addresses and versions stay
 in Latin. Windows PowerShell 5.1's classic console garbles Arabic and doesn't lay it out right to
 left, so there the tool stays in English with plain marks (`ok`, `x`) instead of ✓ and ✗ (WHIT-840).
-The messages of the update, `new` and `dev` are English for now. All messages live in `packages/cli/src/messages.js`, the
+The messages of the update, `new`, `dev` and `check` are English for now. All messages live in `packages/cli/src/messages.js`, the
 Arabic in `messages-ar.js`.
 
 ## Troubleshooting

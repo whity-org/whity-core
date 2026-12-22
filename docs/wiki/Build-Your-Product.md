@@ -80,13 +80,64 @@ composer test
 The tests include Whity's own check that no table or query can reach another
 workspace's rows. The same tests run on GitHub for every pull request.
 
+## 5. Check it
+
+```bash
+npx @whity/cli check
+```
+
+This builds the two images your product ships as, on the release in
+`product.json`: the app image, with your plugin and `product.json` in it, and
+the web image, with your screens type-checked and compiled in. Then it loads
+the plugin in the app image and names everything that release would refuse or
+silently leave out: a menu entry, a theme, a setting, a missing migration. It
+needs Git, and the web image takes several minutes.
+
+`whity check --whity v0.2.41` asks the same about another release, and `--save`
+moves the product to it when it passes. It doesn't run your tests or start a
+database; `composer test` and `whity dev` do.
+
+## 6. Ship it
+
+`.github/workflows/images.yml` runs the check for every pull request. On `main`
+and on tags like `v1.2.0` it also pushes the images to your repository's own
+packages: `ghcr.io/<owner>/<repo>` and `ghcr.io/<owner>/<repo>/web`, tagged with
+the commit and `latest` or the version tag.
+
+To run them, [install Whity](Whity-CLI.md) at the release in `product.json` and
+put a `docker-compose.override.yml` beside its compose file, then run
+`docker compose up -d`:
+
+```yaml
+x-product: &product
+  image: ghcr.io/acme/learnco:v1.2.0
+services:
+  frankenphp: *product
+  queue-worker: *product
+  events-relay: *product
+  scheduler: *product
+  health-watch: *product
+  web:
+    image: ghcr.io/acme/learnco/web:v1.2.0
+```
+
+`.github/workflows/whity-update.yml` looks for a newer Whity every day. When the
+product passes the check and its tests there, it opens a pull request that moves
+to it; when it doesn't, the run fails and says why. Turn on **Settings › Actions
+› General › Allow GitHub Actions to create and approve pull requests** for it.
+
+A screen library from a private npm registry needs a token: set
+`PLUGIN_NPM_TOKEN` for `whity check`, and pass it to both workflows as the
+secret `plugin_npm_token`.
+
 ## What to know
 
 - `product.json` sets defaults. What an administrator saves in Settings wins,
   and an update never overwrites it. It needs the Whity release after 0.2.40;
   an older one ignores the file.
 - `"whity"` in `product.json` is the release you build on. To move to a newer
-  one, change it, put the same release in `composer.json`, and run `whity dev`.
+  one, run `whity check --whity <release> --save`, then `composer update` and
+  `whity dev`.
 - Printing documents to PDF needs Whity's render service, which `whity dev`
   doesn't start.
 - `whity dev --core <path>` runs on a Whity checkout instead of a release, for

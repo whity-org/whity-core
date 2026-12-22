@@ -1,0 +1,67 @@
+# For products built on Whity: build the product's app and web images, check the
+# plugin loads on that release, and push both to the product's own packages.
+# `whity new` writes the workflow that calls this one (docs/wiki/Build-Your-Product.md).
+#
+# Products call it at @main, so a fix here reaches them without an edit: the
+# token a workflow gets can't change workflow files, so an update pull request
+# could never move a pinned version.
+#
+# All the work is `whity check`, which a developer runs too. product-kit.yml
+# tests it on every pull request that touches it.
+name: Product images
+
+on:
+  workflow_call:
+    secrets:
+      plugin_npm_token:
+        description: 'For plugin/web libraries from a private npm registry.'
+        required: false
+
+# No `permissions` here: the caller grants them. It needs packages: write to push.
+jobs:
+  images:
+    name: Build, check and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Get the whity command
+        uses: actions/checkout@v7
+        with:
+          repository: whity-org/whity-core
+          ref: main
+          path: .whity/tool
+          sparse-checkout: packages/cli
+          persist-credentials: false
+
+      - name: Build and check
+        env:
+          PLUGIN_NPM_TOKEN: ${{ secrets.plugin_npm_token }}
+        run: node .whity/tool/packages/cli/bin/whity.js check --verbose
+
+      - name: Log in to GitHub's registry
+        if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Push
+        if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+        run: |
+          set -euo pipefail
+          slug="$(jq -er '.plugin | ascii_downcase' product.json)"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          also=latest
+          if [ "$GITHUB_REF_TYPE" = tag ]; then also="$GITHUB_REF_NAME"; fi
+          for tag in "sha-${GITHUB_SHA::7}" "$also"; do
+            docker tag "${slug}-app" "${image}:${tag}"
+            docker tag "${slug}-web" "${image}/web:${tag}"
+            docker push "${image}:${tag}"
+            docker push "${image}/web:${tag}"
+            echo "- \`${image}:${tag}\` and \`${image}/web:${tag}\`" >> "$GITHUB_STEP_SUMMARY"
+          done

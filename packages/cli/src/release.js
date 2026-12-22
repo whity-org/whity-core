@@ -53,6 +53,19 @@ export async function latestVersion(deps) {
   return tag[1];
 }
 
+/** The plugin SDK a release ships. */
+export async function sdkOf(version, deps) {
+  const url = `https://raw.githubusercontent.com/whity-org/whity-core/${version}/sdk/composer.json`;
+  let response;
+  try {
+    response = await deps.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (error) {
+    throw new CliError(m.downloadFailed(url, error.message));
+  }
+  if (!response.ok) throw new CliError(m.downloadFailed(url, `HTTP ${response.status}`));
+  return (await response.json()).version;
+}
+
 /**
  * The compose file a release shipped. Releases before the asset existed use the
  * copy in this package. Only a 404 falls back: any other failure is reported, so

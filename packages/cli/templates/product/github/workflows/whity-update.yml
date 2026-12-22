@@ -1,0 +1,17 @@
+name: Whity update
+
+# When there is a newer Whity release this product builds and loads on, opens a
+# pull request that moves to it. A run that fails says what the release breaks.
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests".
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  update:
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: whity-org/whity-core/.github/workflows/product-update.yml@main
