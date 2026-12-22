@@ -499,7 +499,7 @@ final class Kpis
     /** @return list<array<string, mixed>> */
     private function rows(int $tenantId, string $where): array
     {
-        return $this->db->all(
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $this->db->all(
             'SELECT k.*, p.display_name AS owner_name, o.name AS ou_name, c.name AS calendar_name, c.names AS calendar_names
                FROM kpis k
                LEFT JOIN profiles p ON p.id = k.owner_profile_id
@@ -507,7 +507,7 @@ final class Kpis
                LEFT JOIN kpi_period_calendars c ON c.id = k.period_calendar_id AND c.tenant_id = k.tenant_id
               WHERE k.tenant_id = :tenant_id AND ' . $where . ' ORDER BY k.name, k.id LIMIT 500',
             [':tenant_id' => $tenantId]
-        );
+        ), $tenantId, ['owner_name' => 'owner_profile_id']);
     }
 
     /** @return array<string, mixed> */
