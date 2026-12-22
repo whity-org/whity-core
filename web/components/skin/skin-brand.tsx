@@ -18,10 +18,11 @@ export function SkinBrand({ className, onBrand = false }: { className?: string; 
   const logo = branding.skin?.brand.logo ?? (branding.logoWideUrl ? { light: branding.logoWideUrl, dark: branding.logoWideDarkUrl } : null);
   if (logo) {
     if (onBrand) return <img src={logo.dark ?? logo.light} alt={name} className={cn('h-8 w-auto object-contain', className)} />;
+    // Which of the two shows comes last, so the caller's own `block` can't show both.
     return (
       <>
-        <img src={logo.light} alt={name} className={cn('h-8 w-auto object-contain', logo.dark && 'dark:hidden', className)} />
-        {logo.dark && <img src={logo.dark} alt={name} className={cn('hidden h-8 w-auto object-contain dark:block', className)} />}
+        <img src={logo.light} alt={name} className={cn('h-8 w-auto object-contain', className, logo.dark && 'dark:hidden')} />
+        {logo.dark && <img src={logo.dark} alt={name} className={cn('h-8 w-auto object-contain', className, 'hidden dark:block')} />}
       </>
     );
   }
