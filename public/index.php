@@ -9906,16 +9906,18 @@ $pluginLoader->setChatLists($chatListRegistry);
 // no permission: being on the list is the whole check, and connected AI apps
 // are never offered a route without one.
 $privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo());
+$privateChatRule = new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry);
+$privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
+    $db->getPdo(),
+    $chatRepository,
+    $privateChatRule,
+    $privateChatSettings,
+    $chatListRegistry,
+    new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
+    $auditLogger,
+);
 $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
-    new \Whity\Core\Chat\PrivateChats\PrivateGroups(
-        $db->getPdo(),
-        $chatRepository,
-        new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry),
-        $privateChatSettings,
-        $chatListRegistry,
-        new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
-        $auditLogger,
-    ),
+    $privateGroups,
     $privateChatSettings,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
     $auditLogger,
@@ -9930,6 +9932,28 @@ $router->register('POST',  '/api/me/private-chats/{id:\d+}/messages', [$privateC
 $router->register('POST',  '/api/me/private-chats/{id:\d+}/read',     [$privateChatsHandler, 'read'],           null);
 $router->register('GET',   '/api/private-chats/settings',             [$privateChatsHandler, 'settings'],       null);
 $router->register('PATCH', '/api/private-chats/settings',             [$privateChatsHandler, 'changeSettings'], null);
+// One to one, for two people who are on a list together (WHIT-1743).
+$privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler(new \Whity\Core\Chat\PrivateChats\PrivateDirects(
+    $db->getPdo(),
+    $chatRepository,
+    $privateChatRule,
+    $privateChatSettings,
+    new \Whity\Core\Chat\PrivateChats\PrivateChatStaff(
+        $db->getPdo(),
+        static fn (int $tenantId): \DateTimeZone => new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC')),
+    ),
+    $privateGroups,
+));
+$router->register('GET',   '/api/me/private-chats/contacts',                 [$privateDirectsHandler, 'contacts'],          null);
+$router->register('GET',   '/api/me/private-chats/contacts/{id:\d+}',        [$privateDirectsHandler, 'people'],            null);
+$router->register('GET',   '/api/me/private-chats/preferences',              [$privateDirectsHandler, 'preferences'],       null);
+$router->register('PATCH', '/api/me/private-chats/preferences',              [$privateDirectsHandler, 'changePreferences'], null);
+$router->register('GET',   '/api/me/private-chats/direct',                   [$privateDirectsHandler, 'list'],              null);
+$router->register('POST',  '/api/me/private-chats/direct',                   [$privateDirectsHandler, 'open'],              null);
+$router->register('GET',   '/api/me/private-chats/direct/{id:\d+}',          [$privateDirectsHandler, 'show'],              null);
+$router->register('GET',   '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'messages'],          null);
+$router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'post'],              null);
+$router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/read',     [$privateDirectsHandler, 'read'],              null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).

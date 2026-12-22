@@ -30,17 +30,19 @@ final class PrivateChatSettings
         'may_reply_privately' => true,
         'may_show_names' => false,
         'may_send_files' => true,
+        // Whether staff may be written to one to one. Each of them can still say no.
+        'private_messages' => true,
     ];
 
     public function __construct(private readonly PDO $db)
     {
     }
 
-    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool} */
+    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool} */
     public function get(int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files
+            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages
                FROM private_chat_settings WHERE tenant_id = :tid'
         );
         $stmt->execute([':tid' => $tenantId]);
@@ -56,12 +58,13 @@ final class PrivateChatSettings
             'may_reply_privately' => DbBool::of($row['may_reply_privately']),
             'may_show_names' => DbBool::of($row['may_show_names']),
             'may_send_files' => DbBool::of($row['may_send_files']),
+            'private_messages' => DbBool::of($row['private_messages']),
         ];
     }
 
     /**
      * @param array<mixed> $changes any of the settings; the others stay
-     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool}
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool}
      */
     public function change(int $tenantId, int $byProfileId, array $changes): array
     {
@@ -84,10 +87,10 @@ final class PrivateChatSettings
             }
         }
         $stmt = $this->db->prepare(
-            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, changed_by_profile_id, changed_at)
-             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :by, NOW())
+            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, changed_by_profile_id, changed_at)
+             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :by, NOW())
              ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, groups_by = excluded.groups_by, everyone_may_write = excluded.everyone_may_write,
-                    may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files,
+                    may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files, private_messages = excluded.private_messages,
                     changed_by_profile_id = excluded.changed_by_profile_id, changed_at = excluded.changed_at'
         );
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);

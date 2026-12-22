@@ -4,18 +4,13 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
-use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
-use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
-use Whity\Mcp\Auth\McpCallerScope;
-use Whity\Mcp\Auth\McpPrincipal;
 
 /**
  * Chats between private people and the staff who look after them, for both
@@ -24,10 +19,9 @@ use Whity\Mcp\Auth\McpPrincipal;
  *
  * The routes name no permission: the list is the whole check
  * ({@see PrivateGroups}), and a route without one is never offered to connected
- * AI apps. {@see guard()} also refuses an app, an agent, a service account and
- * an API key that comes anyway (section 51 §11).
+ * AI apps ({@see PrivateChatsHandler}).
  */
-final class PrivateChatsApiHandler
+final class PrivateChatsApiHandler extends PrivateChatsHandler
 {
     /** @param \Closure(int, int): bool $isAdmin whether this profile may change this workspace's settings: (tenant, profile) */
     public function __construct(
@@ -165,37 +159,6 @@ final class PrivateChatsApiHandler
         }
         if (!($this->isAdmin)($tenantId, $me)) {
             throw new ChatException('Only administrators change this for the workspace.', 403);
-        }
-    }
-
-    /** @param array<string, string> $params */
-    private static function id(array $params): int
-    {
-        return (int) ($params['id'] ?? 0);
-    }
-
-    /** @param \Closure(int, int): Response $fn given the workspace and the person */
-    private function guard(Request $request, \Closure $fn): Response
-    {
-        $user = $request->user;
-        $tenantId = TenantContext::getTenantId();
-        $me = is_object($user) ? ($user->profile_id ?? null) : null;
-        if ($tenantId === null || $tenantId <= 0 || !is_int($me) || $me <= 0) {
-            return Response::error('Unauthenticated', 401);
-        }
-        if (McpCallerScope::active() !== null || $request->isAgent() || ActiveApiKey::current() !== null
-            || ($user->type ?? null) === 'mcp' || ($user->principal_kind ?? null) === McpPrincipal::KIND_AGENT) {
-            return Response::error('Only people signed in to Whity can use these chats.', 403);
-        }
-
-        try {
-            return $fn($tenantId, $me);
-        } catch (ChatException $e) {
-            return Response::error($e->plain(), $e->status());
-        } catch (\Throwable $e) {
-            ScrubbedErrorLog::failure('[PrivateChatsApiHandler] request failed', $e);
-
-            return Response::error('That did not work. Please try again.', 500);
         }
     }
 }

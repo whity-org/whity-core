@@ -8942,6 +8942,46 @@ final class CoreApiSchemas
             'PrivateChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatMessage')]),
             'PrivateChatMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatMessage')),
             'PrivateChatSettingsResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatSettings')),
+            // One to one (WHIT-1743).
+            'PrivateDirect' => self::object(self::privateDirect(), array_keys(self::privateDirect())),
+            'PrivateDirectDetail' => self::object(self::privateDirect() + [
+                'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName'), 'description' => 'The open lists that join the two'],
+                'staff' => ['type' => 'object', 'nullable' => true, 'description' => 'For a private person: what the member of staff says about answering', 'properties' => self::privateStaffState()],
+            ], [...array_keys(self::privateDirect()), 'lists', 'staff']),
+            'PrivateDirectMessage' => self::object([
+                'id' => self::int(),
+                'body' => self::str(),
+                'author' => self::object([
+                    'profile_id' => ['type' => 'integer', 'nullable' => true],
+                    'name' => self::str(),
+                    'role' => ['type' => 'string', 'enum' => ['staff', 'person']],
+                ], ['profile_id', 'name', 'role']),
+                'mine' => self::bool(),
+                'quote' => ['type' => 'object', 'nullable' => true, 'description' => 'The announcement it answers', 'properties' => ['id' => self::int(), 'chat_id' => self::int(), 'body' => self::str()]],
+                'created_at' => self::str(),
+            ], ['id', 'body', 'author', 'mine', 'quote', 'created_at']),
+            'PrivateChatPreferences' => self::object(self::privateStaffChoices() + ['allowed' => ['type' => 'boolean', 'description' => 'Whether the workspace allows private messages']], [...array_keys(self::privateStaffChoices()), 'allowed']),
+            'PrivateChatPreferencesRequest' => self::object(self::privateStaffChoices(), []),
+            'PrivateChatContactsResponse' => self::dataEnvelope(self::object([
+                'staff' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'name' => self::str(),
+                    'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName')],
+                ] + self::privateStaffState(), ['profile_id', 'name', 'lists', 'takes_messages', 'note', 'usual'])],
+                'lists' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => SchemaBuilder::ref('PrivateChatName'), 'people' => self::int()], ['id', 'name', 'people'])],
+            ], ['staff', 'lists'])),
+            'PrivateChatContactPeopleResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])]),
+            'PrivateChatPreferencesResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatPreferences')),
+            'PrivateDirectListResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateDirect')]),
+            'PrivateDirectResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateDirectDetail')),
+            'PrivateDirectMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateDirectMessage')]),
+            'PrivateDirectMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateDirectMessage')),
+            'PrivateDirectOpenRequest' => self::object(['with' => ['type' => 'integer', 'description' => 'The other person\'s profile id']], ['with']),
+            'PrivateDirectPostRequest' => self::object([
+                'body' => self::str(),
+                'client_id' => self::str(),
+                'quote_message_id' => ['type' => 'integer', 'description' => 'Reply privately: the announcement this answers'],
+            ], ['body']),
             'PrivateChatMakeRequest' => self::object(['type' => self::str(), 'id' => self::str()], ['type', 'id']),
             'PrivateChatChangeRequest' => self::object([
                 'everyone_writes' => self::bool(),
@@ -17275,6 +17315,157 @@ final class CoreApiSchemas
             [
                 'method' => 'POST',
                 'path' => '/api/me/private-chats/{id:\d+}/read',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Mark it read up to a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationReadRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse'),
+                        422 => self::errorResponse('message_id is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/contacts',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whom the caller may write to one to one: their staff, and the lists they look after',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Staff and lists', 'PrivateChatContactsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/contacts/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The people on one list the caller looks after',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatContactPeopleResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/preferences',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What a member of staff chose for private messages to them',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their choices', 'PrivateChatPreferencesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/preferences',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take private messages or not, a sentence, and when they usually answer',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatPreferencesRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Their choices', 'PrivateChatPreferencesResponse'),
+                        422 => self::errorResponse('Not a choice, or hours that are not complete'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The caller\'s one to one chats with private people or their staff',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their chats', 'PrivateDirectListResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Open the chat with somebody on a list with the caller',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateDirectOpenRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The new chat', 'PrivateChatMadeResponse'),
+                        200 => self::jsonResponse('The chat they already had', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('Who it is with is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One chat: who with, the lists that join them, and why the caller can\'t write if so',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The chat', 'PrivateDirectResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Its messages',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('after', 'integer', 'Only messages after this id'), self::queryParam('before', 'integer', 'Only messages before this id')],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages', 'PrivateDirectMessagesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in it, or reply privately to an announcement',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateDirectPostRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The message', 'PrivateDirectMessageResponse'),
+                        409 => self::errorResponse('This message can\'t be replied to privately'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/read',
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
@@ -25715,6 +25906,50 @@ final class CoreApiSchemas
             'may_reply_privately' => self::bool(),
             'may_show_names' => self::bool(),
             'may_send_files' => self::bool(),
+            'private_messages' => self::bool(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateDirect(): array
+    {
+        return [
+            'id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['direct']],
+            'with' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
+            'my_role' => ['type' => 'string', 'enum' => ['staff', 'person']],
+            'can_write' => self::bool(),
+            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'off_here', 'not_taking']],
+            'unread' => self::int(),
+            'last_message_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> what a private person is told about a member of staff */
+    private static function privateStaffState(): array
+    {
+        return [
+            'takes_messages' => self::bool(),
+            'note' => self::str(true),
+            'usual' => ['type' => 'object', 'nullable' => true, 'description' => 'When they usually answer, in the workspace\'s time zone', 'properties' => [
+                'days' => ['type' => 'array', 'items' => self::int(), 'description' => '0 is Sunday'],
+                'from' => self::str(),
+                'to' => self::str(),
+                'now' => self::bool(),
+                'next' => ['type' => 'string', 'description' => 'When the hours begin next, in UTC'],
+            ]],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateStaffChoices(): array
+    {
+        return [
+            'takes_messages' => self::bool(),
+            'note' => self::str(true),
+            'usual_days' => ['type' => 'array', 'nullable' => true, 'items' => self::int(), 'description' => '0 is Sunday'],
+            'usual_from' => self::str(true),
+            'usual_to' => self::str(true),
         ];
     }
 }

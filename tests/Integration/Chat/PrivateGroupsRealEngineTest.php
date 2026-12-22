@@ -355,7 +355,7 @@ final class PrivateGroupsRealEngineTest extends TestCase
                 $checked++;
             }
         }
-        self::assertSame(10, $checked);
+        self::assertSame(20, $checked);
     }
 
     // ── Learnco ──────────────────────────────────────────────────────────────
