@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useTranslation } from '@whity/features/i18n';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { useHomePath } from '@/lib/branding-context';
+import { DEFAULT_HOME_PATH } from '@/lib/home-path';
 
 /** The More page: the sidebar's groups as a list (PW.2). */
 export const MORE_PATH = '/more';
@@ -37,7 +38,7 @@ const isUnder = (pathname: string, href: string | undefined): boolean =>
 export function PhoneNav() {
   const pathname = usePathname() ?? '';
   const t = useTranslation('common');
-  const { counts, hrefOf } = useShellNav();
+  const { counts, hrefOf, skinLabelOf } = useShellNav();
   // #2386: Home is the instance's home page, the dashboard unless the operator chose another.
   const homePath = useHomePath();
   const [createOpen, setCreateOpen] = useState(false);
@@ -54,12 +55,12 @@ export function PhoneNav() {
   const onChat = isUnder(pathname, chatHref);
 
   const start: PhoneTab[] = [
-    { id: 'home', label: t('phoneNav.home', 'Home'), href: homeHref, icon: 'dashboard', active: onHome },
+    { id: 'home', label: (homePath === DEFAULT_HOME_PATH ? skinLabelOf('dashboard') : undefined) ?? t('phoneNav.home', 'Home'), href: homeHref, icon: 'dashboard', active: onHome },
   ];
   if (inboxHref) {
     start.push({
       id: 'inbox',
-      label: t('sidebar.item.inbox', 'Inbox'),
+      label: skinLabelOf('inbox') ?? t('sidebar.item.inbox', 'Inbox'),
       href: inboxHref,
       icon: 'inbox',
       count: counts.inbox,
@@ -71,7 +72,7 @@ export function PhoneNav() {
   if (chatHref) {
     end.push({
       id: 'chat',
-      label: t('sidebar.item.chat', 'Chat'),
+      label: skinLabelOf('chat') ?? t('sidebar.item.chat', 'Chat'),
       href: chatHref,
       icon: 'comment',
       count: counts.chat,

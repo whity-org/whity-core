@@ -1,15 +1,13 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useToast } from '@/lib/toast-context';
-import { useBranding } from '@/lib/branding-context';
 import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
@@ -40,7 +38,6 @@ function AccountRecoveryInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const { addToast } = useToast();
-  const branding = useBranding();
   const t = useTranslation('auth');
 
   const [status, setStatus] = useState<Status>(token ? 'confirming' : 'request-form');
@@ -133,156 +130,135 @@ function AccountRecoveryInner() {
     }
   };
 
-  const logo = branding.logoWideUrl ? (
-    <Image
-      src={branding.logoWideUrl}
-      alt={branding.siteName}
-      width={220}
-      height={40}
-      className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-    />
-  ) : null;
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          {logo}
-          <CardTitle className="text-2xl">
-            {t('accountRecovery.title', 'Account recovery')}
-          </CardTitle>
-          <CardDescription>
-            {status === 'confirming'
-              ? t('accountRecovery.subtitle.confirm', 'One more step to send your recovery request')
-              : status === 'submitted'
-                ? t('accountRecovery.subtitle.submitted', 'Your request has been submitted')
-                : t(
-                    'accountRecovery.subtitle',
-                    'Lost your password and your two-factor device? Start recovery here'
-                  )}
-          </CardDescription>
-        </CardHeader>
+    <AuthCardPage
+      title={t('accountRecovery.title', 'Account recovery')}
+      description={status === 'confirming'
+        ? t('accountRecovery.subtitle.confirm', 'One more step to send your recovery request')
+        : status === 'submitted'
+          ? t('accountRecovery.subtitle.submitted', 'Your request has been submitted')
+          : t(
+              'accountRecovery.subtitle',
+              'Lost your password and your two-factor device? Start recovery here'
+            )}
+    >
+      {status === 'confirming' && (
+        <form onSubmit={handleConfirm} className="space-y-4" data-testid="account-recovery-pending">
+          <div className="space-y-2">
+            <label htmlFor="reason" className="text-sm font-medium">
+              {t('accountRecovery.reason.label', 'Why do you need this? (optional)')}
+            </label>
+            <Textarea
+              id="reason"
+              rows={2}
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={confirming}
+            />
+            <p className="text-sm text-muted-foreground">
+              {t('accountRecovery.reason.hint', 'The administrator who reviews this sees what you write here.')}
+            </p>
+          </div>
+          <Button type="submit" className="w-full" disabled={confirming}>
+            {t('accountRecovery.confirm', 'Send request')}
+          </Button>
+        </form>
+      )}
 
-        <CardContent>
-          {status === 'confirming' && (
-            <form onSubmit={handleConfirm} className="space-y-4" data-testid="account-recovery-pending">
+      {status === 'submitted' && (
+        <div className="space-y-4 text-center" data-testid="account-recovery-submitted">
+          <Alert>
+            <AlertDescription>
+              {t(
+                'accountRecovery.submitted',
+                'Your account-recovery request has been submitted for administrator review. Once approved, your two-factor authentication will be cleared and you’ll receive a password-reset link by email.'
+              )}
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href="/login">{t('accountRecovery.backToSignIn', 'Back to sign in')}</Link>
+          </Button>
+        </div>
+      )}
+
+      {(status === 'error' || status === 'request-form') && (
+        <div className="space-y-4">
+          {status === 'error' && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {t(
+                  'accountRecovery.error.invalidLink',
+                  'This confirmation link is invalid or has expired. Enter your email below to start a new recovery request.'
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {requestSent ? (
+            <Alert data-testid="account-recovery-request-sent">
+              <AlertDescription>
+                {t(
+                  'accountRecovery.request.sent',
+                  'If that address has an account, a confirmation link is on its way. Check your inbox.'
+                )}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <form onSubmit={handleRequestSubmit} className="space-y-4" data-testid="account-recovery-form">
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  'accountRecovery.request.intro',
+                  'This is for the rare case you’ve lost BOTH your password and your authenticator/backup codes. An administrator must review and approve every request before anything changes on your account.'
+                )}
+              </p>
+              {requestError && (
+                <Alert variant="destructive">
+                  <AlertDescription>{requestError}</AlertDescription>
+                </Alert>
+              )}
               <div className="space-y-2">
-                <label htmlFor="reason" className="text-sm font-medium">
-                  {t('accountRecovery.reason.label', 'Why do you need this? (optional)')}
+                <label htmlFor="email" className="text-sm font-medium">
+                  {t('accountRecovery.email.label', 'Email')}
                 </label>
-                <Textarea
-                  id="reason"
-                  rows={2}
-                  maxLength={500}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  disabled={confirming}
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder={t('accountRecovery.email.placeholder', 'you@example.com')}
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (requestError) setRequestError(null);
+                  }}
+                  disabled={requestSubmitting}
+                  className={requestError ? 'border-destructive' : ''}
                 />
-                <p className="text-sm text-muted-foreground">
-                  {t('accountRecovery.reason.hint', 'The administrator who reviews this sees what you write here.')}
-                </p>
               </div>
-              <Button type="submit" className="w-full" disabled={confirming}>
-                {t('accountRecovery.confirm', 'Send request')}
+              <Button type="submit" className="w-full" disabled={requestSubmitting}>
+                {requestSubmitting
+                  ? t('accountRecovery.submit.pending', 'Sending…')
+                  : t('accountRecovery.submit', 'Request recovery')}
               </Button>
             </form>
           )}
 
-          {status === 'submitted' && (
-            <div className="space-y-4 text-center" data-testid="account-recovery-submitted">
-              <Alert>
-                <AlertDescription>
-                  {t(
-                    'accountRecovery.submitted',
-                    'Your account-recovery request has been submitted for administrator review. Once approved, your two-factor authentication will be cleared and you’ll receive a password-reset link by email.'
-                  )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href="/login">{t('accountRecovery.backToSignIn', 'Back to sign in')}</Link>
-              </Button>
-            </div>
-          )}
-
-          {(status === 'error' || status === 'request-form') && (
-            <div className="space-y-4">
-              {status === 'error' && (
-                <Alert variant="destructive">
-                  <AlertDescription>
-                    {t(
-                      'accountRecovery.error.invalidLink',
-                      'This confirmation link is invalid or has expired. Enter your email below to start a new recovery request.'
-                    )}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-              {requestSent ? (
-                <Alert data-testid="account-recovery-request-sent">
-                  <AlertDescription>
-                    {t(
-                      'accountRecovery.request.sent',
-                      'If that address has an account, a confirmation link is on its way. Check your inbox.'
-                    )}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <form onSubmit={handleRequestSubmit} className="space-y-4" data-testid="account-recovery-form">
-                  <p className="text-sm text-muted-foreground">
-                    {t(
-                      'accountRecovery.request.intro',
-                      'This is for the rare case you’ve lost BOTH your password and your authenticator/backup codes. An administrator must review and approve every request before anything changes on your account.'
-                    )}
-                  </p>
-                  {requestError && (
-                    <Alert variant="destructive">
-                      <AlertDescription>{requestError}</AlertDescription>
-                    </Alert>
-                  )}
-                  <div className="space-y-2">
-                    <label htmlFor="email" className="text-sm font-medium">
-                      {t('accountRecovery.email.label', 'Email')}
-                    </label>
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder={t('accountRecovery.email.placeholder', 'you@example.com')}
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (requestError) setRequestError(null);
-                      }}
-                      disabled={requestSubmitting}
-                      className={requestError ? 'border-destructive' : ''}
-                    />
-                  </div>
-                  <Button type="submit" className="w-full" disabled={requestSubmitting}>
-                    {requestSubmitting
-                      ? t('accountRecovery.submit.pending', 'Sending…')
-                      : t('accountRecovery.submit', 'Request recovery')}
-                  </Button>
-                </form>
-              )}
-
-              {/* Prompt and link text are SEPARATE keys because they are
-                  separate elements — the shape the sign-in screen established
-                  with `login.recovery.prompt` / `login.recovery.link`. */}
-              <p className="text-sm text-center text-muted-foreground">
-                {t('accountRecovery.forgotPassword.prompt', 'Only lost your password?')}{' '}
-                <Link href="/forgot-password" className="font-medium text-link hover:underline">
-                  {t('accountRecovery.forgotPassword.link', 'Reset it instead')}
-                </Link>
-              </p>
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('accountRecovery.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          {/* Prompt and link text are SEPARATE keys because they are
+              separate elements — the shape the sign-in screen established
+              with `login.recovery.prompt` / `login.recovery.link`. */}
+          <p className="text-sm text-center text-muted-foreground">
+            {t('accountRecovery.forgotPassword.prompt', 'Only lost your password?')}{' '}
+            <Link href="/forgot-password" className="font-medium text-link hover:underline">
+              {t('accountRecovery.forgotPassword.link', 'Reset it instead')}
+            </Link>
+          </p>
+          <p className="text-sm text-center text-muted-foreground">
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('accountRecovery.backToSignIn', 'Back to sign in')}
+            </Link>
+          </p>
+        </div>
+      )}
+    </AuthCardPage>
   );
 }
 
