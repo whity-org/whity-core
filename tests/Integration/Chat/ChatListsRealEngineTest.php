@@ -216,7 +216,7 @@ final class ChatListsRealEngineTest extends TestCase
 
     public function testManyChangesAskOnceAndTheJobCopiesTheList(): void
     {
-        $host = new HostChatLists($this->registry, $queue = new QueueService(new JobRepository($this->pdo)));
+        $host = new HostChatLists($this->registry, $queue = new QueueService(new JobRepository($this->pdo)), $this->pdo);
         $this->reason(static fn () => $host->changed(self::CLASS_TYPE, '42'), ConversationRefused::NO_WORKSPACE);
         TenantContext::setTenantId(self::LEARNCO);
         $this->reason(static fn () => $host->changed('acme_classes:course', '42'), ConversationRefused::INVALID);
