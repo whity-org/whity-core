@@ -738,6 +738,15 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         \Whity\register_service(\Whity\Core\Messaging\MessageChannelRegistry::class, $messageChannelRegistry);
         $pluginLoader->setInboxSources($inboxSourceRegistry);
         $pluginLoader->setMessageChannels($messageChannelRegistry);
+        // Plugins' lists for private chats (SDK 1.243, WHIT-1741): queue:work copies them.
+        $chatListRegistry = new \Whity\Core\Chat\Lists\ChatListRegistry();
+        $chatListRegistry->setWorkspaceGate($pluginLoader);
+        $pluginLoader->setChatLists($chatListRegistry);
+        \Whity\register_service(\Whity\Core\Chat\Lists\ChatListRegistry::class, $chatListRegistry);
+        \Whity\register_service(\Whity\Sdk\Chat\ChatLists::class, new \Whity\Core\Chat\Lists\HostChatLists(
+            $chatListRegistry,
+            new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())),
+        ));
         $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
         $walletIssuers->setWorkspaceGate($pluginLoader);
         \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);

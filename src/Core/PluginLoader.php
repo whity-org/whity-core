@@ -178,6 +178,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?\Whity\Core\Connectors\Connectors $connectors = null;
     private ?MessageChannelRegistry $messageChannels = null;
+    private ?\Whity\Core\Chat\Lists\ChatListRegistry $chatLists = null;
 
     private ?\Whity\Core\Loyalty\WalletIssuers $walletIssuers = null;
 
@@ -578,6 +579,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function setInboxSources(InboxSourceRegistry $inboxSources): void
     {
         $this->inboxSources = $inboxSources;
+    }
+
+    /** Accept plugins' lists for private chats (SDK 1.243, WHIT-1741). */
+    public function setChatLists(\Whity\Core\Chat\Lists\ChatListRegistry $chatLists): void
+    {
+        $this->chatLists = $chatLists;
     }
 
     /** Accept plugins' message channels (SDK 1.97, ADR 0016), stored as `<plugin>:<key>`. */
@@ -5749,6 +5756,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $this->logWarning("Plugin {$pluginKey} declares an invalid inbox source: " . $e->getMessage());
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getInboxSources');
+            }
+        }
+        if ($this->chatLists !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginChatListsInterface) {
+            try {
+                $this->chatLists->register($plugin->getName(), $plugin->getChatLists());
+            } catch (\InvalidArgumentException $e) {
+                $this->logWarning("Plugin {$pluginKey} declares an invalid chat list: " . $e->getMessage());
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getChatLists');
             }
         }
         if ($this->messageChannels !== null && $plugin instanceof PluginMessageChannelsInterface) {
