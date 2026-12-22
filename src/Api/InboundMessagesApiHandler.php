@@ -68,6 +68,8 @@ final class InboundMessagesApiHandler
             if ($tenantId === null || $tenantId === self::SYSTEM_TENANT_ID) {
                 return $accepted;
             }
+            // Closing: refused, so the sender tries again later (WHIT-1368).
+            \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
 
             $headers = [];
             foreach ($request->getHeaders() as $name => $value) {

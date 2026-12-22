@@ -266,7 +266,7 @@ Invented names, wordmarks as text. All three run in the real app. They are sampl
 4. **A canvas can't read CSS variables**, so the first version of `skin.fonts` was useless there. It now hands out real family names, once loaded.
 5. **Artwork in the page background and words over it can collide**, and nothing warns. The preview is the only check.
 
-What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons, avatars (they keep Whity's shapes and colours), the phone and desktop apps, and an editor. The offline page and the operator's first steps (`/onboarding`) keep Whity's look (WHIT-1754).
+What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons, avatars (they keep Whity's shapes and colours), the phone and desktop apps, and an editor. The offline page follows the skin (WHIT-1754): the service worker keeps the skin's logo, drawing and own fonts for it. A font from Whity's catalogue isn't there offline, so the device's font stands in.
 
 ## 12. Safety
 

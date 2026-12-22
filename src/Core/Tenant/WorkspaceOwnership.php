@@ -224,6 +224,10 @@ final class WorkspaceOwnership
                 $this->db->commit();
                 throw new OwnershipException(OwnershipException::EXPIRED);
             }
+            // The offer waits while the workspace is closed: nobody becomes an owner of it then.
+            if (!(new WorkspaceLifecycle($this->db))->isOpen($tenantId)) {
+                throw new OwnershipException(OwnershipException::NOT_OPEN);
+            }
             if (!$this->owners->isOwner($tenantId, $fromId)) {
                 $this->setStatus($tenantId, $offerId, self::STATUS_VOID, null);
                 $this->db->commit();
@@ -567,6 +571,7 @@ final class WorkspaceOwnership
         // The person's OWN offers across their workspaces, like their memberships at sign-in.
         $stmt = $this->db->prepare(
             self::SELECT . " WHERE o.to_profile_id = :p AND o.status = 'open' AND o.expires_at > NOW()
+                AND " . WorkspaceLifecycle::open('o.tenant_id') . "
                ORDER BY o.created_at DESC, o.id DESC"
         );
         $stmt->execute([':p' => $profileId]);

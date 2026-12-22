@@ -30,7 +30,8 @@ import {
   type RegistryEntry,
   type SettingsMap,
 } from '../(protected)/admin/settings/settings-shared';
-import { useHomePath } from '@/lib/branding-context';
+import { useBranding, useHomePath } from '@/lib/branding-context';
+import { SkinBrand } from '@/components/skin/skin-brand';
 
 /**
  * First-run onboarding wizard (WC-2b9d4f6a, WC-onboarding-full-setup).
@@ -394,6 +395,7 @@ export default function OnboardingPage() {
   const t = useTranslation('onboarding');
 
   const canManage = hasPermission(SETTINGS_MANAGE);
+  const { skin } = useBranding();
   const isSystemTenant = user?.tenant_id === SYSTEM_TENANT_ID;
 
   // Unauthenticated visitors are sent to sign in (there is no protected-layout
@@ -425,6 +427,7 @@ export default function OnboardingPage() {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-center rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
+          {skin && <SkinBrand className="mb-6 block text-2xl" />}
           <div className="mb-4 rounded-full bg-destructive/10 p-4 text-destructive">
             <IconAlertCircle size={40} />
           </div>
@@ -450,6 +453,7 @@ export default function OnboardingPage() {
 
 function OnboardingWizard() {
   const router = useRouter();
+  const { skin } = useBranding();
   const { addToast } = useToast();
   const t = useTranslation('onboarding');
 
@@ -596,10 +600,14 @@ function OnboardingWizard() {
     <div className="flex min-h-screen flex-col items-center bg-background px-4 py-10">
       <div className="w-full max-w-2xl space-y-8">
         <header className="space-y-4">
+          {/* The product's own logo or name, in place of Whity's rocket (WHIT-1754). */}
+          {skin && <SkinBrand className="block text-2xl" />}
           <div className="flex items-center gap-3">
-            <span className="rounded-lg bg-primary/10 p-2 text-primary">
-              <IconRocket className="h-5 w-5" />
-            </span>
+            {!skin && (
+              <span className="rounded-lg bg-primary/10 p-2 text-primary">
+                <IconRocket className="h-5 w-5" />
+              </span>
+            )}
             <div>
               <h1 className="text-2xl font-semibold text-heading">
                 {t('title', 'Set up your instance')}
