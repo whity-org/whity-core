@@ -52,6 +52,7 @@ final class PermissionAreas
         'tags' => ['tags', 'Tags', self::GROUP_DOCUMENTS],
         'forms' => ['forms', 'Forms', self::GROUP_DOCUMENTS],
         'messages' => ['messages', 'Messages', self::GROUP_PEOPLE],
+        'chat' => ['messages', 'Messages', self::GROUP_PEOPLE],
         'convening' => ['convening', 'Meetings and decisions', self::GROUP_DOCUMENTS],
         'calendar' => ['calendar', 'Calendar and bookings', self::GROUP_PEOPLE],
         'contacts' => ['contacts', 'Customers and suppliers', self::GROUP_PEOPLE],
