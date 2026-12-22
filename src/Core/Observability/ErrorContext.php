@@ -29,9 +29,10 @@ final class ErrorContext
     /**
      * @param array<int, mixed> $pluginMetadata From PluginLoader::getPluginMetadata(); elements are guarded at runtime.
      * @param string                     $requestId      Per-error correlation id.
+     * @param int|null                   $tenantId       The workspace, where the request's own is already reset.
      * @return array{release: string, tenant_id: int|null, request_id: string, plugins: array<string, string>}
      */
-    public static function gather(array $pluginMetadata, string $requestId): array
+    public static function gather(array $pluginMetadata, string $requestId, ?int $tenantId = null): array
     {
         $plugins = [];
         foreach ($pluginMetadata as $p) {
@@ -48,7 +49,7 @@ final class ErrorContext
 
         return [
             'release'    => CoreVersion::VERSION,
-            'tenant_id'  => TenantContext::getTenantId(),
+            'tenant_id'  => $tenantId ?? TenantContext::getTenantId(),
             'request_id' => $requestId,
             'plugins'    => $plugins,
         ];

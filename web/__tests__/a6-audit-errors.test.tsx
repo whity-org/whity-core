@@ -171,6 +171,17 @@ describe('errors inbox', () => {
     }) as unknown as typeof fetch;
   });
 
+  it('finds the entry of a reference somebody was shown', async () => {
+    renderWith(false, <ErrorsPage />);
+    await screen.findByText('The invoice could not be saved');
+    fireEvent.change(screen.getByLabelText('Error reference'), { target: { value: ' 7f3a-91c2 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Find reference' }));
+
+    await waitFor(() =>
+      expect((global.fetch as jest.Mock).mock.calls.at(-1)?.[0]).toContain('/errors?reference=7f3a-91c2')
+    );
+  });
+
   it('leads with the message and hides class and location by default', async () => {
     renderWith(false, <ErrorsPage />);
     expect(await screen.findByText('The invoice could not be saved')).toBeInTheDocument();

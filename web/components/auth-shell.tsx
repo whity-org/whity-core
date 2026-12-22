@@ -52,10 +52,10 @@ export function AuthShell({
   const branding = useBranding();
   const t = useTranslation('auth');
 
-  // WHIT-1722: the skin's own sign-in layout and artwork.
-  if (aside && branding.skin) {
+  // WHIT-1722: the skin's own sign-in layout and artwork, for every signed-out page (WHIT-1739).
+  if (branding.skin) {
     return (
-      <SkinSignIn title={title} subtitle={subtitle} skin={branding.skin}>
+      <SkinSignIn title={title} subtitle={subtitle} icon={icon} verify={Boolean(aside)} skin={branding.skin}>
         {children}
       </SkinSignIn>
     );
