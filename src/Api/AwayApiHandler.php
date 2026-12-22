@@ -37,7 +37,9 @@ final class AwayApiHandler
             return $caller;
         }
 
-        return Response::json(['data' => $this->away->current($caller[0], $caller[1])], 200);
+        $open = $this->away->mayHandOver($caller[0], $caller[1]) ? $this->away->current($caller[0], $caller[1]) : null;
+
+        return Response::json(['data' => $open], 200);
     }
 
     public function set(Request $request): Response
@@ -47,6 +49,9 @@ final class AwayApiHandler
             return $caller;
         }
         [$tenantId, $profileId] = $caller;
+        if (!$this->away->mayHandOver($tenantId, $profileId)) {
+            return Response::error('Handing over is for the people who work here.', 403);
+        }
 
         $body = JsonBody::parsed($request);
         $delegate = isset($body['delegateProfileId']) && is_numeric($body['delegateProfileId']) ? (int) $body['delegateProfileId'] : 0;
