@@ -320,6 +320,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1741: plugins' lists for private chats, checked once a night.
+        if ($now->format('H:i') === '02:40') {
+            $this->queue->dispatch(\Whity\Core\Chat\Lists\ChatListsCheckJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'chat-lists-check-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1440 (AP.17): external-calendar failures older than a week
         // are deleted once a day, so that log never grows.
         if ($now->format('H:i') === '03:20') {

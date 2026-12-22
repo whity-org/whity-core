@@ -9988,6 +9988,13 @@ $pluginLoader->setBillingPortals($pluginBillingPortals);
 // channel registry is built with Messages above, holding core's email and web chat.
 $pluginLoader->setInboxSources($inboxSourceRegistry);
 $pluginLoader->setMessageChannels($messageChannelRegistry);
+// Plugins' lists for private chats (SDK 1.243, WHIT-1741). Nothing shows, and
+// nothing is copied, where no plugin supplies one.
+$chatListRegistry = new \Whity\Core\Chat\Lists\ChatListRegistry();
+$chatListRegistry->setWorkspaceGate($pluginLoader);
+$pluginLoader->setChatLists($chatListRegistry);
+\Whity\register_service(\Whity\Core\Chat\Lists\ChatListRegistry::class, $chatListRegistry); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Chat\ChatLists::class, new \Whity\Core\Chat\Lists\HostChatLists($chatListRegistry, $queueService)); // @phpstan-ignore-line
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
