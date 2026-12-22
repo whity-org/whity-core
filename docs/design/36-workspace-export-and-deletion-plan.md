@@ -198,7 +198,7 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 ### 4.6 Backups
 
 - On app.whity.dev, backups can hold a deleted workspace's data for up to 36 days after it is deleted. On a self-hosted server, the operator's own backup rules apply. (Owner, 22 December 2026.)
-- The page and the last email say "Backup copies are deleted later by themselves". They name a number of days only when the operator has set `workspaces.backup_days`, which counts every copy of a backup.
+- The page and the last email say "Backup copies may still hold this workspace until whoever runs this site deletes them". They name a number of days only when the operator has set `workspaces.backup_days`, which counts every copy of a backup.
 - **After a restore** the deleted workspace is back. The purge therefore also writes each deleted id and date to a small file in the installation's storage, outside the database. The restore guide gets a step, `whity-cli workspace:purge --again`, that deletes them again before the site opens. It works from the list, and only for ids on it.
 
 ### 4.7 How we know it is complete and touched nothing else
@@ -234,7 +234,7 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 | **Keep files in the plugin file store** | They are then under the workspace's prefix and go with it |
 | **Not delete on Closing** | Nor when the plugin is switched off. `onWorkspaceDisabled()` already says so |
 
-**What core does by itself.** After the plugin's own clean-up, core deletes the workspace's rows from every declared `SCOPE_TENANT` table, so a simple plugin needs no code. The scan in 4.7 also covers tables of disabled and removed plugins. A table with `tenant_id` that no plugin declares stops the purge before anything is deleted, and the operator is told its name.
+**What core does by itself.** After the plugin's own clean-up, core deletes the workspace's rows from every declared `SCOPE_TENANT` table, so a simple plugin needs no code. The scan in 4.7 also covers tables of disabled and removed plugins. A table with rows of the workspace that no plugin declares stops the purge before anything is deleted, and the operator is told its name. So does a table with rows and no `tenant_id`, because nobody can tell whose they are.
 
 A plugin with no export part doesn't stop an export. The README names the plugin and says its data isn't included, and the deletion page repeats it before the owner confirms.
 

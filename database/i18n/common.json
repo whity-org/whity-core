@@ -194,7 +194,7 @@
         "myWorkspaces.closing.tooLate": "It could not be kept. If its time is over, it is being deleted already.",
         "myWorkspaces.create": "Create workspace",
         "myWorkspaces.delete": "Delete",
-        "myWorkspaces.delete.backups": "Backup copies are deleted later by themselves.",
+        "myWorkspaces.delete.backups": "Backup copies may still hold this workspace until whoever runs this site deletes them.",
         "myWorkspaces.delete.backupsWithin": "After that, backup copies are deleted within {days} days.",
         "myWorkspaces.delete.billing": "The payment service did not answer, so nothing changed. Try again in a few minutes.",
         "myWorkspaces.delete.block.payment": "A customer’s payment is still in progress. Wait until it ends.",

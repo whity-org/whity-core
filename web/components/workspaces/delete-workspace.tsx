@@ -318,7 +318,7 @@ function DeleteForm({
           )}
           <li>
             {deletion.backup_days === null
-              ? t('myWorkspaces.delete.backups', 'Backup copies are deleted later by themselves.')
+              ? t('myWorkspaces.delete.backups', 'Backup copies may still hold this workspace until whoever runs this site deletes them.')
               : t('myWorkspaces.delete.backupsWithin', 'After that, backup copies are deleted within {days} days.', { days: deletion.backup_days })}
           </li>
         </ul>

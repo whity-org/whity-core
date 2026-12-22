@@ -257,7 +257,7 @@ describe('deleting', () => {
     expect(within(dialog).getByTestId('delete-bookings')).toHaveTextContent('Rana');
     expect(within(dialog).getByText(/data of these plugins: Stock/)).toBeInTheDocument();
     expect(within(dialog).queryByText('Documents')).toBeNull();
-    expect(within(dialog).getByText('Backup copies are deleted later by themselves.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Backup copies may still hold this workspace until whoever runs this site deletes them.')).toBeInTheDocument();
     const go = within(dialog).getByRole('button', { name: 'Delete workspace' });
     await userEvent.type(within(dialog).getByLabelText('Type northwind to confirm'), '@Northwind');
     expect(go).toBeDisabled();

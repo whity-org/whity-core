@@ -195,7 +195,7 @@
         "myWorkspaces.closing.tooLate": "تعذّر الإبقاء عليها. إن انتهت مهلتها فهي تُحذف الآن.",
         "myWorkspaces.create": "أنشئ مساحة عمل",
         "myWorkspaces.delete": "حذف",
-        "myWorkspaces.delete.backups": "تُحذف النسخ الاحتياطية لاحقًا من تلقاء نفسها.",
+        "myWorkspaces.delete.backups": "قد تبقى بيانات مساحة العمل في النسخ الاحتياطية إلى أن يحذفها من يدير هذا الموقع.",
         "myWorkspaces.delete.backupsWithin": "عدد الأيام بعد ذلك حتى حذف النسخ الاحتياطية، على الأكثر: {days}.",
         "myWorkspaces.delete.billing": "لم تستجب خدمة الدفع، فلم يتغير شيء. حاول مجددًا بعد بضع دقائق.",
         "myWorkspaces.delete.block.payment": "لا تزال دفعة أحد العملاء جارية. انتظر حتى تنتهي.",
