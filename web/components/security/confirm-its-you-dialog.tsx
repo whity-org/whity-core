@@ -127,7 +127,6 @@ export function useFreshSignInReturn<T>(
     const back = takeFreshSignInReturn<T>(mineRef.current);
     if (back === null) return;
     // The address and session storage are outside React; read them once, on mount.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOutcome(back.outcome);
     if (back.state !== null) restoreRef.current(back.state);
   }, []);
