@@ -88,6 +88,7 @@ final class FullWorkspaces
             $value = match (true) {
                 array_key_exists($name, $values) => $values[$name],
                 isset($withheld[$name]) && !str_contains($type, 'INT') && !str_contains($type, 'JSON') => "SECRET{$id}-{$table}-{$name}",
+                str_contains($type, 'SMALLINT') => 1,
                 str_contains($type, 'INT') || str_contains($type, 'SERIAL') => $id,
                 str_contains($type, 'BOOL') => 0,
                 self::isTime($name, $type) => '2026-01-02 03:04:05',
@@ -99,7 +100,12 @@ final class FullWorkspaces
                 in_array($type, ['ARRAY', 'USER-DEFINED', 'INET', 'TSVECTOR'], true) => null,
                 default => self::mark($id, $table, $name),
             };
-            $row[$name] = is_string($value) && $length !== null ? substr($value, 0, $length) : $value;
+            // Cut short, 9000001 and 90000011 would read the same; their last digits don't.
+            $row[$name] = match (true) {
+                !is_string($value) || $length === null || strlen($value) <= $length => $value,
+                $length <= strlen("W{$id}-") && !array_key_exists($name, $values) => substr((string) $id, -$length),
+                default => substr($value, 0, $length),
+            };
         }
         $columns = implode(', ', array_map(static fn (string $c): string => "\"{$c}\"", array_keys($row)));
         $stmt = $pdo->prepare("INSERT INTO \"{$table}\" ({$columns}) VALUES (" . implode(', ', array_fill(0, count($row), '?')) . ')');
