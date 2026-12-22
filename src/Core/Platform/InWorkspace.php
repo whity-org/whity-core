@@ -30,13 +30,13 @@ final class InWorkspace
         }
         TenantContext::reset();
         try {
-            TenantContext::setTenantId($tenantId);
+            TenantContext::setTenantId($tenantId, askGate: false);
 
             return $do();
         } finally {
             TenantContext::reset();
             if ($was !== null) {
-                TenantContext::setTenantId($was);
+                TenantContext::setTenantId($was, askGate: false);
             }
         }
     }

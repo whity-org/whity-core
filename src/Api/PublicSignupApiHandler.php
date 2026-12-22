@@ -393,6 +393,7 @@ final class PublicSignupApiHandler
                 return null;
             }
 
+            \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
             $settings = $this->settings->get($tenantId);
             if ($settings['mode'] === WorkspaceSignupSettings::MODE_OFF || $settings['role_id'] === null) {
                 return null;

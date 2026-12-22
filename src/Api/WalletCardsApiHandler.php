@@ -41,6 +41,7 @@ final class WalletCardsApiHandler
             return $limited;
         }
         $tenantId = (int) ($params['workspace'] ?? 0);
+        \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
         $key = (string) ($params['issuer'] ?? '');
         $issuer = $tenantId > 0 ? $this->issuers->on($tenantId)[$key] ?? null : null;
         if (!$issuer instanceof WalletPassServer || strlen($request->getBody()) > self::MAX_BODY_BYTES) {

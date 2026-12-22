@@ -38,7 +38,7 @@ final class FullWorkspaces
     /** @param array<string, array<string, int|string|null>> $values table => column => instead of the filler */
     public static function fill(PDO $pdo, int $id, array $values = []): void
     {
-        self::insert($pdo, 'tenants', $id, $values['tenants'] ?? []);
+        self::insert($pdo, 'tenants', $id, ['lifecycle' => 'active', ...$values['tenants'] ?? []]);
         self::insert($pdo, 'profiles', $id, $values['profiles'] ?? []);
         self::insert($pdo, 'profile_emails', $id, ['is_primary' => 1, ...$values['profile_emails'] ?? []]);
         foreach (WorkspaceData::tables() as $table) {

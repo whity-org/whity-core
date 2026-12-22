@@ -63,6 +63,7 @@ final class EventRelayTest extends TestCase
         // emits NOW() literally. A view-free shim: define NOW() as a function.
         $this->pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'));
 
+        $this->pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, lifecycle TEXT NOT NULL DEFAULT 'active')");
         $this->pdo->exec(
             'CREATE TABLE domain_events (
                 id TEXT PRIMARY KEY,
