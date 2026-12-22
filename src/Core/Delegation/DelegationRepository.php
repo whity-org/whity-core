@@ -570,11 +570,18 @@ class DelegationRepository
               WHERE m.tenant_id IN ({$tenantIn}) AND m.profile_id IN ({$idIn})"
         );
         $stmt->execute([...$tenants, ...$ids]);
+        /** @var array<int, array<int, string>> $people names by workspace, then by person */
+        $people = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $names['people'][$row['tenant_id'] . ':' . $row['id']] = PersonName::of(
+            $people[(int) $row['tenant_id']][(int) $row['id']] = PersonName::of(
                 (string) $row['display_name'],
                 (string) ($row['email'] ?? '')
             );
+        }
+        foreach ($people as $tenant => $here) {
+            foreach (\Whity\Core\Privacy\PrivatePeople::names($this->db, $here, $tenant) as $id => $name) {
+                $names['people'][$tenant . ':' . $id] = $name;
+            }
         }
 
         if ($roleIds !== []) {

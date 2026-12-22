@@ -151,7 +151,7 @@ final class IssuedCoupons
             $params[':type'] = $filter['source_type'];
         }
         $state = $filter['state'] ?? null;
-        $rows = $this->db->all(self::SELECT . $where . ' ORDER BY r.id DESC', $params);
+        $rows = $this->shown($tenantId, $this->db->all(self::SELECT . $where . ' ORDER BY r.id DESC', $params));
         $now = ($this->clock)();
         $all = [];
         foreach ($rows as $row) {
@@ -169,7 +169,16 @@ final class IssuedCoupons
     {
         $row = $this->db->one(self::SELECT . ' AND r.id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
 
-        return $row === null ? null : $this->present(self::coupon($row), $row, ($this->clock)());
+        return $row === null ? null : $this->present(self::coupon($row), $this->shown($tenantId, [$row])[0], ($this->clock)());
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function shown(int $tenantId, array $rows): array
+    {
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $rows, $tenantId, ['profile_name' => 'issued_to_profile_id']);
     }
 
     /**

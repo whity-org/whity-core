@@ -19,6 +19,7 @@ use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Billing\WorkspacePause;
 use Whity\Core\Billing\WorkspaceTrial;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Document\Signing\SigningChallengeRepository;
@@ -39,6 +40,7 @@ use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\Handles;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceCreator;
+use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Database\Database;
 use Whity\Http\Middleware\PaymentWall;
@@ -141,6 +143,15 @@ final class MyWorkspacesRealEngineTest extends TestCase
         self::assertFalse($orbit['can_invite']);
         self::assertSame([], $orbit['invite_roles']);
         self::assertSame(['Omar Nasser'], array_column($orbit['owners'], 'name'), 'whom to ask, and nobody else');
+
+        // Paused: they are not told whose it is. The staff still are, to ask them.
+        $this->subscriptions->setSubscription($this->orbit, ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL]);
+        $paused = $this->data($this->api->show($this->as($lina, [], 'GET'), $this->in($this->orbit)));
+        self::assertSame([], $paused['owners']);
+        self::assertNull($paused['plan']);
+        self::assertStringNotContainsString('Omar', (string) json_encode($this->data($this->api->list($this->as($lina)))));
+        self::assertSame(['Omar Nasser'], array_column($this->data($this->api->show($this->as($this->sara, [], 'GET'), $this->in($this->orbit)))['owners'], 'name'));
+        $this->subscriptions->setSubscription($this->orbit, ['status' => SubscriptionService::STATUS_ACTIVE]);
 
         $refused = $this->inviting->create($this->as($lina, ['email' => 'friend@example.test']), $this->in($this->orbit));
         self::assertSame(403, $refused->getStatusCode());
@@ -499,6 +510,7 @@ final class MyWorkspacesRealEngineTest extends TestCase
             $handles,
             $roles,
             new WorkspaceTrial($this->pdo, $this->subscriptions, $this->settings),
+            new WorkspacePause($this->subscriptions, new WorkspaceOwners($this->pdo)),
             new BrandingService($this->settings),
         );
     }

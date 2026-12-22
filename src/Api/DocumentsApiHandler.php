@@ -655,12 +655,12 @@ final class DocumentsApiHandler
             $snapshot = (new \Whity\Core\Document\Routing\DocumentRouteSubject($this->db))->snapshot($tenantId, $documentId);
             $data['signatures'] = $snapshot === null ? [] : array_map(
                 \Whity\Core\Document\Signing\SigningService::presentCurrent(...),
-                $this->signatures->listForContent(
+                \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $this->signatures->listForContent(
                     $tenantId,
                     \Whity\Core\Document\Routing\DocumentRouteSubject::TYPE,
                     $documentId,
                     \Whity\Core\Document\Routing\RouteSubjectVersionRepository::hash($snapshot),
-                ),
+                ), $tenantId, ['signer_name' => 'signer_profile_id']),
             );
         }
 
