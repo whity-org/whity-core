@@ -77,7 +77,7 @@ jobs:
           refused 'did not start'
           back
           echo '<?php if (' > plugin/Broken.php
-          refused 'plugin/Broken.php:1'
+          refused 'plugin/Broken.php:2 Unclosed'
           back
           echo 'export const wrong: number = "text";' >> plugin/web/screens/courses.tsx
           refused "Type 'string' is not assignable to type 'number'"

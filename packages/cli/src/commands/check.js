@@ -16,6 +16,7 @@ export async function check({ dir, whity, core, save, verbose }, deps) {
   if (save && (!whity || core)) throw new CliError(m.saveNeedsVersion(), 2);
   const product = readProduct(dir);
   const version = whity ? normalizeVersion(whity) : product.whity;
+  const on = core ? m.checkoutOf(basename(resolve(core))) : version;
   await checkDocker(deps);
   const { docker } = stack(dir, '', deps);
   const slug = product.plugin.toLowerCase();
@@ -41,7 +42,7 @@ export async function check({ dir, whity, core, save, verbose }, deps) {
   const known = core ? { code: 1 } : await deps.git(['rev-parse', 'HEAD'], { cwd: out, env: { ...deps.processEnv, GIT_DIR: join(source, '.git') } });
   if (known.code !== 0) {
     rmSync(source, { recursive: true, force: true });
-    await step(m.checkSource(core ? basename(resolve(core)) : version), deps.git, [
+    await step(m.checkSource(), deps.git, [
       '-c', 'core.autocrlf=false', '-c', 'core.longpaths=true', '-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1',
       ...(core ? [pathToFileURL(resolve(core)).href] : ['--branch', version, `${REPO}.git`]), source,
     ], { env: deps.processEnv });
@@ -61,7 +62,7 @@ export async function check({ dir, whity, core, save, verbose }, deps) {
   if (!report) throw new CliError(m.checkStepFailed(m.checkLoads(), tail(loaded)));
   const { problems, notes } = JSON.parse(report);
   for (const note of notes) deps.log(m.checkNote(note));
-  if (problems.length > 0) throw new CliError(m.checkProblems(core ? basename(resolve(core)) : version, problems));
+  if (problems.length > 0) throw new CliError(m.checkProblems(on, problems));
   deps.log(m.done(m.checkLoads()));
 
   const screens = join(source, 'plugins', product.plugin);
@@ -76,7 +77,7 @@ export async function check({ dir, whity, core, save, verbose }, deps) {
     moveProduct(dir, version, await sdkOf(version, deps));
     deps.log(m.done(m.checkSaved(version)));
   }
-  deps.log(m.checkReady(core ? basename(resolve(core)) : version, app, web));
+  deps.log(m.checkReady(on, app, web));
 }
 
 /** The end of a command's output, where the reason is. */

@@ -233,7 +233,8 @@ Whity is now on ${to}.
     + '  Stop it with: whity dev --stop',
 
   saveNeedsVersion: () => '--save moves the product to a release, so name one: whity check --whity v0.2.41 --save',
-  checkSource: (version) => `Getting the source of ${version}`,
+  checkSource: () => 'Getting Whity\'s source',
+  checkoutOf: (folder) => `from the ${folder} checkout`,
   checkBase: () => 'Building Whity from the checkout',
   checkApp: () => 'Building the app image',
   checkLoads: () => 'The plugin loads',
