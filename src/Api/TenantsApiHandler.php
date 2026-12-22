@@ -199,9 +199,10 @@ class TenantsApiHandler
             $search = $q->andSearch($this->db);
 
             if ($isSystemUser) {
-                // System user: all tenants except the system tenant itself.
+                // System user: all tenants except the system tenant itself, and
+                // the rows that only hold the number of a deleted one.
                 // System-tenant (isSystemUser) lists all tenants; scoped else-branch binds t.id = :tenant_id
-                $countStmt = $this->db->prepare('SELECT COUNT(*) AS cnt FROM tenants t WHERE t.id != 0' . $search);
+                $countStmt = $this->db->prepare("SELECT COUNT(*) AS cnt FROM tenants t WHERE t.id != 0 AND t.lifecycle <> 'deleted'" . $search);
                 // The COUNT carries the same search predicate as the SELECT —
                 // an unfiltered total would render page controls for pages that
                 // come back empty.
@@ -223,7 +224,7 @@ class TenantsApiHandler
                     LEFT JOIN memberships m ON t.id = m.tenant_id AND m.status = \'active\'
                     LEFT JOIN tenant_plan tp ON tp.tenant_id = t.id
                     LEFT JOIN plans pl ON pl.id = tp.plan_id
-                    WHERE t.id != 0' . $search . '
+                    WHERE t.id != 0 AND t.lifecycle <> \'deleted\'' . $search . '
                     GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
                     ' . $q->orderBy() . '
                     LIMIT :limit OFFSET :offset

@@ -282,6 +282,8 @@ final class QueueWorkCommand implements CliCommand
             $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
             \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
             $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $killList->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry);
+            // What a workspace still pays platforms ends before the workspace is deleted.
+            \Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)->subscribe($hookManager);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.
             $registry->register(
                 \Whity\Core\Document\Issuing\IssueBatchJob::NAME,
@@ -366,6 +368,18 @@ final class QueueWorkCommand implements CliCommand
                     $exportStorage,
                     $exportNotifier,
                 ),
+                false
+            );
+            // WHIT-1368: deletes workspaces whose 14 days are over. Internal: only the scheduler asks.
+            $registry->register(
+                \Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME,
+                new \Whity\Core\Tenant\Deletion\WorkspacePurgeJob(static function () use ($pdo, $hookManager, $loaded, $auditLogger): \Whity\Core\Tenant\Deletion\WorkspacePurge {
+                    if (!$loaded->loader instanceof \Whity\Core\PluginLoader) {
+                        throw new \RuntimeException('The plugins are not loaded, so nothing may be deleted.');
+                    }
+
+                    return \Whity\Core\Tenant\Deletion\WorkspacePurge::forInstallation($pdo, $hookManager, $loaded->loader->getPlugins(...), $auditLogger);
+                }),
                 false
             );
             // S.7: ends the 30-day keep on uninstalled plugins. Internal: never API-submittable.

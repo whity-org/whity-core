@@ -220,7 +220,7 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 | **Keep files in the plugin file store** | They are then under the workspace's prefix and go with it |
 | **Not delete on Closing** | Nor when the plugin is switched off. `onWorkspaceDisabled()` already says so |
 
-**What core does by itself.** After the plugin's own clean-up, core deletes the workspace's rows from every declared `SCOPE_TENANT` table, so a simple plugin needs no code. The scan in 4.7 also covers tables of disabled and removed plugins. A table with `tenant_id` that no plugin declares stops the purge before anything is deleted, and the operator is told its name.
+**What core does by itself.** After the plugin's own clean-up, core deletes the workspace's rows from every declared `SCOPE_TENANT` table, so a simple plugin needs no code. The scan in 4.7 also covers tables of disabled and removed plugins. A table with rows of the workspace that no plugin declares stops the purge before anything is deleted, and the operator is told its name. So does a table with rows and no `tenant_id`, because nobody can tell whose they are.
 
 A plugin with no export part doesn't stop an export. The README names the plugin and says its data isn't included, and the deletion page repeats it before the owner confirms.
 
