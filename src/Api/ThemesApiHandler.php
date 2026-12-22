@@ -9,6 +9,8 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\Skin\SkinCompiler;
+use Whity\Core\Skin\SkinLibrary;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Theme\ThemeCompiler;
 use Whity\Core\Theme\ThemeFonts;
@@ -64,6 +66,8 @@ final class ThemesApiHandler
         private readonly SettingsService $settings,
         // SDK 1.125: the themes plugins ship (PluginLoader::getPluginThemes).
         private readonly ?\Closure $pluginThemes = null,
+        // WHIT-1739: the skins plugins ship, listed beside the themes.
+        private readonly SkinLibrary $skins = new SkinLibrary(),
     ) {
     }
 
@@ -111,6 +115,7 @@ final class ThemesApiHandler
             return Response::json(['data' => [
                 'current' => $current,
                 'themes' => $items,
+                'skins' => $this->skins($tenantId),
                 // TH.15: what the workspace picked on top of the theme, null where it follows it.
                 'tweaks' => ThemeTweaks::chosen($overrides),
                 'options' => ['shape' => ThemeValidator::SHAPES, 'density' => ThemeValidator::DENSITIES, 'font' => $fonts],
@@ -120,6 +125,49 @@ final class ThemesApiHandler
                 ],
             ]], 200);
         });
+    }
+
+    /**
+     * WHIT-1739: the skins to choose from. Choosing one is the `branding_skin`
+     * setting. `current` is what this level chose: '' is Whity's own look for
+     * the installation, and the installation's skin for a workspace.
+     *
+     * @return array{current: string, installation: string, items: list<array<string, mixed>>}
+     */
+    private function skins(int $tenantId): array
+    {
+        $workspace = $tenantId === 0 ? null : $tenantId;
+        $items = [];
+        foreach ($this->skins->available($workspace) as $skin) {
+            $theme = SkinCompiler::compile($skin, fn (string $path): string => $this->skins->url($skin, $path))['theme'];
+            $items[] = [
+                'id' => $skin['id'],
+                'version' => $skin['version'],
+                'name' => $skin['name'],
+                'description' => $skin['description'] ?? null,
+                'preview' => [
+                    'light' => self::swatch($theme['light'], 'light'),
+                    'dark' => self::swatch($theme['dark'], 'dark'),
+                    'radius' => $theme['vars']['wy-radius-control'] ?? '10px',
+                    'card_radius' => $theme['vars']['wy-radius-card'] ?? '12px',
+                ],
+            ];
+        }
+        $key = SettingsRegistry::BRANDING_SKIN;
+        $installation = $items === [] ? '' : trim($this->settings->getGlobal()[$key] ?? '');
+        $own = match (true) {
+            $items === [] => '',
+            $tenantId === 0 => $installation,
+            in_array($key, $this->settings->overriddenKeys($tenantId), true) => trim($this->settings->effective($tenantId)[$key] ?? ''),
+            default => '',
+        };
+
+        return [
+            // One that is gone, or off here, is not in use: the page shows the look without it.
+            'current' => in_array($own, array_column($items, 'id'), true) ? $own : '',
+            'installation' => $installation,
+            'items' => $items,
+        ];
     }
 
     /** TH.16: the theme in use as a theme file, free, with everything the workspace set folded in. */

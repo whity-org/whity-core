@@ -3893,6 +3893,14 @@ final class CoreApiSchemas
                     ),
                 ] + self::authErrors(),
             ]),
+            // WHIT-1760: what the operator should change, the list `whity-cli doctor` prints.
+            self::permissionRoute('GET', '/api/platform/checks', 'settings:manage', [
+                'summary' => 'What to change on this installation, each with its fix; empty when nothing is wrong (system tenant only)',
+                'tags' => ['platform-ops'],
+                'responses' => [
+                    200 => self::jsonResponse('What to change', 'PlatformChecksResponse'),
+                ] + self::authErrors(),
+            ]),
             // WHIT-587: the update pre-flight. Read-only; nothing is applied.
             self::permissionRoute('GET', '/api/platform/version/preflight', 'settings:manage', [
                 'summary' => 'What updating to a core version would do: plugins it would quarantine, the deployment kind and the release notes (system tenant only)',
@@ -6119,6 +6127,26 @@ final class CoreApiSchemas
                 'nameLanguage' => self::str() + ['description' => 'The language of the original name.'],
                 'handle' => self::str(),
             ], []),
+            // A copy of everything in a workspace (WHIT-1367).
+            'WorkspaceExport' => self::object([
+                'id' => self::int(),
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'making', 'ready', 'failed', 'expired']],
+                'failure' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_space', 'error', 'stopped', null]],
+                'requested_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']],
+                'requested_at' => self::str(),
+                'finished_at' => self::str(true),
+                'expires_at' => self::str(true) + ['description' => 'The file goes then, 7 days after it was ready.'],
+                'downloaded_at' => self::str(true),
+                'byte_size' => self::int(true),
+                'record_count' => self::int(true),
+                'file_count' => self::int(true),
+                'missing_files' => self::int() + ['description' => 'Files that could not be read; the README in the copy names them.'],
+                'missing_plugins' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data is not in the copy.'],
+            ], ['id', 'status', 'failure', 'requested_by', 'requested_at', 'finished_at', 'expires_at', 'downloaded_at', 'byte_size', 'record_count', 'file_count', 'missing_files', 'missing_plugins']),
+            'WorkspaceExportStateResponse' => self::dataEnvelope(self::object([
+                'export' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceExport')], 'description' => 'The newest copy, or null.'],
+                'next_allowed_at' => self::str(true) + ['description' => 'One copy a day: when the next may be asked for, or null for now.'],
+            ], ['export', 'next_allowed_at'])),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -14073,6 +14101,18 @@ final class CoreApiSchemas
                 'printing' => self::bool(),
             ], ['state', 'ready', 'app_version', 'render_version', 'message', 'fix', 'switched_on', 'printing']),
 
+            // GET /api/platform/checks (WHIT-1760). `key` is stable, and
+            // `values` are what the words name.
+            'PlatformCheck' => self::object([
+                'key' => self::str(),
+                'problem' => self::str(),
+                'fix' => self::str(),
+                'values' => ['type' => 'object', 'additionalProperties' => ['type' => ['string', 'integer']]],
+            ], ['key', 'problem', 'fix', 'values']),
+            'PlatformChecksResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PlatformCheck']],
+            ], ['data']),
+
             // GET /api/platform/version/latest (WHIT-587). `check_failed` is a
             // 200 verdict, not an HTTP error — "could not tell" must never be
             // read as "up to date".
@@ -14596,6 +14636,18 @@ final class CoreApiSchemas
                     'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
                     'adjustments' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']], 'description' => 'What the guard rails changed: mode, role and change.'],
                 ], ['id', 'version', 'name', 'source', 'current', 'preview'])],
+                // WHIT-1739: the skins plugins ship.
+                'skins' => self::object([
+                    'current' => self::str() + ['description' => 'The skin chosen here. Empty for Whity\'s own look, or in a workspace for the installation\'s skin.'],
+                    'installation' => self::str() + ['description' => 'The installation\'s skin, empty for none.'],
+                    'items' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::str(),
+                        'version' => self::str(),
+                        'name' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'en, and ar when given.'],
+                        'description' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string']],
+                        'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
+                    ], ['id', 'version', 'name', 'preview'])],
+                ], ['current', 'installation', 'items']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),
@@ -14608,7 +14660,7 @@ final class CoreApiSchemas
                     'font' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'stack' => self::str(), 'heading_stack' => self::str()], ['id', 'name'])],
                 ], ['shape', 'density', 'font']),
                 'colour_overrides' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The workspace\'s colour overrides, light and dark, kept when the tweaks are saved.'],
-            ], ['current', 'themes'])),
+            ], ['current', 'themes', 'skins'])),
             // TH.16: the theme in use as a theme file.
             'ThemeExportResponse' => self::dataEnvelope(self::object([
                 'theme' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A theme file (schemas/theme/v1.json) with the main colour, colour overrides and tweaks folded in.'],
@@ -15947,6 +15999,51 @@ final class CoreApiSchemas
                     429 => self::errorResponse('Too many wrong codes'),
                     503 => self::errorResponse('Confirming it is you is not available'),
                 ] + $notYours + self::authErrors(),
+            ]),
+        );
+        // WHIT-1367: everything in a workspace, for its owners.
+        $mayNotExport = [409 => self::errorResponse('A copy is being made (`export_running`), or one was made in the last day (`export_too_soon`, with `next_allowed_at`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/export', [
+                'summary' => 'The newest copy of everything in a workspace I own',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The copy and when the next may be asked for', 'WorkspaceExportStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [
+                'summary' => 'Start "confirm it is you" before asking for a copy',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotExport + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/export', [
+                'summary' => 'Ask for a copy of everything in a workspace I own; the owners are told when it is ready',
+                'parameters' => [$workspaceId],
+                'request' => 'GatedApprovalRequest',
+                'responses' => [
+                    202 => self::jsonResponse('Asked for', 'WorkspaceExportStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this, or the identity check failed'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotExport + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file', [
+                'summary' => 'Download a copy: a ZIP, for 7 days. `Range: bytes=N-` picks up a download that stopped.',
+                'parameters' => [$workspaceId, ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the copy.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    200 => ['description' => 'The ZIP', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    206 => ['description' => 'The rest of the ZIP', 'content' => ['application/zip' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    403 => self::errorResponse('Only an owner can do this'),
+                    404 => self::errorResponse('No such workspace of yours, or the copy is gone (`export_gone`)'),
+                    503 => self::errorResponse('The file storage does not answer'),
+                ] + $paused + self::authErrors(),
             ]),
         );
         foreach (array_slice($ownershipRoutes, 0, 6) as $route) {

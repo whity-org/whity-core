@@ -320,6 +320,54 @@ final class QueueWorkCommand implements CliCommand
                 ),
                 false
             );
+            // WHIT-1367: makes the copies of workspaces their owners ask for, and
+            // removes them after a week. Internal: only the owner's own route asks.
+            $exportStorage = static function (): \Whity\Storage\StorageDriverInterface {
+                $parts = \Whity\app(\Whity\Core\Document\Issuing\WorkerDocumentParts::class);
+                if (!$parts instanceof \Whity\Core\Document\Issuing\WorkerDocumentParts) {
+                    throw new \RuntimeException('The file storage is not registered in this worker.');
+                }
+
+                return $parts->storage();
+            };
+            $exportNotifier = new \Whity\Core\Tenant\Export\WorkspaceExportNotifier(
+                $pdo,
+                new \Whity\Core\Notification\NotificationDispatcher(
+                    new \Whity\Core\Notification\NotificationRepository($pdo),
+                    \Whity\Core\Notification\CoreTransports::make($workerLogger, $workerSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo)),
+                    new \Whity\Core\Queue\QueueService($repo),
+                    null,
+                    $workerLogger,
+                    new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                ),
+                \Whity\Core\Http\FrontendUrls::fromEnv(),
+                $workerSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+            );
+            $registry->register(
+                \Whity\Core\Tenant\Export\WorkspaceExportJob::NAME,
+                new \Whity\Core\Tenant\Export\WorkspaceExportJob(
+                    $pdo,
+                    $exportStorage,
+                    // Those that are off for the workspace too: their data is still in it.
+                    static fn (int $tenantId): array => (new \Whity\Core\Tenant\Export\ExportPlugins($pdo))->of(
+                        $tenantId,
+                        $loaded->loader instanceof \Whity\Core\PluginLoader ? $loaded->loader->getPlugins() : [],
+                    ),
+                    $workerSender->language(...),
+                    $exportNotifier,
+                ),
+                false
+            );
+            $registry->register(
+                \Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME,
+                new \Whity\Core\Tenant\Export\WorkspaceExportsSweepJob(
+                    new \Whity\Core\Tenant\Export\WorkspaceExports($pdo),
+                    $exportStorage,
+                    $exportNotifier,
+                ),
+                false
+            );
             // S.7: ends the 30-day keep on uninstalled plugins. Internal: never API-submittable.
             $registry->register(
                 \Whity\Core\Queue\Jobs\PurgeRemovedPluginsJob::NAME,

@@ -5,6 +5,7 @@ import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { SystemState } from '@whity/ui/system-state';
 import { useTranslation } from '@whity/features/i18n';
+import { useSkinSystemState } from '@/components/skin/skin-system-state';
 import { latestErrorReference } from '@/lib/api/client';
 
 /**
@@ -16,6 +17,7 @@ import { latestErrorReference } from '@/lib/api/client';
  */
 export function SystemErrorState({ digest: givenDigest, onRetry }: { digest?: string; onRetry: () => void }) {
   const t = useTranslation('common');
+  const own = useSkinSystemState('alert');
   const [copied, setCopied] = useState(false);
   const digest = givenDigest ?? latestErrorReference() ?? undefined;
 
@@ -33,6 +35,7 @@ export function SystemErrorState({ digest: givenDigest, onRetry }: { digest?: st
     <SystemState
       icon="alert"
       moment="went-wrong"
+      {...own}
       code="500"
       title={t('system.error.title', 'Something went wrong on our side')}
       description={

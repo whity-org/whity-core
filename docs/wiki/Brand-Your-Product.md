@@ -74,6 +74,8 @@ Good to know:
 - **A font needs a licence.** Put an open font's licence text in `assets/`. For
   a commercial font say who holds the licence and that it covers web use. You
   are responsible for it, and the file is public.
+- **Keep words out of a picture behind the form.** In Arabic it is mirrored,
+  because the form changes side. Put the words in `signIn.headline`.
 - **Files** go directly in `assets/`: svg, png, webp, jpg and woff2.
 - **Menu entries** use Whity's ids, such as `contacts` or `document-library`. A
   screen of your plugin is `plugin-<feature id>`. An entry someone has no
@@ -197,7 +199,7 @@ skin as far as it uses the tokens.
 ## Who decides
 
 An administrator can choose another skin for the installation, or none, and a
-workspace can choose one for its own look. A name, logo or colour that a
+workspace can choose one for its own look. Both are in **Settings › Branding**. A name, logo or colour that a
 workspace set by hand wins over the skin. The menu and its place always come
 from the installation's skin.
 

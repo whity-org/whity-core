@@ -12,6 +12,7 @@ import { AreaError } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
+import { SetupChecks } from '@/components/admin/setup-checks';
 
 interface Totals {
   users: number;
@@ -48,6 +49,7 @@ export function PlatformCards() {
           {t('dashboard.platform.open', 'Open System')}
         </Link>
       </div>
+      <SetupChecks />
       {stats.error !== null ? (
         <AreaError
           message={stats.error}

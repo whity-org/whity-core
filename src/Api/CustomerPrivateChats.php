@@ -39,11 +39,14 @@ final class CustomerPrivateChats
      */
     public function answer(Request $request, array $claims, string $rest): Response
     {
-        $inner = new Request($request->getMethod(), self::OF_THE_SESSION . ($rest === '' ? '' : '/' . $rest), $request->getHeaders(), $request->getBody());
+        $path = self::OF_THE_SESSION . ($rest === '' ? '' : '/' . $rest);
+        $route = $this->router->match(new Request($request->getMethod(), $path));
+        // What the address asked for goes along, such as older messages. Routes match without it.
+        $query = parse_url($request->getPath(), PHP_URL_QUERY);
+        $inner = new Request($request->getMethod(), $path . (is_string($query) ? '?' . $query : ''), $request->getHeaders(), $request->getBody());
         $inner->user = (object) $claims;
         // Who calls goes along: an agent is refused behind this door too.
         $inner->setAttribute(Request::ATTR_ACTOR_KIND, $request->getAttribute(Request::ATTR_ACTOR_KIND));
-        $route = $this->router->match($inner);
         // Core's own and open to whoever is signed in, or not for this door.
         if ($route === null || $route['requiredRole'] !== null || $route['requiredPermission'] !== null || $route['namespacePrefix'] !== null) {
             return Response::error('Not found', 404);
