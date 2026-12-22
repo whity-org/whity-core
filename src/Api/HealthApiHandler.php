@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Throwable;
+use Whity\Core\Document\Render\PrintingStatus;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Database\ConnectionException;
@@ -31,6 +32,8 @@ use Whity\Database\Database;
  *  - `memory_usage_mb`  : the current worker's real memory usage, in megabytes.
  *  - `uptime_seconds`   : seconds since this worker process captured its boot timestamp.
  *  - `db_connected`     : whether a cheap connectivity ping to the database succeeded.
+ *  - `printing`         : `ok`, `down`, `off` or `unknown` ({@see PrintingStatus}). Watch for
+ *                         `down`: it does not affect `status` or the HTTP code.
  *
  * DISCLOSURE NOTE — `sdk_version` IS PUBLIC HERE, DELIBERATELY.
  * -----------------------------------------------------------
@@ -80,8 +83,9 @@ class HealthApiHandler
      * @param Database $db            Worker-scoped database wrapper used for the connectivity ping.
      * @param int|null $bootTimestamp Unix timestamp captured at worker boot; defaults to "now"
      *                                (so a freshly constructed handler reports ~0s uptime).
+     * @param PrintingStatus|null $printing Whether the app can print; null reports `off`.
      */
-    public function __construct(Database $db, ?int $bootTimestamp = null)
+    public function __construct(Database $db, ?int $bootTimestamp = null, private readonly ?PrintingStatus $printing = null)
     {
         $this->db = $db;
         $this->bootTimestamp = $bootTimestamp ?? time();
@@ -117,6 +121,10 @@ class HealthApiHandler
             'memory_usage_mb' => $this->memoryUsageMb(),
             'uptime_seconds' => $this->uptimeSeconds(),
             'db_connected' => $dbConnected,
+            // WHIT-1720: one word, already known. It never changes `status` or
+            // the HTTP code: an app that can't print is still serving, and this
+            // endpoint is also the container's own health check.
+            'printing' => $this->printing?->current() ?? PrintingStatus::OFF,
         ];
 
         $statusCode = $dbConnected ? 200 : 503;

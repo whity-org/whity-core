@@ -63,6 +63,22 @@ modules:
         # must never read as "nothing pending".
         - '"pending_migration_count":0'
 
+  # WHIT-1720: PRINTING. A renderer moved to a release the app refuses is up and
+  # healthy while every print fails, and /api/health stays 200 on purpose. Its
+  # `printing` field says so. Only `down` fails this probe: `off` is an app
+  # that doesn't print, `unknown` one that has not been asked lately.
+  whity_printing:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      valid_status_codes: [200]
+      valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
+      fail_if_not_ssl: false          # set true once staging/prod are HTTPS-only
+      preferred_ip_protocol: ip4
+      fail_if_body_matches_regexp:
+        - '"printing":"down"'
+
 # ── 2. Prometheus scrape jobs (prometheus.yml → scrape_configs) ─────────────
 # The relabel dance is the standard blackbox pattern: the target URL is carried
 # in __param_target, and the real scrape address is the blackbox_exporter. The
@@ -106,6 +122,25 @@ scrape_configs:
           env: staging
       - targets:
           - https://app.example.com/api/build         # <- your production URL
+        labels:
+          env: production
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115           # <- your blackbox_exporter addr
+
+  # WHIT-1720: the printing job, separate for the same reason.
+  - job_name: whity-printing
+    metrics_path: /probe
+    params:
+      module: [whity_printing]
+    scrape_interval: 60s
+    static_configs:
+      - targets:
+          - https://app.example.com/api/health        # <- your production URL
         labels:
           env: production
     relabel_configs:

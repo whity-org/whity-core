@@ -6,6 +6,7 @@ namespace Whity\Cli\Commands;
 
 use PDO;
 use Throwable;
+use Whity\Core\Document\Render\RenderServiceClient;
 use Whity\Core\Health\HealthProbe;
 use Whity\Core\Health\HealthProbeRegistry;
 use Whity\Core\Health\HealthSampleRepository;
@@ -234,11 +235,10 @@ final class HealthWatchCommand implements CliCommand
         $recorded = 0;
 
         try {
-            $renderUrl = getenv('WHITY_RENDER_URL') ?: null;
             $probe = new HealthProbe(
                 $pdo,
                 $samples,
-                is_string($renderUrl) ? $renderUrl : null,
+                self::renderService(),
                 $this->probeRegistry()
             );
             $probe->runAll();
@@ -270,6 +270,19 @@ final class HealthWatchCommand implements CliCommand
         $this->noteSuccessfulPass($recorded);
 
         return true;
+    }
+
+    /**
+     * The client the print paths use, from the settings they use, so this
+     * process and a print cannot disagree about the renderer (WHIT-1720).
+     * WHITY_RENDER_URL is the older name for the same address, still read for a
+     * compose file that sets only that. Null when neither is set.
+     */
+    private static function renderService(): ?RenderServiceClient
+    {
+        $url = getenv('RENDER_SERVICE_URL') ?: getenv('WHITY_RENDER_URL') ?: '';
+
+        return $url === '' ? null : new RenderServiceClient($url, (string) getenv('RENDER_SHARED_SECRET'));
     }
 
     /**

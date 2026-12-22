@@ -2636,7 +2636,17 @@ $router->register('PUT', '/api/plugins/{plugin:[A-Za-z][A-Za-z0-9_]*}/workspace-
 // answer without a JWT or tenant context. The handler is kept dependency-light
 // (only the DB wrapper) so health stays meaningful when other subsystems are down.
 // $bootTimestamp drives the reported worker uptime.
-$healthHandler = new HealthApiHandler($db, $bootTimestamp);
+// Whether the app can print (WHIT-1720) is read from the last answer and asked
+// again after the response, so the renderer can never slow this endpoint. The
+// file is named after what the answer depends on: another renderer, secret or
+// release starts afresh.
+$healthRenderUrl = (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130');
+$healthRenderSecret = (string) ($_ENV['RENDER_SHARED_SECRET'] ?? '');
+$healthHandler = new HealthApiHandler($db, $bootTimestamp, new \Whity\Core\Document\Render\PrintingStatus(
+    new \Whity\Core\Document\Render\RenderServiceClient($healthRenderUrl, $healthRenderSecret),
+    static fn (): bool => ($settingsService->effective(\Whity\Core\Settings\SettingsService::SYSTEM_TENANT_ID)[\Whity\Core\Settings\SettingsRegistry::DOCUMENTS_RENDER_ENABLED] ?? 'true') === 'true',
+    sys_get_temp_dir() . '/whity-printing-' . substr(hash('sha256', $healthRenderUrl . "\0" . $healthRenderSecret . "\0" . \Whity\Core\CoreVersion::VERSION), 0, 16) . '.json',
+));
 $router->registerUnversioned('GET', '/api/health', [$healthHandler, 'handle']);
 
 // Build identity (#1049). The backend's equivalent of the web tier's
