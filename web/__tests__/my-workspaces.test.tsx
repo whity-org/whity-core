@@ -15,9 +15,11 @@ jest.mock('next/navigation', () => ({
 
 const switchTenant = jest.fn();
 const sessionChanged = jest.fn();
+const refreshAuth = jest.fn();
+const logout = jest.fn();
 let memberships: { tenant_id: number; role: string; is_owner?: boolean; kind?: string }[] = [];
 jest.mock('@/lib/auth-context', () => ({
-  useAuth: () => ({ user: { id: 1, tenant_id: 7 }, memberships, switchTenant, sessionChanged }),
+  useAuth: () => ({ user: { id: 1, tenant_id: 7 }, memberships, switchTenant, sessionChanged, refreshAuth, logout }),
 }));
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ refresh: async () => undefined }) }));
 jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard' }));
@@ -107,6 +109,8 @@ beforeEach(() => {
   canCreate = false;
   switchTenant.mockResolvedValue(undefined);
   sessionChanged.mockResolvedValue(undefined);
+  refreshAuth.mockResolvedValue(undefined);
+  logout.mockResolvedValue(undefined);
   serve({});
 });
 
@@ -125,8 +129,8 @@ describe('the list', () => {
     const customer = screen.getByTestId('my-workspace-9');
     expect(within(customer).getByText('Customer')).toBeInTheDocument();
     expect(within(customer).queryByText(/Staff/)).toBeNull();
-    // Deleting and leaving come later: nothing here promises them.
-    expect(screen.queryByText(/delete|leave/i)).toBeNull();
+    // Deleting comes later: nothing here promises it.
+    expect(screen.queryByText(/delete/i)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Create workspace' })).toBeNull();
   });
 
@@ -205,6 +209,74 @@ describe('one workspace', () => {
     render(<MyWorkspacePage />);
     expect(await screen.findByTestId('my-workspace-missing')).toBeInTheDocument();
     expect(mockGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaving', () => {
+  const held = { is_owner: false, blocked: null, conversations: 0, bookings: 0, agents: 0 };
+  const leavePath = '/api/v1/me/workspaces/{workspaceId}/leave';
+
+  function holding(preview: unknown, one: unknown = orbit) {
+    routeId = '8';
+    serve({}, one);
+    const rest = mockGet.getMockImplementation()!;
+    mockGet.mockImplementation((path: string) => (path === leavePath ? Promise.resolve(ok(preview)) : rest(path)));
+  }
+
+  it('says what is still held, then leaves and goes back to the list', async () => {
+    holding({ ...held, conversations: 3, bookings: 5 });
+    mockPost.mockResolvedValue(ok({ moved_to: null, signed_out: false, welcome: false }));
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+
+    const dialog = await screen.findByTestId('leave-workspace');
+    expect(within(dialog).getByText(/Conversations assigned to you: 3/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Your upcoming bookings: 5. None is cancelled/)).toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Leave Orbit' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/workspaces'));
+    expect(mockPost).toHaveBeenCalledWith(leavePath, { params: { path: { workspaceId: 8 } }, body: {} });
+    expect(sessionChanged).toHaveBeenCalledWith({ here: false });
+  });
+
+  it('follows the session to the next workspace after leaving the one in use', async () => {
+    holding(held);
+    mockPost.mockResolvedValue(ok({ moved_to: 12, signed_out: false, welcome: false }));
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave Orbit' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+    expect(refreshAuth).toHaveBeenCalled();
+    expect(sessionChanged).not.toHaveBeenCalled();
+  });
+
+  it('tells the last owner why they stay, and offers no way to leave', async () => {
+    holding({ ...held, is_owner: true, blocked: 'last_owner' });
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    const dialog = await screen.findByTestId('leave-workspace');
+    expect(within(dialog).getByText('You’re the only owner. Hand the workspace over first, then you can leave.')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Leave Orbit' })).toBeNull();
+  });
+
+  it('asks a co-owner to confirm it is them first', async () => {
+    holding({ ...held, is_owner: true });
+    mockPost.mockResolvedValue({ data: { data: { method: 'totp', email_hint: null } }, response: { ok: true, status: 200 } });
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave Orbit' }));
+    expect(await screen.findByText('Confirm it’s you')).toBeInTheDocument();
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost).toHaveBeenCalledWith(`${leavePath}/identity-check`, { params: { path: { workspaceId: 8 } } });
+  });
+
+  it('is in the row’s menu on the list', async () => {
+    holding(held);
+    serve({ workspaces: [orbit] });
+    render(<MyWorkspacesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Orbit' }));
+    expect(await screen.findByRole('menuitem', { name: 'Leave' })).toBeInTheDocument();
   });
 });
 

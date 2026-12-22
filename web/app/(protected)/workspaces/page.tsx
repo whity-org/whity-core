@@ -15,11 +15,14 @@ import { useFetch } from '@/hooks/useFetch';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
 import { fetchMyWorkspaces, MY_WORKSPACES_HREF, type MyWorkspace, type MyWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { useLeaveWorkspace } from '@/components/workspaces/leave-workspace';
 import { WaitingForYou } from '@/components/workspaces/waiting-for-you';
 import { Handle, MyRole, useOpenWorkspace, usePlanText, useWorkspaceName } from '@/components/workspaces/workspace-words';
 import { AreaError, EmptyFirstTime } from '@whity/ui/page-states';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
+import { Icon } from '@whity/ui/icon';
 import { Skeleton } from '@whity/ui/skeleton';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useTranslation } from '@whity/features/i18n';
@@ -28,6 +31,7 @@ export default function MyWorkspacesPage() {
   const t = useTranslation('common');
   const canCreate = useCanOfferWorkspaceCreate();
   const { data, error, refetch, refetchSilent } = useFetch<MyWorkspaces>(fetchMyWorkspaces, []);
+  const { ask: askToLeave, dialogs: leaveDialogs } = useLeaveWorkspace(() => void refetchSilent());
 
   const workspaces = data?.workspaces ?? [];
   const groups = [
@@ -86,18 +90,19 @@ export default function MyWorkspacesPage() {
               </h2>
               <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
                 {group.rows.map((workspace) => (
-                  <WorkspaceRow key={workspace.id} workspace={workspace} />
+                  <WorkspaceRow key={workspace.id} workspace={workspace} onLeave={() => void askToLeave(workspace)} />
                 ))}
               </ul>
             </section>
           ))}
         </>
       )}
+      {leaveDialogs}
     </div>
   );
 }
 
-function WorkspaceRow({ workspace }: { workspace: MyWorkspace }) {
+function WorkspaceRow({ workspace, onLeave }: { workspace: MyWorkspace; onLeave: () => void }) {
   const t = useTranslation('common');
   const { user } = useAuth();
   const nameOf = useWorkspaceName();
@@ -149,6 +154,21 @@ function WorkspaceRow({ workspace }: { workspace: MyWorkspace }) {
       >
         {t('myWorkspaces.open', 'Open')}
       </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="relative"
+            aria-label={t('myWorkspaces.more', 'More for {workspace}', { workspace: name })}
+          >
+            <Icon name="more" size={16} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={onLeave}>{t('myWorkspaces.leave', 'Leave')}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 }
