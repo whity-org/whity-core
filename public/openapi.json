@@ -220948,6 +220948,10 @@
                         },
                         "description": "The open lists that join the two"
                     },
+                    "files": {
+                        "type": "boolean",
+                        "description": "Whether they may send files here"
+                    },
                     "staff": {
                         "type": "object",
                         "nullable": true,
@@ -221001,6 +221005,7 @@
                     "unread",
                     "last_message_at",
                     "lists",
+                    "files",
                     "staff"
                 ]
             },

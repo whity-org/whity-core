@@ -415,6 +415,9 @@ final class PrivateGroupsRealEngineTest extends TestCase
             self::assertSame(404, $ask($not, self::ADAM)->getStatusCode(), $not);
         }
         self::assertSame(404, $ask("{$id}/messages", self::LINA, 'DELETE')->getStatusCode());
+        $agent = new Request('GET', '/api/v1/customer-area/learnco/private-chats');
+        $agent->setAttribute(Request::ATTR_ACTOR_KIND, Request::ACTOR_AGENT);
+        self::assertSame(403, $door->answer($agent, ['profile_id' => self::LINA, 'type' => 'access'], "{$id}/messages")->getStatusCode());
 
         self::assertSame([1, 1, null, null], array_map(fn (int $who): ?int => $door->waiting(self::LEARNCO, $who), [self::LINA, self::NOUR, self::OMAR, self::ADAM]));
         self::assertSame([true, true, false, false], array_map(static fn (int $who): bool => $home->inMenu($who, self::LEARNCO), [self::LINA, self::HALA, self::CARLA, self::OMAR]));

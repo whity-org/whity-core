@@ -1270,7 +1270,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
     $items[] = [
         'id' => 'private-chats',
         'label' => 'Chat',
-        'href' => '/chat/mine',
+        'href' => '/private-chats',
         'icon' => 'comment',
         'group' => 'overview',
         'order' => 6,

@@ -216,6 +216,14 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 - **Group settings** are one page: who writes, the private people, who manages, the end date.
 - **Arabic:** the word for each side comes from the plugin's translations. Whity is masculine, and an agent is مساعد.
 
+*(22 December 2026, as built in step 6)*
+
+- **The two sides have neutral words for now:** "Private chats", "People you can write to" and "Not your team". The SDK gives a plugin no way to name them yet; that is a small addition for a later minor.
+- **A customer's calls go through the area's own address,** `/customer-area/{handle}/private-chats/…`, because their session can be in another workspace. It answers what `/me/private-chats/…` answers, for the people of that workspace only, and reaches no other route.
+- **A member with a private role** has "Chat" in the main menu, at `/private-chats`. It is there only while they are on a list or have a chat.
+- **Live updates:** a change is told to everybody in the chat, with the chat's number and nothing else. The staff's screens and a member's hear it; a customer area has no line of its own yet, so an open chat there asks every 10 seconds and the list every 30, while the page is on screen.
+- **The reports screen and the workspace's settings page** are the second half of step 6.
+
 ## 13. Questions for the owner (all accepted as recommended, 22 December 2026)
 
 1. **Do private people see each other's names?** Recommended: no list of names. When everyone writes, those who write show their name.
@@ -232,7 +240,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 3 Groups (WHIT-1742) | `private_chats`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
 | 4 One to one (WHIT-1743) | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
 | 5 Safety (WHIT-1744) | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
-| 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
+| 6 Screens (WHIT-1745) | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
 | Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |

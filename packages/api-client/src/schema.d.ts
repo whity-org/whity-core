@@ -39198,6 +39198,8 @@ export interface components {
             last_message_at: string;
             /** @description The open lists that join the two */
             lists: components["schemas"]["PrivateChatName"][];
+            /** @description Whether they may send files here */
+            files: boolean;
             /** @description For a private person: what the member of staff says about answering */
             staff: {
                 takes_messages?: boolean;

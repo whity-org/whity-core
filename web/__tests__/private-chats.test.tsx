@@ -1,0 +1,198 @@
+/**
+ * Private chats (WHIT-1745, design section 51).
+ *
+ * What would go wrong unnoticed: a customer's calls going to the session's
+ * workspace instead of the handle's, a message box where nobody may write, the
+ * words of a failed message lost, staff who can't tell a private chat from a
+ * team chat, a private chat section shown to people it has nothing to do with,
+ * and Reply privately that forgets what it answers.
+ */
+
+import React from 'react';
+import userEvent from '@testing-library/user-event';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+
+const mockApiFetch = jest.fn();
+jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args), api: { GET: jest.fn(() => new Promise(() => undefined)) } }));
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7, profile_id: 7 } }) }));
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
+jest.mock('@whity/features/i18n', () => {
+  const t = (_key: string, fallback: string, values?: Record<string, string | number>) => Object.entries(values ?? {}).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), fallback);
+  return { useTranslation: () => t, useLanguageDirection: () => 'ltr', useLanguageCode: () => 'en' };
+});
+jest.mock('@whity/features/datetime', () => {
+  const show = (v: string | null) => v;
+  const dates = { dateTime: show, time: show, date: (v: string | null) => v?.slice(0, 10) ?? null };
+  return { useDateDisplay: () => dates };
+});
+
+import { areaBase, privateChatApi, SESSION_BASE } from '@/components/private-chats/private-chat-api';
+import { PrivateChatsHome } from '@/components/private-chats/private-chats-home';
+import { PrivateStaffSection } from '@/components/private-chats/staff-section';
+import { usePrivateChats } from '@/components/private-chats/use-private-chats';
+import { withNewest } from '@/components/private-chats/private-thread';
+import { daysLine } from '@/components/private-chats/words';
+
+const AREA = areaBase('learnco');
+const group = { id: 4, type: 'group', name: { en: 'Class 4B', ar: 'الصف 4ب' }, my_role: 'person', can_write: false, why_not: 'managers_only', unread: 1, last_message_at: '2026-12-22T09:00:00Z' };
+const groupDetail = {
+  ...group,
+  managers: [{ profile_id: 10, name: 'Carla Coach' }],
+  people_count: 12,
+  settings: { everyone_writes: false, reply_privately: true, show_names: false, files: true },
+  paused_until: null,
+  ends_on: null,
+  stopped_until: null,
+};
+const direct = { id: 9, type: 'direct', with: { profile_id: 10, name: 'Carla Coach' }, my_role: 'person', can_write: true, why_not: null, closed_as: null, unread: 0, last_message_at: '2026-12-22T08:00:00Z' };
+const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } } };
+const line = (over: Record<string, unknown>) => ({ id: 70, body: 'Bring your books', author: { profile_id: 10, name: 'Carla Coach', role: 'manager' }, mine: false, can_delete: false, files: [], edited_at: null, removed: null, created_at: '2026-12-22T09:00:00Z', ...over });
+
+type Answer = { status?: number; data?: unknown; error?: string };
+let answers: Record<string, Answer | ((init: RequestInit) => Answer)>;
+
+function serve(base: string) {
+  mockApiFetch.mockImplementation((url: string, init: RequestInit = {}) => {
+    const key = `${init.method ?? 'GET'} ${url.startsWith(base) ? url.slice(base.length) : `ELSEWHERE ${url}`}`;
+    const found = answers[key] ?? {};
+    const { status = 200, ...body } = typeof found === 'function' ? found(init) : found;
+    return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
+  });
+}
+
+const asked = (key: string) => mockApiFetch.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${url}` === key);
+
+beforeEach(() => {
+  mockApiFetch.mockReset();
+  answers = {
+    'GET ': { data: { on: true, groups: [group], lists: [] } },
+    'GET /direct': { data: [] },
+    'GET /contacts': { data: { staff: [], lists: [] } },
+    'GET /reports': { data: [] },
+    'GET /4': { data: groupDetail },
+    'GET /4/messages': { data: [line({})] },
+    'GET /direct/9': { data: directDetail },
+    'GET /direct/9/messages': { data: [] },
+  };
+});
+
+function Home({ base = AREA, start = null as number | null }) {
+  const [selected, setSelected] = React.useState(start);
+  return <PrivateChatsHome base={base} selected={selected} onSelect={setSelected} />;
+}
+
+test('a customer reads and answers in the workspace of the address', async () => {
+  serve(AREA);
+  answers['POST /direct'] = { data: directDetail };
+  answers['POST /direct/9/messages'] = { status: 201, data: line({ id: 80, body: 'Which books?', mine: true }) };
+  render(<Home />);
+
+  await userEvent.click(await screen.findByText('Class 4B'));
+  await screen.findByText('Bring your books');
+  // Only managers write here: words instead of a box.
+  expect(screen.getByTestId('private-why-not')).toHaveTextContent('choose Reply privately');
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  await waitFor(() => expect(asked(`POST ${AREA}/4/read`)).toHaveLength(1));
+
+  answers['GET /direct'] = { data: [direct] };
+  await userEvent.click(screen.getByRole('button', { name: 'Actions for this message' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Reply privately' }));
+
+  const box = await screen.findByRole('textbox', { name: 'Message' });
+  expect(screen.getByText('Answering privately')).toBeInTheDocument();
+  expect(screen.getByText('Usually answers Sunday to Thursday, ⁦09:00⁩ to ⁦15:00⁩')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add a photo or file' })).not.toBeInTheDocument();
+  await userEvent.type(box, 'Which books?{Enter}');
+
+  await waitFor(() => expect(asked(`POST ${AREA}/direct/9/messages`)).toHaveLength(1));
+  expect(JSON.parse(asked(`POST ${AREA}/direct/9/messages`)[0][1].body)).toMatchObject({ body: 'Which books?', quote_message_id: 70 });
+  await waitFor(() => expect(box).toHaveValue(''));
+  expect(mockApiFetch.mock.calls.every(([url]) => String(url).startsWith(AREA))).toBe(true);
+});
+
+test('a message that failed keeps its words, and trying again sends the same one', async () => {
+  serve(AREA);
+  answers['GET '] = { data: { on: true, groups: [], lists: [] } };
+  answers['GET /direct'] = { data: [direct] };
+  answers['POST /direct/9/messages'] = { status: 429, error: 'That is a lot of messages at once. Please wait a few minutes.' };
+  render(<Home start={9} />);
+
+  const box = await screen.findByRole('textbox', { name: 'Message' });
+  await userEvent.type(box, 'Hello');
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Please wait a few minutes');
+  expect(box).toHaveValue('Hello');
+
+  answers['POST /direct/9/messages'] = { status: 201, data: line({ id: 81, body: 'Hello', mine: true }) };
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(box).toHaveValue(''));
+  const [first, second] = asked(`POST ${AREA}/direct/9/messages`).map(([, init]) => JSON.parse(init.body).client_id);
+  expect(second).toBe(first);
+});
+
+test('a report asks for a reason and says who sees it', async () => {
+  serve(AREA);
+  answers['POST /4/messages/70/report'] = { status: 201, data: { id: 1 } };
+  render(<Home start={4} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Actions for this message' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Report' }));
+
+  const dialog = await screen.findByRole('dialog');
+  expect(dialog).toHaveTextContent('Carla Coach isn’t told');
+  expect(within(dialog).getByRole('button', { name: 'Send report' })).toBeDisabled();
+  await userEvent.click(within(dialog).getByRole('radio', { name: 'A threat' }));
+  answers['GET /reports'] = { data: [{ message_id: 70, chat_id: 4, handled: false }] };
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Send report' }));
+  expect(await screen.findByText('Your report was sent')).toBeInTheDocument();
+  expect(JSON.parse(asked(`POST ${AREA}/4/messages/70/report`)[0][1].body)).toEqual({ reason: 'threat' });
+  expect(await screen.findByText('You reported this')).toBeInTheDocument();
+});
+
+test('somebody who doesn’t take messages now can’t be opened', async () => {
+  serve(AREA);
+  answers['GET /contacts'] = { data: { staff: [{ profile_id: 11, name: 'Omar Coach', lists: [], takes_messages: false, note: 'Ask me on Mondays', usual: null }], lists: [] } };
+  render(<Home />);
+  const row = await screen.findByTestId('private-staff-row');
+  expect(row).toBeDisabled();
+  expect(row).toHaveTextContent('Doesn’t take private messages now');
+  expect(row).toHaveTextContent('Ask me on Mondays');
+});
+
+function Section({ onOpen = () => undefined }: { onOpen?: (id: number) => void }) {
+  const api = React.useMemo(() => privateChatApi(SESSION_BASE), []);
+  return <PrivateStaffSection api={api} chats={usePrivateChats(api)} selected={null} onOpen={onOpen} />;
+}
+
+test('staff see a section of its own with every row marked, and nothing at all when it isn’t for them', async () => {
+  serve(SESSION_BASE);
+  answers['GET '] = { data: { on: true, groups: [{ ...group, my_role: 'manager', can_write: true, why_not: null }], lists: [{ type: 'acme:class', id: '43', name: { en: 'Class 5A', ar: null } }] } };
+  answers['POST '] = { status: 201, data: { id: 12 } };
+  const opened = jest.fn();
+  const { unmount } = render(<Section onOpen={opened} />);
+  expect(within(await screen.findByTestId('private-chat-row')).getByText('Private')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'New private chat' }));
+  await userEvent.click(await screen.findByRole('button', { name: /Class 5A/ }));
+  await waitFor(() => expect(opened).toHaveBeenCalledWith(12));
+  expect(JSON.parse(asked(`POST ${SESSION_BASE}`)[0][1].body)).toEqual({ type: 'acme:class', id: '43' });
+  unmount();
+
+  answers['GET '] = { data: { on: false, groups: [], lists: [] } };
+  mockApiFetch.mockClear();
+  render(<Section />);
+  await act(async () => undefined);
+  expect(screen.queryByTestId('private-section')).not.toBeInTheDocument();
+  expect(asked(`GET ${SESSION_BASE}/direct`)).toHaveLength(0);
+});
+
+test('the newest page replaces what it covers and keeps the older messages', () => {
+  const m = (id: number, body: string) => line({ id, body }) as never;
+  const merged = withNewest([m(1, 'old'), m(5, 'typo'), m(6, 'gone')], [m(5, 'fixed'), m(7, 'new')]) as unknown as { id: number; body: string }[];
+  expect(merged.map((x) => [x.id, x.body])).toEqual([[1, 'old'], [5, 'fixed'], [7, 'new']]);
+});
+
+test('days that follow each other read as a range, over the week’s end too', () => {
+  const to = (a: string, b: string) => `${a} to ${b}`;
+  expect(daysLine([4, 3, 2, 1, 0], 'en', to)).toBe('Sunday to Thursday');
+  expect(daysLine([5, 6, 0], 'en', to)).toBe('Friday to Sunday');
+  expect(daysLine([1, 3], 'en', to)).toBe('Monday and Wednesday');
+});

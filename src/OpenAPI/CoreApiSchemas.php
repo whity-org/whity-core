@@ -8986,8 +8986,9 @@ final class CoreApiSchemas
             'PrivateDirect' => self::object(self::privateDirect(), array_keys(self::privateDirect())),
             'PrivateDirectDetail' => self::object(self::privateDirect() + [
                 'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName'), 'description' => 'The open lists that join the two'],
+                'files' => ['type' => 'boolean', 'description' => 'Whether they may send files here'],
                 'staff' => ['type' => 'object', 'nullable' => true, 'description' => 'For a private person: what the member of staff says about answering', 'properties' => self::privateStaffState()],
-            ], [...array_keys(self::privateDirect()), 'lists', 'staff']),
+            ], [...array_keys(self::privateDirect()), 'lists', 'files', 'staff']),
             'PrivateDirectMessage' => self::object([
                 'id' => self::int(),
                 'body' => self::str(),

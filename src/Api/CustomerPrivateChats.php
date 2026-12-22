@@ -41,6 +41,8 @@ final class CustomerPrivateChats
     {
         $inner = new Request($request->getMethod(), self::OF_THE_SESSION . ($rest === '' ? '' : '/' . $rest), $request->getHeaders(), $request->getBody());
         $inner->user = (object) $claims;
+        // Who calls goes along: an agent is refused behind this door too.
+        $inner->setAttribute(Request::ATTR_ACTOR_KIND, $request->getAttribute(Request::ATTR_ACTOR_KIND));
         $route = $this->router->match($inner);
         // Core's own and open to whoever is signed in, or not for this door.
         if ($route === null || $route['requiredRole'] !== null || $route['requiredPermission'] !== null || $route['namespacePrefix'] !== null) {

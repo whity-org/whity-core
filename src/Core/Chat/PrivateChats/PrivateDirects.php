@@ -146,8 +146,10 @@ final class PrivateDirects
     {
         $row = $this->reach($tenantId, $me, $id);
         $other = (int) $row['other'];
-        $out = $this->summary($tenantId, $me, $row) + [
+        $out = $this->summary($tenantId, $me, $row);
+        $out += [
             'lists' => array_map(static fn (array $l): array => ['en' => $l['name_en'], 'ar' => $l['name_ar']], $this->rule->shared($tenantId, $me, $other)),
+            'files' => $out['my_role'] === self::STAFF || $this->settings->get($tenantId)['may_send_files'],
             'staff' => null,
         ];
         if ($out['my_role'] === PrivateChatRule::PERSON && $this->rule->isStaff($tenantId, $other)) {

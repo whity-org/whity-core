@@ -37,6 +37,7 @@
     "approvals": "/admin/approvals",
     "my-messages": "/messages",
     "chat": "/chat",
+    "private-chats": "/private-chats",
     "document-library": "/admin/document-library",
     "document-sources": "/admin/document-sources",
     "saved-blocks": "/admin/document-sources/saved-blocks",
