@@ -2,7 +2,7 @@
 # without the workspace being part of the key. See WorkspaceLinksTest.
 
 # A row of another workspace can be on the left; what happens is in
-# WorkspacePurge::LINKS_FROM_OTHERS.
+# WorkspacePurge::linksFromOthers().
 platform_applications.form_submission_id -> form_submissions SET NULL
 platform_applications.platform_id -> platforms CASCADE
 platform_subscriptions.platform_id -> platforms CASCADE
@@ -265,6 +265,9 @@ plugin_core_grants.role_id -> roles CASCADE
 plugin_document_links.document_id -> documents CASCADE
 promo_redemptions.contact_id -> contacts SET NULL
 promo_redemptions.rule_id -> promo_rules CASCADE
+private_chat_people.conversation_id -> conversations CASCADE
+private_chats.chat_list_id -> chat_lists CASCADE
+private_chats.conversation_id -> conversations CASCADE
 prop_credit_uses.item_id -> prop_proposal_items CASCADE
 prop_groups.catalog_id -> prop_catalogs CASCADE
 prop_hour_suggestions.from_version_id -> prop_option_versions CASCADE

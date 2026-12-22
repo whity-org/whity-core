@@ -51,6 +51,8 @@ final class Cors
         if ($origin !== null && $origin !== '' && in_array($origin, $allowlist, true)) {
             $headers['Access-Control-Allow-Origin'] = $origin;
             $headers['Access-Control-Allow-Credentials'] = 'true';
+            // A page on another origin reads only the answer headers named here.
+            $headers['Access-Control-Expose-Headers'] = CredentialRefusal::HEADER;
             // Caches must vary on Origin since the response differs per origin.
             $headers['Vary'] = 'Origin';
         }

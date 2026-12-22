@@ -127,6 +127,46 @@ final class WorkspaceDataTest extends TestCase
         }
     }
 
+    /**
+     * An export takes along what is said with customers and in public channels.
+     * Every other conversation stays, one of a kind nobody has decided on too,
+     * and is counted.
+     */
+    public function testAnExportTakesOnlyCustomersConversationsAndPublicChannels(): void
+    {
+        $pdo = self::$pdo;
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (901, 'Learnco', 'learnco')");
+            $kinds = ['customer' => 'customer', 'channel' => 'team', 'closed channel' => 'team', 'team group' => 'team', 'team without chat' => 'team', 'private group' => 'private', 'one to one' => 'private', 'new kind' => 'later'];
+            $ids = [];
+            foreach (array_keys($kinds) as $i => $name) {
+                $id = $ids[$name] = 9001 + $i;
+                $pdo->exec("INSERT INTO conversations (id, tenant_id, channel, subject, status, contact_address, kind) VALUES ({$id}, 901, 'x', '{$name}', 'open', 'x', '{$kinds[$name]}')");
+                $pdo->exec("INSERT INTO messages (id, tenant_id, conversation_id, kind, body_text, status) VALUES ({$id}, 901, {$id}, 'note', '{$name}', 'noted')");
+                $pdo->exec("INSERT INTO stored_files (id, tenant_id, kind, storage_key, content_type, byte_size, filename) VALUES ({$id}, 901, 'image', 'k{$id}', 'image/png', 1, '{$name}')");
+                $pdo->exec("INSERT INTO chat_attachments (id, tenant_id, conversation_id, message_id, kind, stored_file_id) VALUES ({$id}, 901, {$id}, {$id}, 'image', {$id})");
+                $pdo->exec("INSERT INTO chat_message_reactions (tenant_id, message_id, profile_id, emoji) VALUES (901, {$id}, 1, 'x')");
+            }
+            foreach (['channel' => ['channel', 'public'], 'closed channel' => ['channel', 'private'], 'team group' => ['group', 'private']] as $name => [$type, $visibility]) {
+                $pdo->exec("INSERT INTO chats (conversation_id, tenant_id, type, visibility) VALUES ({$ids[$name]}, 901, '{$type}', '{$visibility}')");
+            }
+            $leaves = [$ids['customer'], $ids['channel']];
+            foreach (['conversations' => 'id', 'messages' => 'id', 'chat_attachments' => 'id', 'stored_files' => 'id', 'chat_message_reactions' => 'message_id'] as $table => $id) {
+                $private = WorkspaceData::privateRowSql($table);
+                $rows = $pdo->query("SELECT t.{$id} FROM {$table} t WHERE t.tenant_id = 901 AND NOT ({$private}) ORDER BY 1");
+                self::assertNotFalse($rows);
+                self::assertSame($leaves, array_map(intval(...), $rows->fetchAll(PDO::FETCH_COLUMN)), $table);
+                $left = $pdo->query("SELECT COUNT(*) FROM {$table} t WHERE t.tenant_id = 901 AND {$private}");
+                self::assertNotFalse($left);
+                self::assertSame(count($ids) - count($leaves), (int) $left->fetchColumn(), "{$table}: what stays is counted");
+            }
+        } finally {
+            $pdo->rollBack();
+        }
+        self::assertSame([], array_values(array_filter(WorkspaceExportColumns::tables(), static fn (string $table): bool => str_starts_with($table, 'private_chat'))));
+    }
+
     /** @return list<string> */
     private function tables(): array
     {
