@@ -26,6 +26,50 @@ final class ErrorScrubberTest extends TestCase
         $this->scrubber = new ErrorScrubber();
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function whatPeopleWrote(): iterable
+    {
+        yield 'a duplicate row' => ["SQLSTATE[23505]: duplicate key value violates unique constraint \"people_name\"\nDETAIL:  Key (name)=(Lina (Sunrise)) already exists.", 'Lina'];
+        yield 'a whole row' => ["null value in column \"note\"\nDETAIL:  Failing row contains (7, my private answer, null).", 'private answer'];
+        yield 'an answer of the wrong kind' => ['invalid input syntax for type integer: "seventeen"', 'seventeen'];
+        yield 'a bound value' => ["CONTEXT:  unnamed portal parameter $1 = 'Lina'", 'Lina'];
+        yield 'a quoted sentence' => ['Could not send "see you at noon"', 'noon'];
+        yield 'a quoted word in Arabic' => ['Unknown answer "نعم"', 'نعم'];
+        yield 'an IPv4 address' => ['refused from 203.0.113.7', '203.0.113.7'];
+        yield 'an IPv6 address' => ['refused from 2001:db8::7', 'db8'];
+        yield 'a phone number' => ['no route to +1 555 010 0199', '0199'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('whatPeopleWrote')]
+    public function testWhatPeopleWroteIsNotStored(string $message, string $private): void
+    {
+        self::assertStringNotContainsString($private, $this->scrubber->message($message));
+    }
+
+    public function testWhatADeveloperNeedsStays(): void
+    {
+        $message = "Undefined array key \"user_id\" in Whity\\Core\\Abe::call at 12:30:45, constraint 'people_name', version 1.2.3";
+
+        self::assertSame($message, $this->scrubber->message($message));
+    }
+
+    public function testATraceHasTheCallsAndNotWhatTheyWereGiven(): void
+    {
+        $fail = static function (string $answer): \Throwable {
+            return new \RuntimeException('no');
+        };
+        $trace = $this->scrubber->trace($fail('my private answer'));
+
+        self::assertStringNotContainsString('private', $trace);
+        self::assertStringContainsString(__FUNCTION__, $trace);
+    }
+
+    public function testTextADatabaseWouldRefuseIsMadeStorable(): void
+    {
+        self::assertSame('class@anonymous/a.php', $this->scrubber->text("class@anonymous\0/a.php"));
+        self::assertTrue(mb_check_encoding($this->scrubber->text("bad \xC3\x28"), 'UTF-8'));
+    }
+
     public function testRedactsCredentialsEmbeddedInADsn(): void
     {
         $out = $this->scrubber->text('failed connecting to https://abc123key@errors.example.com/42');

@@ -197,6 +197,8 @@ final class TenantOwnedTables
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
         'device_events' => '442_create_device_events.php',
+        // Which error each reference a person was shown belongs to (WHIT-1761); null outside any workspace.
+        'error_references' => '477_create_error_references.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
