@@ -68,6 +68,8 @@ final readonly class Branding
          * every string: the instance's `site_name`, never a workspace's.
          */
         public string $productName = 'Whity',
+        /** @var array<string, mixed>|null WHIT-1722: the skin in use (SkinResolver), or null for none. */
+        public ?array $skin = null,
     ) {
     }
 
@@ -75,7 +77,7 @@ final readonly class Branding
      * The main colour (2.8) and the light and dark token sets derived from it
      * are null until the workspace sets one; clients then keep Whity Blue.
      *
-     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string, productName: string}
+     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string, productName: string, skin?: array<string, mixed>}
      */
     public function toArray(): array
     {
@@ -97,6 +99,6 @@ final readonly class Branding
             'logoSquareDarkUrl' => $this->logoSquareDarkUrl,
             'logoWideSize' => $this->logoWideSize,
             'productName' => $this->productName,
-        ];
+        ] + ($this->skin === null ? [] : ['skin' => $this->skin]);
     }
 }

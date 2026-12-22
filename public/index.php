@@ -4817,6 +4817,8 @@ $documentQrHandler = new \Whity\Api\DocumentQrApiHandler(
 );
 // Built here rather than with the branding API below: the verification page
 // wears the issuer's brand (WHIT-1044). Its inputs are all built above.
+// WHIT-1722: the skins plugins ship. Public files too, so it knows them all.
+$skinLibrary = new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId));
 $brandingService = new \Whity\Core\Branding\BrandingService(
     $settingsService,
     $storageDriver,
@@ -4826,6 +4828,7 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
     // SDK 1.125: and the themes plugins ship.
     static fn (): array => $pluginLoader->getPluginThemes(),
+    $skinLibrary,
 );
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
     $documentQrService,
@@ -5963,8 +5966,6 @@ $notificationDispatcher = new \Whity\Core\Notification\NotificationDispatcher(
     $brandedEmailSender->gate()
 );
 $notificationDispatcher->subscribe($hookManager);
-// WHIT-1722 (prototype, WHITY_SKINS_PREVIEW=1): plugins' skins and the samples.
-$skinLibrary = new \Whity\Core\Skin\SkinLibrary(static fn (): array => $pluginLoader->getPluginSkins(), dirname(__DIR__) . '/examples/skins');
 \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, $logger, static fn (): array => $pluginLoader->getPluginThemes(), $skinLibrary);
 // SDK 1.152 (#1686): a plugin's $ctx->errors() reaches the tracker, scrubbed.
 // Entry points without one (the worker, the CLI) write reports to the log.

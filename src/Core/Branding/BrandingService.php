@@ -10,6 +10,8 @@ use Whity\Storage\MimeTypes;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\SettingsValidationException;
+use Whity\Core\Skin\SkinLibrary;
+use Whity\Core\Skin\SkinResolver;
 use Whity\Core\Theme\ThemeLibrary;
 use Whity\Core\Theme\ThemeRepository;
 use Whity\Core\Theme\ThemeResolver;
@@ -35,6 +37,8 @@ final class BrandingService
         private readonly ?ThemeRepository $themes = null,
         // SDK 1.125: the themes plugins ship (PluginLoader::getPluginThemes).
         private readonly ?\Closure $pluginThemes = null,
+        // WHIT-1722: the skins plugins ship. Null: a chosen skin isn't shown here.
+        private readonly ?SkinLibrary $skins = null,
     ) {
     }
 
@@ -76,12 +80,21 @@ final class BrandingService
 
         // WHIT-1225: the chosen theme, the main colour as its primary seed and
         // the overrides, compiled with the guard rails (ThemeResolver).
-        $resolved = ThemeResolver::resolve($values, new ThemeLibrary($this->themes, $this->pluginThemes), $tenantId);
+        $library = new ThemeLibrary($this->themes, $this->pluginThemes);
+        $skin = $this->skins === null ? null : SkinResolver::resolve($tenantId, $values, $this->settings, $this->skins, $library);
+        $resolved = $skin ?? ThemeResolver::resolve($values, $library, $tenantId);
         $mainColor = $resolved['mainColor'];
         $theme = $resolved['theme'];
+        if ($skin !== null) {
+            $logo = static fn (string $key, ?string $url): ?string => array_key_exists($key, $skin['logos']) ? $skin['logos'][$key] : $url;
+            $wide = $logo(SettingsRegistry::BRANDING_LOGO_WIDE, $wide);
+            $wideDark = $logo(SettingsRegistry::BRANDING_LOGO_WIDE_DARK, $wideDark);
+            $square = $logo(SettingsRegistry::BRANDING_LOGO_SQUARE, $square);
+            $squareDark = $logo(SettingsRegistry::BRANDING_LOGO_SQUARE_DARK, $squareDark);
+        }
 
         return new Branding(
-            siteName: $values[SettingsRegistry::SITE_NAME] ?? SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME),
+            siteName: $skin['name'] ?? $values[SettingsRegistry::SITE_NAME] ?? SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME),
             logoWideUrl: $wide,
             logoSquareUrl: $square,
             faviconUrl: $favicon ?? $square,
@@ -101,6 +114,7 @@ final class BrandingService
             logoSquareDarkUrl: $squareDark,
             logoWideSize: in_array($wideSize, SettingsRegistry::LOGO_WIDE_SIZES, true) ? $wideSize : 'standard',
             productName: $this->productName(),
+            skin: $skin['payload'] ?? null,
         );
     }
 
@@ -142,7 +156,7 @@ final class BrandingService
      * brand on any host (verify, join, booking) drops it as the workspace's
      * own host does.
      *
-     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool}
+     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool, skin?: array<string, mixed>}
      */
     public function forPublicPage(int $tenantId, string $workspaceName): array
     {
@@ -150,7 +164,7 @@ final class BrandingService
         $ownName = in_array(SettingsRegistry::SITE_NAME, $this->settings->overriddenKeys($tenantId), true)
             && trim($effective->siteName) !== '';
 
-        return [
+        $brand = [
             'name' => $ownName ? $effective->siteName : $workspaceName,
             'logo_wide_url' => $effective->logoWideUrl,
             'logo_square_url' => $effective->logoSquareUrl,
@@ -158,6 +172,9 @@ final class BrandingService
             'theme' => $effective->theme,
             'built_on_whity' => $effective->builtOnWhity,
         ];
+
+        // Only with a skin, so the answer without one is what it always was.
+        return $effective->skin === null ? $brand : [...$brand, 'skin' => $effective->skin];
     }
 
     /**

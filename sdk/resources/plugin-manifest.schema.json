@@ -1269,6 +1269,16 @@
         "type": "string",
         "pattern": "^(?!/)[A-Za-z0-9_./-]{1,200}\\.json$"
       }
+    },
+    "skins": {
+      "description": "SDK 1.238 (WHIT-1722): skin folders inside the plugin, each with a skin.json in the format of schemas/skin/v1.json and an assets folder. The host checks every folder when the plugin loads.",
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?!/)[A-Za-z0-9_./-]{1,200}$"
+      }
     }
   },
   "$defs": {

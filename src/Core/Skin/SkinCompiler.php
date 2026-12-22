@@ -22,9 +22,11 @@ final class SkinCompiler
      * @param array<string, mixed> $skin A skin that passed SkinValidator.
      * @param \Closure(string): string $url A path in the skin to an address.
      * @param array<string, mixed>|null $base The skin named by `extends`.
+     * @param array<string, mixed> $overrides Colour roles the workspace set by hand (ThemeResolver).
+     * @param string $contrast `standard`, or `high` for a person's Higher contrast (TH.12).
      * @return array{payload: array<string, mixed>, theme: array<string, mixed>, adjustments: list<array<string, mixed>>}
      */
-    public static function compile(array $skin, \Closure $url, ?array $base = null): array
+    public static function compile(array $skin, \Closure $url, ?array $base = null, array $overrides = [], string $contrast = 'standard'): array
     {
         if ($base !== null) {
             $skin = self::resolve($skin, $base);
@@ -35,14 +37,15 @@ final class SkinCompiler
         if ($brand !== null && !isset($theme['colour']['seeds']['primary'])) {
             $theme['colour']['seeds']['primary'] = $brand;
         }
-        $compiled = ThemeCompiler::compile($theme);
+        $compiled = ThemeCompiler::compile($theme, null, $overrides, $contrast);
         if ($brand !== null) {
             // The brand colour is a surface in both modes and is never changed.
             $label = TenantTheme::contrast('#ffffff', $brand) >= TenantTheme::contrast('#171717', $brand) ? '#ffffff' : '#171717';
             // For small text on the brand: the nearest shade that reaches 4.5:1.
             $surface = self::moveAway($brand, $label, 4.5);
             foreach (['light', 'dark'] as $mode) {
-                $compiled[$mode] = [...$compiled[$mode], 'brand' => $brand, 'brand-foreground' => $label, 'brand-surface' => $surface];
+                $own = array_intersect_key($overrides[$mode] ?? [], ['brand' => 1, 'brand-foreground' => 1]);
+                $compiled[$mode] = [...$compiled[$mode], 'brand' => $brand, 'brand-foreground' => $label, 'brand-surface' => $surface, ...$own];
             }
         }
 

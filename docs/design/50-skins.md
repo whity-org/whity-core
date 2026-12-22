@@ -1,6 +1,6 @@
 # Skins: one file that brands everything
 
-Status: **proposal with a working prototype, 22 Dec 2026** (WHIT-1722). Nothing here is decided. The questions for the owner are in section 14, each with a recommended answer.
+**Status: decided by the owner on 22 December 2026 (WHIT-1722): "Accept all", every question in section 14 as recommended.** The register rows are SK.1–SK.7. The foundation is built: a skin is chosen for an installation or by a workspace. Section 13 says what comes next.
 
 The owner's direction: "accelerate this general use case of plugin devs using whity for everything and applying a skin for their brand", and "the skin system must be smart and versatile to not limit branding".
 
@@ -48,8 +48,8 @@ They exist today, with or without skins.
 1. **A theme doesn't reach emails, documents or notifications.** They read only `branding_main_color`. A workspace on a theme with no main colour sends blue emails (`ThemeResolver.php`).
 2. **Email buttons always have white text**, unreadable on a light brand colour (`EmailLayout.php`).
 3. **A workspace's own wording may never show.** The translations address is public and skips finding the workspace, so its overrides aren't read (`EnforceTenantIsolation.php`, `TranslationsApiHandler.php`). Read in code, not reproduced.
-4. **Arabic was drawn in Arial** on computers that have Arial: the Latin faces brought an Arial fallback that came before the Arabic face. Fixed in the prototype (`web/app/layout.tsx`).
-5. **Classes only an installed plugin uses were never built**, because git ignores the `plugins/` folder and the style scan honours that. Fixed in the prototype (`plugin-web-extensions.mjs`).
+4. **Arabic was drawn in Arial** on computers that have Arial: the Latin faces brought an Arial fallback that came before the Arabic face. Fixed (`web/app/layout.tsx`).
+5. **Classes only an installed plugin uses were never built**, because git ignores the `plugins/` folder and the style scan honours that. Fixed (`plugin-web-extensions.mjs`).
 
 ## 2. What the theming SDK offers today
 
@@ -129,11 +129,11 @@ Each variant is drawn once, in `packages/ui/src/skin.css`, keyed on names the ki
 - **Shell:** `sidebar`, `topbar`, and `rail` (in the file format, not drawn yet). Tone `page`, `ink` or `brand`. A `focused` layout with no menu exists already for single screens and stays the screen's choice. Phones keep the tab bar in every layout, because people know where it is.
 - **Menus by role:** order, names and which entries come first. The rest is folded under "More" or follows. **A menu never hides something for good and never gives access:** permissions decide that on the server.
 - **Sign-in:** `split`, `cover`, `centred`, `letterhead`. The form itself is the same component in all four, so a layout can't lose two-step codes, single sign-on or an error message.
-- **Words:** the product's name and vocabulary, by text key. The prototype changes single texts. A small vocabulary table ("contact" → "patient", with Arabic singular, dual and plural) is milestone 4, since replacing words inside Arabic sentences by machine gives wrong grammar.
+- **Words:** the product's name and vocabulary, by text key. Today a skin changes single texts. A small vocabulary table ("contact" → "patient", with Arabic singular, dual and plural) is milestone 4, since replacing words inside Arabic sentences by machine gives wrong grammar.
 
 ### Simple mode
 
-For people who aren't used to software: larger text (17px body, 48px controls), only the skin's own menu entries with the rest one tap away, one main action per screen, and words beside every icon. Text size and calm motion exist per person today. The proposal is a `simple` switch the workspace can set as the start for a role and each person can turn off. Not in the prototype.
+For people who aren't used to software: larger text (17px body, 48px controls), only the skin's own menu entries with the rest one tap away, one main action per screen, and words beside every icon. Text size and calm motion exist per person today. The proposal is a `simple` switch the workspace can set as the start for a role and each person can turn off. Not built.
 
 ## 6. The way out when data isn't enough
 
@@ -143,7 +143,7 @@ For people who aren't used to software: larger text (17px body, 48px controls), 
 slots: [{ slot: 'home.hero', skin: 'comet.juniors', component: NextMatch }]
 ```
 
-The prototype has `sign-in.aside` and `home.hero`. Proposed next: `shell.brand`, `empty.<list>`, `public.header`, `public.footer`, `error.page`.
+Built: `sign-in.aside` and `home.hero`. Proposed next: `shell.brand`, `empty.<list>`, `public.header`, `public.footer`, `error.page`.
 
 Why this holds across core updates:
 
@@ -171,6 +171,22 @@ Order: Whity → installed theme → **skin** (with one base through `extends`) 
 | Words | Yes, at `/admin/translations`; the workspace's text wins |
 | Light or dark, text size, contrast, motion | The person. Never the skin |
 
+### How it is chosen
+
+One setting, `branding_skin`, holds a skin's id. Empty is today's look.
+
+| Who | Where |
+| --- | --- |
+| The product | `"skin": "learnco.brand"` in `product.json` ([Product file](../wiki/Product-File.md)) |
+| The people who run the installation | the installation's setting; it wins over the file, and empty turns the skin off |
+| A workspace | its own setting, for a skin whose plugin is on there |
+
+- **What was set by hand wins over the skin at the same level or above it.** A logo an administrator uploaded shows instead of the installation's skin's, and a workspace's own shows instead of both. When a workspace chooses its own skin, only what that workspace set wins over it.
+- **The product's name stays `site_name`** (PI.3): the texts that say `{product}` never take it from a skin. Without a name set, the menu and page titles show the skin's.
+- **A public page shows the skin of the workspace it belongs to**, whoever is looking and wherever they are signed in.
+- **A skin that is missing or broken changes nothing.** The page looks as it does without one, and the log has one line that says why.
+- **Files are kept by browsers for good.** Their address carries a fingerprint of the bytes, so a changed file is a new address.
+
 ## 8. Emails, documents and the other apps
 
 They read the same resolved skin, so a brand is set once.
@@ -181,7 +197,7 @@ They read the same resolved skin, so a brand is set once.
 - **Phone and desktop:** colours, corners, fonts from the skin's files, mark. An app's name and store icon stay build-time; the build reads them from the skin.
 - **Plugins** get the same values on the server: `$ctx->skin()->colour('primary')`, `labelOn()`, `word()`, `current()`.
 
-The prototype covers the web app and `$ctx->skin()`. Emails and documents come in milestone 3.
+Built: the web app and `$ctx->skin()`. Emails and documents come in milestone 3.
 
 ## 9. The SDK
 
@@ -223,11 +239,11 @@ The preview shows sign-in, home, a table, a form, an empty list and the charts, 
 - **Checks may get stricter only as warnings** first, and become errors in a new schema version.
 - **The SDK stays 1.x**, additive only.
 
-**Theme v1 files keep working unchanged.** They're valid as they are, `getThemes()` stays, and any of them can be placed in a skin's `theme`. A workspace on a theme sees no difference. No setting or table changes in this proposal's prototype.
+**Theme v1 files keep working unchanged.** They're valid as they are, `getThemes()` stays, and any of them can be placed in a skin's `theme`. A workspace on a theme sees no difference. No table changes: the choice is one setting.
 
 ## 11. Proof: three brands
 
-Invented names, wordmarks as text. All three run in the real app behind `WHITY_SKINS_PREVIEW=1`, which is off by default.
+Invented names, wordmarks as text. All three run in the real app. They are samples in `examples/`, so no installation has them.
 
 | | Fernlight Clinic | Comet Juniors | Aldermoor Advocates |
 | --- | --- | --- | --- |
@@ -240,15 +256,15 @@ Invented names, wordmarks as text. All three run in the real app behind `WHITY_S
 | Own fonts | Baloo | Lalezar | Whity's serif and Naskh |
 | Contacts are | Patients | Players | Clients |
 
-**Comet, as a plugin developer would write it:** 63 lines for the brand, 37 for its own Home panel, 8 to register it and 47 of PHP (of which 20 are empty methods). 155 in all, with no CSS. What was awkward:
+**Comet, as a plugin developer would write it:** 63 lines for the brand, 37 for its own Home panel, 8 to register it, an 11-line `plugin.json` and an empty PHP class. No CSS. What was awkward:
 
-1. **Four empty PHP methods** for a plugin that only ships a brand. `plugin.json` should be able to name a skin folder, as it can a theme.
+1. **Four empty PHP methods** for a plugin that only ships a brand. Fixed: `plugin.json` names the skin folder, as it can a theme.
 2. **Menu ids and text keys must be found by reading core.** The builder should know both. Milestone 2 ships them as types.
 3. **Words are one by one.** "Players" as a title doesn't change "Customers" in the tabs beside it. This is why vocabulary is its own milestone.
 4. **A canvas can't read CSS variables**, so the first version of `skin.fonts` was useless there. It now hands out real family names, once loaded.
 5. **Artwork in the page background and words over it can collide**, and nothing warns. The preview is the only check.
 
-What the prototype doesn't cover: `rail`, simple mode, vocabulary, emails, documents, icons, avatars (they keep Whity's shapes and colours), the phone and desktop apps, an editor, and choosing a skin in Settings.
+What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons, avatars (they keep Whity's shapes and colours), the phone and desktop apps, an editor, and choosing a skin in Settings.
 
 ## 12. Safety
 
@@ -262,8 +278,9 @@ What the prototype doesn't cover: `rail`, simple mode, vocabulary, emails, docum
 
 | | What | Why now |
 | --- | --- | --- |
-| 1 | **Skins in the web app:** choose a skin (installation and workspace), logos, fonts, variants, two shells, four sign-in layouts, menus; every sign-in-family page and error page; remove the flag | The whole visible brand in one step |
-| 2 | **SDK 1.238 published:** compiled tools, `plugin.json` skins, typed menu ids and text keys, guide in the wiki, used by the product kit's CLI | What plugin developers wait for |
+| 1a | **The foundation (built):** a skin chosen for the installation and by a workspace, logos, fonts, variants, two shells, four sign-in layouts, menus, `plugin.json` skins, SDK 1.238 | Everything else stands on it |
+| 1b | **Every page:** sign-up, forgotten password, confirm email, invitation, recovery, welcome, not found and error pages; a picker in Settings. In the same release as 1a | A brand that stops at the sign-in page isn't one |
+| 2 | **Developer tools (SDK 1.242):** compiled tools, typed menu ids and text keys, guide in the wiki, used by the product kit's CLI | What plugin developers wait for |
 | 3 | **Emails, documents, notifications, link previews and the installed app follow the skin;** the faults in section 1 | Today the brand stops at the app's edge |
 | 4 | **Vocabulary,** English and Arabic with grammar, and workspace wording fixed | "Patients", everywhere |
 | 5 | **More places to fill** and the kit bridge for common libraries | For products that need more |
@@ -272,9 +289,9 @@ What the prototype doesn't cover: `rail`, simple mode, vocabulary, emails, docum
 | 8 | **Skin editor in Settings:** start from a logo, publish | For people who don't write code |
 | 9 | **Icon sets, avatars, own drawings per list, `rail`** | Polish |
 
-## 14. Decisions for the owner
+## 14. Decisions (answered 22 December 2026: Accept all)
 
-| # | Question | Recommended |
+| # | Question | Decided, as recommended |
 | --- | --- | --- |
 | 1 | Do skins replace "tokens-only themes" as the direction, with themes kept inside them? | **Yes.** Still data only, no CSS |
 | 2 | Are own fonts allowed, with a declared licence and the publisher responsible? | **Yes**, self-hosted only |

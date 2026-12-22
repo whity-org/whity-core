@@ -1154,13 +1154,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private array $skins = [];
 
-    /** @return list<string> The skin folders of the plugins on in the current workspace. */
-    public function getPluginSkins(): array
+    /**
+     * The skin folders of the active plugins; with a workspace, only of those
+     * that are on there. The caller names the workspace: the one a page shows
+     * isn't always the one the request is signed in to.
+     *
+     * @return list<string>
+     */
+    public function getPluginSkins(?int $tenantId = null): array
     {
         $out = [];
         foreach ($this->skins as $pluginKey => $folders) {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
-            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && !$this->isOffForWorkspace($pluginKey)) {
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && ($tenantId === null || !$this->isOffForWorkspace($pluginKey, $tenantId))) {
                 array_push($out, ...$folders);
             }
         }
@@ -1183,7 +1189,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         $out = [];
         foreach ($declared as $i => $folder) {
-            $problems = \Whity\Sdk\Skin\SkinValidator::folder($folder);
+            $problems = is_string($folder) ? \Whity\Sdk\Skin\SkinValidator::folder($folder) : [['message' => 'It is not a path.', 'fix' => 'Answer the folder that holds skin.json.']];
+            $id = $problems === [] ? json_decode((string) file_get_contents($folder . '/skin.json'), true)['id'] : '';
+            if (str_starts_with($id, 'whity.')) {
+                $problems[] = ['message' => 'Ids starting with "whity." are Whity\'s own.', 'fix' => 'Start the id with your own name.'];
+            }
             if ($problems !== []) {
                 $this->logWarning("[Plugin:{$pluginKey}] getSkins(): skin {$i} dropped: " . implode(' ', array_map(static fn (array $p): string => $p['message'] . ' ' . $p['fix'], array_slice($problems, 0, 5))));
                 continue;

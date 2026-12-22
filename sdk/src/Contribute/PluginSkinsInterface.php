@@ -23,6 +23,8 @@ namespace Whity\Sdk\Contribute;
  *     return [__DIR__ . '/skin'];
  * }
  * ```
+ *
+ * A plugin declared in `plugin.json` lists them there instead: `"skins": ["skin"]`.
  */
 interface PluginSkinsInterface
 {

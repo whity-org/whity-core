@@ -1,4 +1,6 @@
+import { render } from '@testing-library/react';
 import { applySkinMenu } from '@/components/shell/use-shell-nav';
+import { BrandingProvider, WorkspaceBrandProvider } from '@/lib/branding-context';
 import { inLanguage, menuForRoles, parseSkin, skinStyleCss } from '@/lib/skin';
 import compiled from '../../tests/fixtures/skin/compiled.json';
 
@@ -36,4 +38,37 @@ test('an address elsewhere or an unknown variant never reaches the page', () => 
   const skin = parseSkin(raw);
   expect(skin?.attributes.button).toBe('filled');
   expect(skin?.signIn.artwork ?? null).toBeNull();
+});
+
+describe('a public page of another workspace', () => {
+  const root = document.documentElement;
+  const host = { siteName: 'Platform', logoWideUrl: null, logoSquareUrl: null, faviconUrl: null, builtOnWhity: true, skin: parseSkin(compiled.comet.payload) };
+  const other = { name: 'Two', logo_wide_url: null, logo_square_url: null, theme: null };
+  const styles = () => [...document.querySelectorAll('style[data-brand-theme]')].map((style) => style.textContent).join('');
+  const page = (brand: object | null) => (
+    <BrandingProvider initial={host} initialThemeCss=":root{--primary:#ff5a1f;}">
+      {brand ? <WorkspaceBrandProvider brand={{ ...other, ...brand }}>page</WorkspaceBrandProvider> : 'page'}
+    </BrandingProvider>
+  );
+
+  test('without a skin of its own it shows nothing of the skin around it, which comes back after', () => {
+    const { rerender, unmount } = render(page(null));
+    expect(root.dataset.skin).toBe('comet.juniors');
+    rerender(page({}));
+    expect(root.dataset.skin).toBeUndefined();
+    expect(root.dataset.skinButton).toBeUndefined();
+    expect(styles()).toBe('');
+    rerender(page(null));
+    expect(root.dataset.skinButton).toBe('poster');
+    expect(styles()).toContain('#ff5a1f');
+    unmount();
+    expect(root.dataset.skin).toBeUndefined();
+  });
+
+  test('with its own skin it shows that one', () => {
+    render(page({ skin: compiled.fernlight.payload }));
+    expect(root.dataset.skin).toBe(compiled.fernlight.payload.id);
+    expect(root.dataset.skinButton).toBe('tonal');
+    expect(styles()).not.toContain('#ff5a1f');
+  });
 });

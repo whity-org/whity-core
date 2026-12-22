@@ -3,7 +3,7 @@
  * phone width, from the same compiled values and the same skin.css as the app.
  * The components are drawn with the kit's `data-slot` names on a small base
  * sheet, so this shows a skin's choices without running the app; the app
- * itself, with WHITY_SKINS_PREVIEW=1, is the last word.
+ * itself is the last word.
  */
 import { skinCss } from '#skin/css';
 import { BASE_COLOURS } from '#skin/base.generated';

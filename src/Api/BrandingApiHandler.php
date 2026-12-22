@@ -49,7 +49,7 @@ final class BrandingApiHandler
         private readonly ?EntitlementService $entitlements = null,
         // WHIT-1597: names per language, the icon and the handle, for the apps.
         private readonly ?AppBrandingFields $appFields = null,
-        /** WHIT-1722: the skins this installation has; only read while the preview flag is on. */
+        /** WHIT-1722: the skins this installation has, for their public files. */
         private readonly ?\Whity\Core\Skin\SkinLibrary $skins = null,
     ) {}
 
@@ -91,11 +91,6 @@ final class BrandingApiHandler
             $data = $effective->toArray();
             if ($this->appFields !== null) {
                 $data += $this->appFields->for($tenantId, $effective);
-            }
-
-            $skin = $this->skins?->requested();
-            if ($skin !== null) {
-                $data = [...$data, ...$this->skinned($skin)];
             }
 
             $etag = '"' . substr(hash('sha256', (string) json_encode($data)), 0, 32) . '"';
@@ -168,34 +163,6 @@ final class BrandingApiHandler
     }
 
     /**
-     * What a skin changes in the branding answer. The workspace's own name and
-     * logos are left out here only because this is a preview; when a workspace
-     * chooses a skin its own name and logo stay (50-skins 7).
-     *
-     * @param array{payload: array<string, mixed>, theme: array<string, mixed>, adjustments: list<array<string, mixed>>} $skin
-     * @return array<string, mixed>
-     */
-    private function skinned(array $skin): array
-    {
-        $brand = $skin['payload']['brand'];
-        $name = $brand['name'] ?? $skin['payload']['name'];
-
-        return [
-            'skin' => $skin['payload'],
-            'theme' => $skin['theme'],
-            'themeHigh' => null,
-            'mainColor' => $skin['theme']['light']['brand'] ?? null,
-            'siteName' => $name['en'],
-            'names' => $name,
-            'productName' => $name['en'],
-            'logoWideUrl' => $brand['logo']['light'] ?? null,
-            'logoWideDarkUrl' => $brand['logo']['dark'] ?? null,
-            'logoSquareUrl' => $brand['mark']['light'] ?? null,
-            'logoSquareDarkUrl' => $brand['mark']['dark'] ?? null,
-        ];
-    }
-
-    /**
      * GET /api/v1/skins/{skin}/{file}: public, one of the files a skin names.
      *
      * @param array<string, mixed> $params
@@ -207,10 +174,12 @@ final class BrandingApiHandler
             return Response::error('Not found', 404);
         }
 
+        $asked = $_GET['v'] ?? null;
+
         return new Response(200, $asset['bytes'], [
             'Content-Type' => $asset['type'],
-            // The address carries the skin's version. Short while skins are a preview.
-            'Cache-Control' => 'public, max-age=300',
+            // The address the app writes carries the file's fingerprint, so that one may be kept for good.
+            'Cache-Control' => $asked === $asset['mark'] ? 'public, max-age=31536000, immutable' : 'public, no-cache',
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             'Content-Disposition' => 'inline',

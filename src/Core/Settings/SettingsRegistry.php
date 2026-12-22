@@ -67,6 +67,11 @@ final class SettingsRegistry
     // installation theme (30-themes.md section 5).
     public const BRANDING_THEME = 'branding_theme';
     public const BRANDING_THEME_OVERRIDES = 'branding_theme_overrides';
+    // WHIT-1722 (SK.1-SK.7): the skin in use, by id ('' for none: Whity's own
+    // look, and today's behaviour). The global value is the installation's, and
+    // `skin` in product.json its default. A workspace may choose another; the
+    // shell and the menus stay the installation's (50-skins section 7).
+    public const BRANDING_SKIN = 'branding_skin';
 
     // MCP feature flag (WC-149b2fc9). Value is the literal string 'true' or
     // 'false'; an admin sets it per-tenant to enable the MCP endpoint.
@@ -1549,6 +1554,7 @@ final class SettingsRegistry
         self::BRANDING_MAIN_COLOR => '',
         self::BRANDING_THEME => '',
         self::BRANDING_THEME_OVERRIDES => '',
+        self::BRANDING_SKIN => '',
         self::MCP_ENABLED => 'false',
         self::MCP_ALWAYS_ON_PLUGIN_TOOLS => '',
         // Secure-by-default: signup CLOSED, approval REQUIRED when opened.
@@ -2203,6 +2209,9 @@ final class SettingsRegistry
                 ? null
                 : 'branding_theme must be a theme id like vendor.name, or empty for the installation\'s theme.',
             self::BRANDING_THEME_OVERRIDES => self::validateThemeOverrides($value),
+            self::BRANDING_SKIN => $value === '' || preg_match(\Whity\Core\Theme\ThemeValidator::ID_RE, $value) === 1
+                ? null
+                : 'branding_skin must be a skin id like vendor.name, or empty for none.',
             self::MCP_ENABLED => self::validateMcpEnabled($value),
             self::MCP_ALWAYS_ON_PLUGIN_TOOLS => self::validateToolNameList($value, self::MCP_ALWAYS_ON_PLUGIN_TOOLS),
             self::SELF_REGISTRATION_ENABLED => self::validateBoolean($value, self::SELF_REGISTRATION_ENABLED),

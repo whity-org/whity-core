@@ -1301,7 +1301,7 @@
                     "since": "1.12"
                 },
                 {
-                    "what": "Ship a skin: one folder that brands the web app, built with Skin or defineSkin and checked before it is installed (a proposal behind WHITY_SKINS_PREVIEW)",
+                    "what": "Ship a skin: one folder that brands the web app, built with Skin or defineSkin and checked before it is installed (Contribute\\PluginSkinsInterface, or skins in plugin.json)",
                     "since": "1.238"
                 },
                 {

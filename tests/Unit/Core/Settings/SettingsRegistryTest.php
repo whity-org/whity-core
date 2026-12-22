@@ -23,7 +23,7 @@ final class SettingsRegistryTest extends TestCase
              'branding_logo_wide', 'branding_logo_square', 'branding_favicon',
              'branding_logo_wide_dark', 'branding_logo_square_dark', 'branding_logo_wide_size',
              'branding_main_color',
-             'branding_theme', 'branding_theme_overrides',
+             'branding_theme', 'branding_theme_overrides', 'branding_skin',
              'mcp.enabled',
              'mcp.always_on_plugin_tools',
              'auth.self_registration_enabled', 'auth.registration_approval_required',
@@ -377,7 +377,8 @@ final class SettingsRegistryTest extends TestCase
         // 72 since WHIT-1553: branding_logo_wide_size.
         // 73 since WHIT-1607: notifications.push_show_content.
         // 74 since WHIT-1688: forms.guided_mode.
-        self::assertCount(74, SettingsRegistry::tenantTextKeys());
+        // 75 since WHIT-1722: branding_skin.
+        self::assertCount(75, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -583,7 +584,8 @@ final class SettingsRegistryTest extends TestCase
         // 201: workspaces.first_trial.
         // 202 since WHIT-1688: forms.guided_mode.
         // 203 since WHIT-1699: desktop.module_defaults.
-        self::assertCount(203, $describe);
+        // 204 since WHIT-1722: branding_skin.
+        self::assertCount(204, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]
