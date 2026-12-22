@@ -6,6 +6,7 @@ namespace Whity\Core\Tenant\Deletion;
 
 use PDO;
 use Whity\Core\Calendar\BookingRepository;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Usage\StorageUsage;
 
 /**
@@ -54,7 +55,7 @@ final class DeletionPreview
     /**
      * The bookings from now until the deletion, the first ones in full.
      *
-     * @return array{count: int, first: list<array{id: int, starts_at: string, customer_name: string, service_name: string}>}
+     * @return array{count: int, first: list<array{id: int, starts_at: string, customer_name: string, service_name: array<string, string>}>}
      */
     public function bookingsUntil(int $tenantId, string $until): array
     {
@@ -73,7 +74,7 @@ final class DeletionPreview
                 'id' => (int) $b['id'],
                 'starts_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($b['starts_at'] . ' UTC')),
                 'customer_name' => (string) $b['customer_name'],
-                'service_name' => (string) $b['service_name'],
+                'service_name' => LocalizedText::decode((string) $b['service_name'], languages: LocalizedText::BILINGUAL),
             ], array_values($stmt->fetchAll(PDO::FETCH_ASSOC))),
         ];
     }

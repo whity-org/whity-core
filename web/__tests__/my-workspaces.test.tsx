@@ -103,7 +103,7 @@ const deletion = {
   blocks: [],
   has_copy: false,
   counts: { members: 4, contacts: 120, documents: 0, conversations: 0, invoices: 3, bookings: 2, file_bytes: 0 },
-  bookings: { count: 1, first: [{ id: 5, starts_at: '2027-01-01T09:00:00Z', customer_name: 'Rana', service_name: 'Haircut' }] },
+  bookings: { count: 1, first: [{ id: 5, starts_at: '2027-01-01T09:00:00Z', customer_name: 'Rana', service_name: { en: 'Haircut', ar: 'قص شعر' } }] },
   plugins_without_copy: ['Stock'],
   own_storage: false,
   backup_days: null as number | null,

@@ -46470,7 +46470,10 @@ export interface components {
                     id: number;
                     starts_at: string;
                     customer_name: string;
-                    service_name: string;
+                    /** @description Language code => text. */
+                    service_name: {
+                        [key: string]: string;
+                    };
                 }[];
             };
             /** @description Plugins whose data "Download everything" does not hold. */

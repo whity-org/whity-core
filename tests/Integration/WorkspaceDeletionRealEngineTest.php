@@ -427,7 +427,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
 
     public function testCustomersWithABookingToComeAreToldOnceWhenItIsDeletedAndItsOwnersAtTheEnd(): void
     {
-        $service = $this->insert("INSERT INTO calendar_services (tenant_id, name, duration_minutes) VALUES (?, 'Haircut', 30)", [$this->northwind]);
+        $service = $this->insert("INSERT INTO calendar_services (tenant_id, name, duration_minutes) VALUES (?, '{\"en\":\"Haircut\",\"ar\":\"قص شعر\"}', 30)", [$this->northwind]);
         $in = static fn (int $days): string => gmdate('Y-m-d H:i:s', time() + $days * 86400);
         foreach ([['Rana', 'rana@example.test', 3, 'confirmed'], ['Rana', 'Rana@example.test', 20, 'confirmed'], ['Ziad', 'ziad@example.test', -3, 'confirmed'], ['Mona', 'mona@example.test', 5, 'cancelled']] as [$name, $email, $days, $status]) {
             $this->booking($service, $name, $email, $in($days), $status);
@@ -436,6 +436,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame(2, $state['counts']['bookings']);
         self::assertSame(1, $state['bookings']['count'], 'the one after the 14 days is not theirs to handle before it closes');
         self::assertSame('Rana', $state['bookings']['first'][0]['customer_name']);
+        self::assertEquals(['en' => 'Haircut', 'ar' => 'قص شعر'], $state['bookings']['first'][0]['service_name']);
         self::assertNull($state['backup_days'], 'no number that nobody has set');
         $this->settings->setGlobal(SettingsRegistry::WORKSPACES_BACKUP_DAYS, '36');
         self::assertSame(36, $this->state()['backup_days']);

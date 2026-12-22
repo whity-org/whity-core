@@ -6187,7 +6187,7 @@ final class CoreApiSchemas
                         'id' => self::int(),
                         'starts_at' => self::str(),
                         'customer_name' => self::str(),
-                        'service_name' => self::str(),
+                        'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Language code => text.'],
                     ], ['id', 'starts_at', 'customer_name', 'service_name'])],
                 ], ['count', 'first']) + ['description' => 'Bookings before it is deleted; the first 20 in full.'],
                 'plugins_without_copy' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data "Download everything" does not hold.'],

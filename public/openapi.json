@@ -246964,7 +246964,11 @@
                                             "type": "string"
                                         },
                                         "service_name": {
-                                            "type": "string"
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "description": "Language code => text."
                                         }
                                     },
                                     "required": [

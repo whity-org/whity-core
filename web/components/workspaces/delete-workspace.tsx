@@ -27,6 +27,7 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { Input } from '@whity/ui/input';
 import { useDateDisplay } from '@whity/features/datetime';
+import { useLocalName } from '@/components/crm/deal-bits';
 import { useTranslation } from '@whity/features/i18n';
 
 type Deletion = components['schemas']['WorkspaceDeletionState'];
@@ -235,6 +236,7 @@ function DeleteForm({
 }) {
   const t = useTranslation('common');
   const dates = useDateDisplay();
+  const localName = useLocalName();
   const [typed, setTyped] = useState('');
   const [withoutCopy, setWithoutCopy] = useState(false);
   const { counts, bookings } = deletion;
@@ -298,7 +300,7 @@ function DeleteForm({
             <ul className="max-h-40 list-disc space-y-1 overflow-y-auto ps-5">
               {bookings.first.map((b) => (
                 <li key={b.id}>
-                  {[dates.dateTime(b.starts_at), b.customer_name, b.service_name].filter(Boolean).join(t('roles.summary.separator', ', '))}
+                  {[dates.dateTime(b.starts_at), b.customer_name, localName(b.service_name)].filter(Boolean).join(t('roles.summary.separator', ', '))}
                 </li>
               ))}
             </ul>
