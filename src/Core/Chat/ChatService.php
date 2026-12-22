@@ -7,6 +7,7 @@ namespace Whity\Core\Chat;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Mention\Mentions;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Store\SharedStoreInterface;
 
@@ -855,6 +856,9 @@ final class ChatService
         if ($type === 'direct' && $others !== []) {
             $with = $this->presentMember($others[0]);
             $title = (string) $with['name'];
+        } elseif ($type === 'direct' && !PrivatePeople::areLeftOut() && ($partner = self::partner($chat, $viewer)) > 0) {
+            // They may not be in the chat any more; what was written keeps their name.
+            $title = $this->repo->personName($partner);
         }
 
         return [
@@ -1151,7 +1155,7 @@ final class ChatService
                 return [$chat, $members, $m];
             }
         }
-        if ((string) $chat['type'] === 'channel' && (string) $chat['visibility'] === 'public' && !$viewer->isAgent()) {
+        if ((string) $chat['type'] === 'channel' && (string) $chat['visibility'] === 'public' && !$viewer->isAgent() && $this->repo->isStaff($tenantId, $viewer->profileId)) {
             if ($for === self::TO_READ) {
                 return [$chat, $members, ['id' => null, 'reads_after_message_id' => 0, 'last_read_message_id' => $this->repo->maxMessageId($tenantId, $chatId)]];
             }
@@ -1230,6 +1234,20 @@ final class ChatService
             && !$this->managesAs($chat, $viewer, $this->isAdmin($tenantId, $viewer))) {
             throw new ChatException('Only the people who look after this channel write here. You can reply in a thread.', 403);
         }
+        $partner = (string) $chat['type'] === 'direct' ? self::partner($chat, $viewer) : 0;
+        if ($partner > 0 && !$this->repo->mayBeIn($tenantId, $partner, (int) $chat['id'], $viewer->profileId)) {
+            throw new ChatException('They are not in team chat, so they would not see this.', 403);
+        }
+    }
+
+    /** @param array<string, mixed> $chat a direct chat; the other person's profile id, 0 when it is with an agent */
+    private static function partner(array $chat, ChatViewer $viewer): int
+    {
+        if (preg_match('/^p:(\d+)\|p:(\d+)$/D', (string) ($chat['direct_key'] ?? ''), $pair) !== 1) {
+            return 0;
+        }
+
+        return (int) $pair[1] === $viewer->profileId ? (int) $pair[2] : (int) $pair[1];
     }
 
     /**

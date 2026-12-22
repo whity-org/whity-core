@@ -222,7 +222,7 @@ final class ChatLater
         $stmt = $this->db->prepare(
             'SELECT r.id, r.body, r.remind_at, r.reminded_at,
                     (SELECT MAX(m.conversation_id) FROM chat_members m WHERE m.tenant_id = r.tenant_id AND m.conversation_id = r.conversation_id
-                        AND m.profile_id = r.profile_id AND m.removed_at IS NULL) AS chat_id
+                        AND m.profile_id = r.profile_id AND m.removed_at IS NULL' . ChatAudience::memberStays('m') . ') AS chat_id
                FROM chat_reminders r
               WHERE r.tenant_id = :tid AND r.profile_id = :pid
               ORDER BY CASE WHEN r.reminded_at IS NULL THEN 1 ELSE 0 END, r.remind_at, r.id'
@@ -417,7 +417,7 @@ final class ChatLater
             'SELECT d.conversation_id, d.thread_root_id, d.body, d.mentions, d.updated_at FROM chat_drafts d
               WHERE d.tenant_id = :tid AND d.profile_id = :pid
                 AND EXISTS (SELECT 1 FROM chat_members m WHERE m.tenant_id = d.tenant_id AND m.conversation_id = d.conversation_id
-                               AND m.profile_id = d.profile_id AND m.removed_at IS NULL)
+                               AND m.profile_id = d.profile_id AND m.removed_at IS NULL' . ChatAudience::memberStays('m') . ')
               ORDER BY d.updated_at DESC, d.conversation_id DESC LIMIT ' . self::MAX_DRAFTS
         );
         $stmt->execute([':tid' => $tenantId, ':pid' => $viewer->profileId]);
