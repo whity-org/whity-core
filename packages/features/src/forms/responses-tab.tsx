@@ -14,6 +14,7 @@ import { createFormsApi } from "./api"
 import { GuidedTestResultsCard } from "./guided-test-results"
 import { MoveRouteDialog } from "./move-route-dialog"
 import { ResponsesSummaryCards } from "./responses-summary"
+import { UnfinishedCard } from "./unfinished-forms"
 import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
 import { ContentDirection } from "@whity/ui/content-direction"
@@ -112,6 +113,7 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   if (rows.length === 0) {
     return (
       <div className="space-y-6">
+        <UnfinishedCard env={env} formId={formId} />
         <GuidedTestResultsCard env={env} formId={formId} />
         <EmptyFirstTime
           title={t("responses.empty.title", "No responses yet")}
@@ -135,6 +137,7 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
           </a>
         </Button>
       </div>
+      <UnfinishedCard env={env} formId={formId} />
       <GuidedTestResultsCard env={env} formId={formId} />
       {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
       <DataTable<SubmissionRow>
