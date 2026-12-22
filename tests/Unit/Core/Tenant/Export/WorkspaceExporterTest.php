@@ -1,0 +1,261 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Core\Tenant\Export;
+
+use PDO;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\FullWorkspaces;
+use Whity\Core\Tenant\Export\ExportPackage;
+use Whity\Core\Tenant\Export\ExportPlugin;
+use Whity\Core\Tenant\Export\ExportResult;
+use Whity\Core\Tenant\Export\WorkspaceExporter;
+use Whity\Core\Tenant\WorkspaceData;
+use Whity\Core\Tenant\WorkspaceExportColumns;
+use Whity\Sdk\Contribute\WorkspaceExportPart;
+use Whity\Sdk\Workspace\ExportWriter;
+use Whity\Storage\LocalStorageDriver;
+use ZipArchive;
+
+/**
+ * "Download everything" (WHIT-1367): two workspaces with a row in every table,
+ * and the copy of one holds all of it and nothing of the other's.
+ */
+final class WorkspaceExporterTest extends TestCase
+{
+    private const OURS = 9000001;
+    private const THEIRS = 9000002;
+
+    /** Values that let the owner read what the filler would make private. */
+    private const READABLE = [
+        'chats' => ['type' => 'channel', 'visibility' => 'public'],
+        'document_sources' => ['scope' => 'tenant'],
+        'saved_blocks' => ['sharing' => 'workspace'],
+        'tenant_settings' => ['setting_key' => 'crm.own_deals_only'],
+    ];
+
+    private PDO $pdo;
+    private string $root;
+    private LocalStorageDriver $storage;
+    private ?ExportPackage $package = null;
+
+    /** @var array<string, string> path in the ZIP => contents */
+    private array $zip = [];
+
+    protected function setUp(): void
+    {
+        $this->pdo = FullWorkspaces::emptyDatabase() ?? self::markTestSkipped('The filler rows are for SQLite');
+        $this->root = sys_get_temp_dir() . '/export-test-' . bin2hex(random_bytes(6));
+        mkdir($this->root, 0700);
+        $this->storage = new LocalStorageDriver($this->root . '/storage');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->package?->discard();
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($files as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+        rmdir($this->root);
+    }
+
+    public function testACopyHoldsEverythingOfOneWorkspaceAndNothingOfTheOther(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $this->fill(self::THEIRS, self::READABLE);
+        $this->storage->put('tenants/' . self::OURS . '/branding/logo.png', 'OUR-LOGO');
+        $this->storage->put('tenants/' . self::THEIRS . '/branding/logo.png', 'W9000002-LOGO');
+
+        $result = $this->export();
+
+        self::assertTrue($result->isComplete());
+        $all = implode("\n", [...array_keys($this->zip), ...$this->zip]);
+        self::assertStringNotContainsString('W' . self::THEIRS, $all, 'Something of the other workspace is in the copy.');
+        self::assertStringNotContainsString('SECRET', $all, 'A withheld column is in the copy.');
+
+        foreach (WorkspaceExportColumns::tables() as $table) {
+            $lines = $this->lines("data/{$table}.jsonl");
+            self::assertCount(1, $lines, "{$table} has one row in this workspace.");
+            self::assertSame(WorkspaceExportColumns::of($table), array_keys($lines[0]), $table);
+        }
+        foreach (array_keys(WorkspaceData::notExported()) as $table) {
+            self::assertStringNotContainsString('W' . self::OURS . "-{$table}-", $all, "{$table} is left out.");
+        }
+        self::assertSame('OUR-LOGO', $this->zip['files/branding/logo.png']);
+    }
+
+    public function testTheManifestCountsWhatIsThere(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $result = $this->export();
+
+        $manifest = json_decode($this->zip['manifest.json'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(['id' => self::OURS, 'name' => 'W9000001-tenants-name', 'handle' => 'W9000001-tenants-slug'], $manifest['workspace']);
+        self::assertTrue($manifest['complete']);
+        self::assertSame($result->records, array_sum($manifest['records']));
+        foreach ($manifest['records'] as $path => $count) {
+            self::assertCount($count, $this->lines($path), $path);
+        }
+        $named = array_diff(array_keys($this->zip), ['manifest.json']);
+        self::assertEqualsCanonicalizing($named, array_keys($manifest['files']));
+        foreach ($manifest['files'] as $path => $file) {
+            self::assertSame(['bytes' => strlen($this->zip[$path]), 'sha256' => hash('sha256', $this->zip[$path])], $file, $path);
+        }
+    }
+
+    public function testWhatTheOwnerCannotReadIsLeftOutAndCounted(): void
+    {
+        $this->fill(self::OURS, [
+            'chats' => ['type' => 'direct'],
+            'document_sources' => ['scope' => 'personal'],
+            'saved_blocks' => ['sharing' => 'me'],
+            'calendar_events' => ['kind' => 'external'],
+            'form_uploads' => ['submission_id' => null],
+            'tenant_settings' => ['setting_key' => 'taskaat.refresh_token'],
+        ]);
+        $this->export();
+
+        foreach (WorkspaceData::withPrivateRows() as $table) {
+            self::assertArrayNotHasKey("data/{$table}.jsonl", $this->zip);
+        }
+        self::assertArrayNotHasKey('data/tenant_settings.jsonl', $this->zip);
+        $left = json_decode($this->zip['manifest.json'], true)['left_out'];
+        self::assertSame(1, $left['messages']);
+        self::assertSame(1, $left['route_opinion_notes']);
+        self::assertStringContainsString('- Messages in private chats: 1.', $this->zip['README.txt']);
+        self::assertStringContainsString("- Reviewers' private notes: 1.", $this->zip['README.txt']);
+        self::assertStringContainsString('- رسائل في محادثات خاصة: 1.', $this->zip['README.txt']);
+        $files = array_filter(array_keys($this->zip), static fn (string $p): bool => str_starts_with($p, 'files/') || str_starts_with($p, 'documents/'));
+        self::assertSame([], $files);
+    }
+
+    public function testPeopleAreNamedAndOnlyOursHaveAnAddress(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        // Somebody who made something here and isn't in the workspace any more, and a stranger.
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash) VALUES (7, 'Lina Left', 'HASH'), (8, 'Sam Stranger', 'HASH')");
+        $this->pdo->exec("INSERT INTO profile_emails (profile_id, email, is_primary) VALUES (7, 'lina@example.com', 1), (8, 'sam@example.com', 1)");
+        $this->pdo->exec('UPDATE contacts SET created_by_profile_id = 7');
+        $this->export();
+
+        self::assertSame([
+            ['id' => 7, 'name' => 'Lina Left', 'email' => null],
+            ['id' => self::OURS, 'name' => 'W9000001-profiles-display_name', 'email' => 'W9000001-profile_emails-email'],
+        ], $this->lines('data/people.jsonl'));
+    }
+
+    public function testAFileThatIsGoneOrChangedIsNamedAsMissing(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $this->storage->put('tenants/' . self::OURS . '/files/a.pdf', 'NOT WHAT WAS STORED');
+        $this->assertFileIsMissing();
+        $this->storage->delete('tenants/' . self::OURS . '/files/a.pdf');
+        $this->assertFileIsMissing();
+        // A row that points into another workspace gets nothing from there.
+        $this->storage->put('tenants/' . self::THEIRS . '/files/a.pdf', 'FILE');
+        $this->pdo->exec("UPDATE stored_files SET storage_key = 'tenants/" . self::THEIRS . "/files/a.pdf'");
+        $this->assertFileIsMissing();
+    }
+
+    public function testEachPluginHasItsOwnFolderAndAFailureIsNamed(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $good = self::part(static function (int $tenantId, ExportWriter $export): void {
+            $export->records('orders', [['id' => 1, 'for' => $tenantId], ['id' => 2, 'for' => $tenantId]]);
+            $export->leftOut('Card numbers', 'أرقام البطاقات');
+        });
+        $bad = self::part(static function (int $tenantId, ExportWriter $export): void {
+            $export->file('half.txt', 'half');
+            throw new \RuntimeException('no');
+        });
+        $climbs = self::part(static fn (int $tenantId, ExportWriter $export) => $export->file('../../README.txt', 'mine'));
+
+        $result = $this->export([
+            new ExportPlugin('Orders', 'orders', $good),
+            new ExportPlugin('Broken', 'broken', $bad),
+            new ExportPlugin('Climber', 'climber', $climbs),
+            new ExportPlugin('Silent', 'silent', null),
+        ]);
+
+        self::assertFalse($result->isComplete());
+        self::assertSame(['Broken', 'Climber', 'Silent'], $result->missingPlugins);
+        self::assertSame("{\"id\":1,\"for\":9000001}\n{\"id\":2,\"for\":9000001}\n", $this->zip['plugins/orders/orders.jsonl']);
+        self::assertArrayNotHasKey('plugins/broken/half.txt', $this->zip);
+        self::assertStringContainsString('THIS COPY IS NOT COMPLETE', $this->zip['README.txt']);
+        self::assertStringContainsString('- Orders: Card numbers', $this->zip['README.txt']);
+        self::assertStringContainsString('- Silent: its data is not included.', $this->zip['README.txt']);
+    }
+
+    public function testALongTableIsReadInPages(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $insert = $this->pdo->prepare('INSERT INTO tags (id, tenant_id, group_id, name) VALUES (?, ?, 9000001, ?)');
+        for ($i = 1; $i <= 1100; $i++) {
+            $insert->execute([$i, self::OURS, 'tag ' . $i]);
+        }
+        $this->export();
+
+        self::assertCount(1101, array_unique(array_column($this->lines('data/tags.jsonl'), 'name')));
+    }
+
+    private function assertFileIsMissing(): void
+    {
+        $result = $this->export();
+        self::assertCount(1, $result->missingFiles);
+        self::assertStringNotContainsString('NOT WHAT WAS STORED', implode($this->zip));
+        self::assertStringContainsString('missing', $this->zip['files/list.csv']);
+        self::assertStringContainsString('1 files could not be read', $this->zip['README.txt']);
+    }
+
+    /** @param array<string, array<string, int|string|null>> $values */
+    private function fill(int $tenantId, array $values): void
+    {
+        $key = "tenants/{$tenantId}/files/a.pdf";
+        $this->storage->put($key, 'FILE of W' . $tenantId);
+        FullWorkspaces::fill($this->pdo, $tenantId, array_replace([
+            'stored_files' => ['storage_key' => $key, 'checksum_sha256' => hash('sha256', 'FILE of W' . $tenantId)],
+        ], $values));
+    }
+
+    /** @param list<ExportPlugin> $plugins */
+    private function export(array $plugins = []): ExportResult
+    {
+        $this->package?->discard();
+        $this->package = new ExportPackage($this->root);
+        $result = (new WorkspaceExporter($this->pdo, $this->storage))->write(self::OURS, $this->package, $plugins, 'en');
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($this->package->pack()));
+        $this->zip = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $this->zip[(string) $zip->getNameIndex($i)] = (string) $zip->getFromIndex($i);
+        }
+        $zip->close();
+
+        return $result;
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function lines(string $path): array
+    {
+        self::assertArrayHasKey($path, $this->zip);
+
+        return array_map(static fn (string $l): array => json_decode($l, true, 512, JSON_THROW_ON_ERROR), array_values(array_filter(explode("\n", $this->zip[$path]))));
+    }
+
+    /** @param \Closure(int, ExportWriter): mixed $write */
+    private static function part(\Closure $write): WorkspaceExportPart
+    {
+        return new class ($write) implements WorkspaceExportPart {
+            public function __construct(private readonly \Closure $write)
+            {
+            }
+
+            public function exportWorkspace(int $tenantId, ExportWriter $export): void
+            {
+                ($this->write)($tenantId, $export);
+            }
+        };
+    }
+}
