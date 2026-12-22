@@ -10,6 +10,7 @@ use Whity\Core\Calendar\EmailBookingMessenger;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
 use Whity\Core\Document\Routing\RouteFinalisationRepository;
+use Whity\Core\Document\Routing\RouteFinaliser;
 use Whity\Core\Document\Routing\RouteStepValueRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Hooks\HookManager;
@@ -34,7 +35,13 @@ use Whity\Sdk\Hooks\Events;
  *   the PDF attached (when it fits in an email, 1 MiB; otherwise the button
  *   is how they get it);
  * - every other finished route (not approved, or approved with no final
- *   document) sends on `route.completed`, with no file.
+ *   document) sends on `route.completed`, with no file;
+ * - a final document that fails for good (WHIT-1625: retries ran out, the
+ *   render was refused, PDFs are off) sends the decision on
+ *   `route.finalise_failed`, with no file, saying the letter will follow; a
+ *   later retry that makes it sends "your document is ready" once, under its
+ *   own key. A form that keeps its final document from applicants gets the
+ *   plain decision and no follow-up.
  *
  * Whichever process makes the final document sends it: the request that
  * reached the finalise step, or the queue worker's retry when the render
@@ -51,6 +58,9 @@ use Whity\Sdk\Hooks\Events;
 final class FormDecisionEmail
 {
     public const TYPE = 'form.decision';
+    private const DECISION = 'decision';
+    private const PENDING = 'pending';
+    private const READY = 'ready';
     private const MAX_ATTACHMENT = 1_048_576;
     /** How long a sent decision is remembered: far longer than any retry runs. */
     private const SENT_TTL = 400 * 86400;
@@ -88,6 +98,31 @@ final class FormDecisionEmail
 
             return $data;
         });
+        $hooks->listen(RouteFinaliser::FINALISE_FAILED, function (array $data, array $context = []): array {
+            $this->guard(fn () => $this->onFinaliseFailed($data));
+
+            return $data;
+        });
+    }
+
+    /**
+     * WHIT-1625: the final document failed for good, so the decision goes now,
+     * with no file, under the same exactly-once key. When the form gives
+     * applicants its final document, the email says it will follow and a later
+     * successful retry sends it ({@see onFinalised()}).
+     *
+     * @param array<string, mixed> $payload `route.finalise_failed`
+     */
+    public function onFinaliseFailed(array $payload): bool
+    {
+        if (($payload['subject_type'] ?? null) !== FormSubmissionRouteSubject::TYPE
+            || in_array($payload['reason'] ?? null, [RouteFinaliser::REASON_WITHDRAWN, RouteFinaliser::REASON_NO_SUBJECT], true)) {
+            return false;
+        }
+        $tenantId = (int) ($payload['tenant_id'] ?? 0);
+        $routeId = (int) ($payload['route_id'] ?? 0);
+
+        return $this->send($tenantId, (int) ($payload['subject_id'] ?? 0), $routeId, true, null, self::PENDING);
     }
 
     /** @param array<string, mixed> $payload `route.completed` */
@@ -113,12 +148,28 @@ final class FormDecisionEmail
             return false;
         }
         $tenantId = (int) ($payload['tenant_id'] ?? 0);
+        $routeId = (int) ($payload['route_id'] ?? 0);
         $pdf = $this->pdf($tenantId, (int) ($payload['document_id'] ?? 0), (int) ($payload['artifact_id'] ?? 0));
+        // The decision already went without it (WHIT-1625): this is the follow-up.
+        $kind = $this->sent !== null && $this->sent->count(self::key($tenantId, $routeId, 0, true) . ':pending') > 0
+            ? self::READY
+            : self::DECISION;
 
-        return $this->send($tenantId, (int) ($payload['subject_id'] ?? 0), (int) ($payload['route_id'] ?? 0), true, $pdf);
+        return $this->send($tenantId, (int) ($payload['subject_id'] ?? 0), $routeId, true, $pdf, $kind);
     }
 
-    private function send(int $tenantId, int $submissionId, int $routeId, bool $approved, ?string $pdf): bool
+    /** Exactly-once key per route and decision. */
+    private static function key(int $tenantId, int $routeId, int $submissionId, bool $approved): string
+    {
+        return 'form-decision:' . $tenantId . ':' . ($routeId > 0 ? 'route-' . $routeId : 'submission-' . $submissionId)
+            . ':' . ($approved ? RouteVerdict::APPROVED : RouteVerdict::REJECTED);
+    }
+
+    /**
+     * @param self::DECISION|self::PENDING|self::READY $kind the decision; the
+     *        decision while its document is owed; the document that was owed
+     */
+    private function send(int $tenantId, int $submissionId, int $routeId, bool $approved, ?string $pdf, string $kind = self::DECISION): bool
     {
         if ($tenantId <= 0 || $submissionId <= 0) {
             return false;
@@ -138,8 +189,12 @@ final class FormDecisionEmail
             return false;
         }
         // #2682: never email a confidential final PDF when the form keeps it from applicants.
-        if (!\Whity\Core\Db\DbBool::of($row['final_document_to_applicant'] ?? true)) {
+        $toApplicant = \Whity\Core\Db\DbBool::of($row['final_document_to_applicant'] ?? true);
+        if (!$toApplicant) {
             $pdf = null;
+            if ($kind === self::READY) {
+                return false; // Nothing of theirs was owed.
+            }
         }
         $email = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));
         if ($email === '') {
@@ -183,19 +238,33 @@ final class FormDecisionEmail
             : [];
         $mine = rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions';
 
-        // Exactly once per route and decision, whichever process gets here.
-        $key = 'form-decision:' . $tenantId . ':' . ($routeId > 0 ? 'route-' . $routeId : 'submission-' . $submissionId)
-            . ':' . ($approved ? RouteVerdict::APPROVED : RouteVerdict::REJECTED);
+        // Exactly once per route and decision, whichever process gets here;
+        // the owed document has a key of its own.
+        $decisionKey = self::key($tenantId, $routeId, $submissionId, $approved);
+        $key = $kind === self::READY ? $decisionKey . ':document' : $decisionKey;
         if ($this->sent !== null && $this->sent->increment($key, self::SENT_TTL) > 1) {
             return false;
         }
+        $owed = $kind === self::PENDING && $toApplicant;
+
+        $greeting = $ar ? ($name !== '' ? 'مرحباً ' . $name . '، ' : '') : ($name !== '' ? 'Hello ' . $name . ', ' : '');
+        // The decision keeps the workspace's own words (WHIT-1713); the owed document has its own line.
+        if ($kind === self::READY) {
+            $paragraphs = [$ar
+                ? $greeting . 'وثيقة الموافقة على ' . $form . ' جاهزة الآن.'
+                : $greeting . 'the approval letter for your ' . $form . ' is ready now.'];
+        }
+        if ($owed) {
+            $paragraphs[] = $ar ? 'ستصلك وثيقة الموافقة لاحقاً؛ وقد أُبلغ الموظفون.' : 'Your approval letter will follow; staff have been told.';
+        }
+        $heading = $kind === self::READY ? ($ar ? 'وثيقتك جاهزة' : 'Your document is ready') : $decision;
 
         $delivered = $this->sender->send(
             $tenantId,
             $email,
-            trim($decision . ': ' . $form . ($reference !== '' ? ' ' . $reference : '')),
+            trim($heading . ': ' . $form . ($reference !== '' ? ' ' . $reference : '')),
             new EmailContent(
-                heading: $decision,
+                heading: $heading,
                 paragraphs: $paragraphs,
                 ctaLabel: $approved && $pdf !== null ? ($ar ? 'نزّل الموافقة' : 'Download the approval') : ($ar ? 'اعرض ما أرسلته' : 'See what you sent'),
                 ctaUrl: $mine,
@@ -212,6 +281,8 @@ final class FormDecisionEmail
         );
         if (!$delivered) {
             $this->sent?->delete($key); // Not sent: a later attempt may.
+        } elseif ($owed) {
+            $this->sent?->increment($decisionKey . ':pending', self::SENT_TTL); // A later document follows it.
         }
 
         return $delivered;
