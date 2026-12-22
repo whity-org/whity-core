@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Chat\PrivateChats;
 
 use PDO;
+use Psr\Log\LoggerInterface;
 use Whity\Core\Chat\ChatAttachmentPolicy;
 use Whity\Core\Chat\ChatAttachments;
 use Whity\Core\Chat\ChatException;
@@ -241,31 +242,48 @@ final class PrivateChatLines
      * Once a day: delete the words kept longer than {@see KEEP_DAYS} days, and
      * the files of lines that are gone, unless an open report holds the line.
      *
-     * @return int how many wordings went
+     * One that can't be deleted, because storage is down or its file is stuck,
+     * keeps its row for the next run and never holds up the others.
+     *
+     * @return array{deleted: int, failed: int} how many wordings
      */
-    public function forgetOld(): int
+    public function forgetOld(?LoggerInterface $logger = null): array
     {
-        $gone = 0;
+        $out = ['deleted' => 0, 'failed' => 0];
+        $last = 0;
         do {
             // Kept 30 days everywhere, so this picks by age alone, and each row is deleted in its own workspace.
             $stmt = $this->db->prepare(
-                'SELECT w.id, w.tenant_id, w.message_id, w.was FROM private_chat_kept_words w
-                  WHERE w.gone_at <= :since AND NOT EXISTS (SELECT 1 FROM private_chat_report_lines h WHERE h.tenant_id = w.tenant_id AND h.message_id = w.message_id)
-                  ORDER BY w.id LIMIT 500'
+                "SELECT w.id, w.tenant_id, w.message_id,
+                        CASE WHEN w.was <> 'changed' AND EXISTS (
+                            SELECT 1 FROM chat_attachments a JOIN conversations c ON c.id = a.conversation_id AND c.tenant_id = a.tenant_id AND c.kind = 'private'
+                             WHERE a.tenant_id = w.tenant_id AND a.message_id = w.message_id
+                        ) THEN 1 ELSE 0 END AS with_files
+                   FROM private_chat_kept_words w
+                  WHERE w.id > :last AND w.gone_at <= :since
+                    AND NOT EXISTS (SELECT 1 FROM private_chat_report_lines h WHERE h.tenant_id = w.tenant_id AND h.message_id = w.message_id)
+                  ORDER BY w.id LIMIT 500"
             );
-            $stmt->execute([':since' => self::keptSince()]);
+            $stmt->execute([':last' => $last, ':since' => self::keptSince()]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
-                // The files first: if this stops half way, the row brings it back tomorrow.
-                if ($row['was'] !== self::CHANGED) {
-                    $this->files()->deleteForMessage((int) $row['tenant_id'], (int) $row['message_id']);
+                $last = (int) $row['id'];
+                try {
+                    // The files first: if this stops half way, the row brings it back next time.
+                    if ((int) $row['with_files'] === 1) {
+                        $this->files()->deleteForMessage((int) $row['tenant_id'], (int) $row['message_id'], true);
+                    }
+                    $this->db->prepare('DELETE FROM private_chat_kept_words WHERE tenant_id = :tid AND id = :id')->execute([':tid' => (int) $row['tenant_id'], ':id' => $last]);
+                    $out['deleted']++;
+                } catch (\Throwable $e) {
+                    $out['failed']++;
+                    // Numbers only: what went wrong can name the file.
+                    $logger?->error('[chat] earlier words of a private chat could not be deleted', ['tenant_id' => (int) $row['tenant_id'], 'message_id' => (int) $row['message_id'], 'error' => $e::class]);
                 }
-                $this->db->prepare('DELETE FROM private_chat_kept_words WHERE tenant_id = :tid AND id = :id')->execute([':tid' => (int) $row['tenant_id'], ':id' => (int) $row['id']]);
-                $gone++;
             }
         } while ($rows !== []);
 
-        return $gone;
+        return $out;
     }
 
     /**
