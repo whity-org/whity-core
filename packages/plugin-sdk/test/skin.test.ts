@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  bridgeCss,
+  compileSkin,
+  contrast,
+  defineSkin,
+  skinCss,
+  skinFromColour,
+  skinFromLogo,
+  skinJson,
+  themeFromCssVariables,
+  themeFromDesignTokens,
+  validateSkin,
+  type Skin,
+} from '#skin/index';
+import { expectGoodSkin } from '#skin/testing';
+
+const root = new URL('../../../', import.meta.url);
+const folders = { fernlight: 'examples/skins/fernlight/', aldermoor: 'examples/skins/aldermoor/', comet: 'examples/plugins/CometSkin/skin/' };
+const load = (name: keyof typeof folders): Skin => JSON.parse(readFileSync(new URL(`${folders[name]}skin.json`, root), 'utf8'));
+
+/*
+ * One answer from both engines. This writes nothing: `UPDATE_FIXTURES=1`
+ * rewrites the file, and tests/Unit/Core/Skin/SkinCompilerTest.php compiles
+ * the same three skins in PHP against it.
+ */
+test('the three samples compile to the shared fixture', () => {
+  const file = new URL('tests/fixtures/skin/compiled.json', root);
+  const now = Object.fromEntries(
+    (Object.keys(folders) as (keyof typeof folders)[]).map((name) => {
+      const { payload, theme } = compileSkin(load(name), { assetUrl: (path) => `/api/v1/skins/${load(name).id}/${path.slice(7)}?v=${load(name).version}` });
+      return [name, { payload, light: theme.light, dark: theme.dark, vars: theme.vars }];
+    }),
+  );
+  if (process.env.UPDATE_FIXTURES === '1') writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+  assert.deepEqual(JSON.parse(JSON.stringify(now)), JSON.parse(readFileSync(file, 'utf8')));
+});
+
+test('a file written by the PHP builder is byte for byte what defineSkin writes', () => {
+  const text = readFileSync(new URL(`${folders.aldermoor}skin.json`, root), 'utf8');
+  const { $schema: _, schemaVersion: __, ...input } = JSON.parse(text);
+  assert.equal(skinJson(defineSkin(input)), text);
+});
+
+for (const name of Object.keys(folders) as (keyof typeof folders)[]) {
+  test(`${name} passes the check a plugin's own test would run`, () => {
+    expectGoodSkin(load(name), { hasAsset: (path) => existsSync(fileURLToPath(new URL(folders[name] + path, root))), allowChanged: 8 });
+  });
+}
+
+for (const colour of ['#ffdd00', '#ff5a1f', '#00e5ff', '#101010', '#fafafa', '#777777', '#7a00ff', '#00aa44']) {
+  test(`one colour (${colour}) makes a skin that is good to use, with the colour kept exactly`, () => {
+    for (const personality of ['calm', 'bold', 'formal', 'friendly'] as const) {
+      const skin = defineSkin(skinFromColour(colour, { id: 'orbit.one', name: { en: 'Orbit' }, personality }));
+      const report = validateSkin(skin);
+      assert.equal(report.issues.filter((issue) => issue.level === 'error').length, 0, JSON.stringify(report.issues));
+      const { colours } = compileSkin(skin);
+      for (const mode of ['light', 'dark'] as const) {
+        assert.equal(colours[mode].brand, colour);
+        assert.ok(contrast(colours[mode]['brand-surface'], colours[mode]['brand-foreground']) >= 4.5, `${mode} brand-surface`);
+        for (const ground of ['background', 'card']) assert.ok(contrast(colours[mode].link, colours[mode][ground]) >= 4.5, `${mode} link on ${ground}`);
+      }
+    }
+  });
+}
+
+test('a logo gives its main colour', () => {
+  const svg = '<svg><rect fill="#fff"/><path fill="#1b5e8c"/><path fill="#1b5e8c"/><path fill="#222"/></svg>';
+  assert.equal(skinFromLogo(svg, { id: 'orbit.logo', name: { en: 'Orbit' } }).brand?.colour, '#1b5e8c');
+});
+
+test('a wrong value says where, why and how to fix it', () => {
+  const skin = { ...load('fernlight'), components: { button: 'tonl' } } as unknown as Skin;
+  const [issue] = validateSkin(skin).issues;
+  assert.equal(issue.level, 'error');
+  assert.equal(issue.path, 'components.button');
+  assert.match(issue.fix, /tonal/);
+});
+
+test('a missing file is an error at the place that names it', () => {
+  const report = validateSkin(load('fernlight'), { hasAsset: (path) => path !== 'assets/empty.svg' });
+  assert.ok(!report.ok);
+  assert.ok(report.issues.some((issue) => issue.path === 'art.empty' && issue.level === 'error'));
+});
+
+test('CSS variables and design tokens import, and what has no place is listed', () => {
+  const css = themeFromCssVariables(':root{--primary:#1b5e8c;--background:#ffffff;--wobble:3px}');
+  assert.equal(css.theme.colour?.overrides?.light?.primary ?? css.theme.colour?.seeds?.primary, '#1b5e8c');
+  assert.ok(css.left.some((name) => name.includes('wobble')));
+  const w3c = themeFromDesignTokens({ color: { $type: 'color', primary: { $value: '#1b5e8c' }, strange: { $value: '#123456' } } });
+  assert.equal(w3c.theme.colour?.overrides?.light?.primary ?? w3c.theme.colour?.seeds?.primary, '#1b5e8c');
+  assert.ok(w3c.left.length > 0);
+});
+
+test('extends takes one step: objects merge and lists replace', () => {
+  const base = load('fernlight');
+  const child = defineSkin({ id: 'fernlight.north', version: '1.0.0', name: { en: 'Fernlight North' }, extends: base.id, components: { button: 'filled' } });
+  const { payload } = compileSkin(child, { base });
+  assert.equal(payload.attributes.button, 'filled');
+  assert.equal(payload.attributes.table, 'cards');
+  assert.equal(payload.fonts.length, base.fonts?.length);
+});
+
+test('text can never leave the style sheet it is written into', () => {
+  const skin = load('comet');
+  const css = skinCss(compileSkin(skin));
+  assert.ok(!css.includes('</'));
+  assert.match(bridgeCss('.their-kit', { '--accent': 'primary' }), /\.their-kit\s*\{[^}]*--accent:\s*var\(--primary\)/);
+});

@@ -928,6 +928,9 @@ Planned: 0.2.27. Tracked in [#521](https://github.com/whity-org/whity-core/issue
 **In the SDK**
 
 - Theme token override from a plugin route (SDK 1.12)
+- Ship a skin: one folder that brands the web app, built with Skin or defineSkin and checked before it is installed (Contribute\PluginSkinsInterface, or skins in plugin.json) (SDK 1.238)
+- Read the live skin in a screen (useWhitySkin) and on the server (PluginScope::skin): colours, readable labels, chart colours, fonts, words (SDK 1.238)
+- Fill two named places, sign-in.aside and home.hero, while the plugin's own skin is in use (SDK 1.238)
 - Ship theme files a workspace can choose (Contribute\PluginThemesInterface) (SDK 1.125)
 - Read the workspace's compiled theme and the themes it can choose (Theme\WorkspaceTheme, from the context) (SDK 1.125)
 

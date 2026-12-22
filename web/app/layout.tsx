@@ -27,6 +27,7 @@ import { getAppInstall } from "@/lib/pwa/app-install";
 import { appIconUrl } from "@/lib/pwa/shared";
 import { AppInstall } from "@/components/pwa/app-install";
 import { pwaScope } from "@/lib/pwa/scope";
+import { skinAttributes } from "@/lib/skin";
 
 // Design-token font families (see src/design/tokens/base.json): Noto Sans
 // (latin) + Noto Sans Arabic together drive --font-sans / --font-heading (see
@@ -214,6 +215,8 @@ export default async function RootLayout({
       dir="ltr"
       // WHIT-1553: the wide logo's size tokens (globals.css); BrandingProvider keeps it current.
       data-logo-size={branding.logoWideSize ?? 'standard'}
+      // WHIT-1722: the skin's variants, on the first paint too.
+      {...skinAttributes(branding.skin)}
       className={cn(
         "h-full",
         "antialiased",

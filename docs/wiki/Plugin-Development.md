@@ -2543,7 +2543,7 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 }
 ```
 
-A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
+A job's `class` implements `JobInterface` and takes no constructor arguments; `schedule` is a five-field cron expression; `submittable` lets a workspace ask for it. A handler that needs collaborators stays in PHP: override `getJobs()` and call the parent for the rest. `themes` lists theme files inside the plugin, each in the format of `schemas/theme/v1.json`. `skins` lists skin folders (SDK 1.238), such as `["skin"]`, each with a `skin.json` ([50-skins](../design/50-skins.md)). An onboarding `status` and a dashboard `source` are GET routes, so a subclass adds them in PHP.
 
 **Check it before you install it.** `whity-cli plugin validate <plugin directory>` runs the same check offline, with no database and no running Whity, and also reads each theme file. It prints every problem with its path and exits non-zero; `--json` gives the result to a script.
 

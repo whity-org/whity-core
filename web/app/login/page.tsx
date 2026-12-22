@@ -11,6 +11,7 @@ import { continueSignupPlugin } from '@/lib/signup-plugin';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useBranding } from '@/lib/branding-context';
+import { inLanguage } from '@/lib/skin';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { OtpInput } from '@whity/ui/otp-input';
@@ -622,7 +623,7 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title={t('login.welcome', 'Sign in to {site}', { site: branding.siteName })}
+      title={t('login.welcome', 'Sign in to {site}', { site: inLanguage(branding.skin?.brand.name, readerLanguage) ?? branding.siteName })}
       subtitle={subtitle}
       aside={<SignInBrandPanel />}
     >
