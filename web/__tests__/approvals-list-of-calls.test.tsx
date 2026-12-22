@@ -1,7 +1,7 @@
 /** WHIT-1766 — an app's list on the Approvals screen: tick, approve what is kept, see what became of each. */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mockApiClient = jest.fn();
@@ -109,4 +109,48 @@ it('is opened on its own from the list view, even when it can be undone', async 
   await userEvent.click(screen.getByRole('button', { name: 'List' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
   expect(await screen.findByText('Each one can be undone on its own for 30 minutes')).toBeInTheDocument();
+});
+
+it('waits with Approve until the whole list was looked through', async () => {
+  const sizes = [
+    jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(3000),
+    jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400),
+  ];
+  proposals = [list()];
+  render(<ApprovalsPage />);
+
+  const box = await screen.findByRole('list', { name: 'What is in this list' });
+  expect(screen.getByRole('button', { name: 'Approve 50' })).toBeDisabled();
+  expect(screen.getByText('Look through the whole list to approve it.')).toBeInTheDocument();
+
+  fireEvent.scroll(box, { target: { scrollTop: 2600 } });
+  expect(screen.getByRole('button', { name: 'Approve 50' })).toBeEnabled();
+  expect(screen.queryByText('Look through the whole list to approve it.')).not.toBeInTheDocument();
+  sizes.forEach((size) => size.mockRestore());
+});
+
+it('shows a row for the person under the name, which is not said twice', async () => {
+  const diff = [{ label: 'Question', after: 'Question 1' }, { label: 'Right answer', after: 'Because of the yeast', peopleOnly: true }];
+  proposals = [list({ items: [row(1, { diff })] })];
+  render(<ApprovalsPage />);
+
+  const item = within(await screen.findByRole('list', { name: 'What is in this list' })).getByRole('listitem');
+  expect(item).toHaveTextContent('Because of the yeast');
+  expect(item.textContent?.match(/Question 1/g)).toHaveLength(1);
+});
+
+it('waits with Approve on one call until every change was opened, unless it can be undone', async () => {
+  const diff = ['A', 'B', 'C', 'D'].map((label) => ({ label, after: `Value ${label}` }));
+  proposals = [list({ items: null, diff, summary: 'Approve a question' })];
+  const { unmount } = render(<ApprovalsPage />);
+
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeDisabled();
+  expect(screen.getByText('Open all 4 changes to approve')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Show all 4 changes' }));
+  expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  unmount();
+
+  proposals = [list({ items: null, diff, summary: 'Approve a question', tier: 1, undoWindowSeconds: 1800 })];
+  render(<ApprovalsPage />);
+  expect(await screen.findByRole('button', { name: 'Approve' })).toBeEnabled();
 });

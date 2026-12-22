@@ -86,12 +86,12 @@ final class McpToolsAdminHandlerTest extends TestCase
         self::assertTrue($rows['period_close_status']['alwaysOnRequested']);
         self::assertFalse($rows['period_close_status']['alwaysOnEnabled'], 'a request alone lists nothing');
         self::assertSame('propose', $rows['period_close_lock']['agentPolicy']);
-        self::assertSame(3, $off['sizes']['default']['tools'], 'init_session plus search and call');
+        self::assertSame(5, $off['sizes']['default']['tools'], 'init_session and get_proposal, then search, call and call for a list');
         self::assertSame(3, $off['sizes']['full']['tools']);
 
         $on = $list('period_close_status');
         self::assertTrue(array_column($on['data'], null, 'name')['period_close_status']['alwaysOnEnabled']);
-        self::assertSame(4, $on['sizes']['default']['tools']);
+        self::assertSame(6, $on['sizes']['default']['tools']);
         self::assertGreaterThan($off['sizes']['default']['bytes'], $on['sizes']['default']['bytes']);
     }
 }

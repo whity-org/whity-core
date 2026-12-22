@@ -9406,7 +9406,7 @@ $mcpToolCatalogue = static function () use ($toolDeriver, $authoredMcpTools): ar
         foreach ($tools as $tool) {
             $name = (string) ($tool['name'] ?? '');
             $permission = $access[$name]['requiredPermission'] ?? null;
-            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::describe($tool, is_string($permission) ? $permission : null);
+            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::describe($tool, is_string($permission) ? $permission : null, $authoredMcpTools->titlesOf($name));
         }
     }
     return $catalogue;

@@ -111,7 +111,7 @@ final class McpToolsAdminHandler
                 $isCore     = CoreToolsets::isAlwaysOn($name);
                 $requested  = $visibility === ToolSurface::VISIBILITY_ALWAYS_ON && !$isCore;
                 $permission = is_string($access['requiredPermission'] ?? null) ? $access['requiredPermission'] : null;
-                $data[] = ToolCatalogue::describe($tool, $permission) + [
+                $data[] = ToolCatalogue::describe($tool, $permission, $this->authoredTools?->titlesOf($name) ?? []) + [
                     'name'               => $name,
                     'description'        => (string) ($tool['description'] ?? ''),
                     'requiredPermission' => is_string($access['requiredPermission'] ?? null) ? $access['requiredPermission'] : null,

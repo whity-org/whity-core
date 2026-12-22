@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.244.0",
+    "sdk_version": "1.249.0",
     "core_version": "0.2.40",
     "updated": "2026-12-22",
     "ratings": {
@@ -2015,6 +2015,10 @@
                 {
                     "what": "Proposal created, decided and undone events",
                     "since": "1.78"
+                },
+                {
+                    "what": "People-only rows in a proposal's preview, the version of what a call acts on, and a tool's title in both languages (peopleOnly, version, title and titleAr on a tool in getMcpTools())",
+                    "since": "1.249"
                 },
                 {
                     "what": "Plugin-provided previews of a proposal, run read-only",

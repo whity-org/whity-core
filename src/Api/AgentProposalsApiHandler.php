@@ -337,6 +337,7 @@ final class AgentProposalsApiHandler
             [$result, $listed] = $this->runList($agent, $proposal, $kept ?? []);
         } else {
             try {
+                $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $proposal['arguments'], $proposal['item_version']);
                 $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $arguments ?? $proposal['arguments'], $id);
             } catch (McpException $e) {
                 // A check that passed when the agent asked and fails now (the grant
@@ -402,6 +403,7 @@ final class AgentProposalsApiHandler
             }
             $name = $names[$i + 1] ?? $item['name'] ?? null;
             try {
+                $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $item['arguments'], $item['version'] ?? null);
                 $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $item['arguments'], (int) $proposal['id'], ' · ' . ($name ?? '#' . ($i + 1)));
                 $status = is_array($result) && ($result['isError'] ?? false) === true ? ProposalList::REFUSED : ProposalList::DONE;
             } catch (McpException $e) {

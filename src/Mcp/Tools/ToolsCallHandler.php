@@ -150,6 +150,29 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
+     * What an approved call acts on is still as it was when it was asked for
+     * (SDK 1.249): the person approved what the card showed, not what the record
+     * became. Nothing to compare when the plugin named no version then.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws McpException
+     */
+    public function assertUnchanged(McpPrincipal $principal, string $toolName, array $arguments, ?string $version): void
+    {
+        if ($version === null) {
+            return;
+        }
+        try {
+            $now = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+        } catch (\RuntimeException) {
+            $now = null;
+        }
+        if ($now !== $version) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'It changed after this was asked for, so nothing was done. Ask again to see it as it is now.');
+        }
+    }
+
+    /**
      * Run a call for a workspace agent that core itself drives (WHIT-1633: the
      * Whity app's assistant), exactly as if the agent had sent it over MCP:
      * exposure, toolsets, the person's grant (Off refuses, Ask first answers
@@ -810,7 +833,7 @@ final class ToolsCallHandler implements MethodHandler
                         $arguments,
                         $proposalId,
                         UndoSpec::fromAuthored($authored['undo'] ?? null),
-                        ($authored['description'] !== '' ? $authored['description'] : $toolName) . $which,
+                        $this->summaryOf($toolName, $authored) . $which,
                         $authored['requiredPermission'],
                         fn (): mixed => $this->labelledRead($toolName)
                             ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
@@ -1180,11 +1203,19 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         $permission = is_string($access['requiredPermission'] ?? null) ? $access['requiredPermission'] : null;
-        $summary    = is_string($tool['description'] ?? null) && $tool['description'] !== '' ? $tool['description'] : $toolName;
+        $summary    = $this->summaryOf($toolName, $tool);
 
         // WHIT-931: the same call asked again (a retry with no key) while the
         // first is still waiting is that proposal, not a second card.
-        $hash    = McpCallKeys::hashArguments($arguments);
+        // Read before the preview: a change between the two is then caught, not missed.
+        try {
+            $version = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId));
+        } catch (\RuntimeException) {
+            return self::notAsked('What this would change could not be read just now, so nothing was asked for. Try again.');
+        }
+
+        // A card for what the record was before is another card.
+        $hash    = McpCallKeys::hashArguments($version === null ? $arguments : ['call' => $arguments, 'version' => $version]);
         $waiting = $this->proposals->findWaitingCall($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
             return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
@@ -1203,6 +1234,7 @@ final class ToolsCallHandler implements MethodHandler
             // WHIT-812: the card says how long it can be undone once it runs.
             undoWindowSeconds: is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null,
             argumentsHash: $hash,
+            itemVersion: $version,
         );
         if ($id === 0) {
             // An identical call stored its proposal between the lookup and now.
@@ -1305,11 +1337,11 @@ final class ToolsCallHandler implements MethodHandler
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
         if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
-            return self::listRefused("{$toolName} only reads, so it needs no approval. Call it directly.");
+            return self::notAsked("{$toolName} only reads, so it needs no approval. Call it directly.");
         }
         $limit = AgentProposalsApiHandler::BULK_LIMIT;
         if ($items === [] || !array_is_list($items) || count($items) > $limit) {
-            return self::listRefused("items must be a list of 1 to {$limit} argument objects. Ask for more in another list.");
+            return self::notAsked("items must be a list of 1 to {$limit} argument objects. Ask for more in another list.");
         }
 
         $path        = is_string($declaration['path'] ?? null) ? $declaration['path'] : null;
@@ -1333,10 +1365,10 @@ final class ToolsCallHandler implements MethodHandler
                 $permissions[$permission] = true;
             }
             if (ProposalTier::of($permission !== null ? [$permission] : [], $undoWindow) === ProposalTier::NEEDS_VERIFYING) {
-                return self::listRefused("{$toolName} can't be asked for in a list: the person confirms it is them for each one. Call it on its own.");
+                return self::notAsked("{$toolName} can't be asked for in a list: the person confirms it is them for each one. Call it on its own.");
             }
             if (ProposalList::mustBeDecidedAlone($path, $permission, $arguments)) {
-                return self::listRefused("{$toolName} can't be asked for in a list: each application is decided on its own.");
+                return self::notAsked("{$toolName} can't be asked for in a list: each application is decided on its own.");
             }
             $invalid = $this->validateArguments($toolName, $schema, $arguments);
             if ($invalid !== null) {
@@ -1352,32 +1384,41 @@ final class ToolsCallHandler implements MethodHandler
             $checked[]   = $arguments;
         }
         if ($problems !== []) {
-            return self::listRefused("Nothing was asked for. Fix these and send the whole list again.\n" . implode("\n", $problems));
+            return self::notAsked("Nothing was asked for. Fix these and send the whole list again.\n" . implode("\n", $problems));
         }
 
         $app     = \Whity\Mcp\Auth\ConnectedApps::namedKeyOf($principal);
         $agentId = $principal->agentPrincipalId();
-        $hash    = McpCallKeys::hashArguments(['list' => $checked]);
+        $context = $this->contextFor($principal, $principal->tenantId);
+        // Read before the previews: a change between the two is then caught, not missed.
+        $versions = [];
+        foreach ($checked as $i => $arguments) {
+            try {
+                $versions[] = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $context);
+            } catch (\RuntimeException) {
+                return self::notAsked('Nothing was asked for: item ' . ($i + 1) . ' could not be read just now. Try again.');
+            }
+        }
+        $hash    = McpCallKeys::hashArguments(['list' => $checked, 'versions' => $versions]);
         $waiting = $this->proposals->findWaitingList($principal->tenantId, $agentId, $app, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
             return $this->listResult($waiting['id'], $waiting['summary'], count($checked), true);
         }
 
-        $context = $this->contextFor($principal, $principal->tenantId);
-        $rows    = [];
-        foreach ($checked as $arguments) {
+        $rows = [];
+        foreach ($checked as $i => $arguments) {
             $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $context);
             if (AgentProposalsApiHandler::hasImpactPlan($toolName, $diff)) {
-                return self::listRefused("{$toolName} can't be asked for in a list: its plan is read on its own.");
+                return self::notAsked("{$toolName} can't be asked for in a list: its plan is read on its own.");
             }
-            $rows[] = ['arguments' => $arguments === [] ? new \stdClass() : $arguments, 'name' => ProposalList::nameFrom($diff), 'diff' => $diff, 'status' => ProposalList::WAITING];
+            $rows[] = ['arguments' => $arguments === [] ? new \stdClass() : $arguments, 'name' => ProposalList::nameFrom($diff), 'diff' => $diff, 'version' => $versions[$i], 'status' => ProposalList::WAITING];
         }
         // One name for all of them names none of them.
         if (count($rows) > 1 && count(array_unique(array_column($rows, 'name'))) === 1) {
             $rows = array_map(static fn (array $row): array => ['name' => null] + $row, $rows);
         }
 
-        $summary = (is_string($tool['description'] ?? null) && $tool['description'] !== '' ? $tool['description'] : $toolName) . ' × ' . count($rows);
+        $summary = $this->summaryOf($toolName, $tool) . ' × ' . count($rows);
         $id      = $this->proposals->create(
             $principal->tenantId,
             $agentId,
@@ -1400,8 +1441,21 @@ final class ToolsCallHandler implements MethodHandler
         return $this->listResult($id, $summary, count($rows), false);
     }
 
+    /**
+     * What the person reads on the card: the plugin's title for it (SDK 1.249),
+     * else the description the app reads.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private function summaryOf(string $toolName, array $tool): string
+    {
+        $description = $tool['description'] ?? null;
+
+        return $this->authoredTools?->titlesOf($toolName)['en'] ?? (is_string($description) && $description !== '' ? $description : $toolName);
+    }
+
     /** @return array{content: list<array{type: string, text: string}>, isError: true} */
-    private static function listRefused(string $why): array
+    private static function notAsked(string $why): array
     {
         return ['content' => [['type' => 'text', 'text' => $why]], 'isError' => true];
     }

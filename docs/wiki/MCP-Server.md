@@ -234,6 +234,8 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - Refused in a list: operations that only read, ones that need the person to confirm it is them (tier 3), and decisions on people's applications. That last rule is one constant, `ProposalList::DECISIONS_ALLOWED`.
 - The person unticks what they don't want and approves the rest: `POST /api/me/agent-proposals/{id}/approve {"items": [1, 3]}`. Without `items` a list is refused, so a screen that can't show it can't approve it.
 - The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
+- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
+- Approve works once the person has looked through the whole list, unless every item can be undone.
 - `get_proposal` then gives each item's outcome, and names in `leftOut` the ones the person left out.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 

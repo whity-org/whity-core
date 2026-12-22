@@ -67,10 +67,40 @@ final class ProposalList
      */
     public static function nameFrom(mixed $diff): ?string
     {
+        // The name goes back to the app and into the activity.
         $first = is_array($diff) ? ($diff[0] ?? null) : null;
+        if (is_array($first) && self::isForPeopleOnly($first)) {
+            return null;
+        }
         $name  = is_array($first) && !isset($first['before']) && is_string($first['after'] ?? null) ? trim($first['after']) : '';
 
         return $name === '' ? null : mb_substr($name, 0, 200);
+    }
+
+    /**
+     * Whether a row of a preview is for the person only (SDK 1.249). Any value but
+     * a plain false counts, so a mark written wrong never shows the row to the agent.
+     *
+     * @param array<array-key, mixed> $row
+     */
+    public static function isForPeopleOnly(array $row): bool
+    {
+        return array_key_exists('peopleOnly', $row) && $row['peopleOnly'] !== false;
+    }
+
+    /**
+     * A preview as the agent may read it, and whether something was kept from it.
+     *
+     * @return array{0: mixed, 1: bool}
+     */
+    public static function forAgent(mixed $diff): array
+    {
+        if (!is_array($diff)) {
+            return [$diff, false];
+        }
+        $open = array_filter($diff, static fn (mixed $row): bool => !is_array($row) || !self::isForPeopleOnly($row));
+
+        return count($open) === count($diff) ? [$diff, false] : [array_values($open), true];
     }
 
     /** What an item answered, short enough to keep. */

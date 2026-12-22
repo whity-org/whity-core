@@ -9,6 +9,7 @@
  * them on a phone.
  */
 
+import { useCallback, useEffect, useRef } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -21,12 +22,23 @@ export interface ListItemsProps {
   leftOut?: ReadonlySet<number>;
   /** Given while the list can still be changed. */
   onLeftOutChange?: (leftOut: Set<number>) => void;
+  /** Whether every item has been on screen; false asks the person to look through them. */
+  seen?: boolean;
+  /** Called once the last item has been scrolled to, or at once when all of them fit. */
+  onSeen?: () => void;
 }
 
-export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: ListItemsProps) {
+export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen = true, onSeen }: ListItemsProps) {
   const t = useTranslation('admin');
   const items = proposal.items ?? [];
   const choosing = onLeftOutChange !== undefined;
+  const box = useRef<HTMLUListElement>(null);
+  const look = useCallback(() => {
+    const list = box.current;
+    if (list && !seen && list.scrollTop + list.clientHeight >= list.scrollHeight - 8) onSeen?.();
+  }, [seen, onSeen]);
+  useEffect(look, [look]);
+
   const label = t('approvals.items.label', 'What is in this list');
 
   const outcome: Record<string, string> = {
@@ -63,6 +75,8 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: Li
         </div>
       )}
       <ul
+        ref={box}
+        onScroll={look}
         aria-label={label}
         tabIndex={0}
         className="m-0 max-h-[50dvh] list-none divide-y divide-border overflow-y-auto rounded-control border border-divider p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -70,15 +84,17 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: Li
         {items.map((row) => {
           const number = t('approvals.items.number', 'Item {n}').replace('{n}', String(row.item));
           const id = `proposal-${proposal.id}-item-${row.item}`;
-          // A named item needs no second line; without a name, what it carries is shown.
-          const details = row.name
-            ? []
-            : proposalChanges({ ...proposal, items: null, diff: row.diff, arguments: row.arguments });
+          // What the preview says, without the row that is the name already. With
+          // neither a preview nor a name, what the call carries.
+          const details =
+            row.name && !row.diff
+              ? []
+              : proposalChanges({ ...proposal, items: null, diff: row.diff, arguments: row.arguments }).filter(
+                  (change) => change.before != null || change.after !== row.name,
+                );
           const body = (
             <span className="grid min-w-0 flex-1 gap-0.5 py-2">
-              <span className="break-words" dir="auto">
-                {row.name ?? number}
-              </span>
+              <span className="break-words">{row.name ? <bdi>{row.name}</bdi> : number}</span>
               {details.map((change, index) => (
                 <span key={index} className="text-sm break-words text-muted-foreground">
                   {change.label}: {change.before != null && <>{change.before} → </>}
@@ -86,8 +102,8 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: Li
                 </span>
               ))}
               {!choosing && row.message && (row.status === 'refused' || row.status === 'failed') && (
-                <span className="text-sm break-words text-muted-foreground" dir="auto">
-                  {row.message}
+                <span className="text-sm break-words text-muted-foreground">
+                  <bdi>{row.message}</bdi>
                 </span>
               )}
             </span>
@@ -116,6 +132,7 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: Li
           );
         })}
       </ul>
+      {!seen && <p className="m-0 text-sm text-muted-foreground">{t('approvals.items.seeAll', 'Look through the whole list to approve it.')}</p>}
     </div>
   );
 }

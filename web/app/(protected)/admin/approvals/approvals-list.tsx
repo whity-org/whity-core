@@ -76,7 +76,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
             <Icon name="robot" size={16} />
           </span>
           <div className="min-w-0">
-            <div className="truncate">{proposal.items ? plainSummary(proposal, words) : proposal.summary}</div>
+            <div className="truncate">{plainSummary(proposal, words)}</div>
             <div className="truncate text-sm text-muted-foreground">
               {agentName(proposal, words)} · {t('approvals.list.forYou', 'for you')}
             </div>

@@ -86,6 +86,8 @@ export default function ApprovalsPage() {
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
   // WHIT-1766: the items the person unticked, by list.
   const [leftOut, setLeftOut] = useState<ReadonlyMap<number, Set<number>>>(() => new Map());
+  // The lists the person has looked through to the end.
+  const [looked, setLooked] = useState<ReadonlySet<number>>(() => new Set());
   // AG.1: a Needs verifying proposal is approved only after "confirm it's you".
   const [gated, setGated] = useState<{
     proposal: AgentProposal;
@@ -163,6 +165,7 @@ export default function ApprovalsPage() {
     after: t('approvals.after', 'After'),
     showAll: t('approvals.showAll', 'Show all {count} changes'),
     showLess: t('approvals.showLess', 'Show less'),
+    openAllFirst: t('approvals.openAllFirst', 'Open all {count} changes to approve'),
   };
 
   const undoBarLabels: UndoBarLabels = {
@@ -203,7 +206,7 @@ export default function ApprovalsPage() {
     return {
     agent: agentName(proposal, words),
     onBehalfOf: you,
-    title: proposal.items ? plainSummary(proposal, words) : proposal.summary,
+    title: plainSummary(proposal, words),
     changes: proposalChanges(proposal),
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
@@ -296,7 +299,7 @@ export default function ApprovalsPage() {
         );
       } else if (verdict === 'approve' && result?.isError) {
         addToast(
-          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', proposal.summary),
+          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', plainSummary(proposal, words)),
           'error',
           8000,
         );
@@ -308,7 +311,7 @@ export default function ApprovalsPage() {
           (verdict === 'approve'
             ? t('approvals.toast.approved', 'Approved: {summary}')
             : t('approvals.toast.declined', 'Declined: {summary}')
-          ).replace('{summary}', proposal.summary),
+          ).replace('{summary}', plainSummary(proposal, words)),
           verdict === 'approve' ? 'success' : 'info',
           10000,
           ran !== null && ran.undoableUntil
@@ -418,12 +421,15 @@ export default function ApprovalsPage() {
       onApprove: () => void decide(proposal, 'approve', undefined, plan && ticked ? { acknowledgedDestructive: true } : {}),
       onDecline: () => void decide(proposal, 'decline'),
       onEdit: () => setEditing(proposal),
+      // Check first: Approve works once every change has been opened.
+      approveAfterAll: proposal.tier !== 1,
       // WHIT-1766: a list shows every item, and approves the ones still ticked.
       ...(proposal.items
         ? {
             onEdit: undefined,
             onApprove: () => void decide(proposal, 'approve', undefined, { items: kept }),
-            approveDisabled: kept.length === 0,
+            // Check first: every one has been on screen before Approve works.
+            approveDisabled: kept.length === 0 || !(proposal.tier === 1 || looked.has(proposal.id)),
             labels: { ...labels, approve: t('approvals.list.approveN', 'Approve {count}').replace('{count}', String(kept.length)) },
             undoText: proposal.undoWindowSeconds
               ? t('approvals.items.undoEach', 'Each one can be undone on its own for {window}').replace(
@@ -435,6 +441,8 @@ export default function ApprovalsPage() {
               <ListItems
                 proposal={proposal}
                 leftOut={out}
+                seen={proposal.tier === 1 || looked.has(proposal.id)}
+                onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
                 onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
               />
             ),

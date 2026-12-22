@@ -28,7 +28,7 @@ final class AgentProposalRepository
 
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
-                             decided_at, expires_at, created_at, decline_reason, item_list';
+                             decided_at, expires_at, created_at, decline_reason, item_list, item_version';
 
     public function __construct(
         private readonly PDO $db,
@@ -68,13 +68,15 @@ final class AgentProposalRepository
         ?string $argumentsHash = null,
         // WHIT-1766: the calls of a list, and the app that asked: `{app, appName, items}`.
         ?array $itemList = null,
+        // SDK 1.249: the version of what the call acts on, when its plugin names one.
+        ?string $itemVersion = null,
     ): int {
         $stmt = $this->db->prepare(
             'INSERT INTO agent_proposals
                  (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope, permissions,
-                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list)
+                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version)
              VALUES (:tenant_id, :agent, :profile, :tool, :arguments, :diff, :scope, :permissions,
-                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list)'
+                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version)'
             . ($argumentsHash !== null
                 ? " ON CONFLICT (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments_hash)
                     WHERE status = 'waiting' AND arguments_hash IS NOT NULL DO NOTHING"
@@ -82,6 +84,7 @@ final class AgentProposalRepository
         );
         $stmt->execute([
             ':arguments_hash' => $argumentsHash,
+            ':item_version' => $itemVersion,
             ':item_list'   => $itemList !== null ? self::encode($itemList) : null,
             ':tenant_id'   => $tenantId,
             ':agent'       => $agentPrincipalId,
@@ -463,6 +466,7 @@ final class AgentProposalRepository
             'decline_reason'          => isset($row['decline_reason']) && $row['decline_reason'] !== '' ? (string) $row['decline_reason'] : null,
             // WHIT-1766: the calls of a list; null for a proposal of one call.
             'item_list'               => $json($row['item_list'] ?? null, null),
+            'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
         ];
     }
 

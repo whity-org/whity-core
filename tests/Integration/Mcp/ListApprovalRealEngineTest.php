@@ -23,6 +23,8 @@ use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
 use Whity\Mcp\Tools\Discovery\DiscoveryTools;
 use Whity\Mcp\Tools\ProposalDiffRegistry;
+use Whity\Mcp\Tools\ReadOnlyRun;
+use Whity\Mcp\Tools\ToolCatalogue;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
 use Whity\Mcp\Tools\ToolsListHandler;
@@ -41,6 +43,7 @@ final class ListApprovalRealEngineTest extends TestCase
     private PDO $pdo;
     private AgentProposalRepository $proposals;
     private DiscoveryTools $discovery;
+    private AuthoredToolRegistry $authored;
     private AgentProposalsApiHandler $inbox;
     private McpPrincipal $caller;
     private bool $mayManage = true;
@@ -49,6 +52,8 @@ final class ListApprovalRealEngineTest extends TestCase
     private array $ran = [];
     /** @var list<int> */
     private array $broken = [];
+    /** @var array<int, int|null> question => version; null is one that can't be read */
+    private array $versions = [];
     /** @var list<array{action: string, metadata: array<string, mixed>}> */
     private array $audited = [];
 
@@ -66,7 +71,7 @@ final class ListApprovalRealEngineTest extends TestCase
         }
         SchemaFromMigrations::syncSequences($this->pdo);
 
-        $authored = new AuthoredToolRegistry();
+        $authored = $this->authored = new AuthoredToolRegistry();
         self::assertSame([], $authored->registerToolsets([['id' => '', 'title' => 'Lessons', 'description' => 'Questions.']], self::PLUGIN));
         $tool = fn (string $name, string $permission, bool $readOnly = false): array => [
             'name'               => $name,
@@ -87,6 +92,17 @@ final class ListApprovalRealEngineTest extends TestCase
         self::assertNull($authored->register($tool('lessons_delete', 'lessons:delete'), self::PLUGIN));
         self::assertNull($authored->register($tool('lessons_review', 'forms:review'), self::PLUGIN));
 
+        // SDK 1.249: a title, a version and a row for the person only.
+        self::assertNull($authored->register([
+            'title'       => 'Publish a question',
+            'titleAr'     => 'نشر سؤال',
+            'version'     => fn (array $arguments): int => $this->versions[$arguments['question']] ?? throw new \RuntimeException('gone'),
+            'preview'     => static fn (array $arguments): array => [
+                ['label' => 'Question', 'after' => "Question {$arguments['question']}"],
+                ['label' => 'Right answer', 'after' => 'Because of the yeast', 'peopleOnly' => true],
+            ],
+        ] + $tool('lessons_publish', 'lessons:manage'), self::PLUGIN));
+
         $roles = $this->createStub(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturnCallback(fn (): bool => $this->mayManage);
         $this->caller = self::app('token-1');
@@ -100,6 +116,8 @@ final class ListApprovalRealEngineTest extends TestCase
 
         $previews = new ProposalDiffRegistry();
         $previews->register('lessons_approve', static fn (array $a): array => [['label' => 'Question', 'after' => "Why does bread rise? ({$a['question']})"]]);
+
+        $previews->useAuthoredTools($authored, new ReadOnlyRun($this->pdo));
 
         $router          = new Router('');
         $deriver         = new ToolDeriver([], [], $router, static fn (string $m): null => null);
@@ -235,6 +253,72 @@ final class ListApprovalRealEngineTest extends TestCase
         self::assertSame(['question' => 12, 'access_code' => '•••'], $item['arguments']);
     }
 
+    public function testWhatIsForThePersonOnlyNeverReachesTheApp(): void
+    {
+        $this->versions = [1 => 1, 2 => 1];
+        $asked = $this->ask([1, 2], 'lessons_publish');
+        $id    = $asked['proposal']['id'];
+        $read  = $this->call('get_proposal', ['id' => $id]);
+        self::assertSame('Because of the yeast', $this->inboxList()[0]['items'][0]['diff'][1]['after']);
+        self::assertSame([true, true], array_column($read['proposal']['items'], 'shownToPersonOnly'));
+        self::assertSame(['Question 1', 'Question 2'], array_column($read['proposal']['items'], 'name'));
+
+        $this->approve($id, [1, 2]);
+        $after = $this->call('get_proposal', ['id' => $id]);
+        self::assertStringNotContainsString('yeast', (string) json_encode([$asked, $read, $after, $this->audited]));
+
+        // One call on its own keeps to the same rule.
+        $single = $this->proposals->create(self::TENANT, $this->caller->agentPrincipalId(), self::RANA, 'lessons_publish', ['question' => 1], ['tools:call'], ['lessons:manage'], 'Publish a question', diff: [
+            ['label' => 'Question', 'after' => 'Question 1'],
+            ['label' => 'Right answer', 'after' => 'Because of the yeast', 'peopleOnly' => true],
+        ]);
+        $read = $this->call('get_proposal', ['id' => $single])['proposal'];
+        self::assertSame([['label' => 'Question', 'after' => 'Question 1']], $read['diff']);
+        self::assertTrue($read['shownToPersonOnly']);
+    }
+
+    public function testAMarkWrittenWrongStillKeepsTheRowFromTheApp(): void
+    {
+        foreach ([true, 1, 'false', 'yes', null, 0] as $mark) {
+            $rows = ProposalDiffRegistry::rows([['label' => 'Answer', 'after' => 'B', 'peopleOnly' => $mark]]);
+            self::assertSame([[], true], ProposalList::forAgent($rows));
+            self::assertNull(ProposalList::nameFrom($rows), 'A row for the person never names an item.');
+        }
+        self::assertFalse(ProposalList::forAgent(ProposalDiffRegistry::rows([['label' => 'Answer', 'after' => 'B', 'peopleOnly' => false]]))[1]);
+    }
+
+    public function testAnItemThatChangedAfterTheCardIsNotRun(): void
+    {
+        $this->versions = [1 => 1, 2 => 1, 3 => 1];
+        $id = $this->ask([1, 2, 3], 'lessons_publish')['proposal']['id'];
+        $this->versions = [1 => 1, 2 => 2, 3 => null];
+
+        $items = $this->approve($id, [1, 2, 3])[1]['items'];
+        self::assertSame(['done', 'refused', 'refused'], array_column($items, 'status'));
+        self::assertStringContainsString('changed after this was asked for', $items[1]['message']);
+        self::assertSame([1], $this->ran);
+
+        // The same call for the record as it is now is a new card, not the old one.
+        $this->versions = [1 => 1];
+        $first = $this->ask([1], 'lessons_publish')['proposal']['id'];
+        $this->versions = [1 => 2];
+        self::assertNotSame($first, $this->ask([1], 'lessons_publish')['proposal']['id']);
+
+        // A version that can't be read is not asked for at all.
+        $this->versions = [];
+        $result = $this->discovery->call(['name' => 'call_operation_for_list', 'arguments' => ['operationId' => 'lessons_publish', 'items' => [['question' => 9]]]], 'bearer');
+        self::assertStringContainsString('item 1 could not be read', $result['content'][0]['text']);
+    }
+
+    public function testThePluginsTitleIsOnTheCard(): void
+    {
+        $this->versions = [1 => 1];
+        $this->ask([1], 'lessons_publish');
+        self::assertSame('Publish a question × 1', $this->inboxList()[0]['summary']);
+        self::assertSame(['en' => 'Publish a question', 'ar' => 'نشر سؤال'], $this->authored->titlesOf('lessons_publish'));
+        self::assertSame('نشر سؤال', ToolCatalogue::describe(['name' => 'lessons_publish', 'description' => 'x'], null, $this->authored->titlesOf('lessons_publish'))['plainNameAr']);
+    }
+
     public function testDecisionsAreOneSwitch(): void
     {
         $route = '/api/v1/routes/{routeId:\d+}/actions';
@@ -253,9 +337,9 @@ final class ListApprovalRealEngineTest extends TestCase
      * @param list<int> $questions
      * @return array<string, mixed>
      */
-    private function ask(array $questions): array
+    private function ask(array $questions, string $operation = 'lessons_approve'): array
     {
-        return $this->call('call_operation_for_list', ['operationId' => 'lessons_approve', 'items' => array_map(static fn (int $q): array => ['question' => $q], $questions)]);
+        return $this->call('call_operation_for_list', ['operationId' => $operation, 'items' => array_map(static fn (int $q): array => ['question' => $q], $questions)]);
     }
 
     /**

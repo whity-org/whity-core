@@ -662,12 +662,14 @@ final class DiscoveryTools
             return self::error('No proposal of yours has that id.');
         }
 
+        [$diff, $kept] = ProposalList::forAgent($proposal['diff']);
+
         return self::result(['proposal' => [
             'id'          => $proposal['id'],
             'status'      => $proposal['status'],
             'tool'        => $proposal['tool'],
             'summary'     => $proposal['summary'],
-            'diff'        => $proposal['diff'],
+            'diff'        => $diff,
             'permissions' => $proposal['permissions'],
             'result'      => $proposal['result'],
             'decidedAt'   => $proposal['decided_at'],
@@ -675,7 +677,7 @@ final class DiscoveryTools
             'createdAt'   => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
-        ] + self::listOutcome($proposal)]);
+        ] + ($kept ? ['shownToPersonOnly' => true] : []) + self::listOutcome($proposal)]);
     }
 
     /**
@@ -690,7 +692,9 @@ final class DiscoveryTools
         if ($items === null) {
             return [];
         }
-        $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1, 'message' => 1]), $items);
+        $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1, 'message' => 1])
+            // SDK 1.249: that there is something for the person, never what it says.
+            + (ProposalList::forAgent($item['diff'])[1] ? ['shownToPersonOnly' => true] : []), $items);
         $leftOut = array_column(array_filter($items, static fn (array $item): bool => $item['status'] === ProposalList::LEFT_OUT), 'item');
 
         return ['items' => $items] + ($leftOut === [] ? [] : [

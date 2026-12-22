@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\Mcp\Tools;
 
+use Whity\Core\Agent\ProposalList;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Mcp\McpToolContext;
 
 /**
@@ -20,7 +22,8 @@ use Whity\Sdk\Mcp\McpToolContext;
  * A plugin's authored tool declares its own `preview` (SDK 1.78, WHIT-991). The
  * host runs it through {@see ReadOnlyRun}, so nothing it writes survives, and
  * keeps only the rows the approvals card shows: `label`, `before` and `after`,
- * as short text. A plugin's preview only informs the person: it can't approve,
+ * as short text, and the mark `peopleOnly` (SDK 1.249): a row the agent never
+ * gets back. A plugin's preview only informs the person: it can't approve,
  * decline or change the proposal.
  *
  * A preview never blocks a proposal: one that throws or returns nothing
@@ -82,8 +85,39 @@ final class ProposalDiffRegistry implements HostWiredService
     }
 
     /**
+     * The version of what a call acts on, as its plugin's `version` gives it
+     * (SDK 1.249), or null when the tool names none for it. Run read-only.
+     *
      * @param array<string, mixed> $arguments
-     * @return list<array{label: string, before?: string, after: string}>|null
+     * @throws \RuntimeException when the tool names versions and this one can't be read
+     */
+    public function versionFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): ?string
+    {
+        $declared = $this->authored?->get($tool);
+        $version  = $declared['version'] ?? null;
+        if ($declared === null || !is_callable($version)) {
+            return null;
+        }
+        if ($this->readOnly === null || $context === null || $context->tenantId !== $tenantId) {
+            throw new \RuntimeException('no read-only run for a version');
+        }
+        try {
+            $value = ($this->readOnly)(static fn (): mixed => $version($arguments, $context));
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure("[mcp] plugin '{$declared['plugin']}' version for {$tool} (tenant {$tenantId})", $e);
+            throw new \RuntimeException('the version could not be read');
+        }
+        if ($value !== null && !is_string($value) && !is_int($value)) {
+            throw new \RuntimeException('the version is not text or a whole number');
+        }
+
+        // Hashed, so any length fits and a stored version says nothing by itself.
+        return $value === null ? null : hash('sha256', (string) $value);
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     * @return list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null
      */
     private function pluginDiff(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): ?array
     {
@@ -106,7 +140,7 @@ final class ProposalDiffRegistry implements HostWiredService
      * Only what the approvals card shows: a list of rows with a `label`, an
      * optional `before` and an `after`, each as short text.
      *
-     * @return list<array{label: string, before?: string, after: string}>|null
+     * @return list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null
      */
     public static function rows(mixed $diff): ?array
     {
@@ -123,6 +157,10 @@ final class ProposalDiffRegistry implements HostWiredService
                 $kept['before'] = self::text($row['before']);
             }
             $kept['after'] = self::text($row['after']);
+            // SDK 1.249: anything but a plain false keeps it from the agent.
+            if (ProposalList::isForPeopleOnly($row)) {
+                $kept['peopleOnly'] = true;
+            }
             $rows[] = $kept;
         }
 
