@@ -24,12 +24,23 @@ use Throwable;
  *     and it lets an immutable/sovereign deployment configure everything from
  *     the environment without touching settings at all.
  *
- * Error tracking remains OFF by default. Every failure mode here degrades to
+ * Off unless somebody turned it on. A new installation turns it on when it is
+ * first seeded, and an older one is told by the setup checks (WHIT-1761). Every failure mode here degrades to
  * {@see NullErrorTracker} — an error tracker that breaks the request pipeline
  * would be worse than no error tracker.
  */
 final class ErrorTrackerFactory
 {
+    /**
+     * Whether the environment alone names an outside service.
+     *
+     * @param array<string, mixed> $env
+     */
+    public static function hasEnvDsn(array $env): bool
+    {
+        return !(self::fromEnv($env) instanceof NullErrorTracker);
+    }
+
     /**
      * Env-only construction (no database yet). Used at early boot and by
      * deployments that configure purely from the environment.
@@ -70,34 +81,68 @@ final class ErrorTrackerFactory
         ?callable $alerter = null,
     ): ErrorTracker {
         try {
-            $config = self::resolve($setting, $decrypt, $env);
-
-            if ($config->isInternal()) {
-                return new InternalErrorTracker(
-                    new ErrorGroupRepository($pdo),
-                    new ErrorScrubber(),
-                    $config->environment,
-                    $config->notifyAdmins ? $alerter : null,
-                );
-            }
-
-            if ($config->isSentry()) {
-                return new SentryErrorTracker(
-                    (string) $config->dsn,
-                    new ErrorScrubber(),
-                    $config->environment
-                );
-            }
-
-            // Settings are off, but an env DSN is still honoured — otherwise
-            // turning the admin toggle off would silently disable a deployment
-            // that never used the admin UI in the first place.
-            return self::fromEnv($env);
+            return self::build($pdo, $setting, $decrypt, $env, $alerter);
         } catch (Throwable $e) {
             error_log('[error-tracker] configuration failed, running without error tracking: ' . $e->getMessage());
 
             return new NullErrorTracker();
         }
+    }
+
+    /**
+     * The same, following the settings as they change (WHIT-1761): turning
+     * collecting on reaches every running worker at its next error.
+     *
+     * @param callable(string): ?string $setting
+     * @param callable(string): ?string $decrypt
+     * @param array<string, mixed>      $env
+     * @param callable(int, string): void|null $alerter
+     */
+    public static function live(
+        PDO $pdo,
+        callable $setting,
+        callable $decrypt,
+        array $env = [],
+        ?callable $alerter = null,
+    ): ErrorTracker {
+        return new LiveErrorTracker(
+            static fn (): ErrorTracker => self::build($pdo, $setting, $decrypt, $env, $alerter),
+            self::fromSettings($pdo, $setting, $decrypt, $env, $alerter),
+        );
+    }
+
+    /**
+     * @param callable(string): ?string $setting
+     * @param callable(string): ?string $decrypt
+     * @param array<string, mixed>      $env
+     * @param callable(int, string): void|null $alerter
+     */
+    private static function build(PDO $pdo, callable $setting, callable $decrypt, array $env, ?callable $alerter): ErrorTracker
+    {
+        $config = self::resolve($setting, $decrypt, $env);
+
+        if ($config->isInternal()) {
+            return new InternalErrorTracker(
+                new ErrorGroupRepository($pdo),
+                new ErrorScrubber(),
+                $config->environment,
+                $config->notifyAdmins ? $alerter : null,
+                new ErrorReferenceRepository($pdo),
+            );
+        }
+
+        if ($config->isSentry()) {
+            return new SentryErrorTracker(
+                (string) $config->dsn,
+                new ErrorScrubber(),
+                $config->environment
+            );
+        }
+
+        // Settings are off, but an env DSN is still honoured — otherwise
+        // turning the admin toggle off would silently disable a deployment
+        // that never used the admin UI in the first place.
+        return self::fromEnv($env);
     }
 
     /**
@@ -142,7 +187,7 @@ final class ErrorTrackerFactory
             provider: $provider,
             dsn: $dsn,
             environment: $environment,
-            notifyAdmins: self::truthy($setting(SettingKeys::NOTIFY_ADMINS)),
+            notifyAdmins: self::truthy($setting(SettingKeys::NOTIFY_ADMINS) ?? 'true'),
             retentionDays: $retention > 0 ? $retention : 90,
         );
     }

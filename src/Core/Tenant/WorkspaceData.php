@@ -59,7 +59,7 @@ final class WorkspaceData
             'route_opinion_notes',
         ],
         "Whity's own, about the installation or its sales, not the workspace's." => [
-            'affiliate_referrals', 'app_messages', 'audit_log_seals', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
+            'affiliate_referrals', 'app_messages', 'audit_log_seals', 'error_references', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
             'plugin_role_approvals', 'promotion_redemptions', 'tenant_plugin_permissions',
         ],
     ];

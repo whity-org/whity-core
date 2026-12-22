@@ -1829,7 +1829,7 @@ $secretStore = \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV);
 // Alerts are ENQUEUED, never sent inline: capture runs on the error path, and
 // talking to SMTP there would add latency exactly when the system can least
 // afford it (and a broken mail server would then break error capture too).
-$errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromSettings(
+$errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::live(
     $db->getPdo(),
     static fn(string $key): ?string => $globalSettingsRepository->get($key),
     static fn(string $ciphertext): string => $secretStore->decrypt($ciphertext),
@@ -1848,6 +1848,22 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromSettings(
             // Never let a failed enqueue break the request that errored.
             error_log('[error-tracking] could not enqueue alert: ' . $e->getMessage());
         }
+    }
+);
+
+// A 5xx a handler answered itself goes on the same list, so the reference the
+// person was shown can be looked up (WHIT-1761).
+$kernel->recordServerErrors(
+    static function (\Whity\Core\Observability\HandledServerError $error, string $reference) use ($errorTracker, $pluginLoader, $db): void {
+        // The request has failed, so a transaction still open is one its handler
+        // left behind. Postgres would refuse the entry inside it.
+        if ($db->getPdo()->inTransaction()) {
+            $db->getPdo()->rollBack();
+        }
+        $errorTracker->captureException(
+            $error,
+            \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $reference)
+        );
     }
 );
 
@@ -3129,7 +3145,8 @@ $errorsHandler = new \Whity\Api\ErrorsApiHandler(
     new \Whity\Core\Observability\ErrorGroupRepository($db->getPdo()),
     $globalSettingsRepository,
     $secretStore,
-    $roleChecker
+    $roleChecker,
+    new \Whity\Core\Observability\ErrorReferenceRepository($db->getPdo())
 );
 $router->register('GET',   '/api/errors',                      [$errorsHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('GET',   '/api/errors/{id:\d+}',             [$errorsHandler, 'get'],    null, null, CorePermissions::SETTINGS_MANAGE);
@@ -10356,9 +10373,12 @@ if ($isWorker) {
                     error_log('Failed to send error response: ' . $sendError->getMessage());
                 }
                 try {
+                    if ($db->getPdo()->inTransaction()) {
+                        $db->getPdo()->rollBack();
+                    }
                     $errorTracker->captureException(
                         $e,
-                        \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId)
+                        \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId, $kernel->failedInWorkspace())
                     );
                 } catch (\Throwable) {
                     // Telemetry must never mask the original error.
@@ -10520,9 +10540,12 @@ if ($isWorker) {
             error_log('Failed to send error response: ' . $sendError->getMessage());
         }
         try {
+            if ($db->getPdo()->inTransaction()) {
+                $db->getPdo()->rollBack();
+            }
             $errorTracker->captureException(
                 $e,
-                \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId)
+                \Whity\Core\Observability\ErrorContext::gather($pluginLoader->getPluginMetadata(), $requestId, $kernel->failedInWorkspace())
             );
         } catch (\Throwable) {
             // Telemetry must never mask the original error.

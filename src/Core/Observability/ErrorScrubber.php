@@ -45,12 +45,36 @@ final class ErrorScrubber
         '#\b[a-z][a-z0-9+.-]*://[^:\s/@]+(?::[^@\s/]+)?@[^\s/]+#i' => '[redacted-dsn]',
         // Bearer / JWT-shaped triplets.
         '#\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}#' => '[redacted-jwt]',
+        // Network addresses: they say where a person was.
+        '#(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])#' => '[redacted-address]',
+        '#(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){2,6}:[0-9a-f:]*|(?:\d[0-9a-f]{0,3}|fe80|f[cd][0-9a-f]{2})::[0-9a-f:]*)(?![\w:])#i' => '[redacted-address]',
+        // Phone numbers written the international way.
+        '#(?<![\w+])\+\d(?:[ -]?\d){7,14}(?!\d)#' => '[redacted-phone]',
         // Email addresses — personal data, and frequently a tenant's user.
         '#[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}#' => '[redacted-email]',
         // Long opaque hex/base64 runs: keys, hashes, session ids.
         '#\b[A-Fa-f0-9]{32,}\b#' => '[redacted-hex]',
         // Anything that reads like `password=...` / `"secret": "..."` inline.
         '#((?:password|secret|token|api[_-]?key)["\']?\s*[:=]\s*["\']?)[^"\',;\s&)]+#i' => '$1[redacted]',
+    ];
+
+    /**
+     * What a database says about the values it was given (WHIT-1761): a row
+     * somebody filled in, or an answer of the wrong kind.
+     *
+     * @var array<string, string> regex => replacement
+     */
+    private const DATABASE_VALUES = [
+        '#(Key \([^)]*\)=\().*(\) (?:already exists|is not present|is still referenced|conflicts))#sU' => '$1[redacted]$2',
+        '#(Failing row contains \().*#s' => '$1[redacted])',
+        '#(invalid input syntax for [^:]*: |invalid input value for enum [^:]*: |out of range[^:]*: )"[^"]*"#i' => '$1[redacted]',
+        '#(parameter \$\d+ = )\'[^\']*\'#i' => '$1[redacted]',
+    ];
+
+    /** Quoted words that name a type or a column, never a person. */
+    private const CODE_WORDS = [
+        'array', 'bool', 'boolean', 'float', 'int', 'integer', 'json', 'jsonb', 'null', 'object', 'string', 'text', 'timestamp', 'uuid',
+        'code', 'data', 'date', 'email', 'fields', 'id', 'key', 'label', 'name', 'status', 'step', 'title', 'token', 'type', 'value',
     ];
 
     /** Bound on any single stored string, so one enormous payload cannot bloat a row. */
@@ -64,7 +88,11 @@ final class ErrorScrubber
      */
     public function text(string $value): string
     {
-        foreach (self::VALUE_PATTERNS as $pattern => $replacement) {
+        // A database refuses a NUL (every anonymous class name has one) and
+        // broken UTF-8, and then the error would not be recorded at all.
+        $value = str_replace("\0", '', mb_scrub($value, 'UTF-8'));
+
+        foreach (self::DATABASE_VALUES + self::VALUE_PATTERNS as $pattern => $replacement) {
             $result = preg_replace($pattern, $replacement, $value);
             // A regex failure must not silently pass the ORIGINAL through.
             $value = is_string($result) ? $result : self::REDACTED;
@@ -75,6 +103,59 @@ final class ErrorScrubber
         }
 
         return $value;
+    }
+
+    /**
+     * An exception's message. Quoted text stays only when it has the shape of
+     * code (`"user_id"`, `"App\Form"`) or is a common type or column word.
+     * Anything else, one plain word included, may be what a person wrote
+     * (WHIT-1761).
+     */
+    public function message(string $value): string
+    {
+        $value = $this->text($value);
+        foreach (['#"([^"]*)"#', "#(?<!\w)'([^']*)'(?!\w)#", '#“([^”]*)”#u'] as $pattern) {
+            $result = preg_replace_callback(
+                $pattern,
+                static fn (array $m): string => self::isCode($m[1])
+                    ? $m[0]
+                    : '"' . self::REDACTED . '"',
+                $value
+            );
+            $value = is_string($result) ? $result : self::REDACTED;
+        }
+
+        return $value;
+    }
+
+    private static function isCode(string $quoted): bool
+    {
+        return $quoted === ''
+            || in_array(strtolower($quoted), self::CODE_WORDS, true)
+            || preg_match('#^(?=.*[_.\\\\/\d()\[\]])[\w.\\\\/:$()\[\]{}-]{1,120}$#', $quoted) === 1;
+    }
+
+    /**
+     * The calls that led to an exception, WITHOUT their arguments: PHP's own
+     * text holds the start of every one, and those are what people typed
+     * (WHIT-1761).
+     */
+    public function trace(\Throwable $e): string
+    {
+        $lines = [];
+        foreach ($e->getTrace() as $i => $frame) {
+            $lines[] = sprintf(
+                '#%d %s: %s%s%s()',
+                $i,
+                isset($frame['file']) ? $frame['file'] . '(' . ($frame['line'] ?? 0) . ')' : '[internal function]',
+                $frame['class'] ?? '',
+                $frame['type'] ?? '',
+                $frame['function']
+            );
+        }
+        $lines[] = '#' . count($lines) . ' {main}';
+
+        return $this->text(implode("\n", $lines));
     }
 
     /**
