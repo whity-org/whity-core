@@ -369,8 +369,9 @@ final class AgentProposalsApiHandler
     /**
      * Run the items the person kept, one by one (WHIT-1766), each as a single
      * approval would: today's permissions, its own audit entry and its own Undo.
-     * One that fails doesn't stop the next; five in a row do. What became of each
-     * is saved as it happens, so it is right even if the run is cut short.
+     * One that fails doesn't stop the next; five in a row do. Each is saved as
+     * started before it runs, together with what became of the one before, so an
+     * item the run was cut short in is never taken for one that did not begin.
      *
      * @param array<string, mixed> $proposal
      * @param list<int>            $kept
@@ -402,6 +403,8 @@ final class AgentProposalsApiHandler
                 continue;
             }
             $name = $names[$i + 1] ?? $item['name'] ?? null;
+            $list['items'][$i] = ['status' => ProposalList::STARTED, 'startedAt' => time()] + $item;
+            $save();
             try {
                 $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $item['arguments'], $item['version'] ?? null);
                 $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $item['arguments'], (int) $proposal['id'], ' · ' . ($name ?? '#' . ($i + 1)));
@@ -417,7 +420,7 @@ final class AgentProposalsApiHandler
             $failures = $status === ProposalList::DONE ? 0 : $failures + 1;
             $list['items'][$i]['status']  = $status;
             $list['items'][$i]['message'] = ProposalList::message($result);
-            $save();
+            unset($list['items'][$i]['startedAt']);
         }
         $save();
 

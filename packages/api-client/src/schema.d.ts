@@ -25701,7 +25701,7 @@ export interface components {
             /** @description What would change, when the operation can preview it */
             diff: unknown;
             /** @enum {string} */
-            status: "waiting" | "done" | "refused" | "failed" | "not_run" | "left_out";
+            status: "waiting" | "done" | "refused" | "failed" | "not_run" | "left_out" | "running" | "unsure";
             /** @description What the operation answered when it ran */
             message: string | null;
         };

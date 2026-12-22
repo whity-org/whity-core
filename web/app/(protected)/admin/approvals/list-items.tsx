@@ -47,6 +47,8 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
     failed: t('approvals.items.failed', 'Went wrong'),
     not_run: t('approvals.items.notRun', 'Not started'),
     left_out: t('approvals.items.leftOut', 'Left out'),
+    running: t('approvals.items.running', 'In progress'),
+    unsure: t('approvals.items.unsure', 'Not sure'),
   };
 
   const toggle = (item: number, keep: boolean) => {
@@ -101,6 +103,9 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange, seen
                   <bdi>{change.after}</bdi>
                 </span>
               ))}
+              {row.status === 'unsure' && (
+                <span className="text-sm">{t('approvals.items.unsureWhy', 'Not sure it was done. Check before asking again.')}</span>
+              )}
               {!choosing && row.message && (row.status === 'refused' || row.status === 'failed') && (
                 <span className="text-sm break-words text-muted-foreground">
                   <bdi>{row.message}</bdi>

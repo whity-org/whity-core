@@ -9364,7 +9364,7 @@ final class CoreApiSchemas
                 'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
                 'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'What the call carries, with secret-looking values covered'],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
-                'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out']],
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out', 'running', 'unsure']],
                 'message' => self::str(true) + ['description' => 'What the operation answered when it ran'],
             ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([

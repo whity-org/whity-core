@@ -44,6 +44,7 @@ final class ListApprovalRealEngineTest extends TestCase
     private AgentProposalRepository $proposals;
     private DiscoveryTools $discovery;
     private AuthoredToolRegistry $authored;
+    private \Closure $whileRunning;
     private AgentProposalsApiHandler $inbox;
     private McpPrincipal $caller;
     private bool $mayManage = true;
@@ -59,6 +60,7 @@ final class ListApprovalRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->whileRunning = static fn (int $question): null => null;
         ToolDeriver::clearCache();
         TenantContext::reset();
         TenantContext::setTenantId(self::TENANT);
@@ -82,6 +84,7 @@ final class ListApprovalRealEngineTest extends TestCase
                     throw new McpException(ErrorCode::FORBIDDEN, 'This question is locked.');
                 }
                 $this->ran[] = $arguments['question'];
+                ($this->whileRunning)($arguments['question']);
                 return ['ok' => true];
             },
             'requiredPermission' => $permission,
@@ -196,6 +199,31 @@ final class ListApprovalRealEngineTest extends TestCase
         $second = $this->approve($this->ask(range(10, 16))['proposal']['id'], range(1, 7))[1];
         self::assertSame(['refused', 'refused', 'refused', 'refused', 'refused', 'not_run', 'not_run'], array_column($second['items'], 'status'));
         self::assertTrue($second['result']['isError']);
+    }
+
+    public function testAnItemCutOffWhileItRanIsNeverCalledNotStarted(): void
+    {
+        $id     = $this->ask([1, 2, 3])['proposal']['id'];
+        $during = $stored = null;
+        // What is in the database while item 2 runs is what a process that dies there leaves behind.
+        $this->whileRunning = function (int $question) use ($id, &$during, &$stored): void {
+            if ($question === 2) {
+                $during = $this->call('get_proposal', ['id' => $id])['proposal'];
+                $stored = $this->proposals->find($id, self::TENANT)['item_list'];
+            }
+        };
+        self::assertSame(['done', 'done', 'done'], array_column($this->approve($id, [1, 2, 3])[1]['items'], 'status'));
+        self::assertSame(['done', 'running', 'running'], array_column($during['items'], 'status'));
+        self::assertStringContainsString('read this proposal again', $during['message']);
+
+        self::assertSame('started', $stored['items'][1]['status']);
+        $stored['items'][1]['startedAt'] -= 3600;
+        $this->proposals->saveItems($id, self::TENANT, $stored);
+
+        self::assertSame(['done', 'unsure', 'not_run'], array_column($this->inboxList()[0]['items'], 'status'));
+        $read = $this->call('get_proposal', ['id' => $id])['proposal'];
+        self::assertSame(['done', 'unsure', 'not_run'], array_column($read['items'], 'status'));
+        self::assertStringContainsString('Do not repeat them', $read['message']);
     }
 
     public function testTodaysPermissionsDecideWhatRuns(): void

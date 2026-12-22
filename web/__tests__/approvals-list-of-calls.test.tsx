@@ -154,3 +154,21 @@ it('waits with Approve on one call until every change was opened, unless it can 
   render(<ApprovalsPage />);
   expect(await screen.findByRole('button', { name: 'Approve' })).toBeEnabled();
 });
+
+it('says so when an item may have been done, instead of calling it not started', async () => {
+  proposals = [
+    list({
+      status: 'approved',
+      decidedAt: new Date().toISOString(),
+      items: [row(1, { status: 'done' }), row(2, { status: 'unsure' }), row(3, { status: 'not_run' })],
+    }),
+  ];
+  render(<ApprovalsPage />);
+
+  await userEvent.click(await screen.findByRole('tab', { name: 'Decided' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Show the list' }));
+  const rows = within(screen.getByRole('list', { name: 'What is in this list' })).getAllByRole('listitem');
+  expect(rows[1]).toHaveTextContent('Not sure it was done. Check before asking again.');
+  expect(rows[1]).not.toHaveTextContent('Not started');
+  expect(rows[2]).toHaveTextContent('Not started');
+});

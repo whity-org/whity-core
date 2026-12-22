@@ -23,6 +23,15 @@ final class ProposalList
     public const NOT_RUN  = 'not_run';
     /** The person unticked it. */
     public const LEFT_OUT = 'left_out';
+    /** Stored just before an item runs, so a run cut short can't pass for one that never began. */
+    public const STARTED  = 'started';
+    /** As read: it was started and nobody knows how it ended. */
+    public const UNSURE   = 'unsure';
+    /** As read: the run is still going. */
+    public const RUNNING  = 'running';
+
+    /** Seconds after which an item that was started and never ended counts as cut short. */
+    private const CUT_SHORT_AFTER = 300;
 
     /**
      * THE SWITCH for decisions about people's applications: the `action` values
@@ -123,6 +132,10 @@ final class ProposalList
         if (!is_array($proposal['item_list'] ?? null)) {
             return null;
         }
+        $going = false;
+        foreach ($proposal['item_list']['items'] as $item) {
+            $going = $going || ($item['status'] === self::STARTED && time() - (int) ($item['startedAt'] ?? 0) < self::CUT_SHORT_AFTER);
+        }
         $out = [];
         foreach ($proposal['item_list']['items'] as $i => $item) {
             $status = (string) $item['status'];
@@ -131,8 +144,12 @@ final class ProposalList
                 'name'      => $names[$i + 1] ?? $item['name'] ?? null,
                 'arguments' => self::readable((array) $item['arguments']) ?: new \stdClass(),
                 'diff'      => $item['diff'] ?? null,
-                // Approved, and the run stopped before reaching it.
-                'status'    => $status === self::WAITING && $proposal['status'] === AgentProposalRepository::APPROVED ? self::NOT_RUN : $status,
+                'status'    => match (true) {
+                    $status === self::STARTED => $going ? self::RUNNING : self::UNSURE,
+                    // Approved, and the run has not reached it yet, or stopped before it.
+                    $status === self::WAITING && $proposal['status'] === AgentProposalRepository::APPROVED => $going ? self::RUNNING : self::NOT_RUN,
+                    default => $status,
+                },
                 'message'   => $item['message'] ?? null,
             ];
         }

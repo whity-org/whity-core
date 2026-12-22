@@ -695,12 +695,17 @@ final class DiscoveryTools
         $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1, 'message' => 1])
             // SDK 1.249: that there is something for the person, never what it says.
             + (ProposalList::forAgent($item['diff'])[1] ? ['shownToPersonOnly' => true] : []), $items);
-        $leftOut = array_column(array_filter($items, static fn (array $item): bool => $item['status'] === ProposalList::LEFT_OUT), 'item');
+        $with    = static fn (string $status): array => array_column(array_filter($items, static fn (array $item): bool => $item['status'] === $status), 'item');
+        $leftOut = $with(ProposalList::LEFT_OUT);
+        $say     = array_keys(array_filter([
+            'The person left out the items in leftOut. Do not ask for them again unless they tell you to.' => $leftOut !== [],
+            'It is not sure whether the items with status unsure were done: the run was cut short while they ran. Do not repeat them. Check first whether each was done, or tell the person to check.' => $with(ProposalList::UNSURE) !== [],
+            'The items with status running are not finished. Do not ask for them again; read this proposal again in a minute.' => $with(ProposalList::RUNNING) !== [],
+        ]));
 
-        return ['items' => $items] + ($leftOut === [] ? [] : [
-            'leftOut' => $leftOut,
-            'message' => 'The person left out the items in leftOut. Do not ask for them again unless they tell you to.',
-        ]);
+        return ['items' => $items]
+            + ($leftOut === [] ? [] : ['leftOut' => $leftOut])
+            + ($say === [] ? [] : ['message' => implode(' ', $say)]);
     }
 
     /** @return list<array<string, mixed>> */
