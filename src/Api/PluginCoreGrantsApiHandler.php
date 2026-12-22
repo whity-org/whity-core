@@ -41,6 +41,14 @@ final class PluginCoreGrantsApiHandler
     ) {
     }
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /** @param array<string, string> $params */
     public function list(Request $request, array $params): Response
     {
@@ -89,7 +97,9 @@ final class PluginCoreGrantsApiHandler
     /** @param array<string, string> $params */
     public function revoke(Request $request, array $params): Response
     {
-        return $this->change($request, $params, false);
+        $change = fn (): Response => $this->change($request, $params, false);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
     }
 
     /** @param array<string, string> $params */

@@ -10080,10 +10080,12 @@ $privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
     $auditLogger,
 );
 // Taking `chat:moderate` away never leaves nobody, while private chats are on.
-$lastReportHandler = new \Whity\Core\Chat\PrivateChats\LastReportHandler($db->getPdo(), $privateChatModerators, $privateGroups->on(...));
+$lastReportHandler = new \Whity\Core\Chat\PrivateChats\LastReportHandler($db->getPdo(), $privateChatModerators, $privateGroups->on(...), $hookManager);
 $rolesHandler->keepAReportHandler($lastReportHandler);
 $usersHandler->keepAReportHandler($lastReportHandler);
 $usersBulkHandler->keepAReportHandler($lastReportHandler);
+$ousHandler->keepAReportHandler($lastReportHandler);
+$pluginCoreGrantsHandler->keepAReportHandler($lastReportHandler);
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource::KEY,
     new \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource(static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatReports => $privateChatReports)

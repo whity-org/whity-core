@@ -1045,9 +1045,10 @@ class UsersApiHandler
      */
     public function update(Request $request, array $params): Response
     {
-        // Only a change of role can take the permission away. Deactivating somebody never waits.
+        // Only a change of role or place can take the permission away. Deactivating somebody never waits.
         $body = JsonBody::parsed($request);
-        if (!isset($body['role']) && !isset($body['role_id'])) {
+        $leaves = ($body['accountStatus'] ?? 'active') !== 'active' && $body['accountStatus'] !== '';
+        if ($leaves || (!isset($body['role']) && !isset($body['role_id']) && !array_key_exists('ou_id', $body))) {
             return $this->updateNow($request, $params);
         }
         $change = fn (): Response => $this->updateNow($request, $params);

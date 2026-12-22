@@ -69,6 +69,36 @@ final class PrivateChatSettings
         $this->workspace->setTenant($tenantId, SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT, $contact === '' ? null : $contact);
     }
 
+    /**
+     * The switches and the outside contact in one go: all of it or nothing.
+     *
+     * @param array<string, mixed> $changes
+     * @param list<mixed>          $contact the outside contact when it was sent, or none
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int}
+     */
+    public function changeAll(int $tenantId, int $byProfileId, array $changes, array $contact): array
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            foreach ($contact as $one) {
+                $this->setOutsideContact($tenantId, $one);
+            }
+            $now = $this->change($tenantId, $byProfileId, $changes);
+            if ($own) {
+                $this->db->commit();
+            }
+
+            return $now;
+        } finally {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+        }
+    }
+
     /** How many people handle reports here. Turning private chats on asks for {@see PrivateChatModerators::NEEDED}. */
     public function moderators(int $tenantId): int
     {
