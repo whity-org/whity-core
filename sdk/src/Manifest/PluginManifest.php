@@ -435,6 +435,17 @@ final class PluginManifest
     }
 
     /**
+     * `skins`: skin folders inside the plugin (SDK 1.238).
+     *
+     * @return list<string>
+     */
+    public function skinFolders(): array
+    {
+        /** @var list<string> */
+        return $this->data['skins'] ?? [];
+    }
+
+    /**
      * `workspaceTemplates`: paths of workspace template files inside the
      * plugin (SDK 1.170).
      *

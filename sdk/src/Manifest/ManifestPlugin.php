@@ -12,6 +12,7 @@ use Whity\Sdk\Contribute\PluginNotificationsInterface;
 use Whity\Sdk\Contribute\PluginOnboardingInterface;
 use Whity\Sdk\Contribute\PluginScheduledJobsInterface;
 use Whity\Sdk\Contribute\PluginSettingsInterface;
+use Whity\Sdk\Contribute\PluginSkinsInterface;
 use Whity\Sdk\Contribute\PluginThemesInterface;
 use Whity\Sdk\Contribute\PluginWorkspaceTemplateExtensionsInterface;
 use Whity\Sdk\Contribute\PluginWorkspaceTemplatesInterface;
@@ -83,6 +84,7 @@ abstract class ManifestPlugin implements
     PluginOnboardingInterface,
     PluginContactFieldsInterface,
     PluginThemesInterface,
+    PluginSkinsInterface,
     PluginWorkspaceTemplatesInterface,
     PluginWorkspaceTemplateExtensionsInterface
 {
@@ -379,6 +381,17 @@ abstract class ManifestPlugin implements
     public function getThemes(): array
     {
         return $this->readJsonFiles('themes', $this->manifest->themeFiles());
+    }
+
+    /**
+     * The skin folders `skins` lists (SDK 1.238), as absolute paths. The host
+     * checks each and drops one that fails.
+     */
+    public function getSkins(): array
+    {
+        $dir = dirname($this->manifestPath());
+
+        return array_map(static fn (string $folder): string => $dir . DIRECTORY_SEPARATOR . rtrim($folder, '/'), $this->manifest->skinFolders());
     }
 
     /**

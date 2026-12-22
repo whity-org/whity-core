@@ -86,6 +86,67 @@ export interface WhityHost {
    * build serves at `/plugin-assets/<Plugin>/`: `host.asset('scan/zbar.wasm')`.
    */
   asset: (file: string) => string;
+  /**
+   * How the app looks right now (SDK 1.238): for a canvas, a chart or a map
+   * the plugin draws itself. HTML needs none of this: `var(--primary)` and
+   * `@whity/ui` follow the skin on their own. Changes with light and dark.
+   */
+  skin: WhityHostSkin;
+}
+
+/** The live skin, resolved: every colour has a value. */
+export interface WhityHostSkin {
+  /** The skin's id, or `whity.default`. */
+  id: string;
+  mode: 'light' | 'dark';
+  /** One colour as `#rrggbb`: `primary`, `brand`, `card`, `border`… Throws for a role that doesn't exist, and names the ones that do. */
+  colour: (role: string) => string;
+  /** The five chart colours in order, checked for colour-blind readers. */
+  charts: readonly string[];
+  /** Black or white, whichever reads better on this colour. */
+  labelOn: (hex: string) => string;
+  /** The font stacks, ready for `ctx.font` or an SVG. */
+  fonts: { body: string; heading: string };
+  /** The control radius in pixels. */
+  radius: number;
+  /** The product's name in the reading language. */
+  brandName: string;
+  /** Which variant of each component family is on: `variants.button` is `poster`. */
+  variants: Readonly<Record<string, string>>;
+  /** The brand's word for an interface string, or null: `word('common:sidebar.item.contacts')`. */
+  word: (key: string) => string | null;
+}
+
+/**
+ * The places in core pages a product's build may fill (SDK 1.238,
+ * docs/design/50-skins.md 6). Each name is versioned by its props: a new
+ * version is a new name with `@2`, and the old one keeps working for the
+ * SDK's deprecation period.
+ *
+ *   - `sign-in.aside`: the panel beside the sign-in form, in place of artwork.
+ *   - `home.hero`: above the cards on Home. Empty without a slot.
+ */
+export const WEB_EXTENSION_SLOTS = ['sign-in.aside', 'home.hero'] as const;
+export type WebExtensionSlotName = (typeof WEB_EXTENSION_SLOTS)[number];
+
+export interface WebExtensionSlotProps {
+  skin: WhityHostSkin;
+  language: string;
+  direction: 'ltr' | 'rtl';
+  /** A file from the plugin's `web/public/` folder. */
+  asset: (file: string) => string;
+}
+
+/**
+ * A component in one of those places, compiled with the app at build time. It
+ * shows only while the skin it names is in use, and the host's own content
+ * comes back if it throws.
+ */
+export interface WebExtensionSlot {
+  slot: WebExtensionSlotName;
+  /** The skin it belongs to: `acme.harbour`. */
+  skin: string;
+  component: ComponentType<WebExtensionSlotProps>;
 }
 
 /** Props every plugin web screen receives. */
@@ -233,6 +294,8 @@ export interface WebExtension {
   recordTabs?: readonly WebExtensionRecordTab[];
   /** Links on core records (optional). */
   recordLinks?: readonly WebExtensionRecordLink[];
+  /** Components in core's named places, with one of the plugin's skins (optional, SDK 1.238). */
+  slots?: readonly WebExtensionSlot[];
 }
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
@@ -246,7 +309,8 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     throw new Error('defineWebExtension: `plugin` must name the plugin.');
   }
   const ids = Object.keys(extension.screens ?? {});
-  if (ids.length === 0) {
+  const slots = extension.slots ?? [];
+  if (ids.length === 0 && slots.length === 0) {
     throw new Error(`defineWebExtension(${extension.plugin}): declare at least one screen.`);
   }
   for (const id of ids) {
@@ -257,6 +321,19 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
     if (typeof extension.screens[id] !== 'function' && typeof extension.screens[id] !== 'object') {
       throw new Error(`defineWebExtension(${extension.plugin}): screen '${id}' is not a component.`);
+    }
+  }
+
+  for (const slot of slots) {
+    const where = `defineWebExtension(${extension.plugin}) slot '${String(slot?.slot)}'`;
+    if (!WEB_EXTENSION_SLOTS.includes(slot?.slot)) {
+      throw new Error(`${where}: there is no such place. Places: ${WEB_EXTENSION_SLOTS.join(', ')}.`);
+    }
+    if (typeof slot.skin !== 'string' || !/^[a-z0-9-]+\.[a-z0-9-]+$/.test(slot.skin)) {
+      throw new Error(`${where}: skin must be the id of a skin this plugin ships, such as 'acme.harbour'.`);
+    }
+    if (typeof slot.component !== 'function' && typeof slot.component !== 'object') {
+      throw new Error(`${where}: component is not a component.`);
     }
   }
 
@@ -338,6 +415,7 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
     recordTabs: Object.freeze(recordTabs.map((tab) => Object.freeze({ ...tab }))),
     recordLinks: Object.freeze(recordLinks.map((link) => Object.freeze({ ...link }))),
+    slots: Object.freeze(slots.map((slot) => Object.freeze({ ...slot }))),
   });
 }
 
@@ -355,6 +433,11 @@ export function useWhityHost(): WhityHost {
     throw new Error('useWhityHost() is only available inside a plugin web screen the host renders.');
   }
   return host;
+}
+
+/** The live skin, inside a plugin web screen: `useWhityHost().skin`. */
+export function useWhitySkin(): WhityHostSkin {
+  return useWhityHost().skin;
 }
 
 /**

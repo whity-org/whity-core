@@ -34,9 +34,13 @@ import {
   type WebExtensionRecordLink,
   type WebExtensionRecordTab,
   type WebExtensionScreen,
+  type WebExtensionSlot,
+  type WebExtensionSlotName,
   type WhityHost,
   type WhityToastTone,
 } from '@whity/plugin-sdk/web';
+import { useHostSkin } from '@/lib/host-skin';
+import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
 import { useLanguageCode } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
@@ -222,6 +226,37 @@ export function isWebExtensionScreen(featureId: string): boolean {
   return extensionScreens.has(featureId);
 }
 
+/** The slot component for a place while its skin is in use, or null. The first plugin registered wins. */
+export function useSkinSlot(name: WebExtensionSlotName): (WebExtensionSlot & { plugin: string; assets: string }) | null {
+  const skin = useBranding().skin?.id ?? null;
+  if (skin === null) return null;
+  for (const extension of extensions) {
+    const slot = extension.slots?.find((item) => item.slot === name && item.skin === skin);
+    if (slot) return { ...slot, plugin: extension.plugin, assets: extensionAssets.get(extension.plugin) ?? pluginAssetsPath(extension.plugin) };
+  }
+  return null;
+}
+
+/**
+ * One of core's named places (WHIT-1722). Works signed out, so it gives the
+ * component the look and the language, never the person or their session.
+ */
+export function SkinSlot({ name, className }: { name: WebExtensionSlotName; className?: string }): ReactNode {
+  const slot = useSkinSlot(name);
+  const skin = useHostSkin();
+  const { dir } = useDirection();
+  const language = useLanguageCode() ?? 'en';
+  if (slot === null) return null;
+  const Content = slot.component;
+  return (
+    <div data-skin-slot={name} className={className}>
+      <ExtensionBoundary name={`${slot.plugin}/${name}`}>
+        <Content skin={skin} language={language} direction={dir} asset={(file) => pluginAssetHref(slot.assets, file)} />
+      </ExtensionBoundary>
+    </div>
+  );
+}
+
 /** The registered extensions (for the admin's diagnostics and tests). */
 export function registeredWebExtensions(): readonly WebExtension[] {
   return extensions;
@@ -324,8 +359,10 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
     [language]
   );
 
+  const skin = useHostSkin();
   const host = useMemo<WhityHost>(
     () => ({
+      skin,
       user:
         user === null
           ? null
@@ -349,7 +386,7 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
       href,
       asset,
     }),
-    [user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
+    [skin, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;
