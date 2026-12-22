@@ -8897,6 +8897,59 @@ final class CoreApiSchemas
             ], ['body']),
             'GuestConversationReadRequest' => self::object(['message_id' => self::int()], ['message_id']),
             'GuestConversationReadResponse' => self::dataEnvelope(self::object(['read' => self::int()], ['read'])),
+            // Chats between private people and the staff who look after them (WHIT-1742, design section 51).
+            'PrivateChatName' => self::object(['en' => self::str(), 'ar' => self::str(true)], ['en', 'ar']),
+            'PrivateChat' => self::object(self::privateChat(), array_keys(self::privateChat())),
+            'PrivateChatDetail' => self::object(self::privateChat() + [
+                'managers' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
+                'people_count' => self::int(),
+                'settings' => self::object(['everyone_writes' => self::bool(), 'reply_privately' => self::bool(), 'show_names' => self::bool(), 'files' => self::bool()], ['everyone_writes', 'reply_privately', 'show_names', 'files']),
+                'paused_until' => self::str(true),
+                'ends_on' => self::str(true),
+                'locked' => ['type' => 'array', 'items' => self::str(), 'description' => 'For managers: the settings the workspace has fixed to off'],
+                'without_account' => ['type' => 'integer', 'description' => 'For managers: how many on the list have no account yet'],
+                'changed_by' => self::str(true),
+                'changed_at' => self::str(true),
+            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on']),
+            'PrivateChatMessage' => self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['message', 'event']],
+                'event' => self::str(true),
+                'body' => self::str(),
+                'author' => ['type' => 'object', 'nullable' => true, 'properties' => [
+                    'profile_id' => ['type' => 'integer', 'nullable' => true],
+                    'name' => self::str(),
+                    'role' => ['type' => 'string', 'enum' => ['manager', 'helper', 'person']],
+                ]],
+                'mine' => self::bool(),
+                'created_at' => self::str(),
+                'seen_by' => ['type' => 'integer', 'description' => 'For the staff of the list: how many private people have read it'],
+            ], ['id', 'kind', 'event', 'body', 'author', 'mine', 'created_at']),
+            'PrivateChatSettings' => self::object(self::privateChatSettings(), array_keys(self::privateChatSettings())),
+            'PrivateChatSettingsRequest' => self::object(self::privateChatSettings(), []),
+            'PrivateChatListResponse' => self::dataEnvelope(self::object([
+                'on' => self::bool(),
+                'groups' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChat')],
+                'lists' => ['type' => 'array', 'items' => self::object(['type' => self::str(), 'id' => self::str(), 'name' => SchemaBuilder::ref('PrivateChatName')], ['type', 'id', 'name'])],
+            ], ['on', 'groups', 'lists'])),
+            'PrivateChatMadeResponse' => self::dataEnvelope(self::object(['id' => self::int()], ['id'])),
+            'PrivateChatResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatDetail')),
+            'PrivateChatPeopleResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
+                'profile_id' => ['type' => 'integer', 'nullable' => true],
+                'name' => self::str(),
+                'role' => ['type' => 'string', 'enum' => ['manager', 'helper', 'person']],
+            ], ['profile_id', 'name', 'role'])]),
+            'PrivateChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatMessage')]),
+            'PrivateChatMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatMessage')),
+            'PrivateChatSettingsResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatSettings')),
+            'PrivateChatMakeRequest' => self::object(['type' => self::str(), 'id' => self::str()], ['type', 'id']),
+            'PrivateChatChangeRequest' => self::object([
+                'everyone_writes' => self::bool(),
+                'reply_privately' => self::bool(),
+                'show_names' => self::bool(),
+                'files' => self::bool(),
+                'paused_until' => self::str(true),
+            ], []),
             // One row of GET /api/me/waiting: an inbox item or an agent proposal.
             'WaitingRow' => self::object([
                 'key' => self::str(),
@@ -17110,6 +17163,159 @@ final class CoreApiSchemas
                     'tags' => ['chat'],
                     'request' => 'GuestConversationReadRequest',
                     'responses' => [200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse')] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The caller\'s groups with private people, and the lists they could make one from',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Their groups', 'PrivateChatListResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Make the group of a list the caller manages',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatMakeRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The new group', 'PrivateChatMadeResponse'),
+                        200 => self::jsonResponse('The group the list already had', 'PrivateChatMadeResponse'),
+                        422 => self::errorResponse('Which list is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One group: its managers, its settings and how many are in it',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change who writes and what shows, for the group\'s managers',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatChangeRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The group', 'PrivateChatResponse'),
+                        409 => self::errorResponse('The workspace does not allow this setting'),
+                        422 => self::errorResponse('Not a setting, or a pause that ends too late'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/people',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Everybody in the group by name, where the caller may see it',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatPeopleResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The group\'s messages, from its start',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [self::queryParam('after', 'integer', 'Only messages after this id'), self::queryParam('before', 'integer', 'Only messages before this id')],
+                    'responses' => [
+                        200 => self::jsonResponse('The messages', 'PrivateChatMessagesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in the group',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationPostRequest',
+                    'responses' => [
+                        201 => self::jsonResponse('The message', 'PrivateChatMessageResponse'),
+                        422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/read',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Mark it read up to a message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'GuestConversationReadRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Read up to', 'GuestConversationReadResponse'),
+                        422 => self::errorResponse('message_id is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/private-chats/settings',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The workspace\'s switch and limits for private chats, for administrators',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The settings', 'PrivateChatSettingsResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/private-chats/settings',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Change the workspace\'s switch and limits for private chats',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatSettingsRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The settings', 'PrivateChatSettingsResponse'),
+                        422 => self::errorResponse('Not a setting, or not a value it takes'),
+                    ] + $notFound + self::authErrors(),
                 ],
             ],
             [
@@ -25480,6 +25686,34 @@ final class CoreApiSchemas
                     'exp' => self::str() + ['description' => 'When the file stops being served'],
                 ], ['band', 'state', 'valid_until', 'exp']),
             ], ['data']),
+        ];
+    }
+
+    /** @return array<string, mixed> what both the list and one group say */
+    private static function privateChat(): array
+    {
+        return [
+            'id' => self::int(),
+            'type' => ['type' => 'string', 'enum' => ['group']],
+            'name' => SchemaBuilder::ref('PrivateChatName'),
+            'my_role' => ['type' => 'string', 'nullable' => true, 'enum' => ['manager', 'helper', 'person']],
+            'can_write' => self::bool(),
+            'why_not' => ['type' => 'string', 'nullable' => true, 'enum' => ['ended', 'managers_only', 'paused']],
+            'unread' => self::int(),
+            'last_message_at' => self::str(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function privateChatSettings(): array
+    {
+        return [
+            'enabled' => self::bool(),
+            'groups_by' => ['type' => 'string', 'enum' => ['managers', 'admins']],
+            'everyone_may_write' => self::bool(),
+            'may_reply_privately' => self::bool(),
+            'may_show_names' => self::bool(),
+            'may_send_files' => self::bool(),
         ];
     }
 }

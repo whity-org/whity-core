@@ -9898,7 +9898,35 @@ $chatListRegistry = new \Whity\Core\Chat\Lists\ChatListRegistry();
 $chatListRegistry->setWorkspaceGate($pluginLoader);
 $pluginLoader->setChatLists($chatListRegistry);
 \Whity\register_service(\Whity\Core\Chat\Lists\ChatListRegistry::class, $chatListRegistry); // @phpstan-ignore-line
-\Whity\register_service(\Whity\Sdk\Chat\ChatLists::class, new \Whity\Core\Chat\Lists\HostChatLists($chatListRegistry, $queueService)); // @phpstan-ignore-line
+\Whity\register_service(\Whity\Sdk\Chat\ChatLists::class, new \Whity\Core\Chat\Lists\HostChatLists($chatListRegistry, $queueService, $db->getPdo())); // @phpstan-ignore-line
+// Groups made from those lists (WHIT-1742, design section 51). The routes name
+// no permission: being on the list is the whole check, and connected AI apps
+// are never offered a route without one.
+$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo());
+$privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
+    new \Whity\Core\Chat\PrivateChats\PrivateGroups(
+        $db->getPdo(),
+        $chatRepository,
+        new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry),
+        $privateChatSettings,
+        $chatListRegistry,
+        new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
+        $auditLogger,
+    ),
+    $privateChatSettings,
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
+    $auditLogger,
+);
+$router->register('GET',   '/api/me/private-chats',                   [$privateChatsHandler, 'list'],           null);
+$router->register('POST',  '/api/me/private-chats',                   [$privateChatsHandler, 'make'],           null);
+$router->register('GET',   '/api/me/private-chats/{id:\d+}',          [$privateChatsHandler, 'show'],           null);
+$router->register('PATCH', '/api/me/private-chats/{id:\d+}',          [$privateChatsHandler, 'change'],         null);
+$router->register('GET',   '/api/me/private-chats/{id:\d+}/people',   [$privateChatsHandler, 'people'],         null);
+$router->register('GET',   '/api/me/private-chats/{id:\d+}/messages', [$privateChatsHandler, 'messages'],       null);
+$router->register('POST',  '/api/me/private-chats/{id:\d+}/messages', [$privateChatsHandler, 'post'],           null);
+$router->register('POST',  '/api/me/private-chats/{id:\d+}/read',     [$privateChatsHandler, 'read'],           null);
+$router->register('GET',   '/api/private-chats/settings',             [$privateChatsHandler, 'settings'],       null);
+$router->register('PATCH', '/api/private-chats/settings',             [$privateChatsHandler, 'changeSettings'], null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).

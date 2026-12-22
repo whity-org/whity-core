@@ -81,7 +81,7 @@ final class ConversationRepository
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
             . ' WHERE c.tenant_id = :tid AND c.channel = :channel AND c.customer_profile_id = :pid
-                AND c.status <> \'closed\'
+                AND ' . self::CUSTOMER_ONLY . ' AND c.status <> \'closed\'
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':channel' => $channel, ':pid' => $profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -98,7 +98,7 @@ final class ConversationRepository
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
             . ' WHERE c.tenant_id = :tid AND c.channel = :channel AND LOWER(c.contact_address) = LOWER(:address)
-                AND c.status <> \'closed\'
+                AND ' . self::CUSTOMER_ONLY . ' AND c.status <> \'closed\'
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':channel' => $channel, ':address' => $address]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -116,7 +116,7 @@ final class ConversationRepository
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
             . ' WHERE c.tenant_id = :tid AND c.channel = :channel AND LOWER(c.contact_address) = LOWER(:address)
-                AND c.status <> \'closed\' AND LOWER(c.subject) = LOWER(:subject)
+                AND ' . self::CUSTOMER_ONLY . ' AND c.status <> \'closed\' AND LOWER(c.subject) = LOWER(:subject)
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1');
         $stmt->execute([':tid' => $tenantId, ':channel' => $channel, ':address' => $address, ':subject' => $subject]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -204,7 +204,7 @@ final class ConversationRepository
     public function listForCustomer(int $tenantId, int $profileId, int $limit): array
     {
         $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' FROM conversations c ' . self::JOINS
-            . ' WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid
+            . ' WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid AND ' . self::CUSTOMER_ONLY . '
               ORDER BY c.last_message_at DESC, c.id DESC LIMIT :limit');
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':pid', $profileId, PDO::PARAM_INT);

@@ -46,7 +46,7 @@ final class ConversationContacts
      */
     public function conversationFor(int $tenantId, string $channel, string $address, ?int $contactId, ?int $customerProfileId): ?int
     {
-        $live = "(c.status <> 'closed' OR c.closed_at > :cutoff)";
+        $live = "c.kind = 'customer' AND (c.status <> 'closed' OR c.closed_at > :cutoff)";
         $cutoff = gmdate('Y-m-d H:i:s', time() - self::REOPEN_DAYS * 86400);
 
         $byAddress = $this->db->prepare(
@@ -100,7 +100,7 @@ final class ConversationContacts
         if ($customerProfileId !== null) {
             $byCustomer = $this->db->prepare(
                 "SELECT c.id FROM conversations c
-                  WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid AND c.kind = 'customer' AND {$live}
+                  WHERE c.tenant_id = :tid AND c.customer_profile_id = :pid AND {$live}
                   ORDER BY c.last_message_at DESC, c.id DESC LIMIT 1"
             );
             $byCustomer->execute([':tid' => $tenantId, ':pid' => $customerProfileId, ':cutoff' => $cutoff]);

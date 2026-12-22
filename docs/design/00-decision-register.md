@@ -1408,7 +1408,7 @@ People whose role is private (WHIT-1735), such as the learners of a school, stay
 | # | Decision | Choice |
 | --- | --- | --- |
 | PV.1 | Two kinds of chat | Team chat is for the people who work here. A private chat has its own way in and looks different to staff. A chat never changes from one to the other |
-| PV.2 | Where they live | On the guests of WHIT-1594 (`chat_participants`), never as team chat members and never as customer conversations |
+| PV.2 | Where they live | A kind of conversation of their own (`private`, with `private_chats`), never as team chat members and never as customer conversations. *Technical change of 22 December 2026, not an owner answer: it was "on the guests of WHIT-1594". Team chat and the shared inbox read only their own kinds, so a query that doesn't know about private chats finds nothing* |
 | PV.3 | Who may chat | A private person and a member of staff who are on an open list together. A plugin supplies the lists. Never two private people one to one |
 | PV.4 | Who writes in a group | Only its managers, to begin with. They can let everyone write, for each group; the workspace can fix it |
 | PV.5 | Names | Private people get no list of names. Where everyone writes, those who write show their name (Q1) |
