@@ -99,8 +99,12 @@ final class WorkspaceData
         // A person's own calendar, synced in: colleagues see only that they are busy.
         'calendar_events' => "t.kind = 'external'",
         'calendar_event_people' => "EXISTS (SELECT 1 FROM calendar_events pe WHERE pe.id = t.event_id AND pe.tenant_id = t.tenant_id AND pe.kind = 'external')",
-        // The files of all of these.
-        'stored_files' => '(EXISTS (SELECT 1 FROM chat_attachments pa WHERE pa.stored_file_id = t.id AND pa.tenant_id = t.tenant_id AND {chat:pa.conversation_id})'
+        // Attached to a form nobody has sent yet.
+        'form_uploads' => 't.submission_id IS NULL',
+        // The files of all of these, and pictures kept for link previews.
+        'stored_files' => "(t.kind = 'chat_link_picture'"
+            . ' OR EXISTS (SELECT 1 FROM form_uploads pu WHERE pu.stored_file_id = t.id AND pu.tenant_id = t.tenant_id AND pu.submission_id IS NULL)'
+            . ' OR EXISTS (SELECT 1 FROM chat_attachments pa WHERE pa.stored_file_id = t.id AND pa.tenant_id = t.tenant_id AND {chat:pa.conversation_id})'
             . ' OR EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND {source:pf.source_id}))',
     ];
 
