@@ -64,7 +64,7 @@ interface PluginChatListsInterface
 
 interface ChatListSource
 {
-    /** A registered resource type, as in ObjectConversations. */
+    /** The plugin's own type, such as `acme_classes:class`. */
     public function type(): string;
 
     /** Everyone on one list, or null when it is gone. */
@@ -84,7 +84,7 @@ final class ChatList
         public readonly array $people,
         public readonly int $withoutAccount = 0, // shown to managers as a number
         public readonly ?string $endsOn = null,
-        /** @var array<string, mixed> starting settings for a new group */
+        /** @var array<string, bool> starting settings for a new group: everyone_writes, reply_privately, show_names, files */
         public readonly array $defaults = [],
     ) {
     }
@@ -208,8 +208,8 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | Step | Holds | SDK | Migration |
 | --- | --- | --- | --- |
 | 1 Close team chat | `isStaff()`, `staff()`, #general, default channels and who is active leave private people out, for everyone. After PR #2978. Useful on its own | – | – |
-| 2 Lists | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule`; `chats.audience` | 1.243 | 469 |
-| 3 Groups | Make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
+| 2 Lists (WHIT-1741) | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule` | 1.243 | 469 |
+| 3 Groups | `chats.audience`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
 | 4 One to one | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
 | 5 Safety | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
