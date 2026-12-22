@@ -6,6 +6,7 @@ namespace Tests\Api;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\FixedCodeGate;
 use Tests\Support\MockRequestFactory;
 use Tests\Support\RecordingHookManager;
 use Tests\Support\SchemaFromMigrations;
@@ -250,7 +251,7 @@ final class DeleteHookTransactionRealEngineTest extends TestCase
         });
 
         MockRequestFactory::setTestTenant(0);
-        $response = $this->tenants($hooks)->delete(new Request('DELETE', '/api/tenants/2'), ['id' => 2]);
+        $response = $this->deleteTenant($hooks);
 
         $this->assertSame(500, $response->getStatusCode());
         $this->assertSame(1, $this->countRow('tenants', 2), 'A failed tenant.deleted listener must roll the delete back.');
@@ -266,7 +267,7 @@ final class DeleteHookTransactionRealEngineTest extends TestCase
         });
 
         MockRequestFactory::setTestTenant(0);
-        $response = $this->tenants($hooks)->delete(new Request('DELETE', '/api/tenants/2'), ['id' => 2]);
+        $response = $this->deleteTenant($hooks);
 
         $this->assertSame(409, $response->getStatusCode());
         $body = $this->decode($response->getBody());
@@ -280,7 +281,7 @@ final class DeleteHookTransactionRealEngineTest extends TestCase
         $hooks = $this->hooks();
 
         MockRequestFactory::setTestTenant(0);
-        $response = $this->tenants($hooks)->delete(new Request('DELETE', '/api/tenants/2'), ['id' => 2]);
+        $response = $this->deleteTenant($hooks);
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(0, $this->countRow('tenants', 2));
@@ -410,9 +411,15 @@ final class DeleteHookTransactionRealEngineTest extends TestCase
         return new OusApiHandler($this->pdo, $hooks);
     }
 
-    private function tenants(RecordingHookManager $hooks): TenantsApiHandler
+    /** As the operator, who confirmed it's them. */
+    private function deleteTenant(RecordingHookManager $hooks): \Whity\Core\Response
     {
-        return new TenantsApiHandler($this->pdo, $hooks);
+        $handler = new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
+        $request = new Request('DELETE', '/api/tenants/2', [], (string) json_encode(['code' => FixedCodeGate::CODE]));
+        $request->user = (object) ['profile_id' => 1];
+        $handler->deleteIdentityCheck($request, ['id' => 2]);
+
+        return $handler->delete($request, ['id' => 2]);
     }
 
     private function roles(RecordingHookManager $hooks): RolesApiHandler

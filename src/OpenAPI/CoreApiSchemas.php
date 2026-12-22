@@ -1107,13 +1107,31 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/tenants/{id:\d+}', CorePermissions::TENANTS_DELETE, [
-                'summary' => 'Delete a tenant (the system tenant is protected)',
+                'summary' => 'Delete a tenant, from the System workspace and after "confirm it is you" (the system tenant is protected)',
                 'tags' => ['tenants'],
+                // A person confirms it is them, so never an agent or a connected app.
+                'mcp' => ['expose' => false],
+                'request' => 'GatedApprovalRequest',
                 'responses' => [
                     200 => self::jsonResponse('Deletion confirmation', 'MutationResponse'),
                     400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this, or the identity check failed'),
                     404 => self::errorResponse('Tenant not found'),
                     409 => self::errorResponse('Tenant still has users'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tenants/{id:\d+}/deletion/identity-check', CorePermissions::TENANTS_DELETE, [
+                'summary' => 'Start "confirm it is you" before deleting a tenant',
+                'tags' => ['tenants'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this'),
+                    404 => self::errorResponse('Tenant not found'),
+                    409 => self::errorResponse('Tenant still has users'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
                 ] + self::authErrors(),
             ]),
         ];

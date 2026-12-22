@@ -39,8 +39,9 @@ final class GatedApproval
     public const AGENT_PROPOSAL = 'agent-proposal';
     public const WORKSPACE_OWNERSHIP = 'workspace-ownership';
     public const WORKSPACE_EXPORT = 'workspace-export';
+    public const WORKSPACE_DELETION = 'workspace-deletion';
 
-    private const KINDS = [self::TWO_FACTOR_RECOVERY, self::PASSWORD_RESET, self::AGENT_PROPOSAL, self::WORKSPACE_OWNERSHIP, self::WORKSPACE_EXPORT];
+    private const KINDS = [self::TWO_FACTOR_RECOVERY, self::PASSWORD_RESET, self::AGENT_PROPOSAL, self::WORKSPACE_OWNERSHIP, self::WORKSPACE_EXPORT, self::WORKSPACE_DELETION];
 
     /** What the emailed code says it is for, per kind. */
     private const WHAT = [
@@ -49,6 +50,7 @@ final class GatedApproval
         self::AGENT_PROPOSAL => 'approving what an agent asked to do',
         self::WORKSPACE_OWNERSHIP => 'changing who owns a workspace',
         self::WORKSPACE_EXPORT => 'downloading everything in a workspace',
+        self::WORKSPACE_DELETION => 'deleting a workspace',
     ];
 
     public function __construct(private readonly IdentityCheck $identity)

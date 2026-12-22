@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Tests\Support\FixedCodeGate;
+use Whity\Core\Security\GatedApproval;
 use Whity\Api\TenantsApiHandler;
 use Whity\Auth\JwtParser;
 use Whity\Core\Hooks\HookManager;
@@ -90,13 +92,16 @@ class TenantManagementRbacTest extends TestCase
             $this->statement(),                  // SELECT active sessions to revoke (#2584)
             $this->statement()                   // DELETE
         );
-        $handler = new TenantsApiHandler($db, $this->createMock(HookManager::class));
+        $gate = FixedCodeGate::make($this->createMock(PDO::class));
+        $gate->start(0, 1, GatedApproval::WORKSPACE_DELETION, 'operator-7');
+        $handler = new TenantsApiHandler($db, $this->createMock(HookManager::class), null, $gate);
 
-        $request = new Request('DELETE', '/api/tenants/7', ['Authorization' => 'Bearer sys.token']);
+        $request = new Request('DELETE', '/api/tenants/7', ['Authorization' => 'Bearer sys.token'], (string) json_encode(['code' => FixedCodeGate::CODE]));
 
         $capturedTenantId = null;
         $next = function (Request $req) use ($handler, &$capturedTenantId): Response {
             $capturedTenantId = TenantContext::getTenantId();
+            $req->user = (object) ['profile_id' => 1];
             return $handler->delete($req, ['id' => 7]);
         };
 

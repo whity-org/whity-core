@@ -1,92 +1,136 @@
-﻿'use client';
+'use client';
+
+/**
+ * The operator's Delete on a workspace (WHIT-1368): its name typed, then
+ * "Confirm it's you". Always on the page, because signing in again at a provider
+ * leaves the page and comes back.
+ */
 
 import { useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import {
+  ConfirmItsYouDialog,
+  isIdentityCheckFailure,
+  startIdentityCheck,
+  useFreshSignInReturn,
+  type IdentityCheck,
+} from '@/components/security/confirm-its-you-dialog';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useTranslation } from '@whity/features/i18n';
 import type { Tenant } from './page';
 
 interface DeleteTenantModalProps {
-  isOpen: boolean;
-  onOpenChange: (open: boolean) => void;
-  tenant: Tenant;
+  /** The one being asked about, or null. */
+  tenant: Tenant | null;
+  onClose: () => void;
   onSuccess: () => void;
 }
 
-export function DeleteTenantModal({
-  isOpen,
-  onOpenChange,
-  tenant,
-  onSuccess,
-}: DeleteTenantModalProps) {
+/** Kept while the operator signs in again. */
+interface Pending {
+  action: 'delete-tenant';
+  id: number;
+  check: IdentityCheck;
+}
+
+export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const signInOutcome = useFreshSignInReturn<Pending>(setPending, (kept) => kept.action === 'delete-tenant');
 
-  const handleDelete = async () => {
+  const refused = () => addToast(t('tenants.delete.error', 'Failed to delete tenant'), 'error');
+
+  const ask = async () => {
+    if (tenant === null) return;
+    const started = await startIdentityCheck(() =>
+      api.POST('/api/v1/tenants/{id}/deletion/identity-check', { params: { path: { id: tenant.id } } }),
+    );
+    if ('error' in started) {
+      refused();
+      return;
+    }
+    setPending({ action: 'delete-tenant', id: tenant.id, check: started.check });
+  };
+
+  const confirm = async (code: string) => {
+    if (pending === null) return;
+    setIsBusy(true);
+    setCodeError(null);
     try {
-      setIsDeleting(true);
-
       const { response, error } = await api.DELETE('/api/v1/tenants/{id}', {
-        params: { path: { id: tenant.id } },
+        params: { path: { id: pending.id } },
+        body: { code },
       });
-
-      if (!response.ok) {
-        throw new Error(
-          (error as { message?: string } | undefined)?.message || t('tenants.delete.error', 'Failed to delete tenant')
-        );
+      if (response.ok) {
+        setPending(null);
+        addToast(t('tenants.delete.success', 'Tenant deleted successfully'), 'success');
+        onSuccess();
+      } else if (isIdentityCheckFailure(error)) {
+        setCodeError(t('tenants.delete.wrongCode', 'That code is not right or has expired.'));
+      } else {
+        setPending(null);
+        refused();
       }
-
-      addToast(t('tenants.delete.success', 'Tenant deleted successfully'), 'success');
-      onSuccess();
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('tenants.delete.error', 'Failed to delete tenant');
-      addToast(message, 'error');
+    } catch {
+      setPending(null);
+      refused();
     } finally {
-      setIsDeleting(false);
+      setIsBusy(false);
     }
   };
 
   // Tier 3: it cannot be undone, so the workspace's name has to be typed.
   return (
-    <ConfirmAction
-      open={isOpen}
-      onOpenChange={onOpenChange}
-      title={t('tenants.delete.confirmTitle', 'Delete {name}?', { name: tenant.name })}
-      description={
-        <>
-          <span className="block">
-            {tenant.userCount === 0
-              ? t('tenants.delete.consequenceEmpty', 'The workspace and its data will be removed. This cannot be undone.')
-              : tenant.userCount === 1
-                ? t(
-                    'tenants.delete.userCount.one',
-                    'This tenant has 1 associated user. Deleting it may impact those users.'
-                  )
-                : t(
-                    'tenants.delete.userCount.other',
-                    'This tenant has {count} associated users. Deleting it may impact those users.',
-                    { count: tenant.userCount }
-                  )}
-          </span>
-          {tenant.userCount > 0 && (
-            <span className="mt-2 block">
-              {t('tenants.delete.consequence', 'The workspace and its data will be removed. This cannot be undone.')}
-            </span>
-          )}
-        </>
-      }
-      confirmLabel={isDeleting ? t('tenants.delete.submitting', 'Deleting...') : t('tenants.delete.submit', 'Delete Tenant')}
-      cancelLabel={t('tenants.delete.cancel', 'Cancel')}
-      typeToConfirm={{
-        value: tenant.name,
-        label: t('tenants.delete.typeName', 'Type {name} to confirm', { name: tenant.name }),
-      }}
-      onConfirm={handleDelete}
-    />
+    <>
+      {tenant !== null && (
+        <ConfirmAction
+          open
+          onOpenChange={(open) => !open && onClose()}
+          title={t('tenants.delete.confirmTitle', 'Delete {name}?', { name: tenant.name })}
+          description={
+            <>
+              <span className="block">
+                {tenant.userCount === 0
+                  ? t('tenants.delete.consequenceEmpty', 'The workspace and its data will be removed. This cannot be undone.')
+                  : tenant.userCount === 1
+                    ? t('tenants.delete.userCount.one', 'This tenant has 1 associated user. Deleting it may impact those users.')
+                    : t('tenants.delete.userCount.other', 'This tenant has {count} associated users. Deleting it may impact those users.', {
+                        count: tenant.userCount,
+                      })}
+              </span>
+              {tenant.userCount > 0 && (
+                <span className="mt-2 block">
+                  {t('tenants.delete.consequence', 'The workspace and its data will be removed. This cannot be undone.')}
+                </span>
+              )}
+            </>
+          }
+          confirmLabel={t('tenants.delete.submit', 'Delete Tenant')}
+          cancelLabel={t('tenants.delete.cancel', 'Cancel')}
+          typeToConfirm={{
+            value: tenant.name,
+            label: t('tenants.delete.typeName', 'Type {name} to confirm', { name: tenant.name }),
+          }}
+          onConfirm={ask}
+        />
+      )}
+      <ConfirmItsYouDialog
+        check={pending?.check ?? null}
+        busy={isBusy}
+        error={codeError}
+        resume={pending}
+        signInOutcome={signInOutcome}
+        onCancel={() => {
+          setPending(null);
+          setCodeError(null);
+        }}
+        onClearError={() => setCodeError(null)}
+        onConfirm={(code) => void confirm(code)}
+      />
+    </>
   );
 }
