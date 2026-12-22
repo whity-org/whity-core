@@ -1,0 +1,229 @@
+# 51 · Chats with private people
+
+**Status: decided by the owner on 22 December 2026 (WHIT-1737): "Accept all", every question in section 13 as recommended.** The register rows are PV.1–PV.10. Building follows the steps in section 14.
+
+Some workspaces hold people who don't work there and whose names are nobody's business: the learners of a school, the members of a support programme. A role can mark them private (WHIT-1735). They must not see team chat or the staff directory. They still need to write to the people who look after them, and those people need to write to all of them at once.
+
+The examples use Learnco, a training company. Its **learners** are private people, its **coaches** are staff, and a **class** is the thing that joins them. Core knows none of these words: a plugin says who belongs together.
+
+## 1. In short
+
+- **Two kinds of chat, never mixed.** Team chat is for the people who work here. A private chat has private people in it, looks different to staff, and has its own way in.
+- **A plugin supplies lists.** A list is "these people, looked after by these staff". Being on a list together is the only thing that lets two people chat.
+- **One to one:** a learner can write to the coaches on their lists.
+- **A group per list:** a coach turns a list into a group with one tap. Its members follow the list.
+- **Only managers write, to begin with.** The managers of the list can let everyone write, for each group.
+- **The workspace sets limits**, not every choice.
+- **AI apps can't read these chats.** They can only leave a draft for the person to send.
+
+## 2. What exists (origin/develop at 39f97bb90)
+
+| Part | What it does today | Use here |
+| --- | --- | --- |
+| Team chat (`chats`, `chat_members`, `ChatService`) | Direct chats, groups and channels for staff. `chats.posting` is `all` or `managers`, for channels only | The staff side of a private chat, and the same `posting` values |
+| Guests (`chat_participants`, `ChatGuests`, `/api/me/conversations`, SDK `ObjectConversations`, WHIT-1594) | People from outside take part in one conversation about a record. Their own row is the whole check; they never touch the team chat routes | **The base for private people** |
+| Customer conversations (`conversations.kind = 'customer'`, sections 16 and 41) | One person and the business, in a shared staff inbox | Not used (section 3) |
+| Private roles (`PrivatePeople`, PR #2978, open) | Leaves private people out of core's lists for connected AI apps | Says who is private |
+| Live updates, quiet hours, levels, drafts, attachments (section 47) | Built for staff | Reused; guests have pushes and quiet hours, and nothing else yet |
+| Customer area, Messages tab (section 41) | A signed-in place for customers | One of the two places the screens appear |
+
+Three gaps matter before anything is built:
+
+1. **A private person can be in team chat today.** `ChatRepository::isStaff()` asks for an active membership of kind `member`. A learner invited with a private role has exactly that, so Chat opens for them and #general adds them. PR #2978, as it stands at 38c1d9a, changes the chat directory for AI apps only. Step 1 closes this for everyone.
+2. **Guests see each other.** `ChatGuests` shows every guest's name, and a line when each one joins or leaves. That suits an order with three people, not a class.
+3. **A guest can only send text.** No files, edits, deleting or live updates, there is no screen for `/api/me/conversations`, and pushes to guests go out one by one inside the request.
+
+## 3. Where private chats live
+
+**Recommendation: extend guests.** The messages stay in the shared `conversations` and `messages` tables. Private people are rows in `chat_participants`, never in `chat_members`.
+
+| | Team chat with restrictions | Customer conversations | Guests, extended |
+| --- | --- | --- | --- |
+| What a private person can reach by default | Everything in Chat, minus what we remember to block | Their own conversation | The conversations they have a row in |
+| If we forget a check | They see staff | Any staff member with `messages:read` sees their words | They see nothing |
+| Groups | Yes | No. One conversation for each customer | Yes |
+| Who answers | A named person | The business, through a shared inbox | A named person |
+| Work to do | Restrict more than 70 routes, search, the directory, mentions, #general | A second group engine | Lists, rules, files and screens |
+
+The first column is the reason. Team chat was built on "whoever is here works here": public channels, a directory, `#` links, search over every public channel. Restricting it is a list of exceptions that grows with every new feature. Guests start from nothing and are given one conversation at a time.
+
+A new column `chats.audience` (`team` or `private`) says which kind a chat is, and never changes. Every team chat query keeps to `team` unless it was written for both.
+
+## 4. Lists
+
+A private person is usually a **customer** of the workspace, signed in through the customer area. One whose account is an ordinary membership with a private role works the same way.
+
+A plugin declares kinds of list and answers what is on each one (SDK 1.243, additive):
+
+```php
+interface PluginChatListsInterface
+{
+    /** @return list<ChatListSource> one for each kind of list, such as `acme_classes:class` */
+    public function getChatLists(): array;
+}
+
+interface ChatListSource
+{
+    /** A registered resource type, as in ObjectConversations. */
+    public function type(): string;
+
+    /** Everyone on one list, or null when it is gone. */
+    public function list(string $id): ?ChatList;
+
+    /** @return iterable<string> the ids that are open now, for the nightly check */
+    public function openIds(): iterable;
+}
+
+final class ChatList
+{
+    public function __construct(
+        public readonly string $name,            // or {en, ar}
+        /** @var list<ChatListStaff> profile id, manages, takesPrivateMessages */
+        public readonly array $staff,
+        /** @var list<int> profile ids of the private people */
+        public readonly array $people,
+        public readonly int $withoutAccount = 0, // shown to managers as a number
+        public readonly ?string $endsOn = null,
+        /** @var array<string, mixed> starting settings for a new group */
+        public readonly array $defaults = [],
+    ) {
+    }
+}
+```
+
+The host service `Chat\ChatLists` has `changed($type, $id)`, which the plugin calls after it saves a change, and `group($type, $id)`, which answers the group's id if there is one.
+
+- **Core keeps its own copy** (`chat_lists`, `chat_list_people`) and reads the plugin's answer in a job, within a minute of `changed()`. A nightly check catches a missed call. Every send checks the copy, so chat doesn't slow down or stop with the plugin.
+- **A role belongs to the list, not the person.** A learner who helps run another class is staff on that list and a learner on their own. Someone who appears on both sides of one list counts as staff there.
+- **A private person can be on the staff side** as a **helper**: they write in the group and see it as its managers do, through the guest route. They still have no team chat, and can't change settings.
+- **Lists overlap.** A class and one of its smaller sets can be two lists with two groups.
+- **The plugin is turned off or removed:** its chats become read-only. Nothing is deleted.
+- **Many plugins:** each owns its lists. Two people may chat when any open list has them both.
+
+## 5. Who may chat with whom
+
+One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every send:
+
+> A private person and a member of staff may chat one to one while an open list has both of them, and that member of staff takes private messages.
+
+- Two private people can never chat one to one.
+- Neither side can search for the other. A learner picks from "Your coaches"; a coach picks from their own classes.
+- The same two people have one chat, however many lists they share. Its header says which lists.
+- When the last shared list ends or one of them leaves it, the chat becomes read-only, and says why.
+
+## 6. Every control
+
+| Control | Default | Who can change it | Where | What the workspace can limit |
+| --- | --- | --- | --- | --- |
+| Private chats at all | Off until an administrator turns it on | Administrators | Workspace | – |
+| Make a group from a list | Allowed | The list's managers | List | Only administrators may |
+| Who writes in the group | **Only managers** | The group's managers | Group | Fix it to "only managers" |
+| Reply privately to an announcement | On | The group's managers | Group | Off for all |
+| Private messages to me | On | Each member of staff, for themselves | Person | Off for all. It can't be forced on |
+| When I usually answer | Not shown | Each member of staff | Person | – |
+| Private people see the list of names | **Off** | The group's managers | Group | Fix it to off (this is how it starts) |
+| Files from private people | On where they may write; photos, PDF and office documents up to 10 MB | The group's managers | Group | Off, or smaller |
+| Pause writing until a time | Not paused | The group's managers | Group | – |
+| Stop one person writing in a group | – | The group's managers, for a day, a week or until undone | Group | – |
+| Notifications | Section 9 | Each person | Chat | – |
+| Read-only after the list ends | 14 days | Administrators | Workspace | – |
+| How long it can be read after that | 12 months, then deleted | Administrators | Workspace | – |
+| Reading chats with a reason | Off | Owners | Workspace | – |
+
+- **Two levels in core:** the workspace's limits and the group's own setting. A plugin that wants a level between, such as a programme, sends it as `defaults` for new groups. A later change to the defaults doesn't touch groups that exist.
+- **A limit wins at once** and shows in the group as a locked row: "Set by Learnco". Loosening it brings back what the group had.
+- **Every change of who may write is a line in the group:** "Everyone can write now. Your name shows when you write." Settings show who changed them last.
+- **Letting everyone write asks first**, in one sentence: names of those who write become visible to the whole group.
+
+## 7. In a group
+
+- **Only managers write:** private people see announcements with **Reply privately**, which opens the one-to-one chat with the announcement's author and quotes it. The box is replaced by a line that says so. Nobody else learns that they replied.
+- **Everyone writes:** an ordinary group. Threads stay off for now: a guest doesn't see thread-only replies.
+- **What a private person sees of others:** the managers' names; how many are in the group; the names of those who write, on their messages. Never an email, a phone number, who joined or left, or who has read. "Joined" and "left" lines are not written in these groups.
+- **What managers see:** the names, which the plugin already shows them, and "Seen by 31 of 43" as a number.
+- **Joining late:** a new member reads the whole group from its start, so they have the earlier announcements.
+- **Leaving:** a person taken off the list loses the group at once. What they wrote stays, with their name.
+- **People can't leave a group themselves**; they can mute it.
+- **@everyone** is for managers.
+- **Pause** stops private people writing until a time the manager chooses. Managers still can. This is the whole answer for exams and tests: no schedule to keep in step. One-to-one chats are not paused; a coach can turn those off.
+- **Not in private chats:** agents, bots, polls, records, webhooks, event posts, web link previews, forwarding a private person's message, and turning a message into a task. Each can come later on its own merits.
+
+## 8. Edits, deletion, reports and blocking
+
+- **Edit and delete** follow UC.12: "edited" shows; delete for everyone within 2 days. Managers can remove any message in their group at any time, and the group sees "Removed by the managers".
+- **Report** is on every message. It asks for a reason from a short list and an optional sentence. It keeps a copy of that message and the five before it, so deleting afterwards doesn't hide it.
+- **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox. The reported person isn't told who reported.
+- **What they can do:** remove the message, stop someone writing, close a one-to-one chat, or dismiss it. The reporter is told it was handled.
+- **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person; the person sees "This chat is closed", and `chat:moderate` sees a list of closed chats, so nobody is cut off unseen.
+- **Speed limits** for private people: 20 messages in 10 minutes in one chat, and 10 new files an hour.
+
+## 9. Notifications without flooding
+
+| Chat | Private person, by default | Staff, by default |
+| --- | --- | --- |
+| Announcements | Every one | – |
+| A group where everyone writes | Managers' messages and mentions; the rest in one summary at 18:00 | Mentions; the rest in the same summary |
+| One to one | Every message | Every message, one notification for each chat, which counts up |
+
+- They keep to each person's quiet hours, which stop the push and not the message (WHIT-1499).
+- An announcement not read after 24 hours, by someone with no device on, goes into **one** email a day.
+- Pushes to a group go out from a job, not inside the request that sends the message.
+- **Answering:** a coach can write "Usually answers Sunday to Thursday, 9:00 to 15:00". The learner reads it above the box and again after sending outside those hours: "Sent. The answer may come on Sunday." It promises nothing and measures nobody.
+- **Turned off:** the coach shows as "Doesn't take private messages now", with their own sentence, such as office hours. Existing chats are read-only for the learner, and the coach can still write first.
+
+## 10. What administrators see, the record and keeping
+
+- **They see that chats exist, not what is in them:** groups, their managers, number of people, settings, last activity, closed chats and reports. A one-to-one chat shows as a number only.
+- **Content reaches them in two ways:** a report, limited to what it kept; or **Read with a reason**, off by default, which owners switch on. It needs a written reason, opens one chat for 24 hours, is written to the audit log, and tells the chat's staff. This is WC.5's rule for private chats, and needs the same lawyer's check before it is built.
+- **The screen says so to everyone**, on first use: who can see this chat, and that a report can bring it to the workspace.
+- **Audit log:** group made, settings changed, limits changed, a person stopped, a message removed by a manager, reports and their outcome, and every reading with a reason. Never the words.
+- **Keeping:** 14 days after a list ends its chats are read-only. They can be read for 12 months, then the messages and files are deleted by a nightly job. An open report holds its copy until it is decided. This differs from team chat, which is kept for good (WC.6), because these are private people's words.
+- **A person's own copy:** `/api/me/export` includes what they wrote, not what others wrote to them.
+
+## 11. AI apps, keys and other doors
+
+- **No reading.** The routes carry no permission, so `McpExposure` doesn't offer them. That is a default, so the handlers also refuse a call from a connected app, an agent, a service account or an API key.
+- **Writing is a draft.** Later, one tool can take a chat's name and a text and leave a draft for the person. It answers "waiting for you in Whity" and nothing else. The person reads it and presses Send.
+- **Agents can't be added** to a private chat, and an agent in team chat can't be told to open one.
+- **Tested one by one**, each with a private person and with a connected app: chat search, global search, the Inbox, the directory, mentions, #general, channels and their `#` links, who is active, forwarding, files by address, live topics, drafts and Later, exports, the data feed, and plugin routes.
+
+## 12. Screens
+
+Phones first, Arabic first; section 26 and UC.13 sizes.
+
+- **For a private person** there is one screen, **Messages**: groups first, then "Your coaches" with each one's state. It is one shared component with two homes: the Messages tab of the customer area (section 41) for a customer, and the Chat entry in the main app for a member whose roles are all private. The plugin's own words name the sections.
+- **For staff**, Chat gains a section under the team's own, named by the plugin (Learnco: "Learners"). A person's row carries a tag and the box says "To a learner". A private chat never looks like a team chat, because the cost of writing in the wrong one is high.
+- **Group settings** are one page: who writes, the private people, who manages, the end date.
+- **Arabic:** the word for each side comes from the plugin's translations. Whity is masculine, and an agent is مساعد.
+
+## 13. Questions for the owner (all accepted as recommended, 22 December 2026)
+
+1. **Do private people see each other's names?** Recommended: no list of names. When everyone writes, those who write show their name.
+2. **Are private messages to staff on from the first day?** Recommended: yes, and each member of staff can turn them off for themselves.
+3. **May an administrator read these chats?** Recommended: only what someone reports. Reading with a reason is for owners, off until switched on, and tells the chat's staff.
+4. **How long are they kept?** Recommended: read-only 14 days after the list ends, readable for 12 months, then deleted.
+
+## 14. Build plan
+
+| Step | Holds | SDK | Migration |
+| --- | --- | --- | --- |
+| 1 Close team chat | `isStaff()`, `staff()`, #general, default channels and who is active leave private people out, for everyone. After PR #2978. Useful on its own | – | – |
+| 2 Lists | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule`; `chats.audience` | 1.243 | 469 |
+| 3 Groups | Make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
+| 4 One to one | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
+| 5 Safety | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
+| 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
+| 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
+| 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
+| 9 Later | Drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
+
+Everything stays off and out of sight in a workspace where no plugin supplies a list. Steps 2 to 8 also stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.
+
+**Done when:** a learner reaches no team chat route, list or search; a class of 500 gets an announcement within a minute; a learner taken off a list can't read or write a minute later; nothing a connected app can call returns a word or a name from a private chat; and every screen is walked on a phone in Arabic.
+
+## 15. Not in scope
+
+- Private people chatting one to one with each other.
+- Calls, voice messages and video from private people.
+- A schedule that pauses groups by itself. A plugin can't be sure of an exam's hour, and a wrong pause is worse than a button.
+- Guardians and other people around a private person.

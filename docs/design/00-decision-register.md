@@ -1401,6 +1401,23 @@ An installation that runs Whity under another product's name (BM.6, BM.10) must 
 | PI.2 | What stays Whity | Strings about Whity itself keep the name: "Built on Whity" and its removal (BM.5), Whity ID, Whity Pay and the other Whity services, Whity's own review and signature of plugins, the Whity theme and Whity Blue, and the store and support pages. Server-written sentences (audit, emails, PDFs) follow in their own stage |
 | PI.3 | Setting it | Only the people who run the installation set the name, as the instance's `site_name`. Workspaces, plugins and themes never change it |
 
+## Chats with private people (decided 22 December 2026)
+
+People whose role is private (WHIT-1735), such as the learners of a school, stay out of team chat and can still write to the staff who look after them. Specified in section 51 (`51-chats-with-private-people.md`, WHIT-1737). The owner answered with **"Accept all"** on 22 December 2026.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| PV.1 | Two kinds of chat | Team chat is for the people who work here. A private chat has its own way in and looks different to staff. A chat never changes from one to the other |
+| PV.2 | Where they live | On the guests of WHIT-1594 (`chat_participants`), never as team chat members and never as customer conversations |
+| PV.3 | Who may chat | A private person and a member of staff who are on an open list together. A plugin supplies the lists. Never two private people one to one |
+| PV.4 | Who writes in a group | Only its managers, to begin with. They can let everyone write, for each group; the workspace can fix it |
+| PV.5 | Names | Private people get no list of names. Where everyone writes, those who write show their name (Q1) |
+| PV.6 | Private messages to staff | On from the first day; each member of staff can turn them off for themselves and nobody can force them on (Q2) |
+| PV.7 | What administrators see | That chats exist, and what someone reports. Reading with a reason is for owners, off until switched on, recorded, told to the chat's staff, and waits for a lawyer's check (Q3) |
+| PV.8 | Keeping | Read-only 14 days after the list ends, readable for 12 months, then deleted. The workspace can change both. Differs from WC.6 (Q4) |
+| PV.9 | AI apps | Never read these chats and are never added to them. Later they may leave a draft, which the person sends |
+| PV.10 | When it shows | Nothing shows in a workspace where no plugin supplies a list. No private person is let in before files, reports and removal are built |
+
 ## Skins (decided 22 December 2026)
 
 The owner's direction: "accelerate this general use case of plugin devs using whity for everything and applying a skin for their brand", and "the skin system must be smart and versatile to not limit branding". Specified in section 50 (`50-skins.md`, WHIT-1722). The owner answered section 50 §14 on 22 December 2026 with **"Accept all"**, so every recommendation stands.
@@ -1416,4 +1433,5 @@ The owner's direction: "accelerate this general use case of plugin devs using wh
 | SK.7 | Order of work | Skins in the web app and the published SDK first, together: the foundation, then every page before sign-in and the error pages in the same release, and the developer tools (Q7) |
 
 ## Carried forward, to be re-confirmed in their own stage
+
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
