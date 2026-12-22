@@ -242,7 +242,7 @@ final class FormDraftReminders
                 $tenantId,
                 $email,
                 $text->subject(),
-                $text->email($base . $path . ($slug !== '' ? '?form=' . rawurlencode($slug) : ''), $base . '/stop-reminders/' . $token, $address),
+                $text->email($base . $path . ($slug !== '' ? '?form=' . rawurlencode($slug) : ''), $base . '/stop-reminders/' . $token . '?lang=' . ($ar ? 'ar' : 'en'), $address),
                 new EmailOptions(replyTo: $replyTo),
             );
         }

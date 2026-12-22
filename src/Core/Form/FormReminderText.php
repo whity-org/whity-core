@@ -72,9 +72,9 @@ final class FormReminderText
         $hello = $this->name === '' ? '' : ($ar ? 'مرحباً ' . $this->name . '، ' : 'Hello ' . $this->name . ', ');
 
         return new EmailContent(
-            heading: $ar ? 'لم تُرسل طلبك بعد' : 'You have not sent it yet',
+            heading: $ar ? 'لم يُرسل بعد' : 'You have not sent it yet',
             paragraphs: [$ar
-                ? $hello . 'بدأت تعبئة «' . $this->form . '» لدى ' . $this->workspace . '، لكن طلبك لم يُرسل بعد، ولن يصل إليهم حتى ترسله.'
+                ? $hello . 'بدأت تعبئة «' . $this->form . '» لدى ' . $this->workspace . '، لكنك لم ترسله بعد، ولن يصل إليهم حتى ترسله.'
                 : ($hello === '' ? 'You' : $hello . 'you') . ' started “' . $this->form . '” with ' . $this->workspace . ', but it has not been sent yet. They will not receive it until you send it.'],
             ctaLabel: $ar ? 'أكمل من حيث توقفت' : 'Carry on where you stopped',
             ctaUrl: $openUrl,

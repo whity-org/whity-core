@@ -182,7 +182,7 @@ final class FormDraftRemindersRealEngineTest extends TestCase
         $this->on();
         $this->draft(Flow::APPLICANT, 3);
         $this->runHour();
-        self::assertSame(1, preg_match('#/stop-reminders/([a-f0-9]{64})#', $this->sent[0]['body'], $m));
+        self::assertSame(1, preg_match('#/stop-reminders/([a-f0-9]{64})\?lang=en#', $this->sent[0]['body'], $m));
         TenantContext::reset();
         $token = (string) ($m[1] ?? '');
         /** @phpstan-impure */
