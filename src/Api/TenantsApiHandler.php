@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Api\Exception\SystemTenantProtectedException;
 use Whity\Core\Plan\DefaultPlanAssigner;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -12,6 +11,7 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\PasswordPolicy;
+use Whity\Core\Security\GatedApproval;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTexts;
@@ -54,7 +54,7 @@ class TenantsApiHandler
 
     private Handles $handles;
 
-    public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null)
+    public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null, private readonly ?GatedApproval $deletionGate = null)
     {
         $this->db = $db;
         $this->hookManager = $hookManager;
@@ -779,51 +779,23 @@ class TenantsApiHandler
     }
 
     /**
-     * DELETE /api/tenants/{id} - Delete a tenant
+     * DELETE /api/tenants/{id} - Delete a tenant. Body: { code }.
+     *
+     * The operator's alone, from the System workspace, and after "Confirm it's
+     * you" ({@see self::deleteIdentityCheck()}). Off MCP (`expose` in the
+     * schema), and an API key never belongs to the System workspace.
      */
     public function delete(Request $request, array $params): Response
     {
         try {
-            $id = $params['id'] ?? null;
-            if ($id === null || $id === '') {
-                return Response::error('Tenant ID is required', 400);
+            $asked = $this->toDelete($request, $params);
+            if ($asked instanceof Response) {
+                return $asked;
             }
-            $id = (int)$id;
-
-            // Protect the system tenant: it anchors the platform and must never
-            // be deleted, regardless of who is asking. This guard runs before
-            // authorization so that even a system user cannot remove tenant 0.
-            if ($id === self::SYSTEM_TENANT_ID) {
-                throw SystemTenantProtectedException::forAction('delete');
-            }
-
-            // System users may delete any tenant; regular users only their own.
-            if (!$this->canManageTenant($id)) {
-                error_log(sprintf(
-                    '[tenants] denied delete: tenant_id=%s target_tenant_id=%d',
-                    var_export(TenantContext::getTenantId(), true),
-                    $id
-                ));
-                return Response::error('Unauthorized: Cannot delete other tenants', 403);
-            }
-
-            $stmt = $this->db->prepare('SELECT id FROM tenants WHERE id = ?');
-            $stmt->execute([$id]);
-            if (!$stmt->fetch()) {
-                return Response::error('Tenant not found', 404);
-            }
-
-            // Check if tenant has ACTIVE members (ROLE/TENANT data: memberships are
-            // the authoritative tenant-scoped membership table, ADR 0005 §3). Only
-            // active memberships block deletion — a tenant whose only memberships are
-            // invited/suspended has no active occupants and can be deleted.
-            $checkStmt = $this->db->prepare(
-                "SELECT COUNT(DISTINCT profile_id) as count FROM memberships WHERE tenant_id = ? AND status = 'active'"
-            );
-            $checkStmt->execute([$id]);
-            $activeMembers = (int) $checkStmt->fetchColumn();
-            if ($activeMembers > 0) {
-                return Response::error('Cannot delete tenant with ' . $activeMembers . ' member(s)', 409);
+            [$id, $actor] = $asked;
+            $method = GatedApprovalHttp::confirm($this->deletionGate, self::SYSTEM_TENANT_ID, $actor, GatedApproval::WORKSPACE_DELETION, "operator-{$id}", JsonBody::parsed($request));
+            if ($method instanceof Response) {
+                return $method;
             }
 
             // WC-713: the `tenant.deleting` hook, the DELETE, and the
@@ -913,22 +885,65 @@ class TenantsApiHandler
                 409,
                 ['reason' => $e->reason()]
             );
-        } catch (SystemTenantProtectedException $e) {
-            error_log(sprintf(
-                '[tenants] blocked system tenant deletion: tenant_id=%s, detail=%s',
-                var_export(TenantContext::getTenantId(), true),
-                $e->getMessage()
-            ));
-            // Safe, explicit domain message — never the raw exception text. This is
-            // a deliberate 400 for a known guard (system tenant id=0 is protected),
-            // not a generic failure, so the client gets actionable but leak-free text.
-            // The literal mirrors SystemTenantProtectedException::forAction('delete')
-            // so the client contract is unchanged while no $e->getMessage() reaches it.
-            return Response::error('Cannot delete system tenant', 400);
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] delete failed: ' . $e->getMessage());
             return Response::error('Failed to delete tenant', 500);
         }
+    }
+
+    /**
+     * POST /api/tenants/{id}/deletion/identity-check - Start "Confirm it's you" before {@see self::delete()}.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function deleteIdentityCheck(Request $request, array $params): Response
+    {
+        $asked = $this->toDelete($request, $params);
+
+        return $asked instanceof Response
+            ? $asked
+            : GatedApprovalHttp::start($this->deletionGate, self::SYSTEM_TENANT_ID, $asked[1], GatedApproval::WORKSPACE_DELETION, "operator-{$asked[0]}");
+    }
+
+    /**
+     * Everything but the identity check.
+     *
+     * @param array<string, mixed> $params
+     * @return array{0: int, 1: int}|Response the workspace, and who asks
+     */
+    private function toDelete(Request $request, array $params): array|Response
+    {
+        $id = $params['id'] ?? null;
+        if ($id === null || $id === '') {
+            return Response::error('Tenant ID is required', 400);
+        }
+        $id = (int) $id;
+        // The system tenant anchors the platform and is never deleted, whoever asks.
+        if ($id === self::SYSTEM_TENANT_ID) {
+            return Response::error('Cannot delete system tenant', 400);
+        }
+        if (!$this->isSystemUser()) {
+            error_log(sprintf('[tenants] denied delete: tenant_id=%s target_tenant_id=%d', var_export(TenantContext::getTenantId(), true), $id));
+
+            return Response::error('Only the System workspace can delete workspaces here', 403);
+        }
+        $actor = $this->callerProfileId($request);
+        if ($actor === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $stmt = $this->db->prepare('SELECT id FROM tenants WHERE id = ?');
+        $stmt->execute([$id]);
+        if (!$stmt->fetch()) {
+            return Response::error('Tenant not found', 404);
+        }
+
+        // Only ACTIVE memberships (ADR 0005 §3) stand in the way: one with only
+        // invited or suspended people has nobody in it.
+        $members = $this->db->prepare("SELECT COUNT(DISTINCT profile_id) FROM memberships WHERE tenant_id = ? AND status = 'active'");
+        $members->execute([$id]);
+        $count = (int) $members->fetchColumn();
+
+        return $count > 0 ? Response::error('Cannot delete tenant with ' . $count . ' member(s)', 409) : [$id, $actor];
     }
 
     /**

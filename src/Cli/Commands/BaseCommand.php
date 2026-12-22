@@ -805,7 +805,6 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $router->register('GET',    '/api/tenants',      [$tenantsHandler, 'list'],   null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_READ);
         $router->register('POST',   '/api/tenants',      [$tenantsHandler, 'create'], null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_WRITE);
         $router->register('PATCH',  '/api/tenants/{id}', [$tenantsHandler, 'update'], null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_WRITE);
-        $router->register('DELETE', '/api/tenants/{id}', [$tenantsHandler, 'delete'], null, null, \Whity\Core\RBAC\CorePermissions::TENANTS_DELETE);
 
         $permissionsHandler = new PermissionsApiHandler($db->getPdo());
         $router->register('GET', '/api/permissions', [$permissionsHandler, 'list'], null, null, \Whity\Core\RBAC\CorePermissions::PERMISSIONS_READ);

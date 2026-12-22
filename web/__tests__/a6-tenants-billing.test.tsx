@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
@@ -55,9 +55,9 @@ describe('tenants list', () => {
     expect(await screen.findByText(/No workspaces match/)).toBeInTheDocument();
   });
 
-  it('keeps Delete disabled until the workspace name is typed, then deletes', async () => {
+  it('keeps Delete disabled until the workspace name is typed, then asks who it is, then deletes', async () => {
     apiClient.mockImplementation(async (url: string, init?: { method?: string }) =>
-      init?.method === 'DELETE' ? { ok: true, json: async () => ({}) } : ok(TENANTS)
+      url.endsWith('/identity-check') ? ok({ method: 'totp', email_hint: null }) : init?.method === 'DELETE' ? ok({ id: 7 }) : ok(TENANTS)
     );
     render(<TenantsPage />);
     await screen.findByText('Example Bakery');
@@ -71,7 +71,14 @@ describe('tenants list', () => {
     await act(async () => {
       await userEvent.click(confirm);
     });
-    expect(apiClient).toHaveBeenCalledWith('/api/v1/tenants/7', { method: 'DELETE' });
+    expect(apiClient).toHaveBeenCalledWith('/api/v1/tenants/7/deletion/identity-check', { method: 'POST' });
+    expect(apiClient.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(false);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm it’s you' });
+    fireEvent.change(within(dialog).getAllByRole('textbox')[0], { target: { value: '123456' } });
+    await waitFor(() =>
+      expect(apiClient).toHaveBeenCalledWith('/api/v1/tenants/7', expect.objectContaining({ method: 'DELETE', body: '{"code":"123456"}' }))
+    );
   });
 });
 
