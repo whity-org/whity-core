@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { api } from '@/lib/api/client';
+import { signInForFormPage } from '@/lib/form-return';
 import { isResponsePath } from '@/lib/response-path';
 import { useTranslation } from '@whity/features/i18n';
 import { SETTINGS_MANAGE, SYSTEM_TENANT_ID } from '@/app/(protected)/admin/settings/settings-shared';
@@ -34,7 +35,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     if (!isLoading && !isAuthenticated) {
       // A response opened from a printout's QR code comes back after the sign-in.
       const here = window.location.pathname;
-      router.push(isResponsePath(here) ? `/login?next=${encodeURIComponent(here)}` : '/login');
+      // So does a form opened from an email (WHIT-1762).
+      const form = signInForFormPage(here, window.location.search);
+      router.push(form ?? (isResponsePath(here) ? `/login?next=${encodeURIComponent(here)}` : '/login'));
     }
   }, [isLoading, isAuthenticated, router]);
 

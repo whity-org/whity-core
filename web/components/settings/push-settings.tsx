@@ -109,6 +109,11 @@ export function PushSettings() {
       email: false,
     },
     {
+      id: 'forms-unfinished',
+      types: ['form.unfinished'],
+      label: t('settings.push.kind.unfinished', 'Reminders about forms you started and did not send'),
+    },
+    {
       id: 'documents-waiting',
       types: ['document.routing.awaiting'],
       label: t('settings.push.kind.awaiting', 'Documents waiting for you'),

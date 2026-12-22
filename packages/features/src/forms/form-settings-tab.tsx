@@ -54,6 +54,7 @@ export function FormSettingsTab({
   onFinalDocument,
   onSentBackEmail,
   documentFit,
+  unfinished,
 }: {
   form: FormRow
   settings: FormSettings
@@ -77,6 +78,8 @@ export function FormSettingsTab({
   onFinalDocument?: (changes: { final_template_id?: number | null; final_document_to_applicant?: boolean }) => void
   /** How the chosen template and the form fit, and making a template from the form. */
   documentFit?: ReactNode
+  /** WHIT-1762: reminders to people who started the form and did not send it. */
+  unfinished?: ReactNode
   /** WHIT-1713: whether a send-back is emailed to the person who sent it. */
   onSentBackEmail?: (on: boolean) => void
 }) {
@@ -458,6 +461,8 @@ export function FormSettingsTab({
           </CardContent>
         </Card>
       )}
+
+      {unfinished}
 
       {form.open_to_members !== undefined && (
         <Card>

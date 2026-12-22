@@ -47,7 +47,7 @@ final class WorkspaceData
         "One person's own, which nobody else in the workspace sees." => [
             'assistant_tasks', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
-            'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
+            'form_draft_reminders', 'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
         "Chats with private people: an owner can't read them in Whity either." => [
             'private_chat_people', 'private_chat_settings', 'private_chat_staff', 'private_chat_stopped', 'private_chats',

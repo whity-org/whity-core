@@ -82,6 +82,7 @@ POST /api/public/chat/{workspace}/conversations
 GET /api/public/chat/{workspace}/messages
 POST /api/public/chat/{workspace}/messages
 POST /api/public/contact
+POST /api/public/form-reminders/{token:[a-f0-9]{64}}/stop
 GET /api/public/forms/{slug}
 POST /api/public/forms/{slug}/guided-test
 POST /api/public/forms/{slug}/submissions
