@@ -1,10 +1,8 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import Image from 'next/image';
-import { useBranding } from '@/lib/branding-context';
 import { Button } from '@whity/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
@@ -32,7 +30,6 @@ function tokenFromHash(hash: string): string | null {
 const noSubscription = () => () => {};
 
 export default function OperatorSignInPage() {
-  const branding = useBranding();
   const t = useTranslation('auth');
   // Read on the client only; the server render has no fragment.
   const hash = useSyncExternalStore<string | null>(noSubscription, () => window.location.hash, () => null);
@@ -64,58 +61,41 @@ export default function OperatorSignInPage() {
     }
   };
 
-  const logo = branding.logoWideUrl ? (
-    <Image
-      src={branding.logoWideUrl}
-      alt={branding.siteName}
-      width={220}
-      height={40}
-      className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-    />
-  ) : null;
-
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          {logo}
-          <CardTitle className="text-2xl">{t('operatorSignIn.title', 'Sign in as a platform operator')}</CardTitle>
-          <CardDescription>
+    <AuthCardPage
+      title={t('operatorSignIn.title', 'Sign in as a platform operator')}
+      description={t(
+        'operatorSignIn.description',
+        'This one-time link signs you in to the system workspace so you can link your Whity ID.',
+      )}
+      contentClassName="space-y-4"
+    >
+      {token !== null && status !== 'refused' && (
+        <>
+          <p className="text-sm text-muted-foreground">
             {t(
-              'operatorSignIn.description',
-              'This one-time link signs you in to the system workspace so you can link your Whity ID.',
+              'operatorSignIn.next',
+              'Next you will see Settings › Security. Link your Whity ID there, then sign in with it from now on.',
             )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {token !== null && status !== 'refused' && (
-            <>
-              <p className="text-sm text-muted-foreground">
-                {t(
-                  'operatorSignIn.next',
-                  'Next you will see Settings › Security. Link your Whity ID there, then sign in with it from now on.',
-                )}
-              </p>
-              <Button className="w-full" onClick={() => void signIn()} disabled={status === 'signing-in'}>
-                {status === 'signing-in'
-                  ? t('operatorSignIn.signingIn', 'Signing in…')
-                  : t('operatorSignIn.button', 'Sign in')}
-              </Button>
-            </>
-          )}
+          </p>
+          <Button className="w-full" onClick={() => void signIn()} disabled={status === 'signing-in'}>
+            {status === 'signing-in'
+              ? t('operatorSignIn.signingIn', 'Signing in…')
+              : t('operatorSignIn.button', 'Sign in')}
+          </Button>
+        </>
+      )}
 
-          {hash !== null && (token === null || status === 'refused') && (
-            <Alert data-testid="operator-sign-in-refused">
-              <AlertDescription>
-                {t(
-                  'operatorSignIn.refused',
-                  'This link has expired or was already used. Each link works once, for 15 minutes. Ask whoever runs the server for a new one.',
-                )}
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+      {hash !== null && (token === null || status === 'refused') && (
+        <Alert data-testid="operator-sign-in-refused">
+          <AlertDescription>
+            {t(
+              'operatorSignIn.refused',
+              'This link has expired or was already used. Each link works once, for 15 minutes. Ask whoever runs the server for a new one.',
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+    </AuthCardPage>
   );
 }

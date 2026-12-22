@@ -1,9 +1,31 @@
 'use client';
 
 import './globals.css';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { SystemErrorState } from '@/components/system-error-state';
+import { api } from '@/lib/api/client';
+import { BrandingProvider, parseBrandingResponse } from '@/lib/branding-context';
 import { reportBrowserError } from '@/lib/browser-errors';
+
+/**
+ * The root layout's branding is gone with it, so the skin is asked for again
+ * (WHIT-1739). Without one, or without an answer, the page is Whity's own.
+ */
+function InSkin({ children }: { children: React.ReactNode }) {
+  const [own, setOwn] = useState<ReturnType<typeof parseBrandingResponse>>(null);
+  useEffect(() => {
+    api
+      .GET('/api/v1/branding', { cache: 'no-store' })
+      .then(({ data }) => setOwn(parseBrandingResponse(data)))
+      .catch(() => {});
+  }, []);
+  if (!own?.branding.skin) return children;
+  return (
+    <BrandingProvider initial={own.branding} initialThemeCss={own.themeCss}>
+      {children}
+    </BrandingProvider>
+  );
+}
 
 /** Replaces the root layout when it fails, so it brings its own html and body. */
 export default function GlobalError({
@@ -18,7 +40,9 @@ export default function GlobalError({
   return (
     <html lang="en">
       <body className="min-h-full">
-        <SystemErrorState digest={error.digest} onRetry={reset} />
+        <InSkin>
+          <SystemErrorState digest={error.digest} onRetry={reset} />
+        </InSkin>
       </body>
     </html>
   );

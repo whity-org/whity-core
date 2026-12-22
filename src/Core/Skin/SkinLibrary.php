@@ -70,6 +70,17 @@ final class SkinLibrary
     }
 
     /**
+     * The skins to choose from, each as {@see self::find()} answers it.
+     *
+     * @param int|null $workspace Only those whose plugin is on in this workspace; null for all.
+     * @return list<array<string, mixed>>
+     */
+    public function available(?int $workspace = null): array
+    {
+        return array_values(array_filter(array_map(fn (string $id): ?array => $this->find($id, $workspace), array_keys($this->all($workspace)))));
+    }
+
+    /**
      * The address of a file a skin names. It carries the file's fingerprint, so
      * a browser keeps the file for good and asks again when it changes.
      *
