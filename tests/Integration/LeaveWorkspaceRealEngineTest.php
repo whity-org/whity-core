@@ -142,22 +142,22 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
         $left = $this->data($this->api->leave($this->as($this->lina), $this->in($this->northwind)));
         self::assertSame(['moved_to' => null, 'signed_out' => false, 'welcome' => false], $left);
 
-        self::assertSame(0, $this->count('memberships', $this->northwind));
+        self::assertSame(0, $this->rowsOfLina('memberships', $this->northwind));
         self::assertNull($this->value('SELECT assigned_profile_id FROM conversations WHERE id = ?', $held[$this->northwind]['open']));
         // Closed work keeps who did it.
         self::assertSame($this->lina, (int) $this->value('SELECT assigned_profile_id FROM conversations WHERE id = ?', $held[$this->northwind]['closed']));
         self::assertSame(0, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->northwind));
         // Coming back isn't barred: nobody took them out.
         self::assertSame(0, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_by_profile_id IS NOT NULL AND tenant_id = ?', $this->northwind));
-        self::assertSame(0, $this->count('calendar_service_staff', $this->northwind));
+        self::assertSame(0, $this->rowsOfLina('calendar_service_staff', $this->northwind));
         self::assertNull($this->value('SELECT feed_token_hash FROM calendar_staff WHERE tenant_id = ?', $this->northwind));
         // The customer's booking is untouched.
         self::assertSame('confirmed', $this->value("SELECT status FROM calendar_bookings WHERE starts_at > '2090-01-01 00:00:00' AND tenant_id = ?", $this->northwind));
         self::assertNotNull($this->value('SELECT revoked_at FROM agent_assignments WHERE tenant_id = ?', $this->northwind));
 
         // Orbit is as it was.
-        self::assertSame(1, $this->count('memberships', $this->orbit));
-        self::assertSame(1, $this->count('calendar_service_staff', $this->orbit));
+        self::assertSame(1, $this->rowsOfLina('memberships', $this->orbit));
+        self::assertSame(1, $this->rowsOfLina('calendar_service_staff', $this->orbit));
         self::assertSame($this->lina, (int) $this->value('SELECT assigned_profile_id FROM conversations WHERE id = ?', $held[$this->orbit]['open']));
         self::assertSame(2, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->orbit));
         self::assertNull($this->value('SELECT revoked_at FROM agent_assignments WHERE tenant_id = ?', $this->orbit));
@@ -288,7 +288,7 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
         $request = $this->as($this->lina, headers: ['Authorization' => 'Bearer ' . $token]);
 
         $this->assertRefused(409, 'switch_first', $this->api->leave($request, $this->in($this->northwind)));
-        self::assertSame(1, $this->count('memberships', $this->northwind));
+        self::assertSame(1, $this->rowsOfLina('memberships', $this->northwind));
         // From another workspace nothing needs to move.
         self::assertFalse($this->auth->sessionWhenLeaving($request, $this->orbit)->isHere);
         self::assertNull((new LeavingSession())->moveOn());
@@ -348,7 +348,7 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
     }
 
     /** How many rows of Lina's a table holds in a workspace. */
-    private function count(string $table, int $tenantId): int
+    private function rowsOfLina(string $table, int $tenantId): int
     {
         return (int) $this->value("SELECT COUNT(*) FROM {$table} WHERE profile_id = {$this->lina} AND tenant_id = ?", $tenantId);
     }
