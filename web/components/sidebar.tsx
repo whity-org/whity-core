@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import type { Membership } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
+import { inLanguage } from '@/lib/skin';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useToast } from '@/lib/toast-context';
 import { Avatar } from '@whity/ui/avatar';
@@ -156,141 +157,33 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
 
 // ---------------------------------------------------------------------------
 /**
- * The app's composed sidebar: it owns the DATA (nav items from
- * `/api/navigation`, branding, tenant memberships, theme/language controls)
- * and hands the CHROME to `AppSidebar` from the UI kit — the split that
- * component's own docblock describes. Collapse/expand, the mobile drawer,
- * group disclosure, the filter box and RTL mirroring all live there, so the
- * Tauri desktop client gets the same behaviour from the same code.
+ * The person: avatar, name and role in one row that opens the account menu.
+ * The sidebar's foot, and the end of the top-bar shell (WHIT-1722).
  */
-export function Sidebar() {
+export function AccountMenu({
+  collapsed,
+  side = 'top',
+  onNavigate,
+}: {
+  collapsed: boolean;
+  side?: 'top' | 'bottom';
+  onNavigate?: () => void;
+}) {
   const router = useRouter();
   const { logout, user, memberships } = useAuth();
-  const branding = useBranding();
-  const homePath = useHomePath();
   const { resolved: resolvedTheme, setPreference } = useThemeMode();
   const t = useTranslation('common');
   // Whether this instance offers a language choice at all (`i18n.enabled`).
   const isI18nEnabled = useI18nEnabled();
-  const { groups } = useShellNav();
   // #2386: links the operator hid leave the account menu too.
   const { isHidden = NEVER_HIDDEN } = useNavigation();
   const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
   const canManageWorkspaces = useCanManageWorkspaces();
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isMobileOpen, setIsMobileOpen] = useState(false);
-
-  // The icon rail is a DESKTOP mode: the mobile drawer is full-width, so a
-  // collapse chosen on a wide viewport must not follow the user into it and
-  // leave them with unlabelled icons in a 16rem-wide sheet.
-  // Between 768 and 1023px the sidebar is the rail whatever the toggle says
-  // (register 4.5); the logo, switcher and footer follow the same state.
-  const forcedRail = useForcedRail();
-  // Calendar screens start as the 56px rail so the grid gets the room; a
-  // person who opens the sidebar there keeps it open on their calendar (CV.1).
-  const pathname = usePathname();
-  const onCalendar = pathname === '/calendar' || (pathname?.startsWith('/calendar/') ?? false);
-  const [calendarOpen, setCalendarOpen] = useCalendarSidebarOpen();
-  const chosenRail = onCalendar ? !calendarOpen : isCollapsed;
-  const collapsed = (chosenRail || forcedRail) && !isMobileOpen;
-  const onCollapsedChange = useCallback(
-    (next: boolean) => (onCalendar ? setCalendarOpen(!next) : setIsCollapsed(next)),
-    [onCalendar, setCalendarOpen]
-  );
-
-
   const handleLogout = () => {
     logout();
     router.push('/login');
   };
-
-  const brand = collapsed ? (
-    branding.logoSquareUrl ? (
-      <>
-        <img
-          src={branding.logoSquareUrl}
-          alt={branding.siteName}
-          data-sidebar-logo={branding.logoSquareDarkUrl ? 'light' : 'only'}
-          className={cn('mx-auto h-8 w-8 object-contain', branding.logoSquareDarkUrl && 'dark:hidden')}
-        />
-        {/* WHIT-1553: the dark-mode logo, when the workspace has one. */}
-        {branding.logoSquareDarkUrl && (
-          <img src={branding.logoSquareDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="mx-auto hidden h-8 w-8 object-contain dark:block" />
-        )}
-      </>
-    ) : (
-      branding.siteName === DEFAULT_SITE_NAME ? (
-        <div className="flex justify-center">
-          <Mark size={24} />
-        </div>
-      ) : (
-        <div className="text-center text-xl font-semibold">
-          {branding.siteName.charAt(0).toUpperCase()}
-        </div>
-      )
-    )
-  ) : (
-    <>
-      {branding.logoWideUrl ? (
-        <>
-          <img
-            src={branding.logoWideUrl}
-            alt={branding.siteName}
-            data-sidebar-logo={branding.logoWideDarkUrl ? 'light' : 'only'}
-            className={cn('h-8 w-auto max-w-[180px] object-contain', branding.logoWideDarkUrl && 'dark:hidden')}
-          />
-          {branding.logoWideDarkUrl && (
-            <img src={branding.logoWideDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="hidden h-8 w-auto max-w-[180px] object-contain dark:block" />
-          )}
-        </>
-      ) : branding.siteName === DEFAULT_SITE_NAME ? (
-        // The Whity lockup, as on every 3.3 card; a renamed installation keeps
-        // its own name in text.
-        // Not a heading: each page's own title is its one h1 (WHIT-1202).
-        <p className="m-0" data-slot="sidebar-brand">
-          <Lockup size={24} />
-        </p>
-      ) : (
-        <p className="text-xl font-semibold" data-slot="sidebar-brand">
-          {branding.siteName}
-        </p>
-      )}
-    </>
-  );
-
-  // #2386: the logo goes home (the instance's home page), and a product that
-  // runs Whity beside its own app can add a way back to it.
-  const back = branding.backToProduct ?? null;
-  const backLabel = back ? back.label : '';
-  const header = (
-    <div className={`flex flex-col gap-2 ${collapsed ? 'items-center' : ''}`}>
-      <RailTooltip label={branding.siteName} show={collapsed}>
-      <Link
-        href={homePath}
-        className={`rounded-md focus-visible:outline-2 focus-visible:outline-ring ${collapsed ? 'flex size-10 items-center justify-center' : ''}`}
-        aria-label={t('sidebar.homeLink', '{name}: home').replace('{name}', branding.siteName)}
-        data-testid="sidebar-home-link"
-        onClick={() => setIsMobileOpen(false)}
-      >
-        {brand}
-      </Link>
-      </RailTooltip>
-      {back && (
-        <RailTooltip label={backLabel} show={collapsed}>
-        <a
-          href={back.url}
-          className={`inline-flex min-h-8 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring ${collapsed ? 'justify-center' : ''}`}
-          aria-label={collapsed ? backLabel : undefined}
-          data-testid="sidebar-back-to-product"
-        >
-          <IconArrowLeft size={16} className="shrink-0 rtl:rotate-180" aria-hidden="true" />
-          {!collapsed && <span className="truncate">{backLabel}</span>}
-        </a>
-        </RailTooltip>
-      )}
-    </div>
-  );
 
   // The foot is the person, as on every 3.3 card: avatar, name and role in one
   // row that opens the account menu (account settings, language, light or
@@ -304,7 +197,7 @@ export function Sidebar() {
   const activeRoles = activeMembership ? roleLabels(activeMembership) : [];
   if (activeRoles.length === 0 && user?.role) activeRoles.push(roleLabel(user.role));
   const roleSummaryLabels = useRoleSummaryLabels();
-  const footer = (
+  return (
     <DropdownMenu>
       {/* In the rail: a 40px square on the icons' column, like the workspace
           chip above, named by a tooltip (AppShellCollapsed). */}
@@ -336,7 +229,7 @@ export function Sidebar() {
         )}
       </DropdownMenuTrigger>
       </RailTooltip>
-      <DropdownMenuContent side="top" align="start" className="w-72">
+      <DropdownMenuContent side={side} align={side === 'top' ? 'start' : 'end'} className="w-72">
         <DropdownMenuLabel className="font-normal">
           <span className="block truncate text-sm font-medium text-foreground">{displayName}</span>
           {user?.email && user.email !== displayName && (
@@ -354,7 +247,7 @@ export function Sidebar() {
         {/* #2386: the operator may hide your own settings pages. */}
         {!isHidden('/settings') && (
           <DropdownMenuItem asChild>
-            <Link href="/settings" onClick={() => setIsMobileOpen(false)}>
+            <Link href="/settings" onClick={() => onNavigate?.()}>
               <IconUserCog />
               {t('sidebar.accountSettings', 'My settings')}
             </Link>
@@ -363,7 +256,7 @@ export function Sidebar() {
         {/* WHIT-1365: about the person, so it's here as well as in the switcher. */}
         {canManageWorkspaces && (
           <DropdownMenuItem asChild>
-            <Link href={MY_WORKSPACES_HREF} onClick={() => setIsMobileOpen(false)} data-testid="account-menu-workspaces">
+            <Link href={MY_WORKSPACES_HREF} onClick={() => onNavigate?.()} data-testid="account-menu-workspaces">
               <IconBuildingCommunity />
               {t('myWorkspaces.title', 'My workspaces')}
             </Link>
@@ -372,7 +265,7 @@ export function Sidebar() {
         {/* WHIT-1078: notifications on this device, straight to the card. */}
         {!isHidden(NOTIFICATIONS_HREF) && (
           <DropdownMenuItem asChild>
-            <Link href={NOTIFICATIONS_HREF} onClick={() => setIsMobileOpen(false)} data-testid="account-menu-notifications">
+            <Link href={NOTIFICATIONS_HREF} onClick={() => onNavigate?.()} data-testid="account-menu-notifications">
               <IconBell />
               {t('sidebar.notifications', 'Notifications')}
             </Link>
@@ -438,6 +331,133 @@ export function Sidebar() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * The app's composed sidebar: it owns the DATA (nav items from
+ * `/api/navigation`, branding, tenant memberships, theme/language controls)
+ * and hands the CHROME to `AppSidebar` from the UI kit — the split that
+ * component's own docblock describes. Collapse/expand, the mobile drawer,
+ * group disclosure, the filter box and RTL mirroring all live there, so the
+ * Tauri desktop client gets the same behaviour from the same code.
+ */
+export function Sidebar() {
+  const { user, memberships } = useAuth();
+  const branding = useBranding();
+  const language = useLanguageCode();
+  const homePath = useHomePath();
+  const t = useTranslation('common');
+  const { groups } = useShellNav();
+
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  // The icon rail is a DESKTOP mode: the mobile drawer is full-width, so a
+  // collapse chosen on a wide viewport must not follow the user into it and
+  // leave them with unlabelled icons in a 16rem-wide sheet.
+  // Between 768 and 1023px the sidebar is the rail whatever the toggle says
+  // (register 4.5); the logo, switcher and footer follow the same state.
+  const forcedRail = useForcedRail();
+  // Calendar screens start as the 56px rail so the grid gets the room; a
+  // person who opens the sidebar there keeps it open on their calendar (CV.1).
+  const pathname = usePathname();
+  const onCalendar = pathname === '/calendar' || (pathname?.startsWith('/calendar/') ?? false);
+  const [calendarOpen, setCalendarOpen] = useCalendarSidebarOpen();
+  const chosenRail = onCalendar ? !calendarOpen : isCollapsed;
+  const collapsed = (chosenRail || forcedRail) && !isMobileOpen;
+  const onCollapsedChange = useCallback(
+    (next: boolean) => (onCalendar ? setCalendarOpen(!next) : setIsCollapsed(next)),
+    [onCalendar, setCalendarOpen]
+  );
+
+  const brand = collapsed ? (
+    branding.logoSquareUrl ? (
+      <>
+        <img
+          src={branding.logoSquareUrl}
+          alt={branding.siteName}
+          data-sidebar-logo={branding.logoSquareDarkUrl ? 'light' : 'only'}
+          className={cn('mx-auto h-8 w-8 object-contain', branding.logoSquareDarkUrl && 'dark:hidden')}
+        />
+        {/* WHIT-1553: the dark-mode logo, when the workspace has one. */}
+        {branding.logoSquareDarkUrl && (
+          <img src={branding.logoSquareDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="mx-auto hidden h-8 w-8 object-contain dark:block" />
+        )}
+      </>
+    ) : (
+      branding.siteName === DEFAULT_SITE_NAME ? (
+        <div className="flex justify-center">
+          <Mark size={24} />
+        </div>
+      ) : (
+        <div className="text-center text-xl font-semibold">
+          {branding.siteName.charAt(0).toUpperCase()}
+        </div>
+      )
+    )
+  ) : (
+    <>
+      {branding.logoWideUrl ? (
+        <>
+          <img
+            src={branding.logoWideUrl}
+            alt={branding.siteName}
+            data-sidebar-logo={branding.logoWideDarkUrl ? 'light' : 'only'}
+            className={cn('h-8 w-auto max-w-[180px] object-contain', branding.logoWideDarkUrl && 'dark:hidden')}
+          />
+          {branding.logoWideDarkUrl && (
+            <img src={branding.logoWideDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="hidden h-8 w-auto max-w-[180px] object-contain dark:block" />
+          )}
+        </>
+      ) : branding.siteName === DEFAULT_SITE_NAME ? (
+        // The Whity lockup, as on every 3.3 card; a renamed installation keeps
+        // its own name in text.
+        // Not a heading: each page's own title is its one h1 (WHIT-1202).
+        <p className="m-0" data-slot="sidebar-brand">
+          <Lockup size={24} />
+        </p>
+      ) : (
+        <p className="text-xl font-semibold" data-slot="sidebar-brand">
+          {inLanguage(branding.skin?.brand.name, language) ?? branding.siteName}
+        </p>
+      )}
+    </>
+  );
+
+  // #2386: the logo goes home (the instance's home page), and a product that
+  // runs Whity beside its own app can add a way back to it.
+  const back = branding.backToProduct ?? null;
+  const backLabel = back ? back.label : '';
+  const header = (
+    <div className={`flex flex-col gap-2 ${collapsed ? 'items-center' : ''}`}>
+      <RailTooltip label={branding.siteName} show={collapsed}>
+      <Link
+        href={homePath}
+        className={`rounded-md focus-visible:outline-2 focus-visible:outline-ring ${collapsed ? 'flex size-10 items-center justify-center' : ''}`}
+        aria-label={t('sidebar.homeLink', '{name}: home').replace('{name}', branding.siteName)}
+        data-testid="sidebar-home-link"
+        onClick={() => setIsMobileOpen(false)}
+      >
+        {brand}
+      </Link>
+      </RailTooltip>
+      {back && (
+        <RailTooltip label={backLabel} show={collapsed}>
+        <a
+          href={back.url}
+          className={`inline-flex min-h-8 items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring ${collapsed ? 'justify-center' : ''}`}
+          aria-label={collapsed ? backLabel : undefined}
+          data-testid="sidebar-back-to-product"
+        >
+          <IconArrowLeft size={16} className="shrink-0 rtl:rotate-180" aria-hidden="true" />
+          {!collapsed && <span className="truncate">{backLabel}</span>}
+        </a>
+        </RailTooltip>
+      )}
+    </div>
+  );
+
+  const footer = <AccountMenu collapsed={collapsed} onNavigate={() => setIsMobileOpen(false)} />;
 
   return (
     <AppSidebar

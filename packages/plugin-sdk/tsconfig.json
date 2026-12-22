@@ -11,5 +11,6 @@
     "isolatedModules": true,
     "types": []
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/skin/node.ts"]
 }

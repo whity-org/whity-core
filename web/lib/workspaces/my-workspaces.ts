@@ -62,8 +62,9 @@ function somethingWaits(profileId: number): Promise<boolean> {
 
 /**
  * Show "Manage workspaces" at all: only to someone it's useful to. They have
- * more than one workspace, own one, may create one, or something waits for
- * their answer. With one workspace and creation switched off, nothing shows.
+ * more than one workspace, may create one, or something waits for their answer.
+ * With one workspace and creation switched off nothing shows, not even to its
+ * owner: Settings already has its name and its owners.
  *
  * A session confined to one workspace's own sign-in can't use these pages; the
  * create state is refused to it, so nothing shows until that has answered.
@@ -79,7 +80,7 @@ export function useCanManageWorkspaces(): boolean {
   const reachable = createState !== null && !isHidden(MY_WORKSPACES_HREF);
   // The System workspace is the installation's, not one of the person's own.
   const mine = memberships.filter((m) => m.tenant_id > 0);
-  const useful = mine.length > 1 || mine.some((m) => m.is_owner === true) || canCreate;
+  const useful = mine.length > 1 || canCreate;
   const ask = reachable && !useful && profileId !== undefined;
 
   useEffect(() => {

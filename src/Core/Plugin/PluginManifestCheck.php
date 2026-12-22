@@ -78,6 +78,16 @@ final class PluginManifestCheck
             }
         }
 
+        // SDK 1.238 (WHIT-1722): skins, each a folder.
+        foreach (is_array($manifest['skins'] ?? null) ? $manifest['skins'] : [] as $i => $folder) {
+            if (!is_string($folder) || str_contains($folder, '..')) {
+                continue; // ManifestValidator already named it.
+            }
+            foreach (\Whity\Sdk\Skin\SkinValidator::folder(dirname($file) . DIRECTORY_SEPARATOR . $folder) as $problem) {
+                $errors[] = "skins[{$i}] ({$folder}) {$problem['path']}: {$problem['message']} {$problem['fix']}";
+            }
+        }
+
         // SDK 1.170 (WHIT-1413): workspace templates and extensions as files.
         foreach (['workspaceTemplates' => 'errors', 'workspaceTemplateExtensions' => 'extensionErrors'] as $key => $check) {
             $files = $manifest[$key] ?? null;

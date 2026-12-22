@@ -23,13 +23,30 @@ final class ThemeFilesValidator
     public const MAX_THEMES = 20;
 
     private const PATH_PATTERN = '#^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_./-]{1,200}\.json$#';
+    private const FOLDER_PATTERN = '#^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9_./-]{1,200}$#';
 
     private function __construct()
     {
     }
 
+    /**
+     * The same check for folders, for `skins` (SDK 1.238): `"skins": ["skin"]`.
+     *
+     * @return list<string> each naming its path; empty when valid
+     */
+    public static function folderErrors(mixed $folders, string $path): array
+    {
+        return self::check($folders, $path, self::FOLDER_PATTERN, 'a folder inside the plugin, such as skin');
+    }
+
     /** @return list<string> each naming its path; empty when valid */
     public static function errors(mixed $themes, string $path = 'themes'): array
+    {
+        return self::check($themes, $path, self::PATH_PATTERN, 'a path inside the plugin ending in .json, such as ' . ($path === 'themes' ? 'themes/harbour.json' : 'templates/clinic.json'));
+    }
+
+    /** @return list<string> */
+    private static function check(mixed $themes, string $path, string $pattern, string $expected): array
     {
         if ($themes === null) {
             return [];
@@ -38,14 +55,14 @@ final class ThemeFilesValidator
             return ["{$path}: must be a list of file paths"];
         }
         if (count($themes) > self::MAX_THEMES) {
-            return ["{$path}: at most " . self::MAX_THEMES . ' files'];
+            return ["{$path}: at most " . self::MAX_THEMES . ' paths'];
         }
 
         $errors = [];
         $seen = [];
         foreach ($themes as $i => $file) {
-            if (!is_string($file) || preg_match(self::PATH_PATTERN, $file) !== 1) {
-                $errors[] = "{$path}[{$i}]: a path inside the plugin ending in .json, such as " . ($path === 'themes' ? 'themes/harbour.json' : 'templates/clinic.json');
+            if (!is_string($file) || preg_match($pattern, $file) !== 1) {
+                $errors[] = "{$path}[{$i}]: {$expected}";
             } elseif (isset($seen[$file])) {
                 $errors[] = "{$path}[{$i}]: \"{$file}\" is listed twice";
             } else {

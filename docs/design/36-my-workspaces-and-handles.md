@@ -204,7 +204,7 @@ The owner actions repeat Settings › Owners on purpose. Settings › Owners sta
 
 They answer 404 for a workspace you don't belong to, the same as a workspace that doesn't exist. Because they act without switching in, each checks that workspace's own payment wall and two-step rule too.
 
-**Where the menu item shows.** Manage workspaces appears only when it's useful to the person: they have more than one workspace, own one, may create one, or have an offer or invitation waiting. An installation with one workspace and creation switched off looks as before.
+**Where the menu item shows.** Manage workspaces appears only when it's useful to the person: they have more than one workspace, may create one, or have an offer or invitation waiting. An installation with one workspace and creation switched off looks as before, for its owner too: Settings already has the name and the owners there. The gap: on such an installation nothing links to **Leave**; `/workspaces` still opens by its address.
 
 **Handing over to someone outside the workspace (question 11).** Today an offer can go only to a staff member. Recommended: **Hand over** also takes an email. Whity invites that person (the existing invitation, through Whity ID on app.whity.dev) and attaches a transfer offer. Accepting the offer joins them as an admin and makes them the owner in one step. The 7-day expiry covers both, and the 3-owned cap is checked when they accept.
 

@@ -49,6 +49,8 @@ final class BrandingApiHandler
         private readonly ?EntitlementService $entitlements = null,
         // WHIT-1597: names per language, the icon and the handle, for the apps.
         private readonly ?AppBrandingFields $appFields = null,
+        /** WHIT-1722: the skins this installation has, for their public files. */
+        private readonly ?\Whity\Core\Skin\SkinLibrary $skins = null,
     ) {}
 
     /**
@@ -158,6 +160,30 @@ final class BrandingApiHandler
         }
 
         return false;
+    }
+
+    /**
+     * GET /api/v1/skins/{skin}/{file}: public, one of the files a skin names.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function serveSkinAsset(Request $request, array $params = []): Response
+    {
+        $asset = $this->skins?->asset((string) ($params['skin'] ?? ''), (string) ($params['file'] ?? ''));
+        if ($asset === null) {
+            return Response::error('Not found', 404);
+        }
+
+        $asked = $_GET['v'] ?? null;
+
+        return new Response(200, $asset['bytes'], [
+            'Content-Type' => $asset['type'],
+            // The address the app writes carries the file's fingerprint, so that one may be kept for good.
+            'Cache-Control' => $asked === $asset['mark'] ? 'public, max-age=31536000, immutable' : 'public, no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'Content-Disposition' => 'inline',
+        ]);
     }
 
     /**
