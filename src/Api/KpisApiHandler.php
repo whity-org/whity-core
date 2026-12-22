@@ -169,9 +169,9 @@ final class KpisApiHandler
 
         return new KpiViewer(
             $profileId,
-            // Every permission here opens something to read, except the two that are writes.
+            // Every permission here opens something to read, except the three that are writes.
             fn (string $permission): bool => $this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
-                && McpCallerScope::permits($user, $permission, !in_array($permission, [CorePermissions::GOALS_MANAGE, CorePermissions::KPIS_ENTER], true)),
+                && McpCallerScope::permits($user, $permission, !in_array($permission, [CorePermissions::GOALS_MANAGE, CorePermissions::GOALS_WRITE, CorePermissions::KPIS_ENTER], true)),
             ($this->reach)($tenantId, $profileId),
             ActiveApiKey::current() !== null,
         );

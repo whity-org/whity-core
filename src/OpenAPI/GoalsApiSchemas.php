@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Whity\OpenAPI;
 
 /**
- * Route and component schemas for KPIs (WHIT-1511, design section 48). Kept
- * apart from {@see CoreApiSchemas}, which merges these in.
+ * Route and component schemas for KPIs (WHIT-1511) and goals (WHIT-1512),
+ * design section 48. Kept apart from {@see CoreApiSchemas}, which merges these in.
  *
  * MCP: reads and making a KPI are tools in the `core.goals` toolset. An agent
- * never types a value, changes a target or shows a number to everyone, so
- * those writes are `agentPolicy` refuse.
+ * never types a value, changes a target or shows a number to everyone, and
+ * never changes a goal (what it does to one is a proposal, G7), so those
+ * writes are `agentPolicy` refuse.
  */
 final class GoalsApiSchemas
 {
@@ -122,6 +123,82 @@ final class GoalsApiSchemas
                 'mcp' => $refuse,
                 'responses' => [200 => self::json('Removed', self::data(self::object(['deleted' => self::bool()], ['deleted']))), 404 => self::error('No such calendar'), 409 => self::error('A KPI is counted by it, or an app keeps it')] + self::auth(),
             ]),
+            ...self::goalRoutes($tags, $refuse, $invalid),
+        ];
+    }
+
+    /**
+     * @param list<string> $tags
+     * @param array<string, string> $refuse
+     * @param array<int, array<string, mixed>> $invalid
+     * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
+     */
+    private static function goalRoutes(array $tags, array $refuse, array $invalid): array
+    {
+        $goal = self::data(SchemaBuilder::ref('GoalRecord'));
+        $notFound = [404 => self::error('No such goal, or one you can\'t see')];
+        $closed = [409 => self::error('The goal is closed, so it no longer changes')];
+
+        return [
+            self::route('GET', '/api/goals', 'goals:read', [
+                'summary' => 'List goals',
+                'description' => 'The goals you can see: the whole company\'s, your branches\' and the personal goals that are yours or that you manage, with progress against the time gone and a verdict. Without permission to see a KPI\'s number, a goal counted from it has `progress` null and `progress_visible` false; the verdict stays.',
+                'tags' => $tags,
+                'parameters' => [
+                    ['name' => 'state', 'in' => 'query', 'required' => false, 'description' => '`closed` for the closed ones; open by default.', 'schema' => ['type' => 'string']],
+                    ['name' => 'branch_id', 'in' => 'query', 'required' => false, 'description' => 'Only the goals of this branch or team.', 'schema' => ['type' => 'string']],
+                    ['name' => 'mine', 'in' => 'query', 'required' => false, 'description' => '`true` for the goals you own or that are yours.', 'schema' => ['type' => 'string']],
+                ],
+                'responses' => [200 => self::json('The goals, by the day they end', self::object([
+                    'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Goal')],
+                    'can' => self::object(['create' => self::bool()], ['create']),
+                    'today' => self::date() + ['description' => 'The workspace\'s day.'],
+                ], ['data', 'can', 'today']))] + self::auth(),
+            ]),
+            self::route('POST', '/api/goals', 'goals:read', [
+                'summary' => 'Add a goal',
+                'description' => 'One sentence, a period and how its progress is counted. The whole company\'s goals need `goals:manage`; a branch\'s or a personal one `goals:write` for a branch you reach, yourself or the people in it.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'request' => 'GoalRequest',
+                'responses' => [201 => self::json('The goal', $goal), 409 => self::error('The workspace has as many open goals as it can')] + $invalid + self::auth(),
+            ]),
+            self::route('GET', '/api/goals/choices', 'goals:read', [
+                'summary' => 'List what a goal can be made of',
+                'description' => 'The levels, branches and people you may make a goal for, the KPIs whose number you see, and the open goals it could support.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The choices', self::data(SchemaBuilder::ref('GoalChoices')))] + self::auth(),
+            ]),
+            self::route('GET', '/api/goals/{id:\d+}', 'goals:read', [
+                'summary' => 'Show a goal',
+                'description' => 'With the goals below it, its check-ins and the history of its targets and dates, and a snapshot a day since it was made.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The goal', $goal)] + $notFound + self::auth(),
+            ]),
+            self::route('PATCH', '/api/goals/{id:\d+}', 'goals:read', [
+                'summary' => 'Change a goal',
+                'description' => 'Its sentence, reason, owner, the goal it supports, how often to check in, its dates and, from a KPI, its starting value and target. A change of a date or a target is kept in its history.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'request' => 'GoalUpdateRequest',
+                'responses' => [200 => self::json('The goal', $goal)] + $invalid + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/goals/{id:\d+}/check-ins', 'goals:read', [
+                'summary' => 'Check in on a goal',
+                'description' => 'What moved, what is in the way and how sure you are; on a goal typed by hand, how far it has come. For the goal\'s owner and its managers.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'request' => 'GoalCheckInRequest',
+                'responses' => [201 => self::json('The goal', $goal)] + $closed + $invalid + $notFound + self::auth(),
+            ]),
+            self::route('POST', '/api/goals/{id:\d+}/close', 'goals:read', [
+                'summary' => 'Close a goal',
+                'description' => 'As reached, missed or dropped, with what was learned. It stays readable and its numbers stop changing.',
+                'tags' => $tags,
+                'mcp' => $refuse,
+                'request' => 'GoalCloseRequest',
+                'responses' => [200 => self::json('The goal', $goal)] + $closed + $invalid + $notFound + self::auth(),
+            ]),
         ];
     }
 
@@ -188,7 +265,7 @@ final class GoalsApiSchemas
             'other_currencies' => ['type' => 'array', 'items' => self::str(), 'description' => 'Currencies with amounts this number leaves out.'],
         ];
 
-        return [
+        return self::goalComponents($names) + [
             'Kpi' => self::object($kpi, $kpiRequired),
             'KpiRecord' => self::object($kpi + ['targets' => ['type' => 'array', 'items' => SchemaBuilder::ref('KpiTarget')]], [...$kpiRequired, 'targets']),
             'KpiValue' => self::object($valueFields, array_keys($valueFields)),
@@ -258,6 +335,121 @@ final class GoalsApiSchemas
                 'value' => self::number(),
                 'note' => self::str() + ['description' => 'Why the number is what it is; kept in the history.'],
             ], ['date', 'value']),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $names
+     * @return array<string, array<string, mixed>>
+     */
+    private static function goalComponents(array $names): array
+    {
+        $person = ['nullable' => true, 'type' => 'object', 'properties' => ['profile_id' => self::int(), 'name' => self::str()], 'required' => ['profile_id', 'name']];
+        $level = ['type' => 'string', 'enum' => ['workspace', 'branch', 'person']];
+        $from = ['type' => 'string', 'enum' => ['kpi', 'goals', 'hand', 'tasks'], 'description' => 'From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat.'];
+        $verdict = ['type' => 'string', 'enum' => ['just_started', 'on_track', 'behind', 'reached', 'missed', 'dropped', 'no_progress'], 'description' => 'Progress set against the share of the period gone: on track when at most 10 points behind it.'];
+        $every = ['type' => 'string', 'enum' => ['week', 'month']];
+        $view = ['type' => 'string', 'enum' => ['on_track', 'unsure', 'off_track']];
+        $progress = self::int(true) + ['description' => 'Hundredths of a percent, 0 to 10000; null with nothing counted yet, or when you may not see it.'];
+        $amount = self::str(true) + ['description' => 'A decimal number as text; null when you may not see the KPI\'s number.'];
+
+        $goal = [
+            'id' => self::int(),
+            'title' => self::str(),
+            'reason' => self::str(),
+            'level' => $level,
+            'branch' => ['nullable' => true, 'type' => 'object', 'description' => 'For a branch\'s goal; its id is null once the branch was deleted.', 'properties' => ['id' => self::int(true), 'name' => self::str(true)], 'required' => ['id', 'name']],
+            'person' => $person + ['description' => 'Whose personal goal it is.'],
+            'owner' => $person,
+            'parent' => ['nullable' => true, 'type' => 'object', 'description' => 'The goal it supports, when you can see it.', 'properties' => ['id' => self::int(), 'title' => self::str()], 'required' => ['id', 'title']],
+            'period_from' => self::date(),
+            'period_to' => self::date(),
+            'progress_from' => $from,
+            'check_in_every' => $every,
+            'kpi' => ['nullable' => true, 'type' => 'object', 'properties' => [
+                'id' => self::int(), 'name' => self::str(), 'names' => $names, 'unit' => ['type' => 'string', 'enum' => ['number', 'percent', 'money']],
+                'currency' => self::str(true), 'number_visible' => self::bool(), 'start' => $amount, 'target' => $amount, 'latest' => $amount,
+            ], 'required' => ['id', 'name', 'names', 'unit', 'currency', 'number_visible', 'start', 'target', 'latest']],
+            'progress' => $progress,
+            'progress_visible' => self::bool(),
+            'typed' => ['nullable' => true, 'type' => 'object', 'description' => 'Who typed the progress and when, so a guess never looks like a count.', 'properties' => ['by' => $person, 'at' => self::str(true)], 'required' => ['by', 'at']],
+            'time_gone' => self::int() + ['description' => 'The share of the period gone, in hundredths of a percent.'],
+            'verdict' => $verdict,
+            'state' => ['type' => 'string', 'enum' => ['open', 'closed']],
+            'result' => ['nullable' => true, 'type' => 'string', 'enum' => ['reached', 'missed', 'dropped']],
+            'lesson' => self::str(),
+            'closed' => ['nullable' => true, 'type' => 'object', 'properties' => ['by' => $person, 'at' => self::str(true)], 'required' => ['by', 'at']],
+            'last_check_in_at' => self::str(true),
+            'goals_below' => self::int(),
+            'can' => self::object(['edit' => self::bool(), 'check_in' => self::bool(), 'close' => self::bool(), 'edit_target' => self::bool()], ['edit', 'check_in', 'close', 'edit_target']),
+        ];
+        $required = array_keys($goal);
+        $update = self::object([
+            'id' => self::int(),
+            'kind' => ['type' => 'string', 'enum' => ['check_in', 'change']],
+            'by' => $person,
+            'at' => self::str(true),
+            'view' => ['nullable' => true] + $view,
+            'body' => self::str(),
+            'progress' => self::int(true),
+            'counted_verdict' => ['nullable' => true] + $verdict,
+            'field' => self::str(true) + ['description' => 'For a change: `period_from`, `period_to`, `start_value` or `target_value`.'],
+            'old_value' => self::str(true),
+            'new_value' => self::str(true),
+        ], ['id', 'kind', 'by', 'at', 'view', 'body', 'progress', 'counted_verdict', 'field', 'old_value', 'new_value']);
+        $choice = self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']);
+
+        return [
+            'Goal' => self::object($goal, $required),
+            'GoalRecord' => self::object($goal + [
+                'children' => ['type' => 'array', 'items' => SchemaBuilder::ref('Goal')],
+                'updates' => ['type' => 'array', 'items' => $update, 'description' => 'Check-ins and changes, newest first.'],
+                'snapshots' => ['type' => 'array', 'items' => self::object(['on_date' => self::date(), 'progress' => self::int(true), 'verdict' => $verdict], ['on_date', 'progress', 'verdict'])],
+            ], [...$required, 'children', 'updates', 'snapshots']),
+            'GoalChoices' => self::object([
+                'levels' => ['type' => 'array', 'items' => $level],
+                'branches' => ['type' => 'array', 'items' => $choice],
+                'people' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
+                'kpis' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str(), 'names' => $names, 'unit' => self::str(), 'currency' => self::str(true)], ['id', 'name', 'names', 'unit', 'currency'])],
+                'parents' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'title' => self::str(), 'level' => $level], ['id', 'title', 'level'])],
+                'today' => self::date(),
+            ], ['levels', 'branches', 'people', 'kpis', 'parents', 'today']),
+            'GoalRequest' => self::object([
+                'title' => self::str() + ['description' => 'One sentence, such as "Ten paying companies by 31 March".'],
+                'reason' => self::str() + ['description' => 'Why it matters, in a line or two.'],
+                'level' => $level + ['description' => 'Whose goal it is: the whole company\'s (`workspace`), a branch\'s or a person\'s.'],
+                'branch_id' => self::int(true) + ['description' => 'For a branch\'s goal.'],
+                'person_profile_id' => self::int(true) + ['description' => 'For a personal goal.'],
+                'owner_profile_id' => self::int(true) + ['description' => 'The person of a personal goal, or you, unless given.'],
+                'parent_id' => self::int(true) + ['description' => 'The open goal it supports.'],
+                'period_from' => self::date() + ['description' => 'The first day of its period.'],
+                'period_to' => self::date() + ['description' => 'The last day of its period, by which it should be reached.'],
+                'progress_from' => $from,
+                'kpi_id' => self::int(true) + ['description' => 'For progress from a KPI whose number you see.'],
+                'start_value' => self::number() + ['description' => 'Where the KPI starts; its latest number by default.'],
+                'target_value' => self::number(),
+                'check_in_every' => $every + ['description' => 'How often its owner is asked to check in; weekly by default.'],
+            ], ['title', 'level', 'period_from', 'period_to', 'progress_from']),
+            'GoalUpdateRequest' => self::object([
+                'title' => self::str() + ['description' => 'The new sentence.'],
+                'reason' => self::str() + ['description' => 'Why it matters, in a line or two.'],
+                'owner_profile_id' => self::int() + ['description' => 'The person who answers for it.'],
+                'parent_id' => self::int(true) + ['description' => 'The open goal it supports; null for none.'],
+                'check_in_every' => $every + ['description' => 'How often its owner is asked to check in.'],
+                'period_from' => self::date() + ['description' => 'The first day of its period. The change is kept in its history.'],
+                'period_to' => self::date() + ['description' => 'The last day of its period. The change is kept in its history.'],
+                'start_value' => self::number(),
+                'target_value' => self::number(),
+            ], []),
+            'GoalCheckInRequest' => self::object([
+                'view' => $view + ['description' => 'How sure you are.'],
+                'body' => self::str() + ['description' => 'A sentence or two: what moved, and what is in the way.'],
+                'progress' => self::number() + ['description' => 'For a goal typed by hand: how far it has come, 0 to 100.'],
+            ], ['view', 'body']),
+            'GoalCloseRequest' => self::object([
+                'result' => ['type' => 'string', 'enum' => ['reached', 'missed', 'dropped'], 'description' => 'Whether it was reached, missed or dropped.'],
+                'lesson' => self::str() + ['description' => 'A line on what was learned.'],
+            ], ['result']),
         ];
     }
 

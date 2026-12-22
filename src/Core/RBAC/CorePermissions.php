@@ -583,8 +583,10 @@ final class CorePermissions
     public const TIME_LOG = 'time:log';
     public const TIME_READ_ALL = 'time:read:all';
     // KPIs (WHIT-1511, design section 48 §10, GK.6). The number itself follows
-    // the permission of the data behind it. `goals:write` arrives with goals.
+    // the permission of the data behind it. Goals (WHIT-1512): `goals:write`
+    // is a manager's, for their own branch or team and personal goals.
     public const GOALS_READ = 'goals:read';
+    public const GOALS_WRITE = 'goals:write';
     public const GOALS_MANAGE = 'goals:manage';
     public const KPIS_ENTER = 'kpis:enter';
     // Proposals (WHIT-1472, design section 44 §12).
@@ -830,6 +832,7 @@ final class CorePermissions
             self::TIME_LOG,
             self::TIME_READ_ALL,
             self::GOALS_READ,
+            self::GOALS_WRITE,
             self::GOALS_MANAGE,
             self::KPIS_ENTER,
             self::PROPOSALS_READ,

@@ -311,6 +311,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1512: goals' daily snapshots and check-in reminders, once an
+        // hour; each workspace's day is taken once.
+        if ((int) $now->format('i') === 5) {
+            $this->queue->dispatch(\Whity\Core\Goals\GoalsDailyJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'goals-daily-' . $bucket,
+            ]);
+        }
+
         // WHIT-1440 (AP.17): external-calendar failures older than a week
         // are deleted once a day, so that log never grows.
         if ($now->format('H:i') === '03:20') {

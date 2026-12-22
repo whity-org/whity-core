@@ -793,7 +793,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'href' => '/goals',
         'icon' => 'chart',
         // Work › Goals (WHIT-1511, design section 48 §10): the company's KPIs,
-        // and its goals once they arrive.
+        // and its goals (WHIT-1512).
         'group' => 'work',
         'order' => 5,
         // Mirrors GET /api/kpis.
@@ -4524,6 +4524,21 @@ $router->register('PUT',    '/api/kpis/{id:\d+}/targets', [$kpisHandler, 'setTar
 $router->register('GET',    '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'history'],    null, null, CorePermissions::GOALS_READ);
 $router->register('POST',   '/api/kpis/{id:\d+}/values',  [$kpisHandler, 'enter'],      null, null, CorePermissions::KPIS_ENTER);
 $router->register('POST',   '/api/kpis/{id:\d+}/count',   [$kpisHandler, 'count'],      null, null, CorePermissions::GOALS_READ);
+// WHIT-1512: goals (design section 48 §3). The router asks for `goals:read`;
+// who may make or change one depends on its level and branch, and is the
+// service's. An agent only reads here.
+$goalsService = \Whity\Core\Goals\GoalsServices::goals($db->getPdo(), $settingsService, $auditLogger);
+$goalsHandler = new \Whity\Api\GoalsApiHandler(
+    $goalsService,
+    static fn (\Whity\Core\Request $request, int $tenantId, int $profileId): \Whity\Core\Goals\KpiViewer => $kpisHandler->viewer($request, $tenantId, $profileId),
+);
+$router->register('GET',    '/api/goals',                    [$goalsHandler, 'list'],    null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/goals',                    [$goalsHandler, 'create'],  null, null, CorePermissions::GOALS_READ);
+$router->register('GET',    '/api/goals/choices',            [$goalsHandler, 'choices'], null, null, CorePermissions::GOALS_READ);
+$router->register('GET',    '/api/goals/{id:\d+}',           [$goalsHandler, 'show'],    null, null, CorePermissions::GOALS_READ);
+$router->register('PATCH',  '/api/goals/{id:\d+}',           [$goalsHandler, 'update'],  null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/goals/{id:\d+}/check-ins', [$goalsHandler, 'checkIn'], null, null, CorePermissions::GOALS_READ);
+$router->register('POST',   '/api/goals/{id:\d+}/close',     [$goalsHandler, 'close'],   null, null, CorePermissions::GOALS_READ);
 // #2863: the workspace's own period calendars (terms, fiscal years).
 $router->register('GET',    '/api/kpis/calendars',          [$kpisHandler, 'calendars'],      null, null, CorePermissions::GOALS_READ);
 $router->register('POST',   '/api/kpis/calendars',          [$kpisHandler, 'createCalendar'], null, null, CorePermissions::GOALS_MANAGE);

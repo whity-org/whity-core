@@ -11046,6 +11046,114 @@ export interface paths {
         patch: operations["patch_api_v1_glossary_terms_id"];
         trace?: never;
     };
+    "/api/v1/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List goals
+         * @description The goals you can see: the whole company's, your branches' and the personal goals that are yours or that you manage, with progress against the time gone and a verdict. Without permission to see a KPI's number, a goal counted from it has `progress` null and `progress_visible` false; the verdict stays.
+         */
+        get: operations["get_api_v1_goals"];
+        put?: never;
+        /**
+         * Add a goal
+         * @description One sentence, a period and how its progress is counted. The whole company's goals need `goals:manage`; a branch's or a personal one `goals:write` for a branch you reach, yourself or the people in it.
+         */
+        post: operations["post_api_v1_goals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/goals/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what a goal can be made of
+         * @description The levels, branches and people you may make a goal for, the KPIs whose number you see, and the open goals it could support.
+         */
+        get: operations["get_api_v1_goals_choices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a goal
+         * @description With the goals below it, its check-ins and the history of its targets and dates, and a snapshot a day since it was made.
+         */
+        get: operations["get_api_v1_goals_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a goal
+         * @description Its sentence, reason, owner, the goal it supports, how often to check in, its dates and, from a KPI, its starting value and target. A change of a date or a target is kept in its history.
+         */
+        patch: operations["patch_api_v1_goals_id"];
+        trace?: never;
+    };
+    "/api/v1/goals/{id}/check-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check in on a goal
+         * @description What moved, what is in the way and how sure you are; on a goal typed by hand, how far it has come. For the goal's owner and its managers.
+         */
+        post: operations["post_api_v1_goals_id_check_ins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/goals/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a goal
+         * @description As reached, missed or dropped, with what was learned. It stays readable and its numbers stop changing.
+         */
+        post: operations["post_api_v1_goals_id_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/group-rules": {
         parameters: {
             query?: never;
@@ -33030,6 +33138,350 @@ export interface components {
         };
         GlossaryTermResponse: {
             data: components["schemas"]["GlossaryTerm"];
+        };
+        Goal: {
+            id: number;
+            title: string;
+            reason: string;
+            /** @enum {string} */
+            level: "workspace" | "branch" | "person";
+            /** @description For a branch's goal; its id is null once the branch was deleted. */
+            branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description Whose personal goal it is. */
+            person: {
+                profile_id: number;
+                name: string;
+            } | null;
+            owner: {
+                profile_id: number;
+                name: string;
+            } | null;
+            /** @description The goal it supports, when you can see it. */
+            parent: {
+                id: number;
+                title: string;
+            } | null;
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /**
+             * @description From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat.
+             * @enum {string}
+             */
+            progress_from: "kpi" | "goals" | "hand" | "tasks";
+            /** @enum {string} */
+            check_in_every: "week" | "month";
+            kpi: {
+                id: number;
+                name: string;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @enum {string} */
+                unit: "number" | "percent" | "money";
+                currency: string | null;
+                number_visible: boolean;
+                /** @description A decimal number as text; null when you may not see the KPI's number. */
+                start: string | null;
+                /** @description A decimal number as text; null when you may not see the KPI's number. */
+                target: string | null;
+                /** @description A decimal number as text; null when you may not see the KPI's number. */
+                latest: string | null;
+            } | null;
+            /** @description Hundredths of a percent, 0 to 10000; null with nothing counted yet, or when you may not see it. */
+            progress: number | null;
+            progress_visible: boolean;
+            /** @description Who typed the progress and when, so a guess never looks like a count. */
+            typed: {
+                by: {
+                    profile_id: number;
+                    name: string;
+                } | null;
+                at: string | null;
+            } | null;
+            /** @description The share of the period gone, in hundredths of a percent. */
+            time_gone: number;
+            /**
+             * @description Progress set against the share of the period gone: on track when at most 10 points behind it.
+             * @enum {string}
+             */
+            verdict: "just_started" | "on_track" | "behind" | "reached" | "missed" | "dropped" | "no_progress";
+            /** @enum {string} */
+            state: "open" | "closed";
+            /** @enum {string|null} */
+            result: "reached" | "missed" | "dropped" | null;
+            lesson: string;
+            closed: {
+                by: {
+                    profile_id: number;
+                    name: string;
+                } | null;
+                at: string | null;
+            } | null;
+            last_check_in_at: string | null;
+            goals_below: number;
+            can: {
+                edit: boolean;
+                check_in: boolean;
+                close: boolean;
+                edit_target: boolean;
+            };
+        };
+        GoalCheckInRequest: {
+            /**
+             * @description How sure you are.
+             * @enum {string}
+             */
+            view: "on_track" | "unsure" | "off_track";
+            /** @description A sentence or two: what moved, and what is in the way. */
+            body: string;
+            /** @description A number, or a decimal as text such as "312.500". */
+            progress?: number | string;
+        };
+        GoalChoices: {
+            levels: ("workspace" | "branch" | "person")[];
+            branches: {
+                id: number;
+                name: string;
+            }[];
+            people: {
+                profile_id: number;
+                name: string;
+            }[];
+            kpis: {
+                id: number;
+                name: string;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+                unit: string;
+                currency: string | null;
+            }[];
+            parents: {
+                id: number;
+                title: string;
+                /** @enum {string} */
+                level: "workspace" | "branch" | "person";
+            }[];
+            /** Format: date */
+            today: string;
+        };
+        GoalCloseRequest: {
+            /**
+             * @description Whether it was reached, missed or dropped.
+             * @enum {string}
+             */
+            result: "reached" | "missed" | "dropped";
+            /** @description A line on what was learned. */
+            lesson?: string;
+        };
+        GoalRecord: {
+            id: number;
+            title: string;
+            reason: string;
+            /** @enum {string} */
+            level: "workspace" | "branch" | "person";
+            /** @description For a branch's goal; its id is null once the branch was deleted. */
+            branch: {
+                id: number | null;
+                name: string | null;
+            } | null;
+            /** @description Whose personal goal it is. */
+            person: {
+                profile_id: number;
+                name: string;
+            } | null;
+            owner: {
+                profile_id: number;
+                name: string;
+            } | null;
+            /** @description The goal it supports, when you can see it. */
+            parent: {
+                id: number;
+                title: string;
+            } | null;
+            /** Format: date */
+            period_from: string;
+            /** Format: date */
+            period_to: string;
+            /**
+             * @description From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat.
+             * @enum {string}
+             */
+            progress_from: "kpi" | "goals" | "hand" | "tasks";
+            /** @enum {string} */
+            check_in_every: "week" | "month";
+            kpi: {
+                id: number;
+                name: string;
+                names: {
+                    en?: string;
+                    ar?: string;
+                };
+                /** @enum {string} */
+                unit: "number" | "percent" | "money";
+                currency: string | null;
+                number_visible: boolean;
+                /** @description A decimal number as text; null when you may not see the KPI's number. */
+                start: string | null;
+                /** @description A decimal number as text; null when you may not see the KPI's number. */
+                target: string | null;
+                /** @description A decimal number as text; null when you may not see the KPI's number. */
+                latest: string | null;
+            } | null;
+            /** @description Hundredths of a percent, 0 to 10000; null with nothing counted yet, or when you may not see it. */
+            progress: number | null;
+            progress_visible: boolean;
+            /** @description Who typed the progress and when, so a guess never looks like a count. */
+            typed: {
+                by: {
+                    profile_id: number;
+                    name: string;
+                } | null;
+                at: string | null;
+            } | null;
+            /** @description The share of the period gone, in hundredths of a percent. */
+            time_gone: number;
+            /**
+             * @description Progress set against the share of the period gone: on track when at most 10 points behind it.
+             * @enum {string}
+             */
+            verdict: "just_started" | "on_track" | "behind" | "reached" | "missed" | "dropped" | "no_progress";
+            /** @enum {string} */
+            state: "open" | "closed";
+            /** @enum {string|null} */
+            result: "reached" | "missed" | "dropped" | null;
+            lesson: string;
+            closed: {
+                by: {
+                    profile_id: number;
+                    name: string;
+                } | null;
+                at: string | null;
+            } | null;
+            last_check_in_at: string | null;
+            goals_below: number;
+            can: {
+                edit: boolean;
+                check_in: boolean;
+                close: boolean;
+                edit_target: boolean;
+            };
+            children: components["schemas"]["Goal"][];
+            /** @description Check-ins and changes, newest first. */
+            updates: {
+                id: number;
+                /** @enum {string} */
+                kind: "check_in" | "change";
+                by: {
+                    profile_id: number;
+                    name: string;
+                } | null;
+                at: string | null;
+                /** @enum {string|null} */
+                view: "on_track" | "unsure" | "off_track" | null;
+                body: string;
+                progress: number | null;
+                /**
+                 * @description Progress set against the share of the period gone: on track when at most 10 points behind it.
+                 * @enum {string|null}
+                 */
+                counted_verdict: "just_started" | "on_track" | "behind" | "reached" | "missed" | "dropped" | "no_progress" | null;
+                /** @description For a change: `period_from`, `period_to`, `start_value` or `target_value`. */
+                field: string | null;
+                old_value: string | null;
+                new_value: string | null;
+            }[];
+            snapshots: {
+                /** Format: date */
+                on_date: string;
+                progress: number | null;
+                /**
+                 * @description Progress set against the share of the period gone: on track when at most 10 points behind it.
+                 * @enum {string}
+                 */
+                verdict: "just_started" | "on_track" | "behind" | "reached" | "missed" | "dropped" | "no_progress";
+            }[];
+        };
+        GoalRequest: {
+            /** @description One sentence, such as "Ten paying companies by 31 March". */
+            title: string;
+            /** @description Why it matters, in a line or two. */
+            reason?: string;
+            /**
+             * @description Whose goal it is: the whole company's (`workspace`), a branch's or a person's.
+             * @enum {string}
+             */
+            level: "workspace" | "branch" | "person";
+            /** @description For a branch's goal. */
+            branch_id?: number | null;
+            /** @description For a personal goal. */
+            person_profile_id?: number | null;
+            /** @description The person of a personal goal, or you, unless given. */
+            owner_profile_id?: number | null;
+            /** @description The open goal it supports. */
+            parent_id?: number | null;
+            /**
+             * Format: date
+             * @description The first day of its period.
+             */
+            period_from: string;
+            /**
+             * Format: date
+             * @description The last day of its period, by which it should be reached.
+             */
+            period_to: string;
+            /**
+             * @description From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat.
+             * @enum {string}
+             */
+            progress_from: "kpi" | "goals" | "hand" | "tasks";
+            /** @description For progress from a KPI whose number you see. */
+            kpi_id?: number | null;
+            /** @description A number, or a decimal as text such as "312.500". */
+            start_value?: number | string;
+            /** @description A number, or a decimal as text such as "312.500". */
+            target_value?: number | string;
+            /**
+             * @description How often its owner is asked to check in; weekly by default.
+             * @enum {string}
+             */
+            check_in_every?: "week" | "month";
+        };
+        GoalUpdateRequest: {
+            /** @description The new sentence. */
+            title?: string;
+            /** @description Why it matters, in a line or two. */
+            reason?: string;
+            /** @description The person who answers for it. */
+            owner_profile_id?: number;
+            /** @description The open goal it supports; null for none. */
+            parent_id?: number | null;
+            /**
+             * @description How often its owner is asked to check in.
+             * @enum {string}
+             */
+            check_in_every?: "week" | "month";
+            /**
+             * Format: date
+             * @description The first day of its period. The change is kept in its history.
+             */
+            period_from?: string;
+            /**
+             * Format: date
+             * @description The last day of its period. The change is kept in its history.
+             */
+            period_to?: string;
+            /** @description A number, or a decimal as text such as "312.500". */
+            start_value?: number | string;
+            /** @description A number, or a decimal as text such as "312.500". */
+            target_value?: number | string;
         };
         Greeting: {
             message: string;
@@ -103232,6 +103684,613 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_goals: {
+        parameters: {
+            query?: {
+                /** @description `closed` for the closed ones; open by default. */
+                state?: string;
+                /** @description Only the goals of this branch or team. */
+                branch_id?: string;
+                /** @description `true` for the goals you own or that are yours. */
+                mine?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The goals, by the day they end */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Goal"][];
+                        can: {
+                            create: boolean;
+                        };
+                        /**
+                         * Format: date
+                         * @description The workspace's day.
+                         */
+                        today: string;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_goals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalRequest"];
+            };
+        };
+        responses: {
+            /** @description The goal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GoalRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The workspace has as many open goals as it can */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_goals_choices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GoalChoices"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_goals_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GoalRecord"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such goal, or one you can't see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_goals_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GoalRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such goal, or one you can't see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_goals_id_check_ins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalCheckInRequest"];
+            };
+        };
+        responses: {
+            /** @description The goal */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GoalRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such goal, or one you can't see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The goal is closed, so it no longer changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_goals_id_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalCloseRequest"];
+            };
+        };
+        responses: {
+            /** @description The goal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["GoalRecord"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such goal, or one you can't see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The goal is closed, so it no longer changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right; `field` says which */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

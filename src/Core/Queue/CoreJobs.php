@@ -219,6 +219,25 @@ final class CoreJobs
                     return \Whity\Core\Goals\GoalsServices::counter($pdo, \Whity\Core\Goals\GoalsServices::kpis($pdo, $calendarSettings, $metrics), $metrics, $calendarLogger);
                 }
             ), false);
+            // WHIT-1512: each open goal's snapshot for the day, and the one quiet check-in reminder. Internal: the scheduler queues it hourly.
+            $registry->register(\Whity\Core\Goals\GoalsDailyJob::NAME, new \Whity\Core\Goals\GoalsDailyJob(
+                static fn (): \Whity\Core\Goals\Goals => \Whity\Core\Goals\GoalsServices::goals($pdo, $calendarSettings),
+                static function (int $tenantId, int $profileId, string $kind, array $message) use ($pdo, $transports, $calendarQueue, $calendarLogger): void {
+                    (new NotificationDispatcher(
+                        new NotificationRepository($pdo),
+                        $transports,
+                        $calendarQueue,
+                        null,
+                        $calendarLogger,
+                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                    ))->dispatch($tenantId, $profileId, $kind, [
+                        'channels' => ['in_app'],
+                        'subject' => $message['subject'],
+                        'body' => $message['body'],
+                        'data' => ['subjectAr' => $message['subjectAr'], 'bodyAr' => $message['bodyAr'], 'url' => $message['url']],
+                    ]);
+                },
+            ), false);
             // WHIT-1484: once a month, the hourly rate and the usual hours looked at again. Internal.
             $registry->register(\Whity\Core\Proposals\ProposalsMonthlyJob::NAME, new \Whity\Core\Proposals\ProposalsMonthlyJob(
                 static fn (): array => \Whity\Core\Proposals\ProposalsFactory::monthly(

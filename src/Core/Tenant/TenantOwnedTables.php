@@ -780,6 +780,11 @@ final class TenantOwnedTables
         'kpis' => '446_create_kpis.php',
         'kpi_targets' => '446_create_kpis.php',
         'kpi_values' => '446_create_kpis.php',
+        // Goals (WHIT-1512, design section 48 §3, §7). Every query binds tenant_id,
+        // except the daily snapshot's list of workspaces with open goals.
+        'goals' => '458_create_goals.php',
+        'goal_updates' => '458_create_goals.php',
+        'goal_snapshots' => '459_create_goal_snapshots.php',
         // KPI period calendars (#2863). Every query binds tenant_id.
         'kpi_period_calendars' => '448_add_kpi_period_calendars_and_ou_scope.php',
         'kpi_periods' => '448_add_kpi_period_calendars_and_ou_scope.php',

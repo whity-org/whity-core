@@ -78234,6 +78234,837 @@
                 ]
             }
         },
+        "/api/v1/goals": {
+            "get": {
+                "operationId": "get_api_v1_goals",
+                "summary": "List goals",
+                "tags": [
+                    "goals"
+                ],
+                "description": "The goals you can see: the whole company's, your branches' and the personal goals that are yours or that you manage, with progress against the time gone and a verdict. Without permission to see a KPI's number, a goal counted from it has `progress` null and `progress_visible` false; the verdict stays.",
+                "parameters": [
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "required": false,
+                        "description": "`closed` for the closed ones; open by default.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "branch_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only the goals of this branch or team.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "mine",
+                        "in": "query",
+                        "required": false,
+                        "description": "`true` for the goals you own or that are yours.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The goals, by the day they end",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Goal"
+                                            }
+                                        },
+                                        "can": {
+                                            "type": "object",
+                                            "properties": {
+                                                "create": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "create"
+                                            ]
+                                        },
+                                        "today": {
+                                            "type": "string",
+                                            "format": "date",
+                                            "description": "The workspace's day."
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "can",
+                                        "today"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "operationId": "post_api_v1_goals",
+                "summary": "Add a goal",
+                "tags": [
+                    "goals"
+                ],
+                "description": "One sentence, a period and how its progress is counted. The whole company's goals need `goals:manage`; a branch's or a personal one `goals:write` for a branch you reach, yourself or the people in it.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GoalRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The goal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GoalRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The workspace has as many open goals as it can",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/goals/choices": {
+            "get": {
+                "operationId": "get_api_v1_goals_choices",
+                "summary": "List what a goal can be made of",
+                "tags": [
+                    "goals"
+                ],
+                "description": "The levels, branches and people you may make a goal for, the KPIs whose number you see, and the open goals it could support.",
+                "responses": {
+                    "200": {
+                        "description": "The choices",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GoalChoices"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/goals/{id}": {
+            "get": {
+                "operationId": "get_api_v1_goals_id",
+                "summary": "Show a goal",
+                "tags": [
+                    "goals"
+                ],
+                "description": "With the goals below it, its check-ins and the history of its targets and dates, and a snapshot a day since it was made.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The goal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GoalRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such goal, or one you can't see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "patch": {
+                "operationId": "patch_api_v1_goals_id",
+                "summary": "Change a goal",
+                "tags": [
+                    "goals"
+                ],
+                "description": "Its sentence, reason, owner, the goal it supports, how often to check in, its dates and, from a KPI, its starting value and target. A change of a date or a target is kept in its history.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GoalUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The goal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GoalRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such goal, or one you can't see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/goals/{id}/check-ins": {
+            "post": {
+                "operationId": "post_api_v1_goals_id_check_ins",
+                "summary": "Check in on a goal",
+                "tags": [
+                    "goals"
+                ],
+                "description": "What moved, what is in the way and how sure you are; on a goal typed by hand, how far it has come. For the goal's owner and its managers.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GoalCheckInRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The goal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GoalRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such goal, or one you can't see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The goal is closed, so it no longer changes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/goals/{id}/close": {
+            "post": {
+                "operationId": "post_api_v1_goals_id_close",
+                "summary": "Close a goal",
+                "tags": [
+                    "goals"
+                ],
+                "description": "As reached, missed or dropped, with what was learned. It stays readable and its numbers stop changing.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GoalCloseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The goal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/GoalRecord"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such goal, or one you can't see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The goal is closed, so it no longer changes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A value that doesn't look right; `field` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/group-rules": {
             "get": {
                 "operationId": "get_api_v1_group_rules",
@@ -196573,6 +197404,1178 @@
                 "properties": {
                     "data": {
                         "$ref": "#/components/schemas/GlossaryTerm"
+                    }
+                }
+            },
+            "Goal": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "workspace",
+                            "branch",
+                            "person"
+                        ]
+                    },
+                    "branch": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "For a branch's goal; its id is null once the branch was deleted.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "person": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ],
+                        "description": "Whose personal goal it is."
+                    },
+                    "owner": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ]
+                    },
+                    "parent": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "The goal it supports, when you can see it.",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "title"
+                        ]
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "progress_from": {
+                        "type": "string",
+                        "enum": [
+                            "kpi",
+                            "goals",
+                            "hand",
+                            "tasks"
+                        ],
+                        "description": "From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat."
+                    },
+                    "check_in_every": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month"
+                        ]
+                    },
+                    "kpi": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "names": {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "unit": {
+                                "type": "string",
+                                "enum": [
+                                    "number",
+                                    "percent",
+                                    "money"
+                                ]
+                            },
+                            "currency": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "number_visible": {
+                                "type": "boolean"
+                            },
+                            "start": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "A decimal number as text; null when you may not see the KPI's number."
+                            },
+                            "target": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "A decimal number as text; null when you may not see the KPI's number."
+                            },
+                            "latest": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "A decimal number as text; null when you may not see the KPI's number."
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "names",
+                            "unit",
+                            "currency",
+                            "number_visible",
+                            "start",
+                            "target",
+                            "latest"
+                        ]
+                    },
+                    "progress": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Hundredths of a percent, 0 to 10000; null with nothing counted yet, or when you may not see it."
+                    },
+                    "progress_visible": {
+                        "type": "boolean"
+                    },
+                    "typed": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "Who typed the progress and when, so a guess never looks like a count.",
+                        "properties": {
+                            "by": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                    "profile_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "profile_id",
+                                    "name"
+                                ]
+                            },
+                            "at": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "by",
+                            "at"
+                        ]
+                    },
+                    "time_gone": {
+                        "type": "integer",
+                        "description": "The share of the period gone, in hundredths of a percent."
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "enum": [
+                            "just_started",
+                            "on_track",
+                            "behind",
+                            "reached",
+                            "missed",
+                            "dropped",
+                            "no_progress"
+                        ],
+                        "description": "Progress set against the share of the period gone: on track when at most 10 points behind it."
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "closed"
+                        ]
+                    },
+                    "result": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "reached",
+                            "missed",
+                            "dropped"
+                        ]
+                    },
+                    "lesson": {
+                        "type": "string"
+                    },
+                    "closed": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "by": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                    "profile_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "profile_id",
+                                    "name"
+                                ]
+                            },
+                            "at": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "by",
+                            "at"
+                        ]
+                    },
+                    "last_check_in_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "goals_below": {
+                        "type": "integer"
+                    },
+                    "can": {
+                        "type": "object",
+                        "properties": {
+                            "edit": {
+                                "type": "boolean"
+                            },
+                            "check_in": {
+                                "type": "boolean"
+                            },
+                            "close": {
+                                "type": "boolean"
+                            },
+                            "edit_target": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "edit",
+                            "check_in",
+                            "close",
+                            "edit_target"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "title",
+                    "reason",
+                    "level",
+                    "branch",
+                    "person",
+                    "owner",
+                    "parent",
+                    "period_from",
+                    "period_to",
+                    "progress_from",
+                    "check_in_every",
+                    "kpi",
+                    "progress",
+                    "progress_visible",
+                    "typed",
+                    "time_gone",
+                    "verdict",
+                    "state",
+                    "result",
+                    "lesson",
+                    "closed",
+                    "last_check_in_at",
+                    "goals_below",
+                    "can"
+                ]
+            },
+            "GoalCheckInRequest": {
+                "type": "object",
+                "properties": {
+                    "view": {
+                        "type": "string",
+                        "enum": [
+                            "on_track",
+                            "unsure",
+                            "off_track"
+                        ],
+                        "description": "How sure you are."
+                    },
+                    "body": {
+                        "type": "string",
+                        "description": "A sentence or two: what moved, and what is in the way."
+                    },
+                    "progress": {
+                        "description": "A number, or a decimal as text such as \"312.500\".",
+                        "oneOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
+                    }
+                },
+                "required": [
+                    "view",
+                    "body"
+                ]
+            },
+            "GoalChoices": {
+                "type": "object",
+                "properties": {
+                    "levels": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "workspace",
+                                "branch",
+                                "person"
+                            ]
+                        }
+                    },
+                    "branches": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "profile_id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "profile_id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "kpis": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "names": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "unit": {
+                                    "type": "string"
+                                },
+                                "currency": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "names",
+                                "unit",
+                                "currency"
+                            ]
+                        }
+                    },
+                    "parents": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "title": {
+                                    "type": "string"
+                                },
+                                "level": {
+                                    "type": "string",
+                                    "enum": [
+                                        "workspace",
+                                        "branch",
+                                        "person"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "title",
+                                "level"
+                            ]
+                        }
+                    },
+                    "today": {
+                        "type": "string",
+                        "format": "date"
+                    }
+                },
+                "required": [
+                    "levels",
+                    "branches",
+                    "people",
+                    "kpis",
+                    "parents",
+                    "today"
+                ]
+            },
+            "GoalCloseRequest": {
+                "type": "object",
+                "properties": {
+                    "result": {
+                        "type": "string",
+                        "enum": [
+                            "reached",
+                            "missed",
+                            "dropped"
+                        ],
+                        "description": "Whether it was reached, missed or dropped."
+                    },
+                    "lesson": {
+                        "type": "string",
+                        "description": "A line on what was learned."
+                    }
+                },
+                "required": [
+                    "result"
+                ]
+            },
+            "GoalRecord": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "workspace",
+                            "branch",
+                            "person"
+                        ]
+                    },
+                    "branch": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "For a branch's goal; its id is null once the branch was deleted.",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ]
+                    },
+                    "person": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ],
+                        "description": "Whose personal goal it is."
+                    },
+                    "owner": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "profile_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "profile_id",
+                            "name"
+                        ]
+                    },
+                    "parent": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "The goal it supports, when you can see it.",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "title"
+                        ]
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "progress_from": {
+                        "type": "string",
+                        "enum": [
+                            "kpi",
+                            "goals",
+                            "hand",
+                            "tasks"
+                        ],
+                        "description": "From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat."
+                    },
+                    "check_in_every": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month"
+                        ]
+                    },
+                    "kpi": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "names": {
+                                "type": "object",
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
+                            "unit": {
+                                "type": "string",
+                                "enum": [
+                                    "number",
+                                    "percent",
+                                    "money"
+                                ]
+                            },
+                            "currency": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "number_visible": {
+                                "type": "boolean"
+                            },
+                            "start": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "A decimal number as text; null when you may not see the KPI's number."
+                            },
+                            "target": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "A decimal number as text; null when you may not see the KPI's number."
+                            },
+                            "latest": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "A decimal number as text; null when you may not see the KPI's number."
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "names",
+                            "unit",
+                            "currency",
+                            "number_visible",
+                            "start",
+                            "target",
+                            "latest"
+                        ]
+                    },
+                    "progress": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Hundredths of a percent, 0 to 10000; null with nothing counted yet, or when you may not see it."
+                    },
+                    "progress_visible": {
+                        "type": "boolean"
+                    },
+                    "typed": {
+                        "nullable": true,
+                        "type": "object",
+                        "description": "Who typed the progress and when, so a guess never looks like a count.",
+                        "properties": {
+                            "by": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                    "profile_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "profile_id",
+                                    "name"
+                                ]
+                            },
+                            "at": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "by",
+                            "at"
+                        ]
+                    },
+                    "time_gone": {
+                        "type": "integer",
+                        "description": "The share of the period gone, in hundredths of a percent."
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "enum": [
+                            "just_started",
+                            "on_track",
+                            "behind",
+                            "reached",
+                            "missed",
+                            "dropped",
+                            "no_progress"
+                        ],
+                        "description": "Progress set against the share of the period gone: on track when at most 10 points behind it."
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "closed"
+                        ]
+                    },
+                    "result": {
+                        "nullable": true,
+                        "type": "string",
+                        "enum": [
+                            "reached",
+                            "missed",
+                            "dropped"
+                        ]
+                    },
+                    "lesson": {
+                        "type": "string"
+                    },
+                    "closed": {
+                        "nullable": true,
+                        "type": "object",
+                        "properties": {
+                            "by": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                    "profile_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "profile_id",
+                                    "name"
+                                ]
+                            },
+                            "at": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "by",
+                            "at"
+                        ]
+                    },
+                    "last_check_in_at": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "goals_below": {
+                        "type": "integer"
+                    },
+                    "can": {
+                        "type": "object",
+                        "properties": {
+                            "edit": {
+                                "type": "boolean"
+                            },
+                            "check_in": {
+                                "type": "boolean"
+                            },
+                            "close": {
+                                "type": "boolean"
+                            },
+                            "edit_target": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "edit",
+                            "check_in",
+                            "close",
+                            "edit_target"
+                        ]
+                    },
+                    "children": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Goal"
+                        }
+                    },
+                    "updates": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "check_in",
+                                        "change"
+                                    ]
+                                },
+                                "by": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                        "profile_id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "profile_id",
+                                        "name"
+                                    ]
+                                },
+                                "at": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "view": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "enum": [
+                                        "on_track",
+                                        "unsure",
+                                        "off_track"
+                                    ]
+                                },
+                                "body": {
+                                    "type": "string"
+                                },
+                                "progress": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "counted_verdict": {
+                                    "nullable": true,
+                                    "type": "string",
+                                    "enum": [
+                                        "just_started",
+                                        "on_track",
+                                        "behind",
+                                        "reached",
+                                        "missed",
+                                        "dropped",
+                                        "no_progress"
+                                    ],
+                                    "description": "Progress set against the share of the period gone: on track when at most 10 points behind it."
+                                },
+                                "field": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "For a change: `period_from`, `period_to`, `start_value` or `target_value`."
+                                },
+                                "old_value": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "new_value": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "kind",
+                                "by",
+                                "at",
+                                "view",
+                                "body",
+                                "progress",
+                                "counted_verdict",
+                                "field",
+                                "old_value",
+                                "new_value"
+                            ]
+                        },
+                        "description": "Check-ins and changes, newest first."
+                    },
+                    "snapshots": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "on_date": {
+                                    "type": "string",
+                                    "format": "date"
+                                },
+                                "progress": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "verdict": {
+                                    "type": "string",
+                                    "enum": [
+                                        "just_started",
+                                        "on_track",
+                                        "behind",
+                                        "reached",
+                                        "missed",
+                                        "dropped",
+                                        "no_progress"
+                                    ],
+                                    "description": "Progress set against the share of the period gone: on track when at most 10 points behind it."
+                                }
+                            },
+                            "required": [
+                                "on_date",
+                                "progress",
+                                "verdict"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "title",
+                    "reason",
+                    "level",
+                    "branch",
+                    "person",
+                    "owner",
+                    "parent",
+                    "period_from",
+                    "period_to",
+                    "progress_from",
+                    "check_in_every",
+                    "kpi",
+                    "progress",
+                    "progress_visible",
+                    "typed",
+                    "time_gone",
+                    "verdict",
+                    "state",
+                    "result",
+                    "lesson",
+                    "closed",
+                    "last_check_in_at",
+                    "goals_below",
+                    "can",
+                    "children",
+                    "updates",
+                    "snapshots"
+                ]
+            },
+            "GoalRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "One sentence, such as \"Ten paying companies by 31 March\"."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why it matters, in a line or two."
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "workspace",
+                            "branch",
+                            "person"
+                        ],
+                        "description": "Whose goal it is: the whole company's (`workspace`), a branch's or a person's."
+                    },
+                    "branch_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "For a branch's goal."
+                    },
+                    "person_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "For a personal goal."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The person of a personal goal, or you, unless given."
+                    },
+                    "parent_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The open goal it supports."
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The first day of its period."
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The last day of its period, by which it should be reached."
+                    },
+                    "progress_from": {
+                        "type": "string",
+                        "enum": [
+                            "kpi",
+                            "goals",
+                            "hand",
+                            "tasks"
+                        ],
+                        "description": "From a KPI, the average of the goals below it, or typed by hand. `tasks` arrives with linked work from Taskaat."
+                    },
+                    "kpi_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "For progress from a KPI whose number you see."
+                    },
+                    "start_value": {
+                        "description": "A number, or a decimal as text such as \"312.500\".",
+                        "oneOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "target_value": {
+                        "description": "A number, or a decimal as text such as \"312.500\".",
+                        "oneOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "check_in_every": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month"
+                        ],
+                        "description": "How often its owner is asked to check in; weekly by default."
+                    }
+                },
+                "required": [
+                    "title",
+                    "level",
+                    "period_from",
+                    "period_to",
+                    "progress_from"
+                ]
+            },
+            "GoalUpdateRequest": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "The new sentence."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "Why it matters, in a line or two."
+                    },
+                    "owner_profile_id": {
+                        "type": "integer",
+                        "description": "The person who answers for it."
+                    },
+                    "parent_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The open goal it supports; null for none."
+                    },
+                    "check_in_every": {
+                        "type": "string",
+                        "enum": [
+                            "week",
+                            "month"
+                        ],
+                        "description": "How often its owner is asked to check in."
+                    },
+                    "period_from": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The first day of its period. The change is kept in its history."
+                    },
+                    "period_to": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The last day of its period. The change is kept in its history."
+                    },
+                    "start_value": {
+                        "description": "A number, or a decimal as text such as \"312.500\".",
+                        "oneOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "target_value": {
+                        "description": "A number, or a decimal as text such as \"312.500\".",
+                        "oneOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "string"
+                            }
+                        ]
                     }
                 }
             },
