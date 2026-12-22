@@ -297,14 +297,19 @@ final class ToolsCallHandlerTest extends TestCase
         self::assertSame(self::TENANT_ID, $claims['tenant_id']);
     }
 
-    public function testInvoke_tellsTheRouteWhichAppIsCalling(): void
+    public function testInvoke_namesNoAppWhenTheHostDoesNotKnowIt(): void
     {
         $this->roleChecker->method('hasPermissionForProfile')->willReturn(true);
         $call = ['name' => 'patch_api_things_id', 'arguments' => ['id' => 1]];
 
         ($this->handler)($call, self::BEARER);
         self::assertNotNull($this->lastRequest);
-        self::assertNull(CallingApp::of($this->lastRequest), 'a host that does not know the app says so');
+        self::assertNull(CallingApp::of($this->lastRequest));
+    }
+
+    public function testInvoke_tellsTheRouteWhichAppIsCalling(): void
+    {
+        $this->roleChecker->method('hasPermissionForProfile')->willReturn(true);
 
         $db = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
         $db->exec('CREATE TABLE mcp_connected_apps (id INTEGER PRIMARY KEY, tenant_id INT, profile_id INT, app_key TEXT, name TEXT, kind TEXT, address TEXT,
@@ -312,8 +317,9 @@ final class ToolsCallHandlerTest extends TestCase
         $apps = new ConnectedApps($db);
         $apps->admit(new McpPrincipal(self::USER_ID, self::USER_ID, self::TENANT_ID, 'user', ['tools:call'], 'jti-abc'), 'Claude', null);
         $handler = new ToolsCallHandler($this->toolDeriver, $this->router, $this->roleChecker, $this->tokenValidator, connectedApps: $apps);
-        $handler($call, self::BEARER);
+        $handler(['name' => 'patch_api_things_id', 'arguments' => ['id' => 1]], self::BEARER);
 
+        self::assertNotNull($this->lastRequest);
         $app = CallingApp::of($this->lastRequest);
         self::assertSame([1, 'Claude', 'user'], [$app?->id, $app?->name, $app?->kind]);
 
