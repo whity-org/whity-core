@@ -1295,6 +1295,28 @@ class AuthHandler
     }
 
     /**
+     * Whether a workspace's two-step rule would refuse this person a session
+     * there right now ({@see self::twoFactorPolicyRefusal()}): asked by the
+     * /api/me/workspaces routes, which act in a workspace without switching
+     * into it and must not be a way around its rule (WHIT-1365).
+     */
+    public function twoStepBlocks(int $profileId, int $tenantId): bool
+    {
+        if ($this->twoFactorPolicyResolver === null
+            || self::dbTruthy($this->profileTwoFactorEnabled($profileId))
+            || $this->usesEmailCodes($profileId, $tenantId)) {
+            return false;
+        }
+        $deadline = $this->twoFactorPolicyResolver->enforcementDeadline(
+            $tenantId,
+            $profileId,
+            $this->activeMembershipOuId($profileId, $tenantId)
+        );
+
+        return $deadline !== null && time() >= $deadline;
+    }
+
+    /**
      * WC-525 grace-period nag: the enrollment deadline to surface in a
      * successful login response (`two_factor_enrollment_required` +
      * `two_factor_enrollment_deadline`), or null when nothing should be
@@ -1363,7 +1385,7 @@ class AuthHandler
      * @param int $profileId The profile whose memberships to query.
      * @return list<array{tenant_id:int, tenant_name:string, tenant_name_language:string, tenant_names:array<string, string>|\stdClass, role:string, roles:list<string>, kind:string}>
      */
-    private function listActiveMemberships(int $profileId): array
+    public function listActiveMemberships(int $profileId): array
     {
         try {
             // m.* rather than m.kind: schemas from before migration 222 have

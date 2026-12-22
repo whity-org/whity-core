@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { IconCheck, IconPlus, IconSearch, IconSelector } from "@tabler/icons-react"
+import { IconCheck, IconPlus, IconSearch, IconSelector, IconSettings } from "@tabler/icons-react"
 
 import { Popover, PopoverContent, PopoverTrigger } from "./popover"
 import { RoleSummary, type RoleSummaryLabels } from "./role-summary"
@@ -14,7 +14,7 @@ import { cn } from "./utils"
  * TenantSwitcher): the current workspace's logo and name, opening a list of
  * every workspace the person belongs to with their role there. A search box
  * appears above more than four; "Create workspace" sits at the foot when the
- * caller passes `onCreate`. The current one is on the tint and ticked (7.3).
+ * caller passes `onCreate`, and "Manage workspaces" last with `onManage`. The current one is on the tint and ticked (7.3).
  *
  * Presentational: switching (and reloading in the new tenant's brand) is the
  * caller's job. Every visible string is a prop with an English default.
@@ -33,6 +33,8 @@ export interface TenantSwitcherWorkspace {
   /** Words before the roles on that line, such as "Owner". */
   roleBefore?: string
   logoUrl?: string | null
+  /** The workspace's @handle, without the @, on the line under its name. */
+  handle?: string | null
 }
 
 export interface TenantSwitcherLabels {
@@ -41,6 +43,7 @@ export interface TenantSwitcherLabels {
   find?: string
   noResults?: string
   create?: string
+  manage?: string
   /** The "+N more" and list labels of each row's roles. */
   roles?: RoleSummaryLabels
 }
@@ -50,6 +53,8 @@ export interface TenantSwitcherProps {
   currentId?: string
   onChange: (id: string) => void
   onCreate?: () => void
+  /** Opens the page of all the person's workspaces; without it the item is absent. */
+  onManage?: () => void
   /** The 56px rail: the logo alone, with the name as its label. */
   collapsed?: boolean
   disabled?: boolean
@@ -59,11 +64,15 @@ export interface TenantSwitcherProps {
 
 const SEARCH_FROM = 5
 
+const FOOT_ITEM =
+  "flex w-full items-center gap-2 rounded-md px-2 py-2 text-start text-sm text-foreground outline-none hover:bg-muted focus-visible:bg-muted"
+
 function TenantSwitcher({
   workspaces,
   currentId,
   onChange,
   onCreate,
+  onManage,
   collapsed = false,
   disabled = false,
   labels = {},
@@ -145,6 +154,11 @@ function TenantSwitcher({
                     <span className={cn("block truncate text-sm", selected ? "text-primary-tint-foreground" : "text-foreground")}>
                       {workspace.name}
                     </span>
+                    {workspace.handle && (
+                      <bdi dir="ltr" className="block truncate text-xs text-muted-foreground rtl:text-end">
+                        @{workspace.handle}
+                      </bdi>
+                    )}
                     {workspace.roles && workspace.roles.length > 0 ? (
                       <RoleSummary
                         roles={workspace.roles}
@@ -169,16 +183,20 @@ function TenantSwitcher({
         {shown.length === 0 && (
           <p className="px-2 py-2 text-sm text-muted-foreground">{labels.noResults ?? "No workspace matches"}</p>
         )}
-        {onCreate && (
+        {(onCreate || onManage) && (
           <div className="-mx-1 mt-1 border-t border-divider px-1 pt-1">
-            <button
-              type="button"
-              onClick={() => { setOpen(false); onCreate() }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-start text-sm text-foreground outline-none hover:bg-muted focus-visible:bg-muted"
-            >
-              <IconPlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              {labels.create ?? "Create workspace"}
-            </button>
+            {onCreate && (
+              <button type="button" onClick={() => { setOpen(false); onCreate() }} className={FOOT_ITEM}>
+                <IconPlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                {labels.create ?? "Create workspace"}
+              </button>
+            )}
+            {onManage && (
+              <button type="button" onClick={() => { setOpen(false); onManage() }} className={FOOT_ITEM}>
+                <IconSettings aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                {labels.manage ?? "Manage workspaces"}
+              </button>
+            )}
           </div>
         )}
       </PopoverContent>
