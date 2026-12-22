@@ -410,6 +410,16 @@ final class PrivateGroupsRealEngineTest extends TestCase
 
         self::assertSame([$id], array_column($this->data($ask('', self::LINA))['groups'], 'id'));
         self::assertSame(['Hello all'], array_column($this->data($ask("{$id}/messages", self::LINA)), 'body'));
+        // Older ones, asked for in the address as a server passes it on and in the path.
+        $last = $this->groups->post(self::LEARNCO, self::CARLA, $id, 'Page 12')['id'];
+        $older = fn (string $path): array => array_column($this->data($door->answer(new Request('GET', $path), ['profile_id' => self::LINA, 'type' => 'access'], "{$id}/messages")), 'body');
+        self::assertSame(['Hello all'], $older("/api/v1/customer-area/learnco/private-chats/{$id}/messages?before={$last}"));
+        $_GET = ['before' => (string) $last];
+        try {
+            self::assertSame(['Hello all'], $older("/api/v1/customer-area/learnco/private-chats/{$id}/messages"));
+        } finally {
+            $_GET = [];
+        }
         self::assertSame(404, $ask("{$id}/messages", self::OMAR)->getStatusCode(), 'not in the group');
         foreach (['secret', 'nothing', '../private-chats/settings', 'settings'] as $not) {
             self::assertSame(404, $ask($not, self::ADAM)->getStatusCode(), $not);
