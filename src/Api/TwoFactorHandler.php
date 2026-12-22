@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 use Whity\Auth\TotpService;
 use Whity\Auth\BackupCodesService;
@@ -481,7 +482,7 @@ class TwoFactorHandler
                 $this->proofThrottle?->recordFailure($profileId, $ip);
                 $this->audit('auth.2fa.verify_failure', $profileId);
 
-                return Response::error('Invalid authentication code', 401);
+                return CredentialRefusal::error('Invalid authentication code');
             }
             $this->proofThrottle?->clearUser($profileId);
 
