@@ -372,11 +372,12 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
     /** Turned back on at the payment provider while it was closing: nobody is charged for a workspace that is gone. */
     public function testARenewalTurnedOnAgainHoldsItWhenItsDaysAreOver(): void
     {
+        /** @var ?AccessSnapshot $access null when it is down */
         $access = new AccessSnapshot('tenant-1', true, 'team', 'active', cancelAtPeriodEnd: true, subscriptionRef: 'sub_1');
         $portal = $this->createStub(BillingPortal::class);
         $portal->method('isConfigured')->willReturn(true);
         $portal->method('accessFor')->willReturnCallback(static function () use (&$access): AccessSnapshot {
-            return $access instanceof AccessSnapshot ? $access : throw BillingPortalException::unreachable('down');
+            return $access ?? throw BillingPortalException::unreachable('down');
         });
         $this->portals->offer('Payments', $portal);
         self::assertSame(200, $this->start()->getStatusCode());
