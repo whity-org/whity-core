@@ -250,12 +250,16 @@ final class WorkspaceDeletion
             return false;
         }
         try {
+            if ($this->renewal->canStop()) {
+                // Whether or not the plan itself renews: its add-ons may.
+                $this->renewal->stop($tenantId);
+
+                return true;
+            }
             if (!$this->renewal->renews($tenantId)) {
                 return false;
             }
-            $this->renewal->stop($tenantId);
-
-            return true;
+            throw new \RuntimeException('It renews, and the payment plugin can not stop that.');
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[workspace-deletion] stopping the renewal of workspace ' . $tenantId, $e);
             throw new DeletionRefused(DeletionRefused::BILLING);
@@ -265,7 +269,12 @@ final class WorkspaceDeletion
     private function resumeRenewal(int $tenantId): string
     {
         try {
-            return $this->renewal?->resume($tenantId) === true ? self::RENEWAL_ON : self::RENEWAL_OFF;
+            if ($this->renewal?->resume($tenantId) !== true) {
+                return self::RENEWAL_OFF;
+            }
+
+            // A workspace without a plan, or whose owner had cancelled it, isn't told that it renews.
+            return $this->renewal->renews($tenantId) ? self::RENEWAL_ON : self::RENEWAL_UNTOUCHED;
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[workspace-deletion] renewing workspace ' . $tenantId . ' again', $e);
 

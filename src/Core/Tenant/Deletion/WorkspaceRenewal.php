@@ -47,7 +47,8 @@ final class WorkspaceRenewal
 
     private function control(): ?RenewalControl
     {
-        $portal = $this->portal->pluginPortal();
+        // Installed and not set up: nothing is charged through it, so there is nothing to stop.
+        $portal = $this->portal->isConfigured() ? $this->portal->pluginPortal() : null;
 
         return $portal instanceof RenewalControl ? $portal : null;
     }

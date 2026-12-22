@@ -21,17 +21,19 @@ namespace Whity\Sdk\Billing;
 interface RenewalControl
 {
     /**
-     * Stop renewing at the end of the paid period. Called again for one that
-     * has stopped already, it does nothing. No subscription: nothing to do.
+     * Stop everything this subject pays for from renewing at the end of its
+     * paid period, add-ons included. All or nothing. Called again, or for a
+     * subject without a subscription, it does nothing.
      *
-     * @throws BillingPortalException when it could not be stopped
+     * @throws BillingPortalException when something could still renew
      */
     public function stopRenewal(string $subjectRef): void;
 
     /**
-     * Renew again as before.
+     * Renew again what {@see self::stopRenewal()} stopped, and nothing the
+     * customer had cancelled themselves.
      *
-     * @return bool false when it can't, because the paid period has ended; the customer subscribes again
+     * @return bool false when something it stopped has ended since; the customer subscribes again
      * @throws BillingPortalException when the billing service doesn't answer
      */
     public function resumeRenewal(string $subjectRef): bool;

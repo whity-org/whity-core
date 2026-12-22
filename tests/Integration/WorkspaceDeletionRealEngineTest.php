@@ -306,6 +306,36 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame([], $this->events);
     }
 
+    public function testAPaymentPluginThatIsNotSetUpChangesNothing(): void
+    {
+        $portal = $this->createStubForIntersectionOfInterfaces([BillingPortal::class, RenewalControl::class]);
+        self::assertInstanceOf(BillingPortal::class, $portal);
+        $portal->method('isConfigured')->willReturn(false);
+        $portal->method('stopRenewal')->willThrowException(BillingPortalException::notConfigured('no provider'));
+        $this->portals->offer('Payments', $portal);
+        self::assertSame(200, $this->start()->getStatusCode());
+        self::assertSame(['renewal' => 'untouched'], json_decode($this->keep($this->sara)->getBody(), true)['data']);
+    }
+
+    /** Its add-ons are stopped and started; the owner had cancelled the plan and isn't told that it renews. */
+    public function testAPlanItsOwnerHadCancelledStaysCancelled(): void
+    {
+        $asked = [];
+        $portal = $this->portal(false);
+        $portal->method('stopRenewal')->willReturnCallback(static function () use (&$asked): void {
+            $asked[] = 'stop';
+        });
+        $portal->method('resumeRenewal')->willReturnCallback(static function () use (&$asked): bool {
+            $asked[] = 'resume';
+
+            return true;
+        });
+        $this->portals->offer('Payments', $portal);
+        $this->start();
+        self::assertSame(['renewal' => 'untouched'], json_decode($this->keep($this->sara)->getBody(), true)['data']);
+        self::assertSame(['stop', 'resume'], $asked);
+    }
+
     public function testAPaymentPluginThatCanNotStopARenewalMeansTheOwnerEndsItFirst(): void
     {
         $portal = $this->createStub(BillingPortal::class);
