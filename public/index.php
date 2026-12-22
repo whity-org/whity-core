@@ -4820,6 +4820,8 @@ $documentQrHandler = new \Whity\Api\DocumentQrApiHandler(
 );
 // Built here rather than with the branding API below: the verification page
 // wears the issuer's brand (WHIT-1044). Its inputs are all built above.
+// WHIT-1722: the skins plugins ship. Public files too, so it knows them all.
+$skinLibrary = new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId));
 $brandingService = new \Whity\Core\Branding\BrandingService(
     $settingsService,
     $storageDriver,
@@ -4829,6 +4831,7 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
     // SDK 1.125: and the themes plugins ship.
     static fn (): array => $pluginLoader->getPluginThemes(),
+    $skinLibrary,
 );
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
     $documentQrService,
@@ -5966,7 +5969,7 @@ $notificationDispatcher = new \Whity\Core\Notification\NotificationDispatcher(
     $brandedEmailSender->gate()
 );
 $notificationDispatcher->subscribe($hookManager);
-\Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, $logger, static fn (): array => $pluginLoader->getPluginThemes());
+\Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, $logger, static fn (): array => $pluginLoader->getPluginThemes(), $skinLibrary);
 // SDK 1.152 (#1686): a plugin's $ctx->errors() reaches the tracker, scrubbed.
 // Entry points without one (the worker, the CLI) write reports to the log.
 \Whity\register_service(\Whity\Core\Observability\ErrorTracker::class, $errorTracker);
@@ -8175,7 +8178,9 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
     $entitlementService,
     // WHIT-1597: names per language, the icon and the handle for the phone and desktop apps.
     new \Whity\Core\Branding\AppBrandingFields($db->getPdo(), $brandingService),
+    $skinLibrary,
 );
+$router->register('GET',    '/api/skins/{skin}/{file}', [$brandingHandler, 'serveSkinAsset'], null, null, null, ['mcp' => ['expose' => false]]);
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
 // WHIT-1605: in-app messages for the phone and desktop apps. Reading and
 // counting are public (EnforceTenantIsolation), for the workspace a handle,

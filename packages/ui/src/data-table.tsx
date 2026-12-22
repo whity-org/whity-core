@@ -1119,6 +1119,7 @@ export function DataTable<TData>({
           <Table
             aria-label={ariaLabel}
             data-phone-layout={stack ? "stack" : undefined}
+            data-stack={stack ? "" : undefined}
             className={stack ? "max-sm:block max-sm:!w-full max-sm:[&_tbody]:block" : undefined}
             style={enableColumnResizing ? { width: table.getCenterTotalSize() } : undefined}
           >

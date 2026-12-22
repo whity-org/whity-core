@@ -32,6 +32,9 @@ final class RouteCatalogueCompletenessTest extends TestCase
      * @var list<string>
      */
     private const KNOWN_UNDOCUMENTED = [
+        // WHIT-1722: a skin's own files, fetched by the browser from addresses
+        // the branding answer gives; bytes, not an API a client calls.
+        'GET /api/skins/{skin}/{file}',
         // WHIT-1635: Whity ID's account-event push (RFC 8935). A protocol
         // endpoint for one machine caller, documented in docs/wiki like /mcp;
         // its body is a signed token, not JSON.

@@ -1401,5 +1401,19 @@ An installation that runs Whity under another product's name (BM.6, BM.10) must 
 | PI.2 | What stays Whity | Strings about Whity itself keep the name: "Built on Whity" and its removal (BM.5), Whity ID, Whity Pay and the other Whity services, Whity's own review and signature of plugins, the Whity theme and Whity Blue, and the store and support pages. Server-written sentences (audit, emails, PDFs) follow in their own stage |
 | PI.3 | Setting it | Only the people who run the installation set the name, as the instance's `site_name`. Workspaces, plugins and themes never change it |
 
+## Skins (decided 22 December 2026)
+
+The owner's direction: "accelerate this general use case of plugin devs using whity for everything and applying a skin for their brand", and "the skin system must be smart and versatile to not limit branding". Specified in section 50 (`50-skins.md`, WHIT-1722). The owner answered section 50 §14 on 22 December 2026 with **"Accept all"**, so every recommendation stands.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| SK.1 | Direction | Skins replace "tokens-only themes" as the direction. A theme stays as it is and lives inside a skin; TH.1–TH.25 stay in force for it. A skin is data: no CSS and no scripts (Q1) |
+| SK.2 | Own fonts | Allowed, self-hosted woff2 only, with a declared licence. The publisher is responsible for it (Q2) |
+| SK.3 | Own components | A product's build may fill places core names. From a build only, never from the store at run time (Q3) |
+| SK.4 | Shell and menu | The installation's skin decides them. A workspace may change name, logo, colour and words, and may choose another skin for its look, but not the shell or the menu (Q4) |
+| SK.5 | Core or paid | Core and free. Removing "Built on Whity" stays with the plan (BM.5) (Q5) |
+| SK.6 | Weights | A skin's own heading font may use its own weights, in headings only. Whity's own faces keep 400, 500 and 600 (3.6) (Q6) |
+| SK.7 | Order of work | Skins in the web app and the published SDK first, together: the foundation, then every page before sign-in and the error pages in the same release, and the developer tools (Q7) |
+
 ## Carried forward, to be re-confirmed in their own stage
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.

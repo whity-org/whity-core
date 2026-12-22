@@ -242,6 +242,9 @@ class EnforceTenantIsolation
         // includes the tenant id and filename, so an exact-match list is not
         // practical — a prefix check is used instead.
         '/api/v1/branding/asset/',
+        // WHIT-1722: a skin's own fonts and artwork, which the sign-in page
+        // shows before anyone signs in. Only files the skin names are served.
+        '/api/v1/skins/',
         // WC-ae16: federated sign-in. /start and /callback carry a {provider}
         // segment, so a prefix match is used. Both are unauthenticated by design
         // (a pre-login user has no session/tenant); the OIDC state/nonce/PKCE flow

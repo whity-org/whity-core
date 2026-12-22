@@ -143,6 +143,17 @@ final class HostPluginScope implements PluginScope
         return $service;
     }
 
+    public function skin(): \Whity\Sdk\Skin\WorkspaceSkin
+    {
+        $this->allow(Service::SKIN);
+        $service = $this->stores[\Whity\Sdk\Skin\WorkspaceSkin::class] ??= $this->factory(\Whity\Sdk\Skin\WorkspaceSkin::class);
+        if (!$service instanceof \Whity\Sdk\Skin\WorkspaceSkin) {
+            throw ServiceUnavailable::named(\Whity\Sdk\Skin\WorkspaceSkin::class);
+        }
+
+        return $service;
+    }
+
     /** Core's inventory for this plugin; its stock is bound to this plugin (SDK 1.127, WHIT-1232). */
     public function inventory(): InventoryScope
     {
