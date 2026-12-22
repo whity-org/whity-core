@@ -37,4 +37,7 @@ Skin::make('sample.aldermoor', 'Aldermoor Advocates', 'ألدرمور للمحا
     ->word('admin:contacts.title', 'Clients', 'الموكلون')
     ->word('admin:contacts.new', 'New client', 'موكل جديد')
     ->word('admin:contacts.empty.title', 'No clients yet', 'لا يوجد موكلون بعد')
+    ->word('admin:contacts.kind.customer', 'Client', 'موكل')
+    ->word('admin:contacts.tab.customers', 'Clients', 'الموكلون')
+    ->word('admin:contacts.description', 'Everyone we act for', 'كل من نمثلهم')
     ->save(__DIR__);

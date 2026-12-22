@@ -58,6 +58,9 @@ export default defineSkin({
       'admin:contacts.title': { en: 'Patients', ar: 'المرضى' },
       'admin:contacts.new': { en: 'New patient', ar: 'مريض جديد' },
       'admin:contacts.empty.title': { en: 'No patients yet', ar: 'لا يوجد مرضى بعد' },
+      'admin:contacts.kind.customer': { en: 'Patient', ar: 'مريض' },
+      'admin:contacts.tab.customers': { en: 'Patients', ar: 'المرضى' },
+      'admin:contacts.description': { en: 'Everyone in our care', ar: 'كل من نرعاهم' },
     },
   },
 });

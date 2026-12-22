@@ -117,6 +117,18 @@
       "admin:contacts.empty.title": {
         "en": "No clients yet",
         "ar": "لا يوجد موكلون بعد"
+      },
+      "admin:contacts.kind.customer": {
+        "en": "Client",
+        "ar": "موكل"
+      },
+      "admin:contacts.tab.customers": {
+        "en": "Clients",
+        "ar": "الموكلون"
+      },
+      "admin:contacts.description": {
+        "en": "Everyone we act for",
+        "ar": "كل من نمثلهم"
       }
     }
   }

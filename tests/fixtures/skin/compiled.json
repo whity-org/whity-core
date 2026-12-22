@@ -116,6 +116,18 @@
           "admin:contacts.empty.title": {
             "en": "No patients yet",
             "ar": "لا يوجد مرضى بعد"
+          },
+          "admin:contacts.kind.customer": {
+            "en": "Patient",
+            "ar": "مريض"
+          },
+          "admin:contacts.tab.customers": {
+            "en": "Patients",
+            "ar": "المرضى"
+          },
+          "admin:contacts.description": {
+            "en": "Everyone in our care",
+            "ar": "كل من نرعاهم"
           }
         }
       }
@@ -341,6 +353,18 @@
           "admin:contacts.empty.title": {
             "en": "No clients yet",
             "ar": "لا يوجد موكلون بعد"
+          },
+          "admin:contacts.kind.customer": {
+            "en": "Client",
+            "ar": "موكل"
+          },
+          "admin:contacts.tab.customers": {
+            "en": "Clients",
+            "ar": "الموكلون"
+          },
+          "admin:contacts.description": {
+            "en": "Everyone we act for",
+            "ar": "كل من نمثلهم"
           }
         }
       }
@@ -574,6 +598,18 @@
           "admin:contacts.empty.title": {
             "en": "No players yet",
             "ar": "لا يوجد لاعبون بعد"
+          },
+          "admin:contacts.kind.customer": {
+            "en": "Player",
+            "ar": "لاعب"
+          },
+          "admin:contacts.tab.customers": {
+            "en": "Players",
+            "ar": "اللاعبون"
+          },
+          "admin:contacts.description": {
+            "en": "The whole squad",
+            "ar": "الفريق كله"
           }
         }
       }

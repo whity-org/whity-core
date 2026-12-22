@@ -58,6 +58,9 @@ export default defineSkin({
       'admin:contacts.title': { en: 'Players', ar: 'اللاعبون' },
       'admin:contacts.new': { en: 'Sign a player', ar: 'لاعب جديد' },
       'admin:contacts.empty.title': { en: 'No players yet', ar: 'لا يوجد لاعبون بعد' },
+      'admin:contacts.kind.customer': { en: 'Player', ar: 'لاعب' },
+      'admin:contacts.tab.customers': { en: 'Players', ar: 'اللاعبون' },
+      'admin:contacts.description': { en: 'The whole squad', ar: 'الفريق كله' },
     },
   },
 });
