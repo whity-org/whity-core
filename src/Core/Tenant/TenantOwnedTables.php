@@ -193,6 +193,10 @@ final class TenantOwnedTables
         // Core's copy of plugins' lists for private chats (WHIT-1741).
         'chat_lists' => '469_create_chat_lists.php',
         'chat_list_people' => '469_create_chat_lists.php',
+        // Groups made from those lists, and the workspace's limits (WHIT-1742).
+        'private_chats' => '470_create_private_chats.php',
+        'private_chat_people' => '470_create_private_chats.php',
+        'private_chat_settings' => '470_create_private_chats.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).

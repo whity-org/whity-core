@@ -87,7 +87,11 @@ door. On every proxied request it:
    any inbound `X-Whity-Client-Ip`, then sets `X-Whity-Client-Ip` from the
    derived value.
 
-The backend (`\Whity\Core\RateLimit\ClientIp`) reads only that internal header.
+The backend (`\Whity\Core\RateLimit\ClientIp`) reads only that internal header,
+and since 0.2.33 only from a caller it trusts: set `WHITY_TRUSTED_PROXIES` on the
+backend to the web app's service name (`web`; the production compose file does),
+or `WHITY_CLIENT_IP_SECRET` on both. Without either, every visitor is recorded
+under the web app's own address. `php bin/whity-cli doctor` reports it.
 This holds **only if the backend is reachable exclusively through the proxy** —
 an attacker with direct network access to the FrankenPHP port could set the
 header themselves. Enforce that isolation at the network layer (do not publish
