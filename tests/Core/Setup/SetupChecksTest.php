@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Whity\Cli\Commands\DoctorCommand;
 use Whity\Core\RateLimit\ClientIp;
+use Whity\Core\Setup\ErrorCollectionCheck;
 use Whity\Core\Setup\SetupChecks;
 use Whity\Core\Setup\VisitorAddressCheck;
 
@@ -21,6 +22,8 @@ final class SetupChecksTest extends TestCase
         $this->pdo = new PDO('sqlite::memory:');
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->exec('CREATE TABLE audit_log (id INTEGER PRIMARY KEY, action TEXT, actor_user_id INTEGER, ip_address TEXT, created_at TEXT)');
+        $this->pdo->exec('CREATE TABLE app_settings (setting_key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)');
+        $this->pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('error_tracking.enabled', 'true')");
     }
 
     private function signIn(int $person, ?string $ip, string $when = '-1 hour'): void
@@ -46,6 +49,17 @@ final class SetupChecksTest extends TestCase
         self::assertSame(VisitorAddressCheck::NOT_TRUSTED, $check->key);
         self::assertSame(['people' => 3, 'address' => '172.18.0.4'], $check->values);
         self::assertStringContainsString('WHITY_TRUSTED_PROXIES', $check->fix);
+    }
+
+    public function testErrorsThatAreRecordedNowhereAreReported(): void
+    {
+        $this->pdo->exec('DELETE FROM app_settings');
+        self::assertSame(ErrorCollectionCheck::KEY, $this->check()?->key);
+        self::assertNull($this->check(['ERROR_TRACKER_DSN' => 'https://key@errors.example.com/1']));
+
+        // An outside service was chosen and never given an address.
+        $this->pdo->exec("INSERT INTO app_settings (setting_key, value) VALUES ('error_tracking.enabled', 'true'), ('error_tracking.provider', 'sentry')");
+        self::assertSame(ErrorCollectionCheck::KEY, $this->check()?->key);
     }
 
     public function testATrustedProxyThatSendsNothingNamesTheOtherSetting(): void

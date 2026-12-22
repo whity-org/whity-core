@@ -122,6 +122,18 @@ final class SeederRealEngineTest extends TestCase
         self::assertSame('System', $tenant['name'], 'tenant_id 0 must be the System tenant.');
     }
 
+    /** WHIT-1761: collecting errors is on where it is new, and an older installation keeps what it has. */
+    public function testOnlyANewInstallationStartsCollectingErrors(): void
+    {
+        $settings = new \Whity\Core\Settings\GlobalSettingsRepository($this->db->getPdo());
+        Seeder::seed($this->db);
+        self::assertSame('true', $settings->get('error_tracking.enabled'));
+
+        $settings->delete('error_tracking.enabled');
+        Seeder::seed($this->db);
+        self::assertNull($settings->get('error_tracking.enabled'));
+    }
+
     public function testReSeedingDoesNotDuplicateTheSuperuser(): void
     {
         Seeder::seed($this->db);

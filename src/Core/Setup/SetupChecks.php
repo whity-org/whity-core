@@ -20,8 +20,9 @@ final class SetupChecks
     /** @return list<SetupCheck> Empty when there is nothing to change. */
     public function run(): array
     {
-        $visitorAddress = (new VisitorAddressCheck($this->pdo, $this->env))->run();
-
-        return $visitorAddress === null ? [] : [$visitorAddress];
+        return array_values(array_filter([
+            (new VisitorAddressCheck($this->pdo, $this->env))->run(),
+            (new ErrorCollectionCheck($this->pdo, $this->env))->run(),
+        ], static fn (?SetupCheck $check): bool => $check !== null));
     }
 }

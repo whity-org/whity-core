@@ -321,6 +321,7 @@ final class CoreTables
         'form_fields' => '127_create_forms.php',
         'form_submissions' => '127_create_forms.php',
         'form_uploads' => '133_create_form_uploads.php',
+        'form_draft_reminders' => '476_create_form_draft_reminders.php',
         'form_drafts' => '210_create_form_drafts.php',
         'form_guided_runs' => '463_create_form_guided_test.php',
         'plugin_document_links' => '214_create_plugin_document_links.php',
@@ -414,6 +415,8 @@ final class CoreTables
         // Core's copy of plugins' lists for private chats (WHIT-1741).
         'chat_lists' => '469_create_chat_lists.php',
         'chat_list_people' => '469_create_chat_lists.php',
+        // Which error each reference a person was shown belongs to (WHIT-1761).
+        'error_references' => '477_create_error_references.php',
         // Groups made from those lists, and the workspace's limits (WHIT-1742).
         'private_chats' => '470_create_private_chats.php',
         'private_chat_people' => '470_create_private_chats.php',

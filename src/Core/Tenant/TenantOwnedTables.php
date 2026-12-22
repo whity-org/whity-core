@@ -206,6 +206,8 @@ final class TenantOwnedTables
         'app_messages' => '443_create_app_messages.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
         'device_events' => '442_create_device_events.php',
+        // Which error each reference a person was shown belongs to (WHIT-1761); null outside any workspace.
+        'error_references' => '477_create_error_references.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.
         'chat_person_state' => '281_create_chat_person_state.php',
         // Reactions on chat messages (UC.9).
@@ -700,6 +702,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
+        // `form_draft_reminders` (migration 476) — who was reminded about a form they did
+        // not finish. The scheduled run and the email's stop link are marked; the rest bind the tenant.
+        'form_draft_reminders' => '476_create_form_draft_reminders.php',
         // `form_guided_runs` (migration 463) — who was given which version of a form
         // while it tests the guided way. Every statement binds the tenant.
         'form_guided_runs' => '463_create_form_guided_test.php',

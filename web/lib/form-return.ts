@@ -10,10 +10,23 @@ export function readFormSlug(value: string | null): string | null {
   return value !== null && /^(?:[0-9a-f]{64}|(?=.{3,40}$)[a-z0-9]+(?:-[a-z0-9]+)*)$/i.test(value) ? value.toLowerCase() : null;
 }
 
-/** The id in `/forms/<id>`, or null for any other path. */
+/** The id in `/forms/<id>`, also while changing or copying a submission, or null for any other path. */
 export function formIdFromPath(path: string | null): number | null {
-  const id = /^\/forms\/([1-9][0-9]{0,9})$/.exec(path ?? '')?.[1];
+  const id = /^\/forms\/([1-9][0-9]{0,9})(?:\?(?:edit|from)=[1-9][0-9]{0,17})?$/.exec(path ?? '')?.[1];
   return id === undefined ? null : Number(id);
+}
+
+/**
+ * WHIT-1762: where to sign in for a form's own page, opened signed out from an email.
+ * It comes back to the same page. `?form=` names the form's public link, so the
+ * sign-in offers a code there. Null for any other page.
+ */
+export function signInForFormPage(pathname: string, search: string): string | null {
+  const query = new URLSearchParams(search);
+  const kept = ['edit', 'from'].flatMap((key) => (query.get(key) === null ? [] : [`${key}=${query.get(key)}`]))[0];
+  const next = kept === undefined ? pathname : `${pathname}?${kept}`;
+
+  return formIdFromPath(next) === null ? null : withReturn('/login', { form: readFormSlug(query.get('form')), next });
 }
 
 /** Where a person follows what they sent. */
