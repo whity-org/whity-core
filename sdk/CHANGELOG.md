@@ -18,6 +18,12 @@ WHICH APP IS CALLING (WHIT-1729): `Mcp\CallingApp` tells a plugin which connecte
 
 Purely additive: a new class and one new optional constructor argument, last; nothing is deprecated.
 
+## 1.238
+
+SKINS (WHIT-1722): one folder, `skin.json` and its files, that brands the web app. `Skin\Skin` builds it in PHP and `defineSkin` (`@whity/plugin-sdk/skin`) in TypeScript, and both write the same file; `resources/skin.schema.json` is its schema. `Skin\SkinValidator::folder($dir)` lists what is wrong, where, and how to fix it. A plugin ships skins with `Contribute\PluginSkinsInterface::getSkins()`, or lists the folder under `skins` in `plugin.json`. `product.json` or an administrator chooses one for the installation, and a workspace may choose another for its own look. `PluginScope::skin()` (`Skin\WorkspaceSkin`; `Context\Service::SKIN`) gives server code the live colours, a readable label for any colour, and the skin's words. In the browser, `useWhityHost().skin` (or `useWhitySkin()`) gives screens the same, with the chart colours, real font families and the brand's name, and a web extension may fill two named places, `sign-in.aside` and `home.hero`, while its own skin is in use. A skin's `theme` is a theme v1 body, unchanged.
+
+Purely additive: new classes, one optional contribution interface, one new host service, one new key on the host object and one new optional key on a web extension. Themes and `getThemes()` work as before.
+
 ## 1.233
 
 WHITY ID ACCOUNTS (WHIT-1635): two hook events, `Events::IDENTITY_ACCOUNT_CLOSED` (`identity.account_closed`) when a person closes their Whity ID and `Events::IDENTITY_ACCOUNT_DELETED` (`identity.account_deleted`) when it is deleted 30 days later, both with `profile_id` and `tenant_ids` (the workspaces they are a member of) and fired with no workspace. On deletion the profile is already "Deleted person" with no email or phone and its memberships stay; a plugin stops what would still reach or charge that person, such as their own subscriptions renewing. `workspace.owner_added` now also fires when the only owner's Whity ID is deleted and the longest-serving admin becomes the owner (`added_by` and `offer_id` null), and `workspace.owner_removed` has a fourth `via`, `account_deleted` (`removed_by` null).

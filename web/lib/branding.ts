@@ -8,6 +8,8 @@ import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct
 import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize, type LogoWideSize } from '@/lib/logo-size';
 import { parseProductName } from '@/lib/product-name';
+import { parseSkin, parseTokens, skinStyleCss, type ThemeTokens } from '@/lib/skin';
+import type { SkinPayload } from '@whity/plugin-sdk/skin';
 
 export type Branding = {
   siteName: string;
@@ -34,6 +36,10 @@ export type Branding = {
   logoWideSize?: LogoWideSize;
   /** PI.1: the installation's product name, what `{product}` reads. Absent means Whity. */
   productName?: string;
+  /** WHIT-1722: the skin in use, or null for Whity's own look. */
+  skin?: SkinPayload | null;
+  /** WHIT-1722: the theme's values as data, for a plugin screen's `host.skin`. */
+  tokens?: ThemeTokens;
 };
 
 
@@ -125,11 +131,13 @@ export const getBranding = cache(async (): Promise<Branding> => {
     logoSquareDarkUrl: typeof d.logoSquareDarkUrl === 'string' ? d.logoSquareDarkUrl : null,
     logoWideSize: parseLogoWideSize(d.logoWideSize),
     productName: parseProductName(d.productName),
+    skin: parseSkin(d.skin),
+    tokens: parseTokens(d.theme),
   };
 });
 
 /** The main colour's CSS for this request's workspace (see brandThemeCss). */
 export const getBrandThemeCss = cache(async (): Promise<string> => {
   const d = await fetchBranding();
-  return d ? brandThemeCss(d.theme, d.themeHigh) : '';
+  return d ? skinStyleCss(parseSkin(d.skin)) + brandThemeCss(d.theme, d.themeHigh) : '';
 });

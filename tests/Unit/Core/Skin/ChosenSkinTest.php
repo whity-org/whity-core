@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Core\Skin;
+
+use PHPUnit\Framework\TestCase;
+use Tests\Support\SchemaFromMigrations;
+use Whity\Api\BrandingApiHandler;
+use Whity\Core\Branding\BrandingService;
+use Whity\Core\Branding\HostResolver;
+use Whity\Core\Branding\TenantHostRepository;
+use Whity\Core\Request;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\ProductFile;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Skin\HostWorkspaceSkin;
+use Whity\Core\Skin\SkinLibrary;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Skin\Skin;
+
+/**
+ * WHIT-1722 (SK.1-SK.7): who gets which skin. Workspace 1 chooses for itself,
+ * workspace 2 never does, and 0 is the installation.
+ */
+final class ChosenSkinTest extends TestCase
+{
+    private const ROOT = __DIR__ . '/../../../../';
+    private const FERNLIGHT = self::ROOT . 'examples/skins/fernlight';
+    private const ALDERMOOR = self::ROOT . 'examples/skins/aldermoor';
+
+    private \PDO $pdo;
+    private SettingsService $settings;
+    private string $temp;
+
+    protected function setUp(): void
+    {
+        TenantContext::reset();
+        ProductFile::forget();
+        $this->pdo = SchemaFromMigrations::make(true);
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'One', 'one'), (2, 'Two', 'two')");
+        $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $this->temp = sys_get_temp_dir() . '/skins-' . bin2hex(random_bytes(5));
+        mkdir($this->temp . '/assets', 0777, true);
+        ini_set('error_log', $this->temp . '/log');
+    }
+
+    protected function tearDown(): void
+    {
+        TenantContext::reset();
+        ProductFile::forget();
+        unset($_ENV[ProductFile::ENV]);
+        ini_restore('error_log');
+        foreach (['/skin.json', '/product.json', '/log'] as $file) {
+            @unlink($this->temp . $file);
+        }
+        @rmdir($this->temp . '/assets');
+        @rmdir($this->temp);
+    }
+
+    /** @param (\Closure(?int): list<string>)|null $folders */
+    private function branding(?\Closure $folders = null): BrandingService
+    {
+        return new BrandingService($this->settings, skins: new SkinLibrary($folders ?? static fn (?int $workspace): array => [self::FERNLIGHT, self::ALDERMOOR]));
+    }
+
+    /**
+     * What a page gets, read afresh each time.
+     *
+     * @return array<string, mixed>
+     * @phpstan-impure
+     */
+    private static function shown(BrandingService $branding, int $workspace): array
+    {
+        return $branding->effective($workspace)->toArray();
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @phpstan-impure
+     */
+    private static function publicPage(BrandingService $branding, int $workspace): array
+    {
+        return $branding->forPublicPage($workspace, 'Two');
+    }
+
+    public function test_installed_skins_change_nothing_until_one_is_chosen(): void
+    {
+        $this->settings->setTenant(2, 'branding_main_color', '#b74c05');
+        $this->settings->setTenant(2, 'branding_theme', 'whity.harbour');
+        $before = new BrandingService($this->settings);
+        foreach ([0, 1, 2] as $workspace) {
+            self::assertSame($before->effective($workspace)->toArray(), $this->branding()->effective($workspace)->toArray());
+            self::assertSame($before->forPublicPage($workspace, 'Name'), $this->branding()->forPublicPage($workspace, 'Name'));
+        }
+    }
+
+    public function test_the_installations_skin_reaches_every_workspace(): void
+    {
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+
+        foreach ([0, 1, 2] as $workspace) {
+            $shown = $this->branding()->effective($workspace);
+            self::assertSame('sample.fernlight', $shown->skin['id'] ?? null);
+            self::assertSame('sample.fernlight', $shown->theme['id'] ?? null);
+        }
+        self::assertSame('Whity', $this->branding()->effective(0)->productName, 'PI.3: only site_name names the product');
+    }
+
+    public function test_a_products_file_chooses_the_installations_skin(): void
+    {
+        file_put_contents($this->temp . '/product.json', json_encode(['name' => 'Learnco', 'skin' => 'sample.fernlight']));
+        $_ENV[ProductFile::ENV] = $this->temp . '/product.json';
+        ProductFile::forget();
+
+        $shown = $this->branding()->effective(1);
+        self::assertSame('sample.fernlight', $shown->skin['id'] ?? null);
+        self::assertSame('Learnco', $shown->siteName);
+        self::assertSame([], $this->settings->storedGlobals(), 'nothing is written');
+
+        $this->settings->setGlobal('branding_skin', '');
+        self::assertNull($this->branding()->effective(1)->skin, 'an administrator can turn it off');
+    }
+
+    public function test_one_workspaces_choice_stays_its_own(): void
+    {
+        $plain = (new BrandingService($this->settings))->effective(2)->toArray();
+        $public = (new BrandingService($this->settings))->forPublicPage(2, 'Two');
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $branding = $this->branding();
+
+        self::assertSame('sample.aldermoor', $branding->effective(1)->skin['id'] ?? null);
+        self::assertSame($plain, self::shown($branding, 2));
+        self::assertSame($public, self::publicPage($branding, 2));
+
+        // Signed in to 1 and looking at a public page of 2: still 2's look, and the other way round.
+        TenantContext::setTenantId(1);
+        self::assertSame($public, self::publicPage($branding, 2));
+        TenantContext::reset();
+        TenantContext::setTenantId(2);
+        self::assertSame('sample.aldermoor', $branding->forPublicPage(1, 'One')['skin']['id'] ?? null);
+    }
+
+    public function test_a_kept_answer_is_never_another_workspaces(): void
+    {
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $handler = new BrandingApiHandler($this->branding(), new HostResolver(new TenantHostRepository($this->pdo), 'whity.test'), null);
+        $ask = static fn (string $host, array $more = []) => $handler->get(new Request('GET', '/api/v1/branding', ['Host' => $host] + $more, ''));
+
+        $one = $ask('one.whity.test');
+        $two = $ask('two.whity.test');
+        self::assertSame('sample.aldermoor', json_decode($one->getBody(), true)['data']['skin']['id']);
+        self::assertArrayNotHasKey('skin', json_decode($two->getBody(), true)['data']);
+        self::assertSame('public, no-cache', $two->getHeaders()['cache-control'], 'asked again on every use');
+        self::assertStringContainsString('Host', $two->getHeaders()['vary']);
+        // One's copy held against two's address is not taken for two's.
+        self::assertSame(200, $ask('two.whity.test', ['If-None-Match' => $one->getHeaders()['etag']])->getStatusCode());
+
+        // The same address after the skin is taken away: the old copy no longer matches.
+        $this->settings->setTenant(1, 'branding_skin', null);
+        $after = $ask('one.whity.test', ['If-None-Match' => $one->getHeaders()['etag']]);
+        self::assertSame(200, $after->getStatusCode());
+        self::assertArrayNotHasKey('skin', json_decode($after->getBody(), true)['data']);
+    }
+
+    public function test_a_workspace_keeps_the_products_shell_and_menu(): void
+    {
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $product = $this->branding()->effective(2)->skin;
+        $own = $this->branding()->effective(1)->skin;
+
+        self::assertNotNull($product);
+        self::assertNotNull($own);
+        self::assertSame('sample.aldermoor', $own['id'] ?? null);
+        self::assertSame($product['shell'] ?? null, $own['shell'] ?? null);
+        self::assertSame($product['attributes']['tone'], $own['attributes']['tone']);
+        self::assertNotSame($product['attributes']['table'], $own['attributes']['table'], 'its look is its own');
+
+        // An empty choice doesn't step out of the product either.
+        $this->settings->setTenant(1, 'branding_skin', '');
+        self::assertSame('sample.fernlight', $this->branding()->effective(1)->skin['id'] ?? null);
+    }
+
+    public function test_what_a_workspace_set_itself_wins_over_the_skin(): void
+    {
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+        $this->settings->setTenant(1, 'site_name', 'Acme');
+        $this->settings->setTenantAsset(1, 'branding_logo_wide', 'tenants/1/branding/logo_wide-a.png');
+        $this->settings->setTenant(1, 'branding_main_color', '#B74C05');
+        $this->settings->setTenant(1, 'branding_theme_overrides', '{"shape":"square","font":"cairo"}');
+
+        $shown = $this->branding()->effective(1);
+        self::assertNotNull($shown->skin);
+        self::assertNotNull($shown->theme);
+        self::assertSame('Acme', $shown->siteName);
+        self::assertNull($shown->skin['brand']['name'], 'the page writes the name the workspace set');
+        self::assertSame('/api/v1/branding/asset/1/logo_wide-a.png', $shown->logoWideUrl);
+        self::assertNull($shown->skin['brand']['logo']);
+        self::assertSame('#b74c05', $shown->mainColor);
+        self::assertSame('#b74c05', $shown->theme['light']['brand'] ?? null, 'kept exactly');
+        self::assertStringContainsString('cairo', $shown->theme['vars']['font-sans'] ?? '');
+        self::assertNotSame($this->branding()->effective(2)->theme['vars'] ?? null, $shown->theme['vars']);
+    }
+
+    public function test_higher_contrast_still_works_in_a_skin(): void
+    {
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+
+        self::assertNotSame([], $this->branding()->effective(0)->themeHigh['light']);
+    }
+
+    public function test_a_skin_that_is_gone_or_broken_leaves_todays_look_and_one_line_in_the_log(): void
+    {
+        $plain = (new BrandingService($this->settings))->effective(1)->toArray();
+        $this->settings->setGlobal('branding_skin', 'orbit.one');
+
+        $gone = $this->branding();
+        self::assertSame($plain, self::shown($gone, 1));
+        self::assertSame($plain, self::shown($gone, 1));
+        self::assertSame(1, substr_count((string) file_get_contents($this->temp . '/log'), 'orbit.one'));
+
+        Skin::make('orbit.one', 'Orbit')->colour('#1b5e8c')->save($this->temp);
+        $folder = $this->temp;
+        $branding = $this->branding(static fn (?int $workspace): array => [$folder]);
+        self::assertSame('orbit.one', $branding->effective(1)->skin['id'] ?? null);
+
+        // Broken while the app runs, then removed.
+        file_put_contents($folder . '/skin.json', '{"id": "orbit.one", ');
+        self::assertSame($plain, self::shown($branding, 1));
+        unlink($folder . '/skin.json');
+        self::assertSame($plain, self::shown($branding, 1));
+
+        $throws = $this->branding(static fn (?int $workspace): array => throw new \RuntimeException('no plugins'));
+        self::assertSame($plain, self::shown($throws, 1));
+    }
+
+    public function test_a_workspace_can_only_choose_a_skin_whose_plugin_is_on_there(): void
+    {
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $branding = $this->branding(static fn (?int $workspace): array => $workspace === null ? [self::ALDERMOOR] : []);
+
+        self::assertNull($branding->effective(1)->skin);
+    }
+
+    public function test_only_a_file_the_skin_names_is_served_and_its_address_follows_its_bytes(): void
+    {
+        $skins = new SkinLibrary(static fn (?int $workspace): array => [self::FERNLIGHT]);
+        $asset = $skins->asset('sample.fernlight', 'empty.svg');
+        self::assertSame('image/svg+xml', $asset['type'] ?? null);
+        self::assertNull($skins->asset('sample.fernlight', '../skin.json'));
+        self::assertNull($skins->asset('sample.fernlight', 'other.svg'));
+        self::assertNull($skins->asset('no.such', 'empty.svg'));
+
+        $skin = $skins->find('sample.fernlight') ?? [];
+        self::assertSame('/api/v1/skins/sample.fernlight/empty.svg?v=' . $asset['mark'], $skins->url($skin, 'assets/empty.svg'));
+    }
+
+    public function test_plugin_code_reads_the_look_of_its_own_workspace(): void
+    {
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $skin = new HostWorkspaceSkin($this->branding());
+
+        TenantContext::setTenantId(1);
+        self::assertSame('sample.aldermoor', $skin->current()['id']);
+        self::assertSame('Clients', $skin->word('admin:contacts.title', 'en'));
+        TenantContext::reset();
+        TenantContext::setTenantId(2);
+        self::assertSame('whity.default', $skin->current()['id']);
+        self::assertNull($skin->word('admin:contacts.title', 'en'));
+    }
+}

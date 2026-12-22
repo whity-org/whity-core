@@ -283,7 +283,8 @@ describe('leaving', () => {
 describe('Manage workspaces', () => {
   const shown = () => renderHook(() => useCanManageWorkspaces()).result;
 
-  it('is absent with one workspace, creation off and nothing waiting', async () => {
+  it.each([false, true])('is absent with one workspace, creation off and nothing waiting (owner: %s)', async (owns) => {
+    memberships = [{ tenant_id: 7, role: 'user', is_owner: owns }];
     const result = shown();
     await waitFor(() => expect(mockGet).toHaveBeenCalled());
     await Promise.resolve();
@@ -296,10 +297,8 @@ describe('Manage workspaces', () => {
     await waitFor(() => expect(result.current).toBe(true));
   });
 
-  it('shows with a second workspace, as an owner, or when one may be created, without asking', () => {
+  it('shows with a second workspace, or when one may be created, without asking', () => {
     memberships = [{ tenant_id: 7, role: 'user' }, { tenant_id: 8, role: 'user' }];
-    expect(shown().current).toBe(true);
-    memberships = [{ tenant_id: 7, role: 'user', is_owner: true }];
     expect(shown().current).toBe(true);
     memberships = [{ tenant_id: 7, role: 'user' }];
     canCreate = true;

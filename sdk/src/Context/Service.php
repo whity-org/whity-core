@@ -35,6 +35,8 @@ final class Service
     public const BOOKINGS = 'bookings';
     /** Tell open screens this plugin's data changed, {@see PluginScope::liveUpdates()} (SDK 1.223, #2862). */
     public const LIVE_UPDATES = 'liveUpdates';
+    /** The workspace's look with every colour filled in, {@see PluginScope::skin()} (SDK 1.238, WHIT-1722). */
+    public const SKIN = 'skin';
 
     private function __construct()
     {
@@ -46,7 +48,7 @@ final class Service
         return [
             self::SETTINGS, self::SECRETS, self::FILES, self::DOCUMENTS, self::NOTIFY, self::JOBS,
             self::AUDIT, self::HTTP, self::THEMES, self::INVENTORY, self::ACCOUNTING, self::DATABASE,
-            self::CONTACTS, self::TIME_OFF, self::AWAY, self::BOOKINGS, self::LIVE_UPDATES,
+            self::CONTACTS, self::TIME_OFF, self::AWAY, self::BOOKINGS, self::LIVE_UPDATES, self::SKIN,
         ];
     }
 }

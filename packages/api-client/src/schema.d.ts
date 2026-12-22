@@ -25696,6 +25696,10 @@ export interface components {
             logoWideSize?: "standard" | "large" | "larger";
             /** @description The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name. */
             productName?: string;
+            /** @description A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen. */
+            skin?: {
+                [key: string]: unknown;
+            };
             /** @description The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace's own product name in its main language when it set one, else the workspace's name in each language it has. GET only. */
             names?: {
                 [key: string]: string;
@@ -41175,6 +41179,10 @@ export interface components {
             } | null;
             /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
             built_on_whity?: boolean;
+            /** @description A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen. */
+            skin?: {
+                [key: string]: unknown;
+            };
         };
         PublishWorkspacePluginRequest: {
             /** @description The plugin.json object (format whity.plugin/1). See sdk/resources/plugin-manifest.schema.json. */

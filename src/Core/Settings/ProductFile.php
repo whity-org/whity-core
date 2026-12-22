@@ -31,6 +31,7 @@ final class ProductFile
     private const FIELDS = [
         'name' => SettingsRegistry::SITE_NAME,
         'theme' => SettingsRegistry::BRANDING_THEME,
+        'skin' => SettingsRegistry::BRANDING_SKIN,
         'home' => SettingsRegistry::NAVIGATION_HOME_PATH,
         'hide' => SettingsRegistry::NAVIGATION_HIDDEN_IDS,
     ];

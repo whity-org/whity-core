@@ -110,6 +110,7 @@ sets its own; a workspace can override each item.
 | Favicon | `branding_favicon` | `POST /api/v1/branding/global/assets/favicon`: ICO or PNG. Falls back to the square logo. |
 | Main colour | `branding_main_color` | `#rrggbb`. The light and dark token sets are derived from it, and it is darkened if a label could not be read on it. |
 | Theme | `branding_theme` | A theme id (`vendor.name`) from the installation's theme library, or empty for Whity's own. This is the installation theme. |
+| Skin | `branding_skin` | The id of a skin an installed plugin ships (`vendor.name`), or empty for none. It brings colours, fonts, logos, menu and sign-in; the rows above still win where they are set. |
 | Theme adjustments | `branding_theme_overrides` | JSON. `shape` is one of `square`, `crisp`, `whity`, `soft`, `round`, `pebble`, `cut`. `density` is one of `compact`, `standard`, `comfortable`. `font` is a font pair id from the list below. `light` and `dark` hold colour overrides, which pass the same contrast guard rails. |
 
 **Font pairs** (`font`): `noto` (the default), `plex`, `readex`, `cairo`,

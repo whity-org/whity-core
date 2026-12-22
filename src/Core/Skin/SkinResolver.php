@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Skin;
+
+use Whity\Core\Settings\SettingsRegistry as Keys;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Theme\ThemeCompiler;
+use Whity\Core\Theme\ThemeLibrary;
+use Whity\Core\Theme\ThemeTweaks;
+use Whity\Core\Theme\ThemeValidator;
+
+/**
+ * The skin a workspace shows (50-skins section 7): the one it chose, else the
+ * installation's, with everything it set itself on top. The shell and the
+ * menus always come from the installation's skin (SK.4), so a workspace's
+ * choice changes how the product looks, never how it works.
+ */
+final class SkinResolver
+{
+    /** The skin's own logos, by the setting that replaces them. */
+    private const LOGOS = [
+        Keys::BRANDING_LOGO_WIDE => ['logo', 'light'],
+        Keys::BRANDING_LOGO_WIDE_DARK => ['logo', 'dark'],
+        Keys::BRANDING_LOGO_SQUARE => ['mark', 'light'],
+        Keys::BRANDING_LOGO_SQUARE_DARK => ['mark', 'dark'],
+    ];
+
+    /**
+     * Null when no skin is chosen, or the chosen one can't be used: the caller
+     * then answers exactly what it did before skins.
+     *
+     * @param array<string, string> $values The workspace's effective settings.
+     * @return array{
+     *   payload: array<string, mixed>,
+     *   theme: array<string, mixed>,
+     *   high: array{light: array<string, string>, dark: array<string, string>},
+     *   mainColor: ?string,
+     *   name: ?string,
+     *   logos: array<string, ?string>
+     * }|null
+     */
+    public static function resolve(int $tenantId, array $values, SettingsService $settings, SkinLibrary $library, ThemeLibrary $themes): ?array
+    {
+        $chosen = trim($values[Keys::BRANDING_SKIN] ?? '');
+        if ($chosen === '' && $library->isEmpty()) {
+            return null; // Nearly every installation: no skin anywhere, no further reads.
+        }
+        try {
+            $overridden = $settings->overriddenKeys($tenantId);
+            $installation = trim($settings->getGlobal()[Keys::BRANDING_SKIN] ?? '');
+            $product = $installation === '' ? null : $library->find($installation);
+            $own = $chosen !== '' && $chosen !== $installation && in_array(Keys::BRANDING_SKIN, $overridden, true)
+                ? $library->find($chosen, $tenantId)
+                : null;
+            $skin = $own ?? $product;
+            if ($skin === null) {
+                return null;
+            }
+
+            // What was set by hand at the skin's own level or closer to the person wins over the skin.
+            $set = $own !== null ? $overridden : [...$overridden, ...array_keys($settings->storedGlobals())];
+            $byHand = static fn (string $key): bool => in_array($key, $set, true) && trim($values[$key] ?? '') !== '';
+
+            return self::compile($skin, $product, $values, $byHand, $library, $themes, $tenantId);
+        } catch (\Throwable $e) {
+            $library->report("skin {$chosen} can't be used: " . $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $skin
+     * @param array<string, mixed>|null $product The installation's skin.
+     * @param array<string, string> $values
+     * @param \Closure(string): bool $byHand
+     * @return array{payload: array<string, mixed>, theme: array<string, mixed>, high: array{light: array<string, string>, dark: array<string, string>}, mainColor: ?string, name: ?string, logos: array<string, ?string>}
+     */
+    private static function compile(array $skin, ?array $product, array $values, \Closure $byHand, SkinLibrary $library, ThemeLibrary $themes, int $tenantId): array
+    {
+        $files = $skin;
+        $theme = $byHand(Keys::BRANDING_THEME) ? $themes->find($tenantId, trim($values[Keys::BRANDING_THEME])) : null;
+        if ($theme !== null) {
+            $skin['theme'] = array_diff_key($theme, array_flip(['schemaVersion', 'id', 'version', 'name', 'description', 'author']));
+            unset($skin['brand']['colour'], $skin['typography']['body'], $skin['typography']['heading']);
+        }
+        $colour = strtolower(trim($values[Keys::BRANDING_MAIN_COLOR] ?? ''));
+        if ($byHand(Keys::BRANDING_MAIN_COLOR) && preg_match(ThemeValidator::HEX_RE, $colour) === 1) {
+            $skin['brand']['colour'] = $colour;
+            $skin['theme']['colour']['seeds']['primary'] = $colour;
+        }
+        $overrides = $byHand(Keys::BRANDING_THEME_OVERRIDES) ? json_decode($values[Keys::BRANDING_THEME_OVERRIDES], true) : null;
+        $overrides = is_array($overrides) && ThemeValidator::validateOverrides($overrides) === [] ? $overrides : [];
+        $skin['theme'] = ThemeTweaks::apply($skin['theme'] ?? [], $overrides);
+        if (isset($overrides['font'])) {
+            unset($skin['typography']['body'], $skin['typography']['heading']);
+        }
+        $skin['shell'] = $product['shell'] ?? [];
+        unset($skin['extends']); // Merged by the library already.
+
+        $url = static fn (string $path): string => $library->url($files, $path);
+        $standard = SkinCompiler::compile($skin, $url, null, $overrides);
+        $high = SkinCompiler::compile($skin, $url, null, $overrides, 'high')['theme'];
+        $diff = static fn (string $mode): array => array_diff_assoc($high[$mode], $standard['theme'][$mode]);
+
+        $logos = [];
+        foreach (self::LOGOS as $key => [$art, $mode]) {
+            // A logo set by hand replaces the pair: its own dark version, never the skin's.
+            $light = $art === 'logo' ? Keys::BRANDING_LOGO_WIDE : Keys::BRANDING_LOGO_SQUARE;
+            if (!$byHand($light)) {
+                $logos[$key] = $standard['payload']['brand'][$art][$mode] ?? null;
+            }
+        }
+        // The page shows what the settings decided, so a skin's own logo or name can't hide them.
+        foreach (['logo' => Keys::BRANDING_LOGO_WIDE, 'mark' => Keys::BRANDING_LOGO_SQUARE] as $art => $key) {
+            if ($byHand($key)) {
+                $standard['payload']['brand'][$art] = null;
+            }
+        }
+        $name = $skin['brand']['name'] ?? $skin['name'];
+        $named = $byHand(Keys::SITE_NAME) || \Whity\Core\Settings\ProductFile::value(Keys::SITE_NAME) !== null;
+        if ($named && $values[Keys::SITE_NAME] !== $name['en']) {
+            $standard['payload']['brand']['name'] = null;
+            $name = null;
+        }
+
+        return [
+            'payload' => $standard['payload'],
+            'theme' => $standard['theme'] + ['adjustments' => $standard['adjustments']],
+            'high' => ['light' => $diff('light'), 'dark' => $diff('dark')],
+            'mainColor' => $standard['theme']['light']['brand'] ?? $standard['theme']['light']['primary'] ?? null,
+            'name' => $name['en'] ?? null,
+            'logos' => $logos,
+        ];
+    }
+}

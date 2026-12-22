@@ -2,6 +2,8 @@
 
 import { AuthGate } from '@/components/auth-gate';
 import { Sidebar } from '@/components/sidebar';
+import { BrandBar } from '@/components/skin/brand-bar';
+import { useBranding } from '@/lib/branding-context';
 import { TopBar } from '@/components/shell/top-bar';
 import { AppCommandPalette } from '@/components/shell/app-command-palette';
 import { WebExtensionOverlays } from '@/lib/plugin-web-extensions';
@@ -61,22 +63,26 @@ export default function ProtectedLayout({
  * room comes back.
  */
 function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
+  // WHIT-1722: a skin may put the navigation across the top instead.
+  const layout = useBranding().skin?.shell.layout ?? 'sidebar';
+  const topbar = layout === 'topbar';
   return (
-    <div data-shell-root="" className="fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
+    <div data-shell-root="" data-shell-layout={layout} className="data-[shell-layout=topbar]:flex-col fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
       {/* Sidebar - responsive widths handled in component */}
       {/* Shell chrome hides for printing and on a screen in focus mode
           (a plugin's <ScreenLayout focus />): see globals.css. */}
       <div data-shell-chrome="" className="contents">
-        <Sidebar />
+        {topbar ? <BrandBar /> : <Sidebar />}
       </div>
 
       {/* Main Content */}
       <WorkspacePauseProvider>
       {/* --shell-top is the top bar's height, for whatever sticks below it. */}
-      <main className="min-w-0 flex-1 overflow-auto [--shell-top:4.25rem]">
+      <main className="min-w-0 flex-1 overflow-auto [--shell-top:4.25rem] [[data-shell-layout=topbar]_&]:[--shell-top:0px]">
         {/* WHIT-147: the top bar holds search (⌘K); the palette mounts once per shell. */}
         <div data-shell-chrome="" className="contents">
-        <TopBar />
+        {/* The brand bar holds search itself. */}
+        {!topbar && <TopBar />}
         <MaintenanceNotice />
         {/* TplPlanLimit (BM.11): past a plan limit, for people who can change the plan. */}
         <PlanLimitBanner />

@@ -174227,6 +174227,11 @@
                         "type": "string",
                         "description": "The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name."
                     },
+                    "skin": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen."
+                    },
                     "names": {
                         "type": "object",
                         "additionalProperties": {
@@ -225924,6 +225929,11 @@
                     "built_on_whity": {
                         "type": "boolean",
                         "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
+                    },
+                    "skin": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen."
                     }
                 },
                 "required": [
