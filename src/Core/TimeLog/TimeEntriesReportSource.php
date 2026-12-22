@@ -55,8 +55,8 @@ final class TimeEntriesReportSource extends DatedReportSource
         return array_map(static fn (array $r): array => [
             'day' => substr((string) $r['work_date'], 0, 10), 'person' => (string) ($r['person'] ?? ''), 'code' => (string) $r['code_name'],
             'customer' => (string) ($r['customer'] ?? ''), 'hours' => self::hours($r['minutes']), 'billable' => DbBool::of($r['billable']), 'note' => (string) $r['note'],
-        ], $this->db->all(
-            'SELECT e.work_date, p.display_name AS person, c.name AS code_name, ct.name AS customer, e.minutes, e.billable, e.note
+        ], \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $this->db->all(
+            'SELECT e.work_date, e.profile_id, p.display_name AS person, c.name AS code_name, ct.name AS customer, e.minutes, e.billable, e.note
                FROM time_entries e
                JOIN time_codes c ON c.tenant_id = e.tenant_id AND c.id = e.time_code_id
                LEFT JOIN contacts ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contact_id
@@ -64,7 +64,7 @@ final class TimeEntriesReportSource extends DatedReportSource
               WHERE e.tenant_id = :tenant_id AND e.work_date >= :from AND e.work_date <= :to AND e.running_since IS NULL AND (:everyone = 1 OR e.profile_id = :me)
               ORDER BY e.work_date DESC, e.id DESC LIMIT :limit',
             $this->scope($tenantId, $callerId, $hasPermission) + [':limit' => $limit]
-        ));
+        ), $tenantId, ['person' => 'profile_id']));
     }
 
     public function total(int $tenantId, int $callerId, callable $hasPermission, callable $reachesOu): int

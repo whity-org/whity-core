@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\PasswordSignIn;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\PasswordPolicy;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimits;
@@ -52,6 +53,9 @@ final class InvitationAcceptHandler
      * Splitting it would turn the endpoint into an oracle for which links exist.
      */
     private const GENERIC_INVALID = 'This invitation link is invalid, has expired, or has already been used';
+
+    /** One answer for gone, and for somebody else's (WHIT-1365). */
+    private const NOT_WAITING = 'That invitation is no longer waiting for you';
 
     public function __construct(
         private readonly InvitationService $service,
@@ -145,6 +149,87 @@ final class InvitationAcceptHandler
             return Response::error('Failed to accept the invitation', 500);
         }
 
+        return $this->outcome($request, $result, $passwordAllowed);
+    }
+
+    /**
+     * POST /api/v1/me/workspaces/invitations/{id}/accept (WHIT-1365): the
+     * signed-in person accepts an invitation sent to an address their account
+     * has confirmed, without the emailed link. Anybody else's answers 404.
+     *
+     * @param array<string, string> $params
+     */
+    public function acceptMine(Request $request, array $params = []): Response
+    {
+        $profileId = self::person($request);
+        if ($profileId === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $throttled = $this->throttle($request);
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+
+        try {
+            $result = $this->service->acceptAsPerson((int) ($params['id'] ?? 0), $profileId);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[invitations] accept failed', $e);
+
+            return Response::error('Failed to accept the invitation', 500);
+        }
+        if ($result['result'] === InvitationService::ACCEPT_INVALID) {
+            return Response::error(self::NOT_WAITING, 404, ['code' => 'invitation_gone']);
+        }
+
+        return $this->outcome($request, $result, true);
+    }
+
+    /**
+     * POST /api/v1/me/workspaces/invitations/{id}/decline (WHIT-1365).
+     *
+     * @param array<string, string> $params
+     */
+    public function declineMine(Request $request, array $params = []): Response
+    {
+        $profileId = self::person($request);
+        if ($profileId === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $throttled = $this->throttle($request);
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+
+        $id = (int) ($params['id'] ?? 0);
+        $tenantId = $this->service->declineAsPerson($id, $profileId);
+        if ($tenantId === null) {
+            return Response::error(self::NOT_WAITING, 404, ['code' => 'invitation_gone']);
+        }
+        $this->audit->record('tenant.invitation.declined', [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type' => 'invitation',
+            'target_id' => $id,
+            'ip_address' => ClientIp::fromRequest($request),
+        ]);
+
+        return Response::json([], 204);
+    }
+
+    private static function person(Request $request): ?int
+    {
+        $actor = $request->user;
+
+        return is_object($actor) && isset($actor->profile_id) && is_int($actor->profile_id) && $actor->profile_id > 0
+            ? $actor->profile_id
+            : null;
+    }
+
+    /**
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null} $result
+     */
+    private function outcome(Request $request, array $result, bool $passwordAllowed): Response
+    {
         return match ($result['result']) {
             InvitationService::ACCEPT_JOINED,
             InvitationService::ACCEPT_ALREADY_MEMBER => $this->accepted($request, $result),
@@ -161,7 +246,8 @@ final class InvitationAcceptHandler
             // pretending the link is broken, so the invitee knows who to ask.
             InvitationService::ACCEPT_SUSPENDED => Response::error(
                 'Your access to this workspace has been suspended. Contact an administrator.',
-                409
+                409,
+                ['code' => 'suspended']
             ),
 
             // #2663: plan seat limit reached while accepting a staff invitation.

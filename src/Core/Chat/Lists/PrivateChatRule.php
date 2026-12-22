@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Chat\Lists;
+
+use PDO;
+use Whity\Core\Privacy\PrivatePeople;
+use Whity\Mcp\Auth\McpCallerScope;
+
+/**
+ * Who may chat with private people (WHIT-1741, design section 51 §5). The one
+ * place that decides it: asked when a private chat opens and at every send.
+ *
+ * A private person and a member of staff may write to each other while an open
+ * list has both of them and that member of staff takes private messages. Two
+ * private people never can, one to one.
+ *
+ * The lists say who is on which side. This class adds what a list can't know:
+ *
+ * - somebody whose membership of the workspace isn't active is on no list;
+ * - only the workspace's own ordinary staff may manage or chat one to one from
+ *   the staff side. A private person there, a learner who helps out, is a
+ *   helper: they write in the group and nothing more;
+ * - a list counts until 14 days after its last day, and only while the plugin
+ *   that supplies it is on;
+ * - a connected AI app gets no for every question.
+ */
+final class PrivateChatRule
+{
+    /** How long after a list's last day people can still write. */
+    public const DAYS_AFTER_END = 14;
+
+    /** Runs the group: writes, and changes its settings. */
+    public const MANAGER = 'manager';
+    /** Writes in the group as its managers do, and changes nothing. */
+    public const HELPER = 'helper';
+    /** One of the private people the list is for. */
+    public const PERSON = 'person';
+
+    public function __construct(private readonly PDO $db, private readonly ChatListRegistry $registry)
+    {
+    }
+
+    /**
+     * The open lists that let these two write to each other one to one, by
+     * name; empty when they may not. The order of the two doesn't matter.
+     *
+     * @return list<array{id: int, name_en: string, name_ar: ?string, staff: int, person: int}>
+     */
+    public function shared(int $tenantId, int $one, int $other): array
+    {
+        if ($one === $other || McpCallerScope::active() !== null) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            "SELECT l.id, l.list_type, l.name_en, l.name_ar, s.profile_id AS staff, p.profile_id AS person
+               FROM chat_lists l
+               JOIN chat_list_people s ON s.chat_list_id = l.id AND s.tenant_id = l.tenant_id AND s.side = 'staff' AND s.takes_private_messages
+               JOIN chat_list_people p ON p.chat_list_id = l.id AND p.tenant_id = l.tenant_id AND p.side = 'person'
+              WHERE l.tenant_id = :tid AND " . self::open() . '
+                AND ((s.profile_id = :a1 AND p.profile_id = :b1) OR (s.profile_id = :b2 AND p.profile_id = :a2))
+                AND ' . self::ordinaryStaff('s') . ' AND ' . self::belongs('p') . '
+              ORDER BY l.name_en, l.id'
+        );
+        $stmt->execute([':tid' => $tenantId, ':since' => self::since(), ':a1' => $one, ':a2' => $one, ':b1' => $other, ':b2' => $other]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($this->registry->source((string) $row['list_type'], $tenantId) !== null) {
+                $out[] = [
+                    'id' => (int) $row['id'],
+                    'name_en' => (string) $row['name_en'],
+                    'name_ar' => $row['name_ar'] === null ? null : (string) $row['name_ar'],
+                    'staff' => (int) $row['staff'],
+                    'person' => (int) $row['person'],
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * What this person is on one open list: {@see self::MANAGER},
+     * {@see self::HELPER} or {@see self::PERSON}. Null when they are not on it,
+     * or the list no longer counts.
+     */
+    public function roleOn(int $tenantId, int $listId, int $profileId): ?string
+    {
+        if (McpCallerScope::active() !== null) {
+            return null;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT l.list_type, x.side, CASE WHEN x.manages AND " . self::ordinaryStaff('x') . " THEN 1 ELSE 0 END AS manages
+               FROM chat_lists l
+               JOIN chat_list_people x ON x.chat_list_id = l.id AND x.tenant_id = l.tenant_id
+              WHERE l.tenant_id = :tid AND l.id = :list AND x.profile_id = :pid AND " . self::open() . ' AND ' . self::belongs('x')
+        );
+        $stmt->execute([':tid' => $tenantId, ':list' => $listId, ':pid' => $profileId, ':since' => self::since()]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false || $this->registry->source((string) $row['list_type'], $tenantId) === null) {
+            return null;
+        }
+        if ($row['side'] === 'person') {
+            return self::PERSON;
+        }
+
+        return (int) $row['manages'] === 1 ? self::MANAGER : self::HELPER;
+    }
+
+    /** Whether the list `l` still counts. Binds `:since`. */
+    private static function open(): string
+    {
+        return 'l.gone_at IS NULL AND (l.ends_on IS NULL OR l.ends_on >= :since)';
+    }
+
+    private static function since(): string
+    {
+        return gmdate('Y-m-d', time() - self::DAYS_AFTER_END * 86400);
+    }
+
+    /** Whether the person of this row of chat_list_people has an active membership here, of either kind. */
+    private static function belongs(string $row): string
+    {
+        return "EXISTS (SELECT 1 FROM memberships here WHERE here.profile_id = {$row}.profile_id AND here.tenant_id = {$row}.tenant_id AND here.status = 'active')";
+    }
+
+    /** Whether they are the workspace's own staff, and not a private person. */
+    private static function ordinaryStaff(string $row): string
+    {
+        return "EXISTS (SELECT 1 FROM memberships works WHERE works.profile_id = {$row}.profile_id AND works.tenant_id = {$row}.tenant_id AND works.kind = 'member' AND works.status = 'active')
+                AND NOT " . PrivatePeople::condition("{$row}.profile_id", "{$row}.tenant_id");
+    }
+}

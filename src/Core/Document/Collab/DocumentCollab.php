@@ -289,7 +289,7 @@ final class DocumentCollab
                 $agents[] = $r['agent_principal_id'];
             }
         }
-        $names = $this->personNames($people);
+        $names = $this->personNames($tenantId, $people);
         $agentNames = $this->agentNames($tenantId, $agents);
 
         return array_map(fn (array $r): array => [
@@ -338,7 +338,7 @@ final class DocumentCollab
                 array_push($people, ...$c['mentions']);
             }
         }
-        $names = $this->personNames($people);
+        $names = $this->personNames($tenantId, $people);
         $agentNames = $this->agentNames($tenantId, $agents);
 
         return array_map(fn (array $t): array => [
@@ -369,7 +369,7 @@ final class DocumentCollab
         );
         $agents = is_string($comment['agent_principal_id'] ?? null) ? [$comment['agent_principal_id']] : [];
 
-        return $this->message($comment, $this->personNames(array_values($people)), $this->agentNames($tenantId, $agents));
+        return $this->message($comment, $this->personNames($tenantId, array_values($people)), $this->agentNames($tenantId, $agents));
     }
 
     /**
@@ -425,7 +425,7 @@ final class DocumentCollab
      * @param list<int> $ids
      * @return array<int, string>
      */
-    private function personNames(array $ids): array
+    private function personNames(int $tenantId, array $ids): array
     {
         $ids = array_values(array_unique($ids));
         if ($ids === []) {
@@ -441,7 +441,7 @@ final class DocumentCollab
             }
         }
 
-        return $out;
+        return \Whity\Core\Privacy\PrivatePeople::names($this->db, $out, $tenantId);
     }
 
     /**
@@ -499,9 +499,9 @@ final class DocumentCollab
      * @param list<int> $ids
      * @return array<int, string>
      */
-    public function namesOf(array $ids): array
+    public function namesOf(int $tenantId, array $ids): array
     {
-        return $this->personNames($ids);
+        return $this->personNames($tenantId, $ids);
     }
 
     /**

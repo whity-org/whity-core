@@ -159,6 +159,24 @@ final class ConversationRepository
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Conversations as whoever is reading may see them (WHIT-1735): a private
+     * person's name and address are not shown. A reply goes to the address on
+     * the row as it is.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public function shown(int $tenantId, array $rows): array
+    {
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $rows, $tenantId, [
+            'customer_name' => 'customer_profile_id',
+            'contact_name' => 'customer_profile_id',
+            'contact_address' => 'customer_profile_id',
+            'assigned_name' => 'assigned_profile_id',
+        ]);
+    }
+
     /** @param array{status?: ?string, assignee?: int|string|null, channel?: ?string, q?: ?string, viewer?: int} $filters */
     public function count(int $tenantId, array $filters): int
     {

@@ -76,6 +76,9 @@ final class MyAgentsApiHandler
             return $caller;
         }
         [$tenantId, $profileId] = $caller;
+        if (!$this->assignments->areFor($profileId, $tenantId)) {
+            return Response::json(['data' => []], 200);
+        }
 
         $mine   = $this->assignments->activeForPerson($profileId, $tenantId);
         $agents = $this->agents->list($tenantId);
@@ -155,7 +158,8 @@ final class MyAgentsApiHandler
     /** @param array<string, string> $params */
     public function unassign(Request $request, array $params = []): Response
     {
-        $found = $this->assignment($request, $params);
+        // Stopping is for everybody, whoever may start.
+        $found = $this->assignment($request, $params, stopping: true);
         if ($found instanceof Response) {
             return $found;
         }
@@ -349,7 +353,7 @@ final class MyAgentsApiHandler
      * @param array<string, string> $params
      * @return array{0: array<string, mixed>, 1: int, 2: int}|Response
      */
-    private function agent(Request $request, array $params): array|Response
+    private function agent(Request $request, array $params, bool $stopping = false): array|Response
     {
         $caller = $this->caller($request);
         if ($caller instanceof Response) {
@@ -357,7 +361,7 @@ final class MyAgentsApiHandler
         }
         [$tenantId, $profileId] = $caller;
         $agent = $this->agents->find((int) ($params['id'] ?? 0), $tenantId);
-        if ($agent === null || $agent['status'] !== AgentRepository::ACTIVE) {
+        if ($agent === null || $agent['status'] !== AgentRepository::ACTIVE || !($stopping || $this->assignments->areFor($profileId, $tenantId))) {
             return Response::error('Agent not found', 404);
         }
 
@@ -370,9 +374,9 @@ final class MyAgentsApiHandler
      * @param array<string, string> $params
      * @return array{0: array<string, mixed>, 1: array<string, mixed>, 2: int, 3: int}|Response
      */
-    private function assignment(Request $request, array $params): array|Response
+    private function assignment(Request $request, array $params, bool $stopping = false): array|Response
     {
-        $found = $this->agent($request, $params);
+        $found = $this->agent($request, $params, $stopping);
         if ($found instanceof Response) {
             return $found;
         }
