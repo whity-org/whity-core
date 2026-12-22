@@ -101,6 +101,108 @@ final class PrivateChatRule
         if ($row === false || $this->registry->source((string) $row['list_type'], $tenantId) === null) {
             return null;
         }
+
+        return self::role($row);
+    }
+
+    /**
+     * The lists whose group this person may read, and what they are on each:
+     * keyed by list id. Unlike {@see roleOn()} it goes on after a list has
+     * ended or its plugin is off, when the group is read-only. Somebody taken
+     * off the list, or no longer active in the workspace, has nothing.
+     *
+     * @return array<int, string>
+     */
+    public function readable(int $tenantId, int $profileId, ?int $listId = null): array
+    {
+        if (McpCallerScope::active() !== null) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT x.chat_list_id, x.side, CASE WHEN x.manages AND ' . self::ordinaryStaff('x') . ' THEN 1 ELSE 0 END AS manages
+               FROM chat_list_people x
+              WHERE x.tenant_id = :tid AND x.profile_id = :pid AND ' . self::belongs('x') . ($listId === null ? '' : ' AND x.chat_list_id = :list')
+        );
+        $stmt->execute([':tid' => $tenantId, ':pid' => $profileId] + ($listId === null ? [] : [':list' => $listId]));
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(int) $row['chat_list_id']] = self::role($row);
+        }
+
+        return $out;
+    }
+
+    /** Whether the list still counts: it hasn't ended, and its plugin is on. */
+    public function counts(int $tenantId, int $listId): bool
+    {
+        $stmt = $this->db->prepare('SELECT l.list_type FROM chat_lists l WHERE l.tenant_id = :tid AND l.id = :list AND ' . self::open());
+        $stmt->execute([':tid' => $tenantId, ':list' => $listId, ':since' => self::since()]);
+        $type = $stmt->fetchColumn();
+
+        return $type !== false && $this->registry->source((string) $type, $tenantId) !== null;
+    }
+
+    /**
+     * The lists that count and have no group yet: those this person manages,
+     * or every one when `$managerId` is null.
+     *
+     * @return list<array{type: string, id: string, name: array{en: string, ar: string|null}}>
+     */
+    public function listsWithoutGroup(int $tenantId, ?int $managerId): array
+    {
+        if (McpCallerScope::active() !== null) {
+            return [];
+        }
+        $managed = $managerId === null ? '' : " AND EXISTS (SELECT 1 FROM chat_list_people x WHERE x.chat_list_id = l.id AND x.tenant_id = l.tenant_id
+                AND x.profile_id = :me AND x.side = 'staff' AND x.manages AND " . self::ordinaryStaff('x') . ')';
+        $stmt = $this->db->prepare(
+            'SELECT l.list_type, l.list_key, l.name_en, l.name_ar FROM chat_lists l
+              WHERE l.tenant_id = :tid AND ' . self::open() . '
+                AND NOT EXISTS (SELECT 1 FROM private_chats g WHERE g.tenant_id = l.tenant_id AND g.chat_list_id = l.id)' . $managed . '
+              ORDER BY l.name_en, l.id'
+        );
+        $stmt->execute([':tid' => $tenantId, ':since' => self::since()] + ($managerId === null ? [] : [':me' => $managerId]));
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($this->registry->source((string) $row['list_type'], $tenantId) !== null) {
+                $out[] = [
+                    'type' => (string) $row['list_type'],
+                    'id' => (string) $row['list_key'],
+                    'name' => ['en' => (string) $row['name_en'], 'ar' => $row['name_ar'] === null ? null : (string) $row['name_ar']],
+                ];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Everybody on the list who is active in the workspace: managers first,
+     * then helpers, then private people, by name.
+     *
+     * @return list<array{profile_id: int, name: string, role: string}>
+     */
+    public function everybodyOn(int $tenantId, int $listId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT x.profile_id, x.side, CASE WHEN x.manages AND ' . self::ordinaryStaff('x') . ' THEN 1 ELSE 0 END AS manages, p.display_name
+               FROM chat_list_people x JOIN profiles p ON p.id = x.profile_id
+              WHERE x.tenant_id = :tid AND x.chat_list_id = :list AND ' . self::belongs('x') . '
+              ORDER BY p.display_name, x.profile_id'
+        );
+        $stmt->execute([':tid' => $tenantId, ':list' => $listId]);
+        $by = [self::MANAGER => [], self::HELPER => [], self::PERSON => []];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $role = self::role($row);
+            $by[$role][] = ['profile_id' => (int) $row['profile_id'], 'name' => (string) $row['display_name'], 'role' => $role];
+        }
+
+        return [...$by[self::MANAGER], ...$by[self::HELPER], ...$by[self::PERSON]];
+    }
+
+    /** @param array<string, mixed> $row with `side` and `manages` as 1 or 0 */
+    private static function role(array $row): string
+    {
         if ($row['side'] === 'person') {
             return self::PERSON;
         }

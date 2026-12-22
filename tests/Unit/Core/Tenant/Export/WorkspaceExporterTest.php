@@ -29,6 +29,7 @@ final class WorkspaceExporterTest extends TestCase
 
     /** Values that let the owner read what the filler would make private. */
     private const READABLE = [
+        'conversations' => ['kind' => 'team'],
         'chats' => ['type' => 'channel', 'visibility' => 'public'],
         'document_sources' => ['scope' => 'tenant'],
         'saved_blocks' => ['sharing' => 'workspace'],
@@ -108,6 +109,7 @@ final class WorkspaceExporterTest extends TestCase
     public function testWhatTheOwnerCannotReadIsLeftOutAndCounted(): void
     {
         $this->fill(self::OURS, [
+            'conversations' => ['kind' => 'team'],
             'chats' => ['type' => 'direct'],
             'document_sources' => ['scope' => 'personal'],
             'saved_blocks' => ['sharing' => 'me'],
