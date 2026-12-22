@@ -63,12 +63,24 @@ final class Skin
         return $this->merge('brand', ['name' => self::words2($name, $arabic)]);
     }
 
-    /** The wide logo and the square mark, as files in `assets/`. */
-    public function logo(string $light, ?string $dark = null, ?string $mark = null, ?string $markDark = null): self
+    /**
+     * The wide logo and the square mark, as files in `assets/`. Call it again
+     * with a language for the files that carry words in it (SDK 1.248):
+     *
+     * ```php
+     * ->logo('assets/logo.svg', 'assets/logo-dark.svg')
+     * ->logo('assets/logo-ar.svg', 'assets/logo-ar-dark.svg', language: 'ar')
+     * ```
+     *
+     * @param 'en'|'ar'|null $language Null for the default, which every other language shows.
+     */
+    public function logo(string $light, ?string $dark = null, ?string $mark = null, ?string $markDark = null, ?string $language = null): self
     {
+        $brand = is_array($this->data['brand'] ?? null) ? $this->data['brand'] : [];
+
         return $this->merge('brand', array_filter([
-            'logo' => self::art2($light, $dark),
-            'mark' => $mark === null ? null : self::art2($mark, $markDark),
+            'logo' => self::picture($brand['logo'] ?? null, $light, $dark, $language),
+            'mark' => $mark === null ? null : self::picture($brand['mark'] ?? null, $mark, $markDark, $language),
         ]));
     }
 
@@ -133,18 +145,30 @@ final class Skin
     /**
      * @param array{en: string, ar?: string}|null $headline
      * @param array{en: string, ar?: string}|null $message
+     * @param 'en'|'ar'|null $artworkLanguage The language the artwork is for, when it carries words (SDK 1.248).
      */
-    public function signIn(?string $layout = null, ?string $artwork = null, ?string $artworkDark = null, ?array $headline = null, ?array $message = null): self
+    public function signIn(?string $layout = null, ?string $artwork = null, ?string $artworkDark = null, ?array $headline = null, ?array $message = null, ?string $artworkLanguage = null): self
     {
-        $art = $artwork === null ? null : self::art2($artwork, $artworkDark);
+        $now = is_array($this->data['signIn'] ?? null) ? $this->data['signIn'] : [];
+        $art = $artwork === null ? null : self::picture($now['artwork'] ?? null, $artwork, $artworkDark, $artworkLanguage);
 
         return $this->merge('signIn', self::given(['layout' => $layout, 'artwork' => $art, 'headline' => $headline, 'message' => $message]));
     }
 
-    /** The picture an empty list shows. */
-    public function emptyArt(string $file): self
+    /**
+     * The picture an empty list and an error page show. Since SDK 1.248 it may
+     * have a dark file, and another for a language.
+     *
+     * @param 'en'|'ar'|null $language
+     */
+    public function emptyArt(string $file, ?string $dark = null, ?string $language = null): self
     {
-        return $this->merge('art', ['empty' => $file]);
+        $art = is_array($this->data['art'] ?? null) ? $this->data['art'] : [];
+        $now = $art['empty'] ?? null;
+        $picture = self::picture(is_string($now) ? ['light' => $now] : $now, $file, $dark, $language);
+
+        // One file alone is written as it always was.
+        return $this->merge('art', ['empty' => array_keys($picture) === ['light'] ? $file : $picture]);
     }
 
     /** Your words for one interface string, by its key: `common:sidebar.item.contacts`. */
@@ -214,9 +238,17 @@ final class Skin
         return $arabic === null ? ['en' => $english] : ['en' => $english, 'ar' => $arabic];
     }
 
-    /** @return array{light: string, dark?: string} */
-    private static function art2(string $light, ?string $dark): array
+    /**
+     * A picture with these files as its default or as one language's; what was
+     * said for the others stays.
+     *
+     * @return array<string, mixed>
+     */
+    private static function picture(mixed $now, string $light, ?string $dark, ?string $language): array
     {
-        return $dark === null ? ['light' => $light] : ['light' => $light, 'dark' => $dark];
+        $now = is_array($now) ? $now : [];
+        $files = $dark === null ? ['light' => $light] : ['light' => $light, 'dark' => $dark];
+
+        return $language === null ? $files + array_intersect_key($now, ['en' => 1, 'ar' => 1]) : [...$now, $language => $files];
     }
 }

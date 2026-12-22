@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  artIn,
   bridgeCss,
   compileSkin,
   contrast,
   defineSkin,
+  emptyArtCss,
   skinCss,
   skinFromColour,
   skinFromLogo,
@@ -14,6 +16,7 @@ import {
   themeFromCssVariables,
   themeFromDesignTokens,
   validateSkin,
+  type Picture,
   type Skin,
 } from '#skin/index';
 import { expectGoodSkin } from '#skin/testing';
@@ -123,4 +126,38 @@ test('menu entries and texts that do not exist are named, with the nearest one',
     report.issues.filter((i) => i.level === 'warning').map((i) => [i.code, i.path]),
     [['unknown-menu-id', 'shell.menus[0].items[2].id'], ['unknown-text', 'words.strings.admin:contacts.titel']]
   );
+});
+
+const TWO_LOGOS = { light: 'assets/logo.svg', dark: 'assets/logo-dark.svg', ar: { light: 'assets/logo-ar.svg' } };
+
+test('a picture has a version for a language, else the default, and light where there is no dark', () => {
+  const skin = defineSkin({ id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' }, brand: { colour: '#1b5e8c', logo: TWO_LOGOS }, art: { empty: { light: 'assets/empty.svg', ar: { light: 'assets/empty-ar.svg' } } } });
+  const { payload } = compileSkin(skin, { assetUrl: (path) => `/${path}` });
+  assert.deepEqual(artIn(payload.brand.logo, 'ar'), { light: '/assets/logo-ar.svg', dark: null });
+  for (const other of ['en', 'fr', null]) assert.deepEqual(artIn(payload.brand.logo, other), { light: '/assets/logo.svg', dark: '/assets/logo-dark.svg' });
+  assert.equal(artIn(payload.brand.mark, 'ar'), null);
+  assert.equal(emptyArtCss(payload.art.empty), ':root{--skin-empty-art:url("/assets/empty.svg")}:root:lang(ar){--skin-empty-art:url("/assets/empty-ar.svg")}');
+
+  const missing = validateSkin(skin, { hasAsset: (path) => path !== 'assets/logo-ar.svg' });
+  assert.deepEqual(missing.issues.filter((i) => i.level === 'error').map((i) => i.path), ['brand.logo.ar.light']);
+  const warned = validateSkin(skin, { hasAsset: () => true });
+  assert.ok(warned.ok);
+  assert.deepEqual(warned.issues.filter((i) => i.level === 'warning').map((i) => [i.code, i.path]), [['no-dark-version', 'brand.logo.ar.dark']]);
+});
+
+test('one logo for both alphabets is pointed out until the skin says it is meant', () => {
+  const made = (logo: Picture) => validateSkin(defineSkin({ id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' }, brand: { colour: '#1b5e8c', logo } })).issues.map((i) => i.code);
+  assert.ok(made({ light: 'assets/logo.svg' }).includes('one-language-logo'));
+  assert.ok(!made({ light: 'assets/logo.svg', ar: { light: 'assets/logo.svg' } }).includes('one-language-logo'));
+});
+
+test('a wrong file in a picture is named, not the picture', () => {
+  const skin = defineSkin({ id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit' }, art: { empty: { light: 'assets/empty.svg', ar: { light: 'https://example.com/a.svg' } } } });
+  assert.equal(validateSkin(skin).issues[0].path, 'art.empty.ar.light');
+});
+
+test("a child skin's logo replaces its base's whole, with its dark and Arabic files", () => {
+  const base = defineSkin({ id: 'orbit.base', version: '1.0.0', name: { en: 'Orbit' }, brand: { logo: TWO_LOGOS } });
+  const child = defineSkin({ id: 'orbit.child', version: '1.0.0', name: { en: 'Orbit' }, extends: 'orbit.base', brand: { logo: { light: 'assets/own.svg' } } });
+  assert.deepEqual(compileSkin(child, { base }).payload.brand.logo, { light: 'assets/own.svg', dark: null });
 });

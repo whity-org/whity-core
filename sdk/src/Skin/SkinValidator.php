@@ -137,6 +137,14 @@ final class SkinValidator
         return self::$schema ??= json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/resources/skin.schema.json'), true, 64, JSON_THROW_ON_ERROR);
     }
 
+    /** @param array<string, mixed> $rule */
+    private static function isObject(array $rule): bool
+    {
+        $rule = isset($rule['$ref']) ? self::schema()['$defs'][substr((string) $rule['$ref'], 8)] : $rule;
+
+        return ($rule['type'] ?? null) === 'object';
+    }
+
     /**
      * The part of JSON Schema the format uses.
      *
@@ -153,16 +161,19 @@ final class SkinValidator
             $problems[] = ['path' => $at ?? $path, 'message' => $message, 'fix' => $fix];
         };
         if (isset($rule['anyOf'])) {
-            $first = null;
+            $meant = null;
             foreach ($rule['anyOf'] as $option) {
                 $found = [];
                 self::check($value, $option, $path, $found);
                 if ($found === []) {
                     return;
                 }
-                $first ??= $found;
+                // The problems of the form that was meant: an object's, when an object was given.
+                if ($meant === null || (is_array($value) && self::isObject($option))) {
+                    $meant = $found;
+                }
             }
-            array_push($problems, ...($first ?? []));
+            array_push($problems, ...($meant ?? []));
 
             return;
         }

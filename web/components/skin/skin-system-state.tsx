@@ -2,6 +2,7 @@
 
 import type { SystemStateProps } from '@whity/ui/system-state';
 import { OutcomeIcon } from '@/components/auth/public-outcome';
+import { SkinArt } from '@/components/skin/skin-art';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { useBranding } from '@/lib/branding-context';
 
@@ -15,6 +16,6 @@ export function useSkinSystemState(icon: SystemStateProps['icon']): Pick<SystemS
   if (!skin) return {};
   return {
     brand: <SkinBrand className="block text-2xl" />,
-    art: skin.art.empty ? <img src={skin.art.empty} alt="" className="h-32 w-48 object-contain" /> : <OutcomeIcon name={icon} tone="muted" />,
+    art: skin.art.empty ? <SkinArt art={skin.art.empty} className="h-32 w-48 object-contain" /> : <OutcomeIcon name={icon} tone="muted" />,
   };
 }

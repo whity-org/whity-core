@@ -1,5 +1,5 @@
 /** A resolved skin as CSS: for the preview, for a page outside the app, and for a developer's own component kit. */
-import type { ResolvedSkin, SkinPayload } from '#skin/compile';
+import type { Art, ResolvedSkin, SkinPayload } from '#skin/compile';
 import type { Tokens } from '#skin/colour';
 
 const ARABIC_RANGE = 'U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC';
@@ -23,6 +23,15 @@ export function skinFontCss(fonts: SkinPayload['fonts']): string {
     vars += `--${font.variable}:"${family}";`;
   }
   return faces + (vars === '' ? '' : `:root{${vars}}`);
+}
+
+/** The drawing for empty lists, as the variable skin.css shows, for the page's language and mode. */
+export function emptyArtCss(art: Art | null): string {
+  if (art === null) return '';
+  const rule = (selector: string, file: string | null) => (file !== null && URL_RE.test(file) ? `${selector}{--skin-empty-art:url("${file}")}` : '');
+  const one = (selector: string, files: { light: string; dark: string | null }) => rule(`:root${selector}`, files.light) + rule(`:root.dark${selector}`, files.dark);
+  // A language comes after the default's dark file, so its light one wins where it has no dark.
+  return one('', art) + (['en', 'ar'] as const).map((lang) => (art[lang] ? one(`:lang(${lang})`, art[lang]) : '')).join('');
 }
 
 /** The whole skin on a page that has Whity's base stylesheet. */

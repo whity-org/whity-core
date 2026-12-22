@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.248
+
+A SKIN'S PICTURES PER LANGUAGE (WHIT-1767): a wordmark in Arabic letters can now show to Arabic readers and the Latin one to everybody else. `brand.logo`, `brand.mark`, `signIn.artwork` and `art.empty` may have an `en` and an `ar`, each with a `light` and a `dark` file. A language without its own shows the default, and one without a dark file shows its light one. `art.empty` may also be a picture with a dark file, not only one file. In PHP, `Skin::logo()`, `signIn()` and `emptyArt()` take a language. `artIn(picture, language)` chooses in TypeScript, and `WorkspaceSkin::current()['brand']` has `names`, `logo` and `mark` for server code. `validateSkin` and `whity skin check` point out a logo that is one file for both alphabets, until the skin names a file for one of them. A child skin's picture now replaces its base's whole, so its own logo never shows its base's dark one.
+
+Additive in the file: a skin with one file works as before. In a compiled skin, `payload.art.empty` is a picture instead of an address; no release had it.
+
 ## 1.244
 
 A WORKSPACE'S EXPORT (WHIT-1367): a plugin adds its data to "Download everything", the copy an owner can take of a whole workspace. The plugin class implements `Contribute\WorkspaceExportPart`, and core calls it in the background with the workspace in scope and a `Workspace\ExportWriter`: `records()` writes a file with a record per line, from a generator for a large table, `file()` writes one file, and `leftOut()` says in the README what is not there. Write only this workspace's rows, no secrets, and nothing an owner can't read in Whity.

@@ -31,7 +31,16 @@ final class SkinCompiler
         if ($base !== null) {
             $skin = self::resolve($skin, $base);
         }
-        $art = static fn (mixed $a): ?array => is_array($a) ? ['light' => $url($a['light']), 'dark' => isset($a['dark']) ? $url($a['dark']) : null] : null;
+        $files = static fn (array $a): array => ['light' => $url($a['light']), 'dark' => isset($a['dark']) ? $url($a['dark']) : null];
+        $art = static function (mixed $a) use ($files): ?array {
+            if ($a === null) {
+                return null;
+            }
+            $all = is_array($a) ? $a : ['light' => $a];
+
+            // SDK 1.248: a language is there only when it has files of its own.
+            return $files($all) + array_map($files, array_intersect_key($all, ['en' => 1, 'ar' => 1]));
+        };
         $theme = $skin['theme'] ?? [];
         $brand = isset($skin['brand']['colour']) ? strtolower((string) $skin['brand']['colour']) : null;
         if ($brand !== null && !isset($theme['colour']['seeds']['primary'])) {
@@ -107,7 +116,7 @@ final class SkinCompiler
                 'brand' => ['name' => $skin['brand']['name'] ?? null, 'logo' => $art($skin['brand']['logo'] ?? null), 'mark' => $art($skin['brand']['mark'] ?? null)],
                 'shell' => $shell,
                 'signIn' => ['layout' => $signIn['layout'] ?? 'split', 'artwork' => $art($signIn['artwork'] ?? null), 'headline' => $signIn['headline'] ?? null, 'message' => $signIn['message'] ?? null],
-                'art' => ['empty' => isset($skin['art']['empty']) ? $url($skin['art']['empty']) : null],
+                'art' => ['empty' => $art($skin['art']['empty'] ?? null)],
                 'words' => ['strings' => $skin['words']['strings'] ?? []],
             ],
             'theme' => ['id' => $skin['id'], 'version' => $skin['version'], 'light' => $compiled['light'], 'dark' => $compiled['dark'], 'vars' => $vars, 'fonts' => $compiled['fonts']],
@@ -129,8 +138,8 @@ final class SkinCompiler
     }
 
     /**
-     * One step of inheritance: objects merge key by key, lists and values
-     * replace, and the two lists of fonts join.
+     * One step of inheritance: objects merge key by key, lists, values and
+     * whole pictures replace, and the two lists of fonts join.
      *
      * @param array<string, mixed> $skin
      * @param array<string, mixed> $base
@@ -139,7 +148,8 @@ final class SkinCompiler
     public static function resolve(array $skin, array $base): array
     {
         $merge = static function (mixed $low, mixed $high) use (&$merge): mixed {
-            if (!is_array($low) || !is_array($high) || array_is_list($low) || array_is_list($high)) {
+            // A child's logo never shows its base's dark or Arabic one.
+            if (!is_array($low) || !is_array($high) || array_is_list($low) || array_is_list($high) || is_string($high['light'] ?? null)) {
                 return $high;
             }
             foreach ($high as $key => $value) {

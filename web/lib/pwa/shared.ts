@@ -40,6 +40,8 @@ export type AppInstall = {
   skin?: OfflineSkin | null;
   themeColor: string;
   logoSquareUrl: string | null;
+  /** The skin's square logo for Arabic, when it has one (SDK 1.248). */
+  arabicLogoSquareUrl?: string | null;
   /** Changes when the name, colour or logo does; busts cached icons. */
   version: string;
 };
@@ -62,8 +64,9 @@ export function isAppIconName(value: string): value is AppIconName {
   return Object.prototype.hasOwnProperty.call(APP_ICONS, value);
 }
 
-export function appIconUrl(name: AppIconName, version: string): string {
-  return `/app-icon/${name}${version ? `?v=${version}` : ''}`;
+export function appIconUrl(name: AppIconName, version: string, lang: 'en' | 'ar' = 'en'): string {
+  const query = [...(version ? [`v=${version}`] : []), ...(lang === 'ar' ? ['lang=ar'] : [])].join('&');
+  return `/app-icon/${name}${query ? `?${query}` : ''}`;
 }
 
 /**
@@ -90,7 +93,7 @@ const DESCRIPTION = {
 export function buildManifest(install: AppInstall, lang: 'en' | 'ar', scope: string = '/'): Record<string, unknown> {
   const name = installName(install.siteName, lang, install.arabicName);
   const icon = (n: AppIconName, purpose: 'any' | 'maskable') => ({
-    src: appIconUrl(n, install.version),
+    src: appIconUrl(n, install.version, lang === 'ar' && install.arabicLogoSquareUrl ? 'ar' : 'en'),
     sizes: `${APP_ICONS[n].size}x${APP_ICONS[n].size}`,
     type: 'image/png',
     purpose,
@@ -324,15 +327,21 @@ function skinCss(skin) {
     + 'body{font-family:var(--body)}'
     + 'main{box-sizing:border-box;width:100%;padding:40px 24px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:var(--corner)}'
     + '.brand{font:600 24px/1.25 var(--heading);margin-block-end:24px}.brand img{height:40px;max-width:220px;object-fit:contain}'
-    + '.art{height:128px;width:192px;object-fit:contain;margin-block-end:16px}'
+    + '.art img{height:128px;width:192px;object-fit:contain;margin-block-end:16px}'
     + 'h1{font-family:var(--heading)}button{background:var(--brand);color:var(--on);border-radius:var(--control)}';
+}
+
+// A skin's picture; one with a version for a language is there twice, and the page shows the reader's.
+function picture(art) {
+  if (!art) return '';
+  const one = (files, attributes) => '<picture' + attributes + '>' + (files.dark ? '<source media="(prefers-color-scheme:dark)" srcset="' + esc(files.dark) + '">' : '')
+    + '<img src="' + esc(files.light) + '" alt=""></picture>';
+  return art.en || art.ar ? one(art.en || art, ' data-l="en"') + one(art.ar || art, ' data-l="ar" hidden') : one(art, '');
 }
 
 function skinHead(skin, en, ar) {
   const name = '<span data-l="en">' + en + '</span><span data-l="ar" lang="ar" hidden>' + ar + '</span>';
-  const logo = skin.logo && '<picture>' + (skin.logo.dark ? '<source media="(prefers-color-scheme:dark)" srcset="' + esc(skin.logo.dark) + '">' : '')
-    + '<img src="' + esc(skin.logo.light) + '" alt=""></picture>';
-  return '<div class="brand">' + (logo || name) + '</div>' + (skin.art ? '<img class="art" src="' + esc(skin.art) + '" alt="">' : '');
+  return '<div class="brand">' + (picture(skin.logo) || name) + '</div>' + (skin.art ? '<div class="art">' + picture(skin.art) + '</div>' : '');
 }
 
 function offlinePage() {

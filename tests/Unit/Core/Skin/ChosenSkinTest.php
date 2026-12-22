@@ -11,6 +11,7 @@ use Whity\Api\ThemesApiHandler;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
+use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\ProductFile;
@@ -307,5 +308,40 @@ final class ChosenSkinTest extends TestCase
     public function test_settings_offers_nothing_where_no_plugin_ships_a_skin(): void
     {
         self::assertSame(['current' => '', 'installation' => '', 'items' => []], $this->offered(1, new SkinLibrary()));
+    }
+
+    public function test_a_brand_in_two_alphabets_reaches_plugins_and_emails(): void
+    {
+        foreach (['logo', 'logo-ar', 'mark'] as $file) {
+            file_put_contents($this->temp . "/assets/{$file}.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        }
+        Skin::make('orbit.one', 'Orbit', 'أوربت')->productName('Orbit', 'أوربت')
+            ->logo('assets/logo.svg', mark: 'assets/mark.svg')->logo('assets/logo-ar.svg', language: 'ar')->save($this->temp);
+        $this->settings->setGlobal('branding_skin', 'orbit.one');
+        $folder = $this->temp;
+        $branding = $this->branding(static fn (?int $workspace): array => [$folder]);
+
+        try {
+            TenantContext::setTenantId(1);
+            $brand = (new HostWorkspaceSkin($branding))->current()['brand'];
+            self::assertSame(['en' => 'Orbit', 'ar' => 'أوربت'], $brand['names']);
+            self::assertStringContainsString('/logo-ar.svg', $brand['logo']['ar']['light'] ?? '');
+            self::assertStringContainsString('/logo.svg', (string) $brand['logoUrl']);
+
+            foreach ([0, 1] as $workspace) {
+                $email = EmailBranding::forTenant($this->settings, $branding, $workspace);
+                self::assertSame('Orbit', $email->siteName);
+                self::assertSame('أوربت', $email->in('ar')->siteName);
+                self::assertSame('Orbit', $email->in('ar')->in('en')->siteName);
+            }
+
+            // What a workspace set by hand has one form and stays.
+            $this->settings->setTenant(1, 'site_name', 'Acme');
+            $this->settings->setTenantAsset(1, 'branding_logo_wide', 'tenants/1/branding/logo_wide-a.png');
+            self::assertSame('Acme', EmailBranding::forTenant($this->settings, $branding, 1)->in('ar')->siteName);
+            self::assertSame(['light' => '/api/v1/branding/asset/1/logo_wide-a.png', 'dark' => null], (new HostWorkspaceSkin($branding))->current()['brand']['logo']);
+        } finally {
+            array_map(unlink(...), glob($this->temp . '/assets/*.svg') ?: []);
+        }
     }
 }
