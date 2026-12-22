@@ -555,7 +555,9 @@ final class PluginRoleSeeder
     {
         try {
             $current = $this->pdo->prepare('SELECT private_set_by FROM roles WHERE id = :id AND COALESCE(tenant_id, 0) = :tenant_id');
-            $current->execute([':id' => $roleId, ':tenant_id' => $tenantId]);
+            $current->bindValue(':id', $roleId, PDO::PARAM_INT);
+            $current->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+            $current->execute();
             $setBy = $current->fetchColumn();
             if ($private ? $setBy === 'plugin' : $setBy !== 'plugin') {
                 return;
@@ -564,7 +566,10 @@ final class PluginRoleSeeder
                 return;
             }
             $stmt = $this->pdo->prepare('UPDATE roles SET private_set_by = :by WHERE id = :id AND COALESCE(tenant_id, 0) = :tenant_id');
-            $stmt->execute([':by' => $private ? 'plugin' : null, ':id' => $roleId, ':tenant_id' => $tenantId]);
+            $stmt->bindValue(':by', $private ? 'plugin' : null, $private ? PDO::PARAM_STR : PDO::PARAM_NULL);
+            $stmt->bindValue(':id', $roleId, PDO::PARAM_INT);
+            $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+            $stmt->execute();
         } catch (PDOException $e) {
             $this->log(
                 'error',
