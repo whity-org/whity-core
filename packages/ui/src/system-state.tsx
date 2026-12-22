@@ -14,6 +14,10 @@ export interface SystemStateProps {
   actions?: React.ReactNode
   /** `went-wrong`, `not-found` or `offline` (LT.4); the planes art shows until it is ready. */
   moment?: MomentName
+  /** The product's own logo or name, above everything (WHIT-1739). */
+  brand?: React.ReactNode
+  /** The product's own drawing, in place of `moment` and the planes. */
+  art?: React.ReactNode
   className?: string
 }
 
@@ -22,7 +26,7 @@ export interface SystemStateProps {
  * happened, that nothing was lost when that is true, and what to do next. The
  * art is the mark's two planes with the sheet dashed, "not set down".
  */
-function SystemState({ icon, code, title, description, actions, moment, className }: SystemStateProps) {
+function SystemState({ icon, code, title, description, actions, moment, brand, art: ownArt, className }: SystemStateProps) {
   const art = (
     <span aria-hidden="true" className="relative block size-14">
       <span className="absolute start-0 bottom-0 size-9 rounded-control bg-muted" />
@@ -34,7 +38,10 @@ function SystemState({ icon, code, title, description, actions, moment, classNam
   return (
     <main className={cn("grid min-h-screen place-items-center bg-background p-4", className)}>
       <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-card border border-border bg-card px-6 py-10 text-center shadow-sm">
-        {moment ? (
+        {brand}
+        {ownArt ? (
+          <span aria-hidden="true" className="mb-2">{ownArt}</span>
+        ) : moment ? (
           <Lottie name={moment} className="mb-2 h-[135px] w-[200px]" fallback={art} />
         ) : (
           <span className="mb-2">{art}</span>

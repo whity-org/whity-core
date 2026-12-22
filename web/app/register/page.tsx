@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api, apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useBranding } from '@/lib/branding-context';
+import { inLanguage } from '@/lib/skin';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { useRichTranslation, useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
 import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
 import { templatePickerPath } from '@/lib/workspace-template';
@@ -35,6 +35,7 @@ export default function RegisterPage() {
   const { isAuthenticated, isLoading, refreshAuth } = useAuth();
   const { addToast } = useToast();
   const branding = useBranding();
+  const language = useLanguageCode();
   const t = useTranslation('auth');
   const rt = useRichTranslation('auth');
 
@@ -272,265 +273,241 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          {branding.logoWideUrl ? (
-            <Image
-              src={branding.logoWideUrl}
-              alt={branding.siteName}
-              width={220}
-              height={40}
-              className="h-10 w-auto max-w-[220px] object-contain mx-auto mb-2"
-            />
-          ) : null}
-          <CardTitle className="text-2xl">
-            {pendingApproval
-              ? t('register.title.pendingApproval', 'Workspace created')
-              : pendingVerification
-                ? t('register.title.pendingVerification', 'Check your email')
-                : t('register.title', 'Create your {site} workspace', {
-                    site: branding.siteName,
-                  })}
-          </CardTitle>
-          <CardDescription>
-            {pendingApproval
-              ? t(
-                  'register.subtitle.pendingApproval',
-                  'Your workspace is awaiting administrator approval'
-                )
-              : pendingVerification
-                ? t(
-                    'register.subtitle.pendingVerification',
-                    'Confirm your email address to finish signing up'
-                  )
-                : t('register.subtitle', 'Set up a new workspace and your owner account')}
-          </CardDescription>
-        </CardHeader>
-        {pendingApproval ? (
-          <CardContent>
-            <div className="space-y-4 text-center" data-testid="registration-pending-approval">
-              <Alert>
-                <AlertDescription>
-                  {t(
-                    'register.pendingApproval.body',
-                    'Thanks for signing up! An administrator needs to approve your new workspace before you can sign in. You’ll be able to log in with your email and password once it’s approved.'
-                  )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href="/login">{t('register.backToSignIn', 'Back to sign in')}</Link>
-              </Button>
-            </div>
-          </CardContent>
-        ) : pendingVerification ? (
-          <CardContent>
-            <div className="space-y-4 text-center" data-testid="registration-pending-verification">
-              <Alert>
-                {/* One key for the whole sentence, with the address as a hole
-                    rather than a seam: `<0>` can move anywhere the translator's
-                    grammar needs it. Splitting this into "…link to" + address +
-                    ". Open it…" would have frozen English word order and handed
-                    a translator a fragment beginning with a full stop. */}
-                <AlertDescription>
-                  {rt(
-                    'register.pendingVerification.body',
-                    'Thanks for signing up! We’ve sent a verification link to <0>{email}</0>. ' +
-                      'Open it to confirm your address, then sign in. The link expires in 24 hours.',
-                    { email },
-                    [<span key="email" className="font-medium" />]
-                  )}
-                </AlertDescription>
-              </Alert>
-              <Button asChild className="w-full">
-                <Link href="/verify-email">
-                  {t('register.pendingVerification.resend', 'Didn’t get it? Resend the link')}
-                </Link>
-              </Button>
-              <p className="text-sm text-center text-muted-foreground">
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('register.backToSignIn', 'Back to sign in')}
-                </Link>
-              </p>
-            </div>
-          </CardContent>
-        ) : !passwordSignIn ? (
-          <CardContent>
-            <div className="space-y-4" data-testid="register-provider-only">
-              <SsoLoginButtons />
-              <p className="text-center text-sm text-muted-foreground">
-                {t(
-                  'register.providerOnly.note',
-                  'Your account and your workspace are made in one go after you continue.'
-                )}
-              </p>
-              <p className="text-center text-sm text-muted-foreground">
-                {t('register.signIn.prompt', 'Already have an account?')}{' '}
-                <Link href="/login" className="font-medium text-link hover:underline">
-                  {t('register.signIn.link', 'Sign in')}
-                </Link>
-              </p>
-            </div>
-          </CardContent>
-        ) : (
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {registerError && (
-              <Alert variant="destructive">
-                <AlertDescription>{registerError}</AlertDescription>
-              </Alert>
-            )}
-
-            {/*
-              WHO SENT THEM, SHOWN RATHER THAN HIDDEN. The code is attached
-              either way, so this is not how the referral works — it is how the
-              person finds out one is attached. That matters in both directions:
-              most affiliate codes also carry a discount, so somebody was made a
-              promise and should be able to see it took; and somebody who does
-              NOT recognise the code deserves to notice before they sign up.
-
-              One key for the whole sentence, with the code as a hole — `<0>`
-              goes wherever the translator's grammar needs it, which in Arabic
-              is not where English puts it.
-            */}
-            {referralCode && (
-              <p
-                className="text-sm text-muted-foreground"
-                data-testid="registration-referral"
-              >
-                {rt(
-                  'register.referral.attached',
-                  'Referred by <0>{code}</0>',
-                  { code: referralCode },
-                  [<span key="code" className="font-medium text-foreground" />]
-                )}
-              </p>
-            )}
-
-            {signupPlugin && (
-              <p className="text-sm text-muted-foreground" data-testid="registration-plugin">
-                {t(
-                  'register.plugin.trial',
-                  'Your workspace starts on the Free plan. Its free trial starts as soon as it is ready, and the guided setup opens.'
-                )}
-              </p>
-            )}
-
-            {/* Workspace name */}
-            <div className="space-y-2">
-              <label htmlFor="tenantName" className="text-sm font-medium">
-                {t('register.tenantName.label', 'Workspace name')}
-              </label>
-              <Input
-                id="tenantName"
-                type="text"
-                placeholder={t('register.tenantName.placeholder', 'Acme Inc')}
-                value={tenantName}
-                onChange={(e) => {
-                  setTenantName(e.target.value);
-                  if (fieldErrors.tenantName) {
-                    setFieldErrors({ ...fieldErrors, tenantName: undefined });
-                  }
-                  clearErrorsOnChange();
-                }}
-                disabled={isFormDisabled}
-                className={fieldErrors.tenantName ? 'border-destructive' : ''}
-              />
-              {fieldErrors.tenantName && (
-                <p className="text-xs text-destructive">{fieldErrors.tenantName}</p>
+    <AuthCardPage
+      title={pendingApproval
+        ? t('register.title.pendingApproval', 'Workspace created')
+        : pendingVerification
+          ? t('register.title.pendingVerification', 'Check your email')
+          : t('register.title', 'Create your {site} workspace', {
+              site: inLanguage(branding.skin?.brand.name, language) ?? branding.siteName,
+            })}
+      description={pendingApproval
+        ? t(
+            'register.subtitle.pendingApproval',
+            'Your workspace is awaiting administrator approval'
+          )
+        : pendingVerification
+          ? t(
+              'register.subtitle.pendingVerification',
+              'Confirm your email address to finish signing up'
+            )
+          : t('register.subtitle', 'Set up a new workspace and your owner account')}
+    >
+      {pendingApproval ? (
+        <div className="space-y-4 text-center" data-testid="registration-pending-approval">
+          <Alert>
+            <AlertDescription>
+              {t(
+                'register.pendingApproval.body',
+                'Thanks for signing up! An administrator needs to approve your new workspace before you can sign in. You’ll be able to log in with your email and password once it’s approved.'
               )}
-            </div>
-
-            {/* Email */}
-            <div className="space-y-2">
-              <label htmlFor="email" className="text-sm font-medium">
-                {t('register.email.label', 'Email')}
-              </label>
-              <Input
-                ref={emailInputRef}
-                id="email"
-                type="email"
-                placeholder={t('register.email.placeholder', 'you@example.com')}
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (fieldErrors.email) {
-                    setFieldErrors({ ...fieldErrors, email: undefined });
-                  }
-                  clearErrorsOnChange();
-                }}
-                disabled={isFormDisabled}
-                className={fieldErrors.email ? 'border-destructive' : ''}
-              />
-              {fieldErrors.email && <p className="text-xs text-destructive">{fieldErrors.email}</p>}
-            </div>
-
-            {/* Display name (optional) */}
-            <div className="space-y-2">
-              {/* Two keys because "(optional)" is its own ELEMENT (a muted
-                  span) and a self-contained qualifier, not half of a sentence
-                  split for convenience — same reasoning as the sign-in
-                  screen's <strong>Recovery codes</strong>. */}
-              <label htmlFor="displayName" className="text-sm font-medium">
-                {t('register.displayName.label', 'Your name')}{' '}
-                <span className="text-muted-foreground">
-                  {t('register.displayName.optional', '(optional)')}
-                </span>
-              </label>
-              <Input
-                id="displayName"
-                type="text"
-                placeholder={t('register.displayName.placeholder', 'Jane Doe')}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                disabled={isFormDisabled}
-              />
-            </div>
-
-            {/* Password */}
-            <div className="space-y-2">
-              <label htmlFor="password" className="text-sm font-medium">
-                {t('register.password.label', 'Password')}
-              </label>
-              <Input
-                id="password"
-                type="password"
-                placeholder={t('register.password.placeholder', 'At least {min} characters', {
-                  min: PASSWORD_MIN_LENGTH,
-                })}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (fieldErrors.password) {
-                    setFieldErrors({ ...fieldErrors, password: undefined });
-                  }
-                  clearErrorsOnChange();
-                }}
-                disabled={isFormDisabled}
-                className={fieldErrors.password ? 'border-destructive' : ''}
-              />
-              {fieldErrors.password && (
-                <p className="text-xs text-destructive">{fieldErrors.password}</p>
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href="/login">{t('register.backToSignIn', 'Back to sign in')}</Link>
+          </Button>
+        </div>
+      ) : pendingVerification ? (
+        <div className="space-y-4 text-center" data-testid="registration-pending-verification">
+          <Alert>
+            {/* One key for the whole sentence, with the address as a hole
+                rather than a seam: `<0>` can move anywhere the translator's
+                grammar needs it. Splitting this into "…link to" + address +
+                ". Open it…" would have frozen English word order and handed
+                a translator a fragment beginning with a full stop. */}
+            <AlertDescription>
+              {rt(
+                'register.pendingVerification.body',
+                'Thanks for signing up! We’ve sent a verification link to <0>{email}</0>. ' +
+                  'Open it to confirm your address, then sign in. The link expires in 24 hours.',
+                { email },
+                [<span key="email" className="font-medium" />]
               )}
-            </div>
-
-            <Button type="submit" className="w-full" disabled={isFormDisabled}>
-              {buttonText}
-            </Button>
-
-            {/* Prompt and link text are SEPARATE keys because they are
-                separate elements — the same shape the sign-in screen uses for
-                its `login.register.prompt` / `login.register.link` footer. */}
-            <p className="text-sm text-center text-muted-foreground">
-              {t('register.signIn.prompt', 'Already have an account?')}{' '}
-              <Link href="/login" className="font-medium text-link hover:underline">
-                {t('register.signIn.link', 'Sign in')}
-              </Link>
-            </p>
-          </form>
-        </CardContent>
+            </AlertDescription>
+          </Alert>
+          <Button asChild className="w-full">
+            <Link href="/verify-email">
+              {t('register.pendingVerification.resend', 'Didn’t get it? Resend the link')}
+            </Link>
+          </Button>
+          <p className="text-sm text-center text-muted-foreground">
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('register.backToSignIn', 'Back to sign in')}
+            </Link>
+          </p>
+        </div>
+      ) : !passwordSignIn ? (
+        <div className="space-y-4" data-testid="register-provider-only">
+          <SsoLoginButtons />
+          <p className="text-center text-sm text-muted-foreground">
+            {t(
+              'register.providerOnly.note',
+              'Your account and your workspace are made in one go after you continue.'
+            )}
+          </p>
+          <p className="text-center text-sm text-muted-foreground">
+            {t('register.signIn.prompt', 'Already have an account?')}{' '}
+            <Link href="/login" className="font-medium text-link hover:underline">
+              {t('register.signIn.link', 'Sign in')}
+            </Link>
+          </p>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+        {registerError && (
+          <Alert variant="destructive">
+            <AlertDescription>{registerError}</AlertDescription>
+          </Alert>
         )}
-      </Card>
-    </div>
+
+        {/*
+          WHO SENT THEM, SHOWN RATHER THAN HIDDEN. The code is attached
+          either way, so this is not how the referral works — it is how the
+          person finds out one is attached. That matters in both directions:
+          most affiliate codes also carry a discount, so somebody was made a
+          promise and should be able to see it took; and somebody who does
+          NOT recognise the code deserves to notice before they sign up.
+
+          One key for the whole sentence, with the code as a hole — `<0>`
+          goes wherever the translator's grammar needs it, which in Arabic
+          is not where English puts it.
+        */}
+        {referralCode && (
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="registration-referral"
+          >
+            {rt(
+              'register.referral.attached',
+              'Referred by <0>{code}</0>',
+              { code: referralCode },
+              [<span key="code" className="font-medium text-foreground" />]
+            )}
+          </p>
+        )}
+
+        {signupPlugin && (
+          <p className="text-sm text-muted-foreground" data-testid="registration-plugin">
+            {t(
+              'register.plugin.trial',
+              'Your workspace starts on the Free plan. Its free trial starts as soon as it is ready, and the guided setup opens.'
+            )}
+          </p>
+        )}
+
+        {/* Workspace name */}
+        <div className="space-y-2">
+          <label htmlFor="tenantName" className="text-sm font-medium">
+            {t('register.tenantName.label', 'Workspace name')}
+          </label>
+          <Input
+            id="tenantName"
+            type="text"
+            placeholder={t('register.tenantName.placeholder', 'Acme Inc')}
+            value={tenantName}
+            onChange={(e) => {
+              setTenantName(e.target.value);
+              if (fieldErrors.tenantName) {
+                setFieldErrors({ ...fieldErrors, tenantName: undefined });
+              }
+              clearErrorsOnChange();
+            }}
+            disabled={isFormDisabled}
+            className={fieldErrors.tenantName ? 'border-destructive' : ''}
+          />
+          {fieldErrors.tenantName && (
+            <p className="text-xs text-destructive">{fieldErrors.tenantName}</p>
+          )}
+        </div>
+
+        {/* Email */}
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-medium">
+            {t('register.email.label', 'Email')}
+          </label>
+          <Input
+            ref={emailInputRef}
+            id="email"
+            type="email"
+            placeholder={t('register.email.placeholder', 'you@example.com')}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email) {
+                setFieldErrors({ ...fieldErrors, email: undefined });
+              }
+              clearErrorsOnChange();
+            }}
+            disabled={isFormDisabled}
+            className={fieldErrors.email ? 'border-destructive' : ''}
+          />
+          {fieldErrors.email && <p className="text-xs text-destructive">{fieldErrors.email}</p>}
+        </div>
+
+        {/* Display name (optional) */}
+        <div className="space-y-2">
+          {/* Two keys because "(optional)" is its own ELEMENT (a muted
+              span) and a self-contained qualifier, not half of a sentence
+              split for convenience — same reasoning as the sign-in
+              screen's <strong>Recovery codes</strong>. */}
+          <label htmlFor="displayName" className="text-sm font-medium">
+            {t('register.displayName.label', 'Your name')}{' '}
+            <span className="text-muted-foreground">
+              {t('register.displayName.optional', '(optional)')}
+            </span>
+          </label>
+          <Input
+            id="displayName"
+            type="text"
+            placeholder={t('register.displayName.placeholder', 'Jane Doe')}
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            disabled={isFormDisabled}
+          />
+        </div>
+
+        {/* Password */}
+        <div className="space-y-2">
+          <label htmlFor="password" className="text-sm font-medium">
+            {t('register.password.label', 'Password')}
+          </label>
+          <Input
+            id="password"
+            type="password"
+            placeholder={t('register.password.placeholder', 'At least {min} characters', {
+              min: PASSWORD_MIN_LENGTH,
+            })}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (fieldErrors.password) {
+                setFieldErrors({ ...fieldErrors, password: undefined });
+              }
+              clearErrorsOnChange();
+            }}
+            disabled={isFormDisabled}
+            className={fieldErrors.password ? 'border-destructive' : ''}
+          />
+          {fieldErrors.password && (
+            <p className="text-xs text-destructive">{fieldErrors.password}</p>
+          )}
+        </div>
+
+        <Button type="submit" className="w-full" disabled={isFormDisabled}>
+          {buttonText}
+        </Button>
+
+        {/* Prompt and link text are SEPARATE keys because they are
+            separate elements — the same shape the sign-in screen uses for
+            its `login.register.prompt` / `login.register.link` footer. */}
+        <p className="text-sm text-center text-muted-foreground">
+          {t('register.signIn.prompt', 'Already have an account?')}{' '}
+          <Link href="/login" className="font-medium text-link hover:underline">
+            {t('register.signIn.link', 'Sign in')}
+          </Link>
+        </p>
+        </form>
+      )}
+    </AuthCardPage>
   );
 }

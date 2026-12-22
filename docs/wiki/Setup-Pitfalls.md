@@ -102,7 +102,9 @@ mode never asks for a licence, so this shows up only after switching to live.
 
 **Every visitor shares one rate limit, or the logs show the proxy's address.**
 Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the web app (1 for a single
-Cloudflare tunnel or Caddy). See [Deployment Guide](DEPLOYMENT_GUIDE.md#trusted_proxy_hops-nextjs-app-env-var)
+Cloudflare tunnel or Caddy), and `WHITY_TRUSTED_PROXIES` on the backend to whatever sends it
+requests, by service name (`web`, or `caddy,web`). Both are needed since 0.2.33. The admin Stats
+page and `php bin/whity-cli doctor` say which one is missing. See [Deployment Guide](DEPLOYMENT_GUIDE.md#trusted_proxy_hops-nextjs-app-env-var)
 and [Same-origin setup](Same-Origin-Setup.md).
 
 **SSO or MCP sign-in against an identity provider running on your own machine fails.**

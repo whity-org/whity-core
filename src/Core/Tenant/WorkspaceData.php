@@ -34,7 +34,7 @@ final class WorkspaceData
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
             'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
             'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds', 'route_finalisations',
-            'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_template_items', 'workspace_template_parts',
+            'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_exports', 'workspace_template_items', 'workspace_template_parts',
             'workspace_template_runs',
         ],
         "Core's copy of what a plugin holds; the plugin exports its own." => [

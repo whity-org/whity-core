@@ -1112,6 +1112,14 @@ class RolesApiHandler
      */
     public function delete(Request $request, array $params): Response
     {
+        $change = fn (): Response => $this->deleteNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function deleteNow(Request $request, array $params): Response
+    {
         try {
             $id = $params['id'] ?? null;
             if (!$id) {

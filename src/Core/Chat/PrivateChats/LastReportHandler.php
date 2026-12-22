@@ -6,6 +6,7 @@ namespace Whity\Core\Chat\PrivateChats;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Response;
 
 /**
@@ -17,14 +18,16 @@ use Whity\Core\Response;
  * or is deactivated goes all the same: that must never wait for this.
  *
  * It lets the change happen in a transaction, counts again, and takes it back
- * when nobody is left, so that every way to hold a permission counts.
+ * when nobody is left, so that every way to hold a permission counts. What the
+ * change says to others waits until it is kept: queued events are rows of the
+ * same transaction, and listeners hear of it afterwards.
  */
 final class LastReportHandler
 {
     private bool $inside = false;
 
     /** @param \Closure(int): bool $on whether private chats are on in this workspace */
-    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators, private readonly \Closure $on)
+    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators, private readonly \Closure $on, private readonly ?HookManager $hooks = null)
     {
     }
 
@@ -34,6 +37,8 @@ final class LastReportHandler
      */
     public function around(int $tenantId, \Closure $change): Response
     {
+        // Another worker may have changed something since this one last looked.
+        RoleChecker::clearCache();
         $watched = $this->inside || $this->db->inTransaction() ? [] : array_values(array_filter(
             $tenantId > 0 ? [$tenantId] : $this->everywhere(),
             fn (int $id): bool => ($this->on)($id) && $this->moderators->atLeast($id, 1)
@@ -42,8 +47,10 @@ final class LastReportHandler
             return $change();
         }
 
+        $kept = false;
         $this->inside = true;
         $this->db->beginTransaction();
+        $this->hooks?->hold();
         try {
             // Two such changes at once wait for each other here, so each counts what the other left.
             $hold = $this->db->prepare('UPDATE private_chat_settings SET enabled = enabled WHERE tenant_id = :tid');
@@ -66,6 +73,7 @@ final class LastReportHandler
             }
             if ($answer->getStatusCode() < 400) {
                 $this->db->commit();
+                $kept = true;
             }
 
             return $answer;
@@ -75,6 +83,7 @@ final class LastReportHandler
                 $this->db->rollBack();
             }
             RoleChecker::clearCache();
+            $this->hooks?->release($kept);
         }
     }
 

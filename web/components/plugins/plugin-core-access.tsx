@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { api } from '@/lib/api/client';
 import type { components } from '@whity/api-client';
 import { useFetch } from '@/hooks/useFetch';
@@ -84,7 +85,9 @@ export function PluginCoreAccess({ pluginName, canChange }: { pluginName: string
       addToast(
         approve
           ? t('plugins.coreAccess.approveFailed', 'Could not approve it. You can only approve permissions you hold yourself.')
-          : t('plugins.coreAccess.revokeFailed', 'Could not take it back. Try again.'),
+          : isLastReportHandler(failed)
+            ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
+            : t('plugins.coreAccess.revokeFailed', 'Could not take it back. Try again.'),
         'error',
       );
       return;

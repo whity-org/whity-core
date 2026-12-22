@@ -153,10 +153,8 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
             $body = JsonBody::parsed($request);
             $contact = array_key_exists('outside_contact', $body) ? [$body['outside_contact']] : [];
             unset($body['outside_contact']);
-            $now = $this->settings->change($tenantId, $me, $body);
-            foreach ($contact as $one) {
-                $this->settings->setOutsideContact($tenantId, $one);
-            }
+            // All of it or nothing: a contact that is refused keeps the rest as it was.
+            $now = $this->settings->changeAll($tenantId, $me, $body, $contact);
             $changed = array_filter($now, static fn (mixed $value, string $key): bool => $value !== $before[$key], ARRAY_FILTER_USE_BOTH);
             if ($contact !== []) {
                 $changed['outside_contact'] = $this->settings->outsideContact($tenantId);

@@ -1261,6 +1261,10 @@
     "en": "See which workspaces still use a plan",
     "ar": "عرض مساحات العمل التي تستخدم باقة"
   },
+  "get_api_platform_checks": {
+    "en": "See what to change on this installation",
+    "ar": "عرض ما يجب تغييره في هذا التثبيت"
+  },
   "get_api_platform_version": {
     "en": "See which versions of Whity are running",
     "ar": "عرض إصدارات المنصة الحالية"

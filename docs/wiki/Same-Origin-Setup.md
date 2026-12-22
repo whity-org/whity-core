@@ -61,7 +61,7 @@ On the **backend** (`app`) container:
 |---|---|---|
 | `APP_URL` | `https://campus.example.com` | The one origin. The SSO callback is `APP_URL/api/v1/auth/sso/<key>/callback`, and every link in emails and redirects starts with it. |
 | `FRONTEND_URL` | unset | It defaults to `APP_URL`, which is right when both are one origin. |
-| `WHITY_TRUSTED_PROXIES` | the proxy's address or range | Who may set the client IP (see below). |
+| `WHITY_TRUSTED_PROXIES` | the proxy's address, range or host name | Who may set the client IP (see below). |
 | `WHITY_CLIENT_IP_SECRET` | 32+ random characters | Same, for the web app, which signs it. |
 
 On the **web** container:
@@ -87,17 +87,22 @@ copy the browser sent. The Caddyfile does both, including the
 The backend believes the header only from a caller that proves it is the proxy:
 
 - **By address:** `WHITY_TRUSTED_PROXIES` is a comma-separated list of
-  addresses and CIDR ranges, for example `172.30.0.10` or `10.0.0.0/8`. Use it
-  for a proxy that cannot sign, such as Caddy, nginx or a load balancer. Keep it
-  as narrow as you can: anything in the range can claim any IP.
+  addresses, CIDR ranges and host names, for example `172.30.0.10`,
+  `10.0.0.0/8` or `caddy,web`. Use it for a proxy that cannot sign, such as
+  Caddy, nginx or a load balancer. On a compose network the service name is the
+  best choice: it keeps working when the container gets a new address, and
+  trusts that container alone. Keep it as narrow as you can: anything in the
+  list can claim any IP. Never list a tunnel or proxy that passes on the
+  `X-Whity-Client-Ip` a browser sent.
 - **By signature:** with `WHITY_CLIENT_IP_SECRET` set on both containers, the
   web app adds `X-Whity-Client-Ip-Signature`, an HMAC-SHA256 of the IP and a
   timestamp. Signatures more than 5 minutes old are refused.
 
 A caller that passes neither is counted under its own connecting address, so
-rotating the header gets it nothing. With neither variable set, the backend
-believes the header from anyone, as before, and is safe only if nothing but
-the proxy can reach it. A shared origin needs one of them.
+rotating the header gets it nothing. With neither variable set, that is every
+request since 0.2.33 (except with a development `APP_ENV`): all visitors are
+recorded under the web app's or proxy's own address and share its limits. The
+admin Stats page and `whity-cli doctor` say so when it happens.
 
 ## Cookies, CSRF and sign-out
 

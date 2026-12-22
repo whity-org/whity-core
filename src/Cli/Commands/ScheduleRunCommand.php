@@ -419,6 +419,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1367: copies of workspaces past their week, once an hour.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Tenant\Export\WorkspaceExportsSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'workspace-exports-sweep-' . $bucket,
+            ]);
+        }
+
         // Section 33 §5: the usage ledger's snapshot meters, once a day. Every
         // hour tries, and the day's key keeps it to one run.
         if ((int) $now->format('i') === 0) {

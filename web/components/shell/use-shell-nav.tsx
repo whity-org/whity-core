@@ -261,6 +261,8 @@ export interface ShellNav {
   counts: Record<string, number>;
   /** Server nav items by id, for the tab bar's fixed places. */
   hrefOf: (id: string) => string | undefined;
+  /** What the skin's menu calls an item, for the tab bar; undefined where it says nothing. */
+  skinLabelOf: (id: string) => string | undefined;
 }
 
 /** The nav groups and counts the shell renders, from the server's items. */
@@ -388,15 +390,17 @@ export function useShellNav(): ShellNav {
     ];
   }, [navItems, pathname, groupLabels, itemLabels, counts, t, isSystemTenant, settingsHidden]);
 
-  const groups = useMemo(() => {
+  const menu = useMemo(() => {
     const roles = memberships?.find((membership) => membership.tenant_id === user?.tenant_id)?.roles ?? [];
-    return applySkinMenu(built, menuForRoles(skin, [...roles.map(String), user?.role ?? '']), language, t('sidebar.group.more', 'More'));
-  }, [built, skin, memberships, user, language, t]);
+    return menuForRoles(skin, [...roles.map(String), user?.role ?? '']);
+  }, [skin, memberships, user]);
+  const groups = useMemo(() => applySkinMenu(built, menu, language, t('sidebar.group.more', 'More')), [built, menu, language, t]);
+  const skinLabelOf = (id: string) => inLanguage(menu?.items.find((item) => item.id === id)?.label, language) ?? undefined;
 
   const hrefOf = useMemo(() => {
     const byId = new Map(navItems.map((item) => [item.id, item.href]));
     return (id: string) => byId.get(id);
   }, [navItems]);
 
-  return { groups, counts, hrefOf };
+  return { groups, counts, hrefOf, skinLabelOf };
 }

@@ -62,6 +62,7 @@ final class PlatformVersionApiHandler
         private readonly ?SettingsService $settings = null,
         private readonly ?\Closure $pluginRequirements = null,
         private readonly ?string $deploymentSource = null,
+        private readonly ?\Whity\Core\Setup\SetupChecks $setupChecks = null,
     ) {
     }
 
@@ -93,6 +94,22 @@ final class PlatformVersionApiHandler
         return Response::json($readiness->toArray() + [
             'switched_on' => $switchedOn,
             'printing' => $switchedOn && $readiness->isReady(),
+        ], 200);
+    }
+
+    /**
+     * GET /api/v1/platform/checks — what the operator should change on this
+     * installation, each with its exact fix (WHIT-1760). Empty when nothing is
+     * wrong. The same list as `whity-cli doctor`.
+     */
+    public function checks(Request $request): Response
+    {
+        if (($denied = $this->authorize($request)) !== null) {
+            return $denied;
+        }
+
+        return Response::json([
+            'data' => array_map(static fn (\Whity\Core\Setup\SetupCheck $c): array => $c->toArray(), $this->setupChecks?->run() ?? []),
         ], 200);
     }
 

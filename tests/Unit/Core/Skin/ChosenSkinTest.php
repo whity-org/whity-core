@@ -7,6 +7,7 @@ namespace Tests\Unit\Core\Skin;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\BrandingApiHandler;
+use Whity\Api\ThemesApiHandler;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
@@ -18,6 +19,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Skin\HostWorkspaceSkin;
 use Whity\Core\Skin\SkinLibrary;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Theme\ThemeRepository;
 use Whity\Sdk\Skin\Skin;
 
 /**
@@ -269,5 +271,41 @@ final class ChosenSkinTest extends TestCase
         TenantContext::setTenantId(2);
         self::assertSame('whity.default', $skin->current()['id']);
         self::assertNull($skin->word('admin:contacts.title', 'en'));
+    }
+
+    /** @return array{current: string, installation: string, items: list<array<string, mixed>>} */
+    private function offered(int $workspace, SkinLibrary $library): array
+    {
+        TenantContext::reset();
+        TenantContext::setTenantId($workspace);
+        $answer = (new ThemesApiHandler(new ThemeRepository($this->pdo), $this->settings, null, $library))->list(new Request('GET', '/api/themes'));
+
+        return json_decode($answer->getBody(), true)['data']['skins'];
+    }
+
+    public function test_settings_offers_the_skins_a_workspace_can_use(): void
+    {
+        // Fernlight's plugin is off in workspace 2.
+        $library = new SkinLibrary(static fn (?int $workspace): array => $workspace === 2 ? [self::ALDERMOOR] : [self::FERNLIGHT, self::ALDERMOOR]);
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $this->settings->setTenant(2, 'branding_skin', 'sample.fernlight');
+
+        $platform = $this->offered(0, $library);
+        self::assertSame('sample.fernlight', $platform['current']);
+        self::assertSame(['sample.fernlight', 'sample.aldermoor'], array_column($platform['items'], 'id'));
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $platform['items'][0]['preview']['dark']['primary']);
+
+        $one = $this->offered(1, $library);
+        self::assertSame(['sample.aldermoor', 'sample.fernlight'], [$one['current'], $one['installation']]);
+
+        $two = $this->offered(2, $library);
+        self::assertSame(['sample.aldermoor'], array_column($two['items'], 'id'));
+        self::assertSame('', $two['current'], 'one that is off here is not in use');
+    }
+
+    public function test_settings_offers_nothing_where_no_plugin_ships_a_skin(): void
+    {
+        self::assertSame(['current' => '', 'installation' => '', 'items' => []], $this->offered(1, new SkinLibrary()));
     }
 }
