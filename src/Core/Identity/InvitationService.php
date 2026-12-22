@@ -71,6 +71,8 @@ final class InvitationService
     public const STATUS_ACCEPTED = 'accepted';
     public const STATUS_REVOKED = 'revoked';
     public const STATUS_SUPERSEDED = 'superseded';
+    /** The invited person said no, in My workspaces (WHIT-1365). */
+    public const STATUS_DECLINED = 'declined';
     /**
      * A customer's team invitation that was NOT sent (#1872): kept so the
      * inviter's own list looks the same whether or not it went out. It has no
@@ -417,6 +419,10 @@ final class InvitationService
                 // Indistinguishable from a sent one, to the person who sent it.
                 $status = self::STATUS_PENDING;
             }
+            if ($status === self::STATUS_DECLINED) {
+                // Closed, without telling a customer that a colleague said no.
+                $status = self::STATUS_REVOKED;
+            }
             if ($status === self::STATUS_PENDING && (string) $row['expires_at'] <= $now) {
                 $status = 'expired';
             }
@@ -657,13 +663,38 @@ final class InvitationService
      */
     public function accept(string $rawToken, ?string $passwordHash): array
     {
+        return $this->consume(fn (): ?array => $this->findLiveByToken($rawToken), $passwordHash, null);
+    }
+
+    /**
+     * Accept an invitation as the signed-in person it was sent to (WHIT-1365).
+     *
+     * The proof here is the same one the emailed link stands for: the address
+     * is one this account has CONFIRMED. Everything after that is
+     * {@see self::accept()}'s own path, so a suspension, the staff limit and
+     * the rules on customers' invitations hold exactly as they do for the link.
+     *
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null}
+     */
+    public function acceptAsPerson(int $invitationId, int $profileId): array
+    {
+        return $this->consume(fn (): ?array => $this->findLiveForPerson($invitationId, $profileId), null, $profileId);
+    }
+
+    /**
+     * @param \Closure(): (array<string, mixed>|null) $find The live invitation, read inside the transaction.
+     * @param int|null $onlyProfileId When set, the invitation is only ever accepted for this person.
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null}
+     */
+    private function consume(\Closure $find, ?string $passwordHash, ?int $onlyProfileId): array
+    {
         $ownTx = !$this->db->inTransaction();
         if ($ownTx) {
             $this->db->beginTransaction();
         }
 
         try {
-            $invitation = $this->findLiveByToken($rawToken);
+            $invitation = $find();
             if ($invitation === null) {
                 return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
             }
@@ -671,6 +702,9 @@ final class InvitationService
             $tenantId = (int) $invitation['tenant_id'];
             $email = (string) $invitation['email'];
             $profileId = $this->profileIdForEmail($email);
+            if ($onlyProfileId !== null && $profileId !== $onlyProfileId) {
+                return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
+            }
             $isCustomer = ($invitation['kind'] ?? self::KIND_MEMBER) === self::KIND_CUSTOMER;
             // WHIT-1428: staff invited this contact to their account. Staff
             // decided, so the rules for customers inviting colleagues (#1872)
@@ -945,6 +979,156 @@ final class InvitationService
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row !== false ? $row : null;
+    }
+
+    /**
+     * The invitations waiting for a signed-in person, in any workspace, newest
+     * first (WHIT-1365).
+     *
+     * Only for addresses this account has CONFIRMED: an address somebody merely
+     * added to their account is a claim (#2245), and showing what was sent to it
+     * would tell them about another person's invitations. An invitation that
+     * accepting would refuse anyway is left out, as is one for a workspace they
+     * are already in. The System workspace's are only ever accepted from the
+     * emailed link.
+     *
+     * @return list<array{id: int, tenant_id: int, workspace_name: string, email: string, role_name: ?string,
+     *     inviter_name: ?string, kind: string, expires_at: string, created_at: string}>
+     */
+    public function waitingFor(int $profileId): array
+    {
+        $out = [];
+        foreach ($this->confirmedAddresses($profileId) as $address) {
+            // @tenant-guard-ignore: the person's OWN invitations across workspaces, found only by an address their account has confirmed (WHIT-1365)
+            $stmt = $this->db->prepare(
+                'SELECT i.id, i.tenant_id, i.email, i.role_id, i.kind, i.contact_id, i.invited_by, i.expires_at, i.created_at,
+                        t.name AS tenant_name, p.display_name AS inviter_name, r.name AS role_name
+                   FROM invitations i
+                   JOIN tenants t ON t.id = i.tenant_id
+                   LEFT JOIN profiles p ON p.id = i.invited_by
+                   LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
+                  WHERE LOWER(i.email) = :email AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
+                  ORDER BY i.created_at DESC, i.id DESC
+                  LIMIT 50'
+            );
+            $stmt->execute([
+                ':email' => EmailAddress::normalise($address),
+                ':pending' => self::STATUS_PENDING,
+                ':now' => gmdate('Y-m-d H:i:s'),
+            ]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                if (!$this->couldAccept($row, $profileId)) {
+                    continue;
+                }
+                $out[(int) $row['id']] = [
+                    'id' => (int) $row['id'],
+                    'tenant_id' => (int) $row['tenant_id'],
+                    'workspace_name' => (string) $row['tenant_name'],
+                    'email' => (string) $row['email'],
+                    'role_name' => $row['role_name'] !== null ? (string) $row['role_name'] : null,
+                    'inviter_name' => $row['inviter_name'] !== null && $row['inviter_name'] !== '' ? (string) $row['inviter_name'] : null,
+                    'kind' => (string) $row['kind'] === self::KIND_CUSTOMER ? self::KIND_CUSTOMER : self::KIND_MEMBER,
+                    'expires_at' => (string) $row['expires_at'],
+                    'created_at' => (string) $row['created_at'],
+                ];
+            }
+        }
+        krsort($out);
+
+        return array_values($out);
+    }
+
+    /**
+     * The invited person says no. The emailed link stops working too, and the
+     * workspace's list shows it as declined; they can be invited again.
+     *
+     * @return int|null The workspace it was for; null when there is no such
+     *         invitation waiting for this person.
+     */
+    public function declineAsPerson(int $invitationId, int $profileId): ?int
+    {
+        $invitation = $this->findLiveForPerson($invitationId, $profileId);
+        if ($invitation === null) {
+            return null;
+        }
+        $tenantId = (int) $invitation['tenant_id'];
+        $stmt = $this->db->prepare(
+            'UPDATE invitations SET status = :declined, updated_at = NOW()
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
+        );
+        $stmt->execute([
+            ':declined' => self::STATUS_DECLINED,
+            ':id' => $invitationId,
+            ':tenant_id' => $tenantId,
+            ':pending' => self::STATUS_PENDING,
+        ]);
+
+        return $stmt->rowCount() > 0 ? $tenantId : null;
+    }
+
+    /**
+     * A live invitation, only when it was sent to an address this person has
+     * confirmed. Anybody else gets null, the same as for one that never existed.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findLiveForPerson(int $invitationId, int $profileId): ?array
+    {
+        // @tenant-guard-ignore: the person's OWN invitation from any workspace; returned only when its address is one their account has confirmed (WHIT-1365)
+        $stmt = $this->db->prepare(
+            'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id
+               FROM invitations i
+              WHERE i.id = :id AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
+              LIMIT 1'
+        );
+        $stmt->execute([':id' => $invitationId, ':pending' => self::STATUS_PENDING, ':now' => gmdate('Y-m-d H:i:s')]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false && $this->profileIdForEmail((string) $row['email']) === $profileId ? $row : null;
+    }
+
+    /** @return list<string> The addresses this account has confirmed. */
+    private function confirmedAddresses(int $profileId): array
+    {
+        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :p ORDER BY id');
+        $stmt->execute([':p' => $profileId]);
+        $confirmed = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $email) {
+            if ($this->profileIdForEmail((string) $email) === $profileId) {
+                $confirmed[] = (string) $email;
+            }
+        }
+
+        return $confirmed;
+    }
+
+    /**
+     * Whether accepting would let this person in, as {@see self::consume()}
+     * decides it, leaving the staff limit to the moment they accept.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function couldAccept(array $row, int $profileId): bool
+    {
+        $tenantId = (int) $row['tenant_id'];
+        $statuses = $this->membershipStatuses($profileId, $tenantId);
+        if ($statuses['active'] || $statuses['suspended']) {
+            return false;
+        }
+        if ((string) $row['kind'] !== self::KIND_CUSTOMER) {
+            return true;
+        }
+        if ($statuses['invited']) {
+            return false;
+        }
+
+        return $row['contact_id'] !== null
+            || (!$this->wasTurnedAway($tenantId, (string) $row['email'])
+                && $this->customerInviteStillValid(
+                    $tenantId,
+                    (int) $row['role_id'],
+                    $row['invited_by'] !== null ? (int) $row['invited_by'] : null
+                ));
     }
 
     /**

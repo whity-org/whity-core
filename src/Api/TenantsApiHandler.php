@@ -581,128 +581,153 @@ class TenantsApiHandler
                 return Response::error('Unauthorized: Cannot update other tenants', 403);
             }
 
-            $body = JsonBody::parsed($request);
-
-            // Get target tenant
-            $stmt = $this->db->prepare('SELECT * FROM tenants WHERE id = ?');
-            $stmt->execute([$id]);
-            $tenant = $stmt->fetch(PDO::FETCH_ASSOC);
-
-            if (!$tenant) {
-                return Response::error('Tenant not found', 404);
-            }
-
-            // Dispatch filter hook before updating tenant
-            $this->hookManager->dispatch('tenant.updating', [
-                'id' => (int)$id,
-                'changes' => $body,
-            ]);
-
-            $updates = [];
-            $params_array = [];
-
-            // Bound the free-text fields (VARCHAR(255)) before the write; only the
-            // fields actually present in the body are checked (null = skipped).
-            if ($tooLong = InputLimits::firstViolation([
-                'name' => [isset($body['name']) ? (string) $body['name'] : null, InputLimits::NAME_MAX],
-                'slug' => [isset($body['slug']) ? (string) $body['slug'] : null, InputLimits::NAME_MAX],
-            ])) {
-                return $tooLong;
-            }
-
-            // WHIT-1189: a `name` that is present but blank is a mistake, not
-            // "leave it as it is" (LocalizedText::fromBody ignores a blank one).
-            // Settings › General sends the name the person typed; say so
-            // rather than answer 200 and keep the old one.
-            if (array_key_exists('name', $body) && (!is_scalar($body['name']) || trim((string) $body['name']) === '')) {
-                return Response::error('Validation failed', 422, ['name' => 'The workspace name cannot be empty.']);
-            }
-
-            // Names (#821). `name` alone renames the original; `names` replaces
-            // every language at once; `nameLanguage` says which one is the
-            // original. Nothing here unless one of them was sent.
-            $naming = null;
-            if (isset($body['name']) || array_key_exists('names', $body) || array_key_exists('nameLanguage', $body)) {
-                $store = new LocalizedTexts($this->db);
-                $currentLanguage = (string) ($tenant['name_language'] ?? '') !== '' ? (string) $tenant['name_language'] : 'en';
-                $naming = $this->namingFromBody(
-                    $body,
-                    (string) $tenant['name'],
-                    $currentLanguage,
-                    $store->forTenants([$id])[$id] ?? []
-                );
-                if ($naming instanceof Response) {
-                    return $naming;
-                }
-            }
-
-            if ($naming !== null && $naming['name'] !== $tenant['name']) {
-                $checkStmt = $this->db->prepare('SELECT id FROM tenants WHERE name = ? AND id != ?');
-                $checkStmt->execute([$naming['name'], $id]);
-                if ($checkStmt->fetch()) {
-                    return Response::error('Tenant name already exists', 409);
-                }
-                $updates[] = 'name = ?';
-                $params_array[] = $naming['name'];
-            }
-
-            // The @handle (design section 36, HD.4, HD.9): owners and
-            // operators only, checked and recorded by Handles, which keeps the
-            // old one leading here for 90 days. Checked before anything is
-            // written, and changed after the rest of the update.
-            $newHandle = null;
-            $currentHandle = (string) ($tenant['slug'] ?? '');
-            if (isset($body['slug']) && is_string($body['slug'])
-                && HandleRules::normalize($body['slug']) !== $currentHandle) {
-                $operator = $this->isSystemUser();
-                $profileId = $this->callerProfileId($request);
-                if (!$operator && ($profileId === null || !(new WorkspaceOwners($this->db))->isOwner($id, $profileId))) {
-                    return Response::error("Only an owner can change the workspace's handle.", 403, [
-                        'code' => 'handle_owner_only',
-                        'fields_ar' => ['slug' => 'يمكن للمالك فقط تغيير معرّف مساحة العمل.'],
-                    ]);
-                }
-                $newHandle = HandleRules::normalize($body['slug']);
-                $problem = $this->handles->problem($newHandle, $id, $operator);
-                if ($problem !== null) {
-                    return self::handleRefusal($problem);
-                }
-                if (!$operator && $currentHandle !== '' && !HandleRules::isGenerated($currentHandle)) {
-                    $next = $this->handles->nextChangeAllowedAt($id);
-                    if ($next !== null) {
-                        return self::handleRefusal(HandleRules::TOO_SOON, $next);
-                    }
-                }
-            }
-
-            if (!empty($updates)) {
-                $params_array[] = $id;
-                $sql = 'UPDATE tenants SET ' . implode(', ', $updates) . ' WHERE id = ?';
-                $updateStmt = $this->db->prepare($sql);
-                $updateStmt->execute($params_array);
-            }
-            if ($naming !== null) {
-                $this->writeNaming($id, $naming['language'], $naming['others']);
-            }
-            if ($newHandle !== null) {
-                try {
-                    $this->handles->change($id, $newHandle, $this->callerProfileId($request), $this->isSystemUser());
-                } catch (HandleException $e) {
-                    return self::handleRefusal($e->reason, $this->handles->nextChangeAllowedAt($id));
-                }
-            }
-
-            // Dispatch synchronous hook after tenant is updated
-            $this->hookManager->dispatch('tenant.updated', [
-                'id' => (int)$id,
-                'changes' => $body,
-            ]);
-
-            return Response::json(['data' => ['id' => (int)$id, 'message' => 'Tenant updated']], 200);
+            return $this->applyUpdate($id, JsonBody::parsed($request), $this->callerProfileId($request), $this->isSystemUser());
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] update failed: ' . $e->getMessage());
             return Response::error('Failed to update tenant', 500);
         }
+    }
+
+    /**
+     * An owner renames their workspace or changes its handle from My workspaces
+     * (WHIT-1365), whichever workspace they are signed in to. The caller has
+     * already checked that they own `$tenantId`; the rules are PATCH
+     * /api/tenants/{id}'s own, and a System operator gets no more here than any
+     * other owner.
+     *
+     * @param array<string, mixed> $changes name, names, nameLanguage and slug, as in PATCH /api/tenants/{id}
+     */
+    public function updateAsOwner(int $tenantId, int $profileId, array $changes): Response
+    {
+        try {
+            // The audit row belongs to that workspace, not to the active one.
+            return $this->applyUpdate($tenantId, $changes, $profileId, false, ['tenant_id' => $tenantId]);
+        } catch (\Exception $e) {
+            error_log('[TenantsApiHandler] owner update failed: ' . $e->getMessage());
+            return Response::error('Failed to update the workspace', 500);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $announce Added to what `tenant.updating` and `tenant.updated` carry.
+     */
+    private function applyUpdate(int $id, array $body, ?int $profileId, bool $operator, array $announce = []): Response
+    {
+        // Get target tenant
+        $stmt = $this->db->prepare('SELECT * FROM tenants WHERE id = ?');
+        $stmt->execute([$id]);
+        $tenant = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$tenant) {
+            return Response::error('Tenant not found', 404);
+        }
+
+        // Dispatch filter hook before updating tenant
+        $this->hookManager->dispatch('tenant.updating', [
+            'id' => (int)$id,
+            'changes' => $body,
+        ] + $announce);
+
+        $updates = [];
+        $params_array = [];
+
+        // Bound the free-text fields (VARCHAR(255)) before the write; only the
+        // fields actually present in the body are checked (null = skipped).
+        if ($tooLong = InputLimits::firstViolation([
+            'name' => [isset($body['name']) ? (string) $body['name'] : null, InputLimits::NAME_MAX],
+            'slug' => [isset($body['slug']) ? (string) $body['slug'] : null, InputLimits::NAME_MAX],
+        ])) {
+            return $tooLong;
+        }
+
+        // WHIT-1189: a `name` that is present but blank is a mistake, not
+        // "leave it as it is" (LocalizedText::fromBody ignores a blank one).
+        // Settings › General sends the name the person typed; say so
+        // rather than answer 200 and keep the old one.
+        if (array_key_exists('name', $body) && (!is_scalar($body['name']) || trim((string) $body['name']) === '')) {
+            return Response::error('Validation failed', 422, ['name' => 'The workspace name cannot be empty.']);
+        }
+
+        // Names (#821). `name` alone renames the original; `names` replaces
+        // every language at once; `nameLanguage` says which one is the
+        // original. Nothing here unless one of them was sent.
+        $naming = null;
+        if (isset($body['name']) || array_key_exists('names', $body) || array_key_exists('nameLanguage', $body)) {
+            $store = new LocalizedTexts($this->db);
+            $currentLanguage = (string) ($tenant['name_language'] ?? '') !== '' ? (string) $tenant['name_language'] : 'en';
+            $naming = $this->namingFromBody(
+                $body,
+                (string) $tenant['name'],
+                $currentLanguage,
+                $store->forTenants([$id])[$id] ?? []
+            );
+            if ($naming instanceof Response) {
+                return $naming;
+            }
+        }
+
+        if ($naming !== null && $naming['name'] !== $tenant['name']) {
+            $checkStmt = $this->db->prepare('SELECT id FROM tenants WHERE name = ? AND id != ?');
+            $checkStmt->execute([$naming['name'], $id]);
+            if ($checkStmt->fetch()) {
+                return Response::error('Tenant name already exists', 409);
+            }
+            $updates[] = 'name = ?';
+            $params_array[] = $naming['name'];
+        }
+
+        // The @handle (design section 36, HD.4, HD.9): owners and
+        // operators only, checked and recorded by Handles, which keeps the
+        // old one leading here for 90 days. Checked before anything is
+        // written, and changed after the rest of the update.
+        $newHandle = null;
+        $currentHandle = (string) ($tenant['slug'] ?? '');
+        if (isset($body['slug']) && is_string($body['slug'])
+            && HandleRules::normalize($body['slug']) !== $currentHandle) {
+            if (!$operator && ($profileId === null || !(new WorkspaceOwners($this->db))->isOwner($id, $profileId))) {
+                return Response::error("Only an owner can change the workspace's handle.", 403, [
+                    'code' => 'handle_owner_only',
+                    'fields_ar' => ['slug' => 'يمكن للمالك فقط تغيير معرّف مساحة العمل.'],
+                ]);
+            }
+            $newHandle = HandleRules::normalize($body['slug']);
+            $problem = $this->handles->problem($newHandle, $id, $operator);
+            if ($problem !== null) {
+                return self::handleRefusal($problem);
+            }
+            if (!$operator && $currentHandle !== '' && !HandleRules::isGenerated($currentHandle)) {
+                $next = $this->handles->nextChangeAllowedAt($id);
+                if ($next !== null) {
+                    return self::handleRefusal(HandleRules::TOO_SOON, $next);
+                }
+            }
+        }
+
+        if (!empty($updates)) {
+            $params_array[] = $id;
+            $sql = 'UPDATE tenants SET ' . implode(', ', $updates) . ' WHERE id = ?';
+            $updateStmt = $this->db->prepare($sql);
+            $updateStmt->execute($params_array);
+        }
+        if ($naming !== null) {
+            $this->writeNaming($id, $naming['language'], $naming['others']);
+        }
+        if ($newHandle !== null) {
+            try {
+                $this->handles->change($id, $newHandle, $profileId, $operator);
+            } catch (HandleException $e) {
+                return self::handleRefusal($e->reason, $this->handles->nextChangeAllowedAt($id));
+            }
+        }
+
+        // Dispatch synchronous hook after tenant is updated
+        $this->hookManager->dispatch('tenant.updated', [
+            'id' => (int)$id,
+            'changes' => $body,
+        ] + $announce);
+
+        return Response::json(['data' => ['id' => (int)$id, 'message' => 'Tenant updated']], 200);
     }
 
     /**

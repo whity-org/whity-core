@@ -74,6 +74,14 @@ final class InvitationsApiHandler
         $this->seats = $seats;
     }
 
+    /** WHIT-1365: the workspace named in the path of /api/me/workspaces/{workspaceId}/…. */
+    private ?WorkspaceFromPath $fromPath = null;
+
+    public function useWorkspaceFromPath(WorkspaceFromPath $fromPath): void
+    {
+        $this->fromPath = $fromPath;
+    }
+
     /**
      * GET /api/v1/invitations — the pending (and recently closed) invitations
      * for the caller's own tenant.
@@ -99,10 +107,15 @@ final class InvitationsApiHandler
      *
      * 201 whether or not the address already has an account; 409 only when it
      * already holds an ACTIVE membership HERE, which the caller can see anyway.
+     *
+     * Also POST /api/v1/me/workspaces/{workspaceId}/invitations (WHIT-1365):
+     * the same rules and limits, in the workspace the path names.
+     *
+     * @param array<string, string> $params
      */
-    public function create(Request $request): Response
+    public function create(Request $request, array $params = []): Response
     {
-        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE);
+        $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
         if ($ctx instanceof Response) {
             return $ctx;
         }
@@ -303,11 +316,19 @@ final class InvitationsApiHandler
      * declares the permission; re-checking here is the defence in depth the
      * platform applies everywhere.
      *
+     * @param array<string, string> $params
      * @return array{tenantId: int, userId: int}|Response
      */
-    private function authorize(Request $request, string $permission): array|Response
+    private function authorize(Request $request, string $permission, array $params = []): array|Response
     {
         $tenantId = TenantContext::getTenantId();
+        if (isset($params[WorkspaceFromPath::PARAM])) {
+            $named = $this->fromPath?->enter($request, $params, true) ?? WorkspaceFromPath::notFound();
+            if ($named instanceof Response) {
+                return $named;
+            }
+            $tenantId = $named[0];
+        }
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 403);
         }
@@ -322,6 +343,30 @@ final class InvitationsApiHandler
         }
 
         return ['tenantId' => $tenantId, 'userId' => $userId];
+    }
+
+    /**
+     * The roles this person may invite somebody into here (WHIT-1365): the ones
+     * the workspace may assign and whose permissions they hold themselves, so
+     * the form never offers a choice {@see self::create()} refuses.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function rolesToOffer(int $profileId, int $tenantId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, name FROM roles WHERE tenant_id IS NULL OR tenant_id = :tenant_id ORDER BY name, id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId]);
+        $guard = new RoleGrantGuard($this->roleChecker);
+        $roles = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($guard->roleNotHeld($profileId, $tenantId, (int) $row['id']) === []) {
+                $roles[] = ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+            }
+        }
+
+        return $roles;
     }
 
     /**

@@ -164,6 +164,11 @@ The row's main action is **Open**, which switches into the workspace. ⋯ holds 
 
 Open offers sent to you ("Awss Haddad wants to hand over Example Bakery to you") appear above the list, with **Review** going to `/ownership-offers/[id]`. Today the only way to find such an offer is the email.
 
+**Invitations waiting for you (MW.8, asked for by the owner on 22 December 2026).** They sit beside the offers: "Amro Saleh invited you to Example Bakery as Admin", with **Accept** and **Decline**. Until then the only way in was the emailed link.
+- Only invitations sent to an address **your account has confirmed** are shown. An address you added and haven't confirmed shows nothing, and nobody ever sees an invitation sent to another address.
+- Accept goes through the invitation's own rules: a suspension, the plan's staff limit and the rules on customers' invitations hold as they do for the link.
+- Decline closes the invitation and its link. The workspace's Invitations list shows Declined, and they can invite you again. A customer who invited a colleague sees it only as closed.
+
 ### 4.3 A workspace's page (MW.3)
 
 `/workspaces/[id]` is a record page (section 21). It works without switching into the workspace.
@@ -181,6 +186,8 @@ Open offers sent to you ("Awss Haddad wants to hand over Example Bakery to you")
 
 **For a member or customer:** the name, handle, your role, the owners as names (so you know whom to ask), and **Leave**.
 
+**Invite people (MW.9, asked for by the owner on 22 December 2026).** Anyone who may invite in that workspace (`users:write` there) gets **Invite people** on its page, without switching in. It is the same invitation as Users › Invite people: the same limits, staff places, roles you may give and email.
+
 The owner actions repeat Settings › Owners on purpose. Settings › Owners stays for owners already inside the workspace. Both call the same service.
 
 **API.** New person-scoped routes under `/api/me/workspaces` take the workspace from the path and check membership or ownership there, without needing the session's active tenant:
@@ -192,7 +199,12 @@ The owner actions repeat Settings › Owners on purpose. Settings › Owners sta
 - `POST /api/me/workspaces/{id}/deletion` and `DELETE …/deletion` (cancel)
 - the owner and offer actions, delegating to `WorkspaceOwnership`
 
-They answer 404 for a workspace you don't belong to, the same as a workspace that doesn't exist.
+- `POST /api/me/workspaces/{id}/invitations` (MW.9)
+- `POST /api/me/workspaces/invitations/{id}/accept` and `…/decline` (MW.8)
+
+They answer 404 for a workspace you don't belong to, the same as a workspace that doesn't exist. Because they act without switching in, each checks that workspace's own payment wall and two-step rule too.
+
+**Where the menu item shows.** Manage workspaces appears only when it's useful to the person: they have more than one workspace, own one, may create one, or have an offer or invitation waiting. An installation with one workspace and creation switched off looks as before.
 
 **Handing over to someone outside the workspace (question 11).** Today an offer can go only to a staff member. Recommended: **Hand over** also takes an email. Whity invites that person (the existing invitation, through Whity ID on app.whity.dev) and attaches a transfer offer. Accepting the offer joins them as an admin and makes them the owner in one step. The 7-day expiry covers both, and the 3-owned cap is checked when they accept.
 
@@ -285,7 +297,7 @@ The SDK gets the events `workspace.deletion_scheduled`, `workspace.deletion_canc
 
 ## 5. Agents, MCP and the SDK
 
-- **Agent read tools:** `my_workspaces_list`. Agents never leave, delete or change a handle. They can propose a handle change (Ask first) for a person to accept, like any change.
+- **Agent read tools:** the existing `list_workspaces` already answers this, so there is no second tool. Agents and API keys get none of the `/api/me/workspaces` routes. Agents never join, invite, leave, delete or change a handle. They can propose a handle change (Ask first) for a person to accept, like any change.
 - **SDK:**
   - Services: `Tenant\Handles` (validate, isAvailable, suggest, resolve, which also follows held handles) and `Tenant\WorkspaceExport`.
   - Events: `tenant.handle_changed` and the three deletion events.
@@ -364,6 +376,8 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 | MW.5 | Export | Download everything: a ZIP of JSON, CSV, files and issued PDFs with a bilingual README, for owners, link valid 7 days, plugins add parts; no secrets |
 | MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups age out within 30 days; Whity's invoices and the audit log stay |
 | MW.7 | Switcher | Manage workspaces as the last item; @handle under each name; Closing shown and only owners may enter |
+| MW.8 | Join (asked for by the owner, 22 December 2026) | Invitations waiting for you are on top of the list, beside ownership offers, with Accept and Decline. Only for addresses your account has confirmed; accepting follows the same rules as the emailed link; the workspace sees Declined and can invite again |
+| MW.9 | Invite (asked for by the owner, 22 December 2026) | Invite people from a workspace's page, for whoever may invite there (`users:write`), through the same invitations, limits and roles as Users › Invite people, without switching in |
 
 ## 9. Questions for the owner
 
