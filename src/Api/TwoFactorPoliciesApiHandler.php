@@ -89,7 +89,7 @@ final class TwoFactorPoliciesApiHandler
             $stmt = $this->db->prepare(
                 'SELECT p.display_name FROM profiles p
                    JOIN memberships m ON m.profile_id = p.id
-                  WHERE p.id = ? AND m.tenant_id = ?'
+                  WHERE p.id = ? AND m.tenant_id = ?' . \Whity\Core\Privacy\PrivatePeople::leaveOut('p.id', 'm.tenant_id')
             );
         } else {
             return null;
@@ -440,7 +440,8 @@ final class TwoFactorPoliciesApiHandler
      */
     private function activeMemberships(int $tenantId, ?array $ouIds = null, ?array $profileIds = null): array
     {
-        $sql = "SELECT profile_id, ou_id FROM memberships WHERE is_primary AND tenant_id = ? AND status = 'active'";
+        $sql = "SELECT profile_id, ou_id FROM memberships WHERE is_primary AND tenant_id = ? AND status = 'active'"
+            . \Whity\Core\Privacy\PrivatePeople::leaveOut('memberships.profile_id', 'memberships.tenant_id');
         $params = [$tenantId];
 
         if ($ouIds !== null) {

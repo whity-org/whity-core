@@ -432,6 +432,7 @@ class UsersApiHandler
                 return $filters;
             }
             [$filter, $filterParams] = $filters;
+            $filter .= \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id');
 
             // The COUNT carries the SELECT's JOINs even though it needs none of
             // their columns for itself, because the search predicate reads
@@ -1666,6 +1667,9 @@ class UsersApiHandler
             // the CI guard reads these literals, so a query assembled from parts
             // hides the very thing both a reviewer and the guard are looking for.
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {
+                if (\Whity\Core\Privacy\PrivatePeople::hides($this->db, $profileId, $currentTenantId)) {
+                    return Response::error('User not found', 404);
+                }
                 // A profile with no membership anywhere is an empty list, not a
                 // 404: "this person is in no tenant" is an answer the operator
                 // needs, and it is exactly the state a repair leaves behind.
@@ -2241,7 +2245,8 @@ class UsersApiHandler
      * cross-tenant "any tenant's membership" contract).
      *
      * A service account (WHIT-1497) is not a person: it is managed under
-     * Settings, Connections, and reads as absent here.
+     * Settings, Connections, and reads as absent here. So does a private person
+     * to a connected AI app (WHIT-1735), for reads and changes alike.
      *
      * @return array<string, mixed>|null Public-shaped row, or null when absent.
      */
@@ -2259,7 +2264,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ? AND m.status <> 'service'
+                WHERE m.profile_id = ? AND m.status <> 'service'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
                 ORDER BY m.created_at DESC, m.tenant_id ASC
                 LIMIT 1
             ");
@@ -2275,7 +2280,7 @@ class UsersApiHandler
                 JOIN roles r ON m.role_id = r.id
                 JOIN profiles p ON p.id = m.profile_id
                 LEFT JOIN profile_emails pe ON pe.profile_id = m.profile_id AND pe.is_primary = true
-                WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status <> 'service'
+                WHERE m.profile_id = ? AND m.tenant_id = ? AND m.status <> 'service'" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
                 ORDER BY m.is_primary DESC, m.id ASC
                 LIMIT 1
             ");

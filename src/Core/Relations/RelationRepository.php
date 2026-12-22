@@ -6,6 +6,7 @@ namespace Whity\Core\Relations;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Privacy\PrivatePeople;
 
 /**
  * Data-access layer for the `relations` edge table and the `relationship_types`
@@ -247,7 +248,7 @@ class RelationRepository
             FROM relations r
             JOIN persons p ON p.id = r.to_person_id AND p.tenant_id = r.tenant_id
             JOIN relationship_types rt ON rt.id = r.relationship_type_id
-            WHERE r.from_person_id = :person_id";
+            WHERE r.from_person_id = :person_id" . PrivatePeople::leaveOut('p.profile_id', 'p.tenant_id');
 
         // Incoming edges (person is `to`): read as the type's INVERSE; other =
         // the from-person. inv is the inverse type; fall back to the original
@@ -264,7 +265,7 @@ class RelationRepository
             JOIN persons p ON p.id = r.from_person_id AND p.tenant_id = r.tenant_id
             JOIN relationship_types rt ON rt.id = r.relationship_type_id
             LEFT JOIN relationship_types inv ON inv.id = rt.inverse_type_id
-            WHERE r.to_person_id = :person_id";
+            WHERE r.to_person_id = :person_id" . PrivatePeople::leaveOut('p.profile_id', 'p.tenant_id');
 
         // The incoming branch uses distinct placeholders (:person_id2 /
         // :tenant_id2) because emulated-prepares drivers do not allow a named
@@ -313,6 +314,15 @@ class RelationRepository
         );
     }
 
+    /** Edges that touch nobody the caller must not see (WHIT-1735). */
+    private static function withoutPrivatePeople(): string
+    {
+        return PrivatePeople::areLeftOut()
+            ? ' AND NOT EXISTS (SELECT 1 FROM persons hidden WHERE hidden.id IN (r.from_person_id, r.to_person_id) AND hidden.tenant_id = r.tenant_id AND '
+                . PrivatePeople::condition('hidden.profile_id', 'hidden.tenant_id') . ')'
+            : '';
+    }
+
     /**
      * Count all relation edges visible to the tenant.
      *
@@ -321,10 +331,10 @@ class RelationRepository
      */
     public function countEdges(int $tenantId): int
     {
-        $sql    = 'SELECT COUNT(*) AS cnt FROM relations r';
+        $sql    = 'SELECT COUNT(*) AS cnt FROM relations r WHERE 1 = 1' . self::withoutPrivatePeople();
         $params = [];
         if ($tenantId !== 0) {
-            $sql .= ' WHERE r.tenant_id = :tenant_id';
+            $sql .= ' AND r.tenant_id = :tenant_id';
             $params[':tenant_id'] = $tenantId;
         }
         $stmt = $this->db->prepare($sql);
@@ -363,11 +373,12 @@ class RelationRepository
                    inv.name AS inverse_name
             FROM relations r
             JOIN relationship_types rt ON rt.id = r.relationship_type_id
-            LEFT JOIN relationship_types inv ON inv.id = rt.inverse_type_id';
+            LEFT JOIN relationship_types inv ON inv.id = rt.inverse_type_id
+            WHERE 1 = 1' . self::withoutPrivatePeople();
 
         $params = [];
         if ($tenantId !== 0) {
-            $sql .= ' WHERE r.tenant_id = :tenant_id';
+            $sql .= ' AND r.tenant_id = :tenant_id';
             $params[':tenant_id'] = $tenantId;
         }
         $sql .= ' ORDER BY r.id ASC';

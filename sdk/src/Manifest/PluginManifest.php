@@ -132,7 +132,7 @@ final class PluginManifest
      * The {@see \Whity\Sdk\PluginRolesInterface::getRoles()} shape. The role's
      * English label is its description, as an operator reads it.
      *
-     * @return array<string, array{description?: string, parent?: string}>
+     * @return array<string, array{description?: string, parent?: string, private?: bool}>
      */
     public function roles(): array
     {
@@ -141,6 +141,9 @@ final class PluginManifest
             $entry = ['description' => (string) $role['label']['en']];
             if (isset($role['parent'])) {
                 $entry['parent'] = (string) $role['parent'];
+            }
+            if (($role['private'] ?? false) === true) {
+                $entry['private'] = true;
             }
             $roles[$name] = $entry;
         }

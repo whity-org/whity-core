@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.240.0",
+    "sdk_version": "1.241.0",
     "core_version": "0.2.40",
     "updated": "2026-12-22",
     "ratings": {
@@ -1976,6 +1976,10 @@
                 {
                     "what": "Private answers: Http\\PrivateAnswer::mark($response) in a route, new PrivateAnswer($data) from a tool; handed over once, kept nowhere",
                     "since": "1.240"
+                },
+                {
+                    "what": "Private roles: 'private' => true in getRoles() or plugin.json; core's lists of people leave their holders out for connected AI apps",
+                    "since": "1.241"
                 },
                 {
                     "what": "Ai\\Models host service: ask the Anthropic, Google Gemini or local model the workspace can use, by tier or model id, with tools returned and never run, streaming, token counts and usage counted per workspace; Testing\\FakeModels",
