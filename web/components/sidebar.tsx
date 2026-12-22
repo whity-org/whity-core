@@ -35,9 +35,11 @@ import { RoleSummary } from '@whity/ui/role-summary';
 import { roleLabels } from '@/lib/workspace-memberships';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
+import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { NOTIFICATIONS_HREF } from '@/lib/pwa/push';
 import {
   IconArrowLeft,
+  IconBuildingCommunity,
   IconLogout,
   IconUserCog,
   IconBell,
@@ -79,6 +81,7 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
   const { switchTenant } = useAuth();
   const router = useRouter();
   const canCreate = useCanOfferWorkspaceCreate();
+  const canManage = useCanManageWorkspaces();
   const { refresh: refreshNav } = useNavigation();
   const { addToast } = useToast();
   const t = useTranslation('common');
@@ -138,8 +141,10 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
       collapsed={collapsed}
       disabled={isSwitching}
       onCreate={canCreate ? () => router.push('/workspaces/new') : undefined}
+      onManage={canManage ? () => router.push(MY_WORKSPACES_HREF) : undefined}
       labels={{
         create: t('sidebar.tenantSwitcher.create', 'Create workspace'),
+        manage: t('sidebar.tenantSwitcher.manage', 'Manage workspaces'),
         trigger: t('sidebar.tenantSwitcher.trigger', 'Switch workspace, current: {name}'),
         find: t('sidebar.tenantSwitcher.find', 'Find a workspace'),
         noResults: t('sidebar.tenantSwitcher.noResults', 'No workspace matches'),
@@ -171,6 +176,7 @@ export function Sidebar() {
   // #2386: links the operator hid leave the account menu too.
   const { isHidden = NEVER_HIDDEN } = useNavigation();
   const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
+  const canManageWorkspaces = useCanManageWorkspaces();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -351,6 +357,15 @@ export function Sidebar() {
             <Link href="/settings" onClick={() => setIsMobileOpen(false)}>
               <IconUserCog />
               {t('sidebar.accountSettings', 'My settings')}
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {/* WHIT-1365: about the person, so it's here as well as in the switcher. */}
+        {canManageWorkspaces && (
+          <DropdownMenuItem asChild>
+            <Link href={MY_WORKSPACES_HREF} onClick={() => setIsMobileOpen(false)} data-testid="account-menu-workspaces">
+              <IconBuildingCommunity />
+              {t('myWorkspaces.title', 'My workspaces')}
             </Link>
           </DropdownMenuItem>
         )}

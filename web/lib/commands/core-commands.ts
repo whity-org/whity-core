@@ -101,6 +101,8 @@ export interface CommandContext {
   connectAgentHref: string | null;
   /** The person may create another workspace (WHIT-1169); absent means no. */
   canCreateWorkspace?: boolean;
+  /** "My workspaces" is useful to the person (WHIT-1365); absent means no. */
+  canManageWorkspaces?: boolean;
   /** Whether the operator hid the page at this path (#2386); absent means none are. */
   isHidden?: (href: string) => boolean;
 }
@@ -151,6 +153,15 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
     complete: '/new workspace',
     run: () => ctx.go('/workspaces/new'),
   });
+  // My workspaces (WHIT-1365): about the person, so it isn't in the navigation.
+  const workspacesLabel = t('myWorkspaces.title', 'My workspaces');
+  const manageWorkspaces = (): CommandOption => ({
+    id: 'my-workspaces',
+    label: workspacesLabel,
+    icon: 'tenant',
+    place: { id: 'page-my-workspaces', label: workspacesLabel, href: '/workspaces' },
+    run: () => ctx.go('/workspaces'),
+  });
   if (available.length > 0 || ctx.canCreateWorkspace === true) {
     commands.push({
       name: 'new',
@@ -185,14 +196,18 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
     names: ['go', 'open', 'page', 'اذهب', 'انتقل', 'افتح'],
     description: t('palette.command.go', 'Go to a screen'),
     icon: 'arrow-right',
-    options: (rest) =>
-      rank(rest.trim(), ctx.pages, (p) => [p.label, p.id]).map((p) => ({
+    options: (rest) => [
+      ...rank(rest.trim(), ctx.pages, (p) => [p.label, p.id]).map((p) => ({
         id: `go-${p.id}`,
         label: p.label,
         icon: p.icon,
         place: { id: `page-${p.id}`, label: p.label, href: p.href },
         run: () => ctx.go(p.href),
       })),
+      ...(ctx.canManageWorkspaces === true && rank(rest.trim(), [workspacesLabel], (n) => [n, 'my-workspaces']).length > 0
+        ? [manageWorkspaces()]
+        : []),
+    ],
   });
 
   if (ctx.can('users:write')) {
@@ -217,7 +232,7 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
   }
 
   const others = ctx.workspaces.filter((w) => w.id !== ctx.activeWorkspaceId);
-  if (others.length > 0 || ctx.canCreateWorkspace === true) {
+  if (others.length > 0 || ctx.canCreateWorkspace === true || ctx.canManageWorkspaces === true) {
     commands.push({
       name: 'switch',
       names: ['switch', 'workspace', 'تبديل', 'بدل', 'مساحة'],
@@ -232,6 +247,7 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
         })),
         // Last, as at the foot of the workspace switcher (TenantSwitcher card).
         ...(ctx.canCreateWorkspace === true && rest.trim() === '' ? [newWorkspace()] : []),
+        ...(ctx.canManageWorkspaces === true && rest.trim() === '' ? [manageWorkspaces()] : []),
       ],
     });
   }

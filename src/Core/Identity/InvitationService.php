@@ -999,7 +999,7 @@ final class InvitationService
     {
         $out = [];
         foreach ($this->confirmedAddresses($profileId) as $address) {
-            // @tenant-guard-ignore: the person's OWN invitations across workspaces, found only by an address their account has confirmed (WHIT-1365)
+            // The person's OWN invitations across workspaces, found only by an address their account has confirmed (WHIT-1365)
             $stmt = $this->db->prepare(
                 'SELECT i.id, i.tenant_id, i.email, i.role_id, i.kind, i.contact_id, i.invited_by, i.expires_at, i.created_at,
                         t.name AS tenant_name, p.display_name AS inviter_name, r.name AS role_name
@@ -1074,7 +1074,7 @@ final class InvitationService
      */
     private function findLiveForPerson(int $invitationId, int $profileId): ?array
     {
-        // @tenant-guard-ignore: the person's OWN invitation from any workspace; returned only when its address is one their account has confirmed (WHIT-1365)
+        // The person's OWN invitation from any workspace; returned only when its address is one their account has confirmed (WHIT-1365)
         $stmt = $this->db->prepare(
             'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id
                FROM invitations i

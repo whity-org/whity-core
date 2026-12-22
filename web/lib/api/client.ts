@@ -41,6 +41,7 @@ export const SESSION_EXPIRED_EVENT = 'whity:session-expired';
 
 const REFRESH_PATH = '/api/v1/auth/refresh';
 const SWITCH_TENANT_PATH = '/api/v1/auth/switch-tenant';
+const MY_WORKSPACES_API = '/api/v1/me/workspaces/';
 
 /** Paths whose 401 means wrong credentials, not an expired session. */
 const NO_REFRESH_PATHS = [
@@ -120,7 +121,9 @@ function appFetch(send: Transport): Transport {
     }
     // A refused workspace switch is about the workspace being opened, not the
     // one on screen: the switcher explains it, and the page stays put.
-    if (response.status === 402 && !pathOf(request.url).endsWith(SWITCH_TENANT_PATH)) {
+    // The same for My workspaces (WHIT-1365), which names the workspace in the path.
+    const path = pathOf(request.url);
+    if (response.status === 402 && !path.endsWith(SWITCH_TENANT_PATH) && !path.includes(MY_WORKSPACES_API)) {
       redirectToBilling();
     }
     return response;

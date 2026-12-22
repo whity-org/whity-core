@@ -193,7 +193,7 @@ final class MyWorkspacesRealEngineTest extends TestCase
         self::assertFalse($this->data($saved)['handle_generated']);
         self::assertSame('Orbit', $this->nameOf($this->orbit));
 
-        $audited = $this->pdo->query("SELECT tenant_id FROM audit_logs WHERE action = 'tenant.updated'");
+        $audited = $this->pdo->query("SELECT tenant_id FROM audit_log WHERE action = 'tenant.updated'");
         self::assertNotFalse($audited);
         self::assertSame([$this->northwind], array_map('intval', $audited->fetchAll(PDO::FETCH_COLUMN)), 'recorded in the workspace that changed');
     }
@@ -222,8 +222,10 @@ final class MyWorkspacesRealEngineTest extends TestCase
     public function testAHandleChangesOnceAMonthForAnOwnerWhoIsAlsoAnOperator(): void
     {
         $this->signedInTo(0);
+        // Choosing the first handle isn't a change yet; the second is, and the third has to wait.
         self::assertSame(200, $this->api->update($this->as($this->sara, ['handle' => 'northwind']), $this->in($this->northwind))->getStatusCode());
-        self::assertSame(409, $this->api->update($this->as($this->sara, ['handle' => 'northwind-two']), $this->in($this->northwind))->getStatusCode());
+        self::assertSame(200, $this->api->update($this->as($this->sara, ['handle' => 'northwind-two']), $this->in($this->northwind))->getStatusCode());
+        self::assertSame(409, $this->api->update($this->as($this->sara, ['handle' => 'northwind-three']), $this->in($this->northwind))->getStatusCode());
         self::assertNotNull($this->data($this->api->show($this->as($this->sara), $this->in($this->northwind)))['handle_change_allowed_at']);
     }
 

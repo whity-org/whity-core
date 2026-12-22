@@ -1,0 +1,252 @@
+/**
+ * My workspaces (WHIT-1365): the list and one workspace, what waits for an
+ * answer, and when the menu item shows at all.
+ */
+import React from 'react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const push = jest.fn();
+let routeId = '7';
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+  useParams: () => ({ id: routeId }),
+}));
+
+const switchTenant = jest.fn();
+const sessionChanged = jest.fn();
+let memberships: { tenant_id: number; role: string; is_owner?: boolean; kind?: string }[] = [];
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { id: 1, tenant_id: 7 }, memberships, switchTenant, sessionChanged }),
+}));
+jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ refresh: async () => undefined }) }));
+jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard' }));
+
+const addToast = jest.fn();
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
+
+let createState: { allowed: boolean; reason: string | null } | null = null;
+let canCreate = false;
+jest.mock('@/lib/use-workspace-create', () => ({
+  useWorkspaceCreateState: () => createState,
+  useCanOfferWorkspaceCreate: () => canCreate,
+}));
+
+const mockGet = jest.fn();
+const mockPost = jest.fn();
+const mockPatch = jest.fn();
+jest.mock('@/lib/api/client', () => ({
+  api: {
+    GET: (...args: unknown[]) => mockGet(...args),
+    POST: (...args: unknown[]) => mockPost(...args),
+    PATCH: (...args: unknown[]) => mockPatch(...args),
+  },
+}));
+
+import MyWorkspacesPage from '@/app/(protected)/workspaces/page';
+import MyWorkspacePage from '@/app/(protected)/workspaces/[id]/page';
+import { forgetWaiting, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
+
+const ok = (data: unknown) => ({ data: { data }, response: { ok: true, status: 200 } });
+const refused = (status: number, code?: string) => ({
+  error: { error: 'No', details: { code } },
+  response: { ok: false, status },
+});
+
+const northwind = {
+  id: 7,
+  name: 'Northwind',
+  name_language: 'en',
+  names: { en: 'Northwind' },
+  handle: 'ws-abc123',
+  handle_generated: true,
+  logo_url: null,
+  logo_dark_url: null,
+  kind: 'member',
+  role: 'admin',
+  roles: ['admin'],
+  is_owner: true,
+  owners: [
+    { profile_id: 1, name: 'Sara' },
+    { profile_id: 2, name: 'Amro' },
+  ],
+  plan: { name: 'Team', state: 'read_only', trial_ends_at: null },
+  staff_count: 4,
+  can_invite: true,
+  invite_roles: [{ id: 3, name: 'user' }],
+};
+const orbit = { ...northwind, id: 8, name: 'Orbit', names: { en: 'Orbit' }, handle: 'orbit', is_owner: false, can_invite: false, invite_roles: [], owners: [{ profile_id: 9, name: 'Omar' }], plan: null };
+const sunrise = { ...orbit, id: 9, name: 'Sunrise', names: { en: 'Sunrise' }, handle: 'sunrise', kind: 'customer', role: 'customer', roles: ['customer'], staff_count: null };
+const invitation = {
+  id: 31,
+  tenant_id: 12,
+  workspace_name: 'Learnco',
+  email: 'sara@example.test',
+  role_name: 'admin',
+  inviter_name: 'Lina',
+  kind: 'member',
+  expires_at: '2027-01-01 10:00:00',
+  created_at: '2026-12-22 10:00:00',
+};
+
+function serve(mine: { workspaces?: unknown[]; offers?: unknown[]; invitations?: unknown[] }, one: unknown = northwind) {
+  mockGet.mockImplementation((path: string) => {
+    if (path === '/api/v1/me/workspaces') return Promise.resolve(ok({ workspaces: [], offers: [], invitations: [], ...mine }));
+    if (path === '/api/v1/me/workspaces/{workspaceId}') return Promise.resolve(one === null ? refused(404, 'not_found') : ok(one));
+    if (path.endsWith('/owners')) return Promise.resolve(ok({ owners: [], offers: [], candidates: [], is_owner: true }));
+    throw new Error(`unexpected ${path}`);
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  forgetWaiting();
+  routeId = '7';
+  memberships = [{ tenant_id: 7, role: 'user' }];
+  createState = { allowed: false, reason: 'disabled' };
+  canCreate = false;
+  switchTenant.mockResolvedValue(undefined);
+  sessionChanged.mockResolvedValue(undefined);
+  serve({});
+});
+
+describe('the list', () => {
+  it('groups the workspaces and says each role and plan in plain words', async () => {
+    serve({ workspaces: [northwind, orbit, sunrise] });
+    render(<MyWorkspacesPage />);
+
+    const mine = await screen.findByTestId('my-workspace-7');
+    expect(within(mine).getByText('Owner with Amro')).toBeInTheDocument();
+    expect(within(mine).getByText('Read-only until paid')).toBeInTheDocument();
+    expect(within(mine).getByText('You’re here')).toBeInTheDocument();
+    for (const group of ['Yours', 'Where you work', 'Where you’re a customer']) {
+      expect(screen.getByRole('heading', { name: group })).toBeInTheDocument();
+    }
+    const customer = screen.getByTestId('my-workspace-9');
+    expect(within(customer).getByText('Customer')).toBeInTheDocument();
+    expect(within(customer).queryByText(/Staff/)).toBeNull();
+    // Deleting and leaving come later: nothing here promises them.
+    expect(screen.queryByText(/delete|leave/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Create workspace' })).toBeNull();
+  });
+
+  it('opens another workspace by switching first', async () => {
+    serve({ workspaces: [northwind, orbit] });
+    render(<MyWorkspacesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Orbit' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+    expect(switchTenant).toHaveBeenCalledWith(8, { land: false });
+  });
+
+  it('accepts an invitation and refreshes the switcher', async () => {
+    serve({ workspaces: [northwind], invitations: [invitation] });
+    mockPost.mockResolvedValue(ok({ status: 'joined' }));
+    render(<MyWorkspacesPage />);
+    expect(await screen.findByText('Lina invited you to Learnco as admin')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    await waitFor(() => expect(sessionChanged).toHaveBeenCalledWith({ here: false }));
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/me/workspaces/invitations/{id}/accept', { params: { path: { id: 31 } } });
+    expect(addToast).toHaveBeenCalledWith('You joined Learnco.', 'success');
+  });
+
+  it('declines only after asking, and says why an answer was refused', async () => {
+    serve({ invitations: [invitation] });
+    mockPost.mockResolvedValue(refused(404, 'invitation_gone'));
+    render(<MyWorkspacesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline' }));
+    expect(mockPost).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Decline invitation' }));
+    await waitFor(() =>
+      expect(addToast).toHaveBeenCalledWith('That invitation is no longer open. Ask them to invite you again.', 'error'),
+    );
+    expect(sessionChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('one workspace', () => {
+  it('lets an owner choose a handle and shows a refusal by the field', async () => {
+    mockPatch.mockResolvedValue(refused(409, 'handle_taken'));
+    render(<MyWorkspacePage />);
+    const field = await screen.findByLabelText('Handle');
+    expect(field).toHaveValue('');
+    await userEvent.type(field, '@Northwind');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Another workspace already uses that handle.')).toBeInTheDocument();
+    expect(mockPatch).toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}', {
+      params: { path: { workspaceId: 7 } },
+      body: { handle: 'northwind' },
+    });
+  });
+
+  it('shows a member their role and whom to ask, and no forms', async () => {
+    routeId = '8';
+    serve({}, orbit);
+    render(<MyWorkspacePage />);
+    expect(await screen.findByText('Omar')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-workspace-name')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull();
+    expect(mockGet).not.toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}/owners', expect.anything());
+  });
+
+  it('invites into that workspace, with the roles the server offers', async () => {
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Invite people' }));
+    expect(await screen.findByText('Invite someone to Northwind')).toBeInTheDocument();
+  });
+
+  it('says the same for a workspace that is not mine and one that does not exist', async () => {
+    serve({}, null);
+    render(<MyWorkspacePage />);
+    expect(await screen.findByTestId('my-workspace-missing')).toBeInTheDocument();
+  });
+
+  it('never asks the server about an address that is no id', async () => {
+    routeId = 'new-thing';
+    render(<MyWorkspacePage />);
+    expect(await screen.findByTestId('my-workspace-missing')).toBeInTheDocument();
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('Manage workspaces', () => {
+  const shown = () => renderHook(() => useCanManageWorkspaces()).result;
+
+  it('is absent with one workspace, creation off and nothing waiting', async () => {
+    const result = shown();
+    await waitFor(() => expect(mockGet).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(result.current).toBe(false);
+  });
+
+  it('shows when an invitation waits', async () => {
+    serve({ invitations: [invitation] });
+    const result = shown();
+    await waitFor(() => expect(result.current).toBe(true));
+  });
+
+  it('shows with a second workspace, as an owner, or when one may be created, without asking', () => {
+    memberships = [{ tenant_id: 7, role: 'user' }, { tenant_id: 8, role: 'user' }];
+    expect(shown().current).toBe(true);
+    memberships = [{ tenant_id: 7, role: 'user', is_owner: true }];
+    expect(shown().current).toBe(true);
+    memberships = [{ tenant_id: 7, role: 'user' }];
+    canCreate = true;
+    expect(shown().current).toBe(true);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('does not count the System workspace', async () => {
+    memberships = [{ tenant_id: 0, role: 'admin', is_owner: true }, { tenant_id: 7, role: 'user' }];
+    const result = shown();
+    await waitFor(() => expect(mockGet).toHaveBeenCalled());
+    expect(result.current).toBe(false);
+  });
+
+  it('stays away from a sign-in confined to one workspace', () => {
+    // The create state is refused to it, so it never becomes known.
+    createState = null;
+    memberships = [{ tenant_id: 7, role: 'user', is_owner: true }];
+    expect(shown().current).toBe(false);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+});
