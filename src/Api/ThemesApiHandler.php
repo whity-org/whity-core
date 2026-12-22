@@ -94,7 +94,7 @@ final class ThemesApiHandler
                     'current' => $theme['id'] === $current,
                     // The main colour replaces this theme's own colour (layer 4).
                     'main_color_replaces_seed' => $seed !== null && isset($theme['colour']['seeds']['primary']),
-                    'fonts' => ['body' => ThemeFonts::name($compiled['fonts']['body']), 'heading' => ThemeFonts::name($compiled['fonts']['heading'])],
+                    'fonts' => ['body' => ThemeFonts::name($compiled['fonts']['body'], false, $compiled['faces'] ?? []), 'heading' => ThemeFonts::name($compiled['fonts']['heading'], true, $compiled['faces'] ?? [])],
                     'preview' => [
                         'light' => self::swatch($compiled['light'], 'light'),
                         'dark' => self::swatch($compiled['dark'], 'dark'),
@@ -400,7 +400,7 @@ final class ThemesApiHandler
             'light' => array_merge(ThemeCompiler::base('light'), $compiled['light']),
             'dark' => array_merge(ThemeCompiler::base('dark'), $compiled['dark']),
             'vars' => $compiled['vars'] === [] ? new \stdClass() : $compiled['vars'],
-            'fonts' => ['body' => ThemeFonts::name($compiled['fonts']['body']), 'heading' => ThemeFonts::name($compiled['fonts']['heading'])],
+            'fonts' => ['body' => ThemeFonts::name($compiled['fonts']['body'], false, $compiled['faces'] ?? []), 'heading' => ThemeFonts::name($compiled['fonts']['heading'], true, $compiled['faces'] ?? [])],
             'adjustments' => $compiled['adjustments'],
         ];
     }
@@ -557,7 +557,7 @@ final class ThemesApiHandler
     {
         $base = ThemeCompiler::base($mode);
         $out = [];
-        foreach (['background', 'card', 'foreground', 'muted-foreground', 'primary', 'primary-foreground', 'border', 'tertiary'] as $role) {
+        foreach (['background', 'card', 'foreground', 'muted-foreground', 'primary', 'primary-foreground', 'border', 'tertiary', 'sidebar', 'sidebar-primary', 'sidebar-border', 'sidebar-foreground'] as $role) {
             $out[$role] = $tokens[$role] ?? $base[$role] ?? ($mode === 'dark' ? '#333333' : '#e5e5e5');
         }
 

@@ -13794,7 +13794,9 @@ final class CoreApiSchemas
                 'uptime_seconds' => self::int(),
                 'db_connected' => self::bool(),
                 'memory_usage_mb' => ['type' => 'number', 'format' => 'float'],
-            ], ['status', 'version', 'sdk_version', 'workers_active', 'uptime_seconds', 'db_connected', 'memory_usage_mb']),
+                // WHIT-1720: can this app print documents. Never affects `status`.
+                'printing' => ['type' => 'string', 'enum' => ['ok', 'down', 'off', 'unknown']],
+            ], ['status', 'version', 'sdk_version', 'workers_active', 'uptime_seconds', 'db_connected', 'memory_usage_mb', 'printing']),
 
             // GET /api/build — top-level (not data-enveloped), like /api/health.
             //

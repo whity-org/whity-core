@@ -40,26 +40,38 @@ const PDF_TIMEOUT_MS = Number(process.env.RENDER_FLOW_PDF_TIMEOUT_MS || 180000);
  * Render one flow payload to PDF bytes plus the pagination record.
  *
  * @param {object} payload The raw request body (already shape-validated).
+ * @param {{signal?: AbortSignal}} [options] Aborted when nobody waits for the PDF any more.
  * @returns {Promise<{pdf: Buffer, pagination: {pageCount: number, frontMatterPages: number,
  *          bodyPages: number, frontMatterPasses: number, anchors: Record<string, number>,
  *          paginateMs: number}}>}
  */
-async function renderFlowToPdf(payload) {
-  return renderHtmlToPdf(buildFlowHtml(normaliseFlowDocument(payload)));
+async function renderFlowToPdf(payload, options) {
+  return renderHtmlToPdf(buildFlowHtml(normaliseFlowDocument(payload)), options);
 }
 
 /**
  * Print a page built for this renderer: it sets `window.__FLOW_READY__` once
  * laid out, and `window.__FLOW_RESULT__` (pageCount, problems) or
  * `window.__FLOW_ERROR__`. Shared by the flowing mode and label sheets.
+ *
+ * Each render has a browser context of its own (WHIT-1720): no cache, storage
+ * or renderer process is shared with another render, which may be another
+ * app's. Closing the context closes the page and drops all of it.
  */
-async function renderHtmlToPdf(html) {
+async function renderHtmlToPdf(html, { signal } = {}) {
   const browser = await getBrowser();
-  const page = await browser.newPage();
-  await lockDownPage(page);
+  const context = await browser.createBrowserContext();
+  const close = () => context.close().catch(() => {});
   const timings = {};
   const startedAt = Date.now();
   try {
+    if (signal) {
+      signal.throwIfAborted();
+      // Closing the context fails whatever the render is waiting for.
+      signal.addEventListener('abort', close, { once: true });
+    }
+    const page = await context.newPage();
+    await lockDownPage(page);
     await page.setContent(html, { waitUntil: 'load', timeout: NAV_TIMEOUT_MS });
     timings.loadMs = Date.now() - startedAt;
 
@@ -108,7 +120,8 @@ async function renderHtmlToPdf(html) {
 
     return { pdf: Buffer.from(pdf), pagination: { ...outcome.result, timings } };
   } finally {
-    await page.close().catch(() => {});
+    if (signal) signal.removeEventListener('abort', close);
+    await close();
   }
 }
 

@@ -56,6 +56,11 @@ final class WorkspaceOwnership
     public const AUDIT_OWNER_ADDED = 'workspace.owner_added';
     public const AUDIT_OWNER_REMOVED = 'workspace.owner_removed';
     public const AUDIT_LEFT = 'workspace.owner_left';
+    public const AUDIT_OWNER_PROMOTED = 'workspace.owner_promoted';
+    public const AUDIT_OWNER_NEEDED = 'workspace.owner_needed';
+
+    /** `via` on {@see Events::WORKSPACE_OWNER_REMOVED} when the person's Whity ID was deleted. */
+    public const VIA_ACCOUNT_DELETED = 'account_deleted';
 
     private readonly WorkspaceOwners $owners;
 
@@ -330,6 +335,133 @@ final class WorkspaceOwnership
         if ($via === 'removed') {
             $this->notifier?->removed($tenantId, $this->workspaceName($tenantId), $profileId, $this->displayName($byId));
         }
+    }
+
+    /**
+     * A person's Whity ID was deleted (WHIT-1635, owner 2026-12-18 "Ask, then
+     * promote"). Per workspace they own:
+     *  - with other owners: they stop being one, the others carry on;
+     *  - as the only owner: the active staff member who has held the base
+     *    `admin` role longest becomes the owner (the same pick as migration
+     *    300) and is told; they stop being one;
+     *  - as the only owner with no admin: nothing changes, the workspace waits
+     *    for the operator (audited as {@see self::AUDIT_OWNER_NEEDED}), so a
+     *    workspace never has no owner row.
+     * Their open offers, made or received, are voided.
+     *
+     * Runs in the CALLER's transaction and only writes; call
+     * {@see self::announceReleased()} with the result after it commits.
+     *
+     * @return list<array{tenant_id: int, promoted: ?int, waiting: bool}>
+     */
+    public function releaseDeletedOwner(int $profileId): array
+    {
+        // the person's OWN owner rows across every workspace (their Whity ID is global, ADR 0005 §1); each change below names its tenant.
+        $stmt = $this->db->prepare('SELECT tenant_id FROM workspace_owners WHERE profile_id = :p AND tenant_id <> 0 ORDER BY tenant_id');
+        $stmt->execute([':p' => $profileId]);
+        $tenants = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+        $changes = [];
+        foreach ($tenants as $tenantId) {
+            $this->db->prepare(
+                "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+                  WHERE tenant_id = :t AND (from_profile_id = :p OR to_profile_id = :p2) AND status = 'open'"
+            )->execute([':t' => $tenantId, ':p' => $profileId, ':p2' => $profileId]);
+
+            if ($this->owners->count($tenantId) > 1) {
+                $this->owners->remove($tenantId, $profileId);
+                $changes[] = ['tenant_id' => $tenantId, 'promoted' => null, 'waiting' => false];
+                continue;
+            }
+            $next = $this->longestAdmin($tenantId, $profileId);
+            if ($next === null) {
+                $changes[] = ['tenant_id' => $tenantId, 'promoted' => null, 'waiting' => true];
+                continue;
+            }
+            $this->owners->add($tenantId, $next, null);
+            $this->owners->remove($tenantId, $profileId);
+            $changes[] = ['tenant_id' => $tenantId, 'promoted' => $next, 'waiting' => false];
+        }
+        // Offers to them in workspaces they did not own go too.
+        // @tenant-guard-ignore: the person's OWN received offers across every workspace (global Whity ID, ADR 0005 §1).
+        $this->db->prepare(
+            "UPDATE workspace_ownership_offers SET status = 'void', decided_at = NOW()
+              WHERE to_profile_id = :p AND status = 'open'"
+        )->execute([':p' => $profileId]);
+
+        return $changes;
+    }
+
+    /**
+     * Audit, hooks and the promoted person's notice for what
+     * {@see self::releaseDeletedOwner()} changed. Fail-soft.
+     *
+     * @param list<array{tenant_id: int, promoted: ?int, waiting: bool}> $changes
+     */
+    public function announceReleased(int $profileId, array $changes): void
+    {
+        if ($changes !== []) {
+            RoleChecker::clearCache();
+        }
+        foreach ($changes as $change) {
+            $tenantId = $change['tenant_id'];
+            if ($change['waiting']) {
+                $this->audit?->record(self::AUDIT_OWNER_NEEDED, [
+                    'tenant_id'     => $tenantId,
+                    'actor_user_id' => null,
+                    'target_type'   => 'profile',
+                    'target_id'     => $profileId,
+                    'metadata'      => ['via' => self::VIA_ACCOUNT_DELETED],
+                ]);
+                continue;
+            }
+            $promoted = $change['promoted'];
+            if ($promoted !== null) {
+                $this->audit?->record(self::AUDIT_OWNER_PROMOTED, [
+                    'tenant_id'     => $tenantId,
+                    'actor_user_id' => null,
+                    'target_type'   => 'profile',
+                    'target_id'     => $promoted,
+                    'metadata'      => ['via' => self::VIA_ACCOUNT_DELETED, 'from_profile_id' => $profileId],
+                ]);
+                $this->announce(Events::WORKSPACE_OWNER_ADDED, [
+                    'tenant_id' => $tenantId, 'profile_id' => $promoted, 'added_by' => null, 'offer_id' => null,
+                ]);
+            }
+            $this->audit?->record(self::AUDIT_OWNER_REMOVED, [
+                'tenant_id'     => $tenantId,
+                'actor_user_id' => null,
+                'target_type'   => 'profile',
+                'target_id'     => $profileId,
+                'metadata'      => ['via' => self::VIA_ACCOUNT_DELETED],
+            ]);
+            $this->announce(Events::WORKSPACE_OWNER_REMOVED, [
+                'tenant_id' => $tenantId, 'profile_id' => $profileId, 'removed_by' => null, 'via' => self::VIA_ACCOUNT_DELETED,
+            ]);
+            if ($promoted !== null) {
+                $this->notifier?->promoted($tenantId, $this->workspaceName($tenantId), $promoted);
+            }
+        }
+    }
+
+    /**
+     * The active staff member, other than this person, who has held the base
+     * `admin` role longest; the pick migration 300 made for the first owners.
+     */
+    private function longestAdmin(int $tenantId, int $exceptProfileId): ?int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT m.profile_id
+               FROM memberships m
+               JOIN roles r ON r.id = m.role_id AND r.name = 'admin' AND r.tenant_id IS NULL
+              WHERE m.tenant_id = :t AND m.status = 'active' AND m.kind = 'member' AND m.profile_id <> :p
+              ORDER BY m.created_at ASC, m.id ASC
+              LIMIT 1"
+        );
+        $stmt->execute([':t' => $tenantId, ':p' => $exceptProfileId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
     }
 
     private function workspaceName(int $tenantId): string

@@ -60,6 +60,8 @@ class HealthApiHandlerTest extends TestCase
         $this->assertGreaterThan(0, $body['memory_usage_mb']);
         $this->assertIsInt($body['uptime_seconds']);
         $this->assertGreaterThanOrEqual(0, $body['uptime_seconds']);
+        // WHIT-1720: nothing was set up to print with.
+        $this->assertSame('off', $body['printing']);
     }
 
     /**

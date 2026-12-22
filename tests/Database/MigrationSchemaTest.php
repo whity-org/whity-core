@@ -242,9 +242,8 @@ final class MigrationSchemaTest extends TestCase
         // entry, and the check below fails until it does. The runner goes by name, so the
         // late migration still runs on an install that already has the newer ones. An
         // entry needs the orchestrator, as a permanent skip does.
-        $heldByOpenPullRequest = [
-            454 => 'held by #2884 (WHIT-1635); that pull request removes this line',
-        ];
+        /** @var array<int, string> $heldByOpenPullRequest */
+        $heldByOpenPullRequest = [];
 
         $deleted = array_values(array_filter(
             $missing,

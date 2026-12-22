@@ -60,8 +60,17 @@ final class ThemeFonts
         return array_keys(self::PAIRS);
     }
 
-    public static function name(string $id): string
+    /**
+     * The pair's name for people, or the faces really used when the theme names its own.
+     *
+     * @param array{latin?: string, arabic?: string} $faces The theme's own faces (`type.faces`).
+     */
+    public static function name(string $id, bool $heading = false, array $faces = []): string
     {
+        if ($faces !== []) {
+            return implode(' and ', self::families($id, $heading, $faces));
+        }
+
         return self::PAIRS[$id]['name'] ?? self::PAIRS[self::DEFAULT]['name'];
     }
 

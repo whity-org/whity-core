@@ -121,6 +121,10 @@ const ACCENT_USES = ['title', 'title-and-headings'];
 const HEX_COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 const RUNNING_SLOTS = ['start', 'center', 'end'];
+/** A question's note: after its choices and answer space (default), or under its text. */
+const NOTE_POSITIONS = ['end', 'afterText'];
+/** How a running band shares its width: in thirds (default), or by what each slot holds. */
+const SLOT_WIDTHS = ['equal', 'content'];
 const SLOT_KEYS = new Set(['text', 'subtext', 'image', 'badge', 'marks', 'qr']);
 /** FP.10: the client's marks at the footer's end side, at most 3, 8 mm tall. */
 const MAX_SLOT_MARKS = 3;
@@ -442,6 +446,9 @@ function validateRunning(spec, name) {
     }
   }
   if (spec.layout === BAND_LAYOUT) return validateOfficialBand(spec, name, validateImage);
+  if (spec.slotWidths !== undefined && !SLOT_WIDTHS.includes(spec.slotWidths)) {
+    return `"${name}.slotWidths" must be one of ${SLOT_WIDTHS.join(', ')}`;
+  }
   for (const key of RUNNING_SLOTS) {
     const slot = spec[key];
     const at = `${name}.${key}`;
@@ -565,6 +572,11 @@ function validateFormBlock(block, i) {
     }
     if (!optionalString(block.marks) || !optionalString(block.note)) {
       return `"${at}.marks" and "${at}.note" must be strings`;
+    }
+    // Where the note prints: after the choices and answer space (the default),
+    // or straight under the question's text, as a second-language line belongs.
+    if (block.notePosition !== undefined && !NOTE_POSITIONS.includes(block.notePosition)) {
+      return `"${at}.notePosition" must be one of ${NOTE_POSITIONS.join(', ')}`;
     }
     if (block.choices !== undefined) {
       const c = block.choices;
@@ -1132,10 +1144,33 @@ function normaliseRunning(spec) {
   }
   const from = asFiniteNumber(spec.fromPage);
   if (from !== null && Number.isInteger(from) && from > 1) out.fromPage = from;
+  if (spec.slotWidths === 'content') out.slotWidths = 'content';
   return out;
 }
 
+/**
+ * The words a payload may use, for the render contract's check (WHIT-1720,
+ * test/contract-vocabulary.test.js): a word added here is a payload an older
+ * renderer would refuse, so it raises the contract.
+ */
+const VOCABULARY = {
+  blockTypes: [...BLOCK_TYPES],
+  themeKeys: THEME_KEYS,
+  faces: FACES,
+  answerStyles: ANSWER_STYLES,
+  titleFaces: TITLE_FACES,
+  accentUses: ACCENT_USES,
+  slotKeys: [...SLOT_KEYS],
+  bandLayouts: [BAND_LAYOUT],
+  frontMatterKinds: [...FRONT_MATTER_KINDS],
+  barcodeSymbologies: Object.keys(BARCODE_SYMBOLOGIES),
+  pagePresets: Object.keys(PAGE_PRESETS),
+  notePositions: NOTE_POSITIONS,
+  slotWidths: SLOT_WIDTHS,
+};
+
 module.exports = {
+  VOCABULARY,
   BARCODE_SYMBOLOGIES,
   validateFlowPayload,
   validateBlocks,

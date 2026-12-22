@@ -28,6 +28,7 @@ green availability SLI the whole time.
 |---|---|---|
 | **Availability** | blackbox probe of `/api/health` | `probe_success == 1` **and** HTTP `200` (HTTP `503` = degraded: worker up, DB down) |
 | **Deployment correctness** | blackbox probe of `/api/build` | body reports `"pending_migration_count":0` — the schema the running code expects has been applied |
+| **Printing** | blackbox probe of `/api/health` | body does not report `"printing":"down"`: the app can reach a renderer that serves it. The status code stays `200`, so this needs its own probe |
 | **Latency (coarse)** | same probe | `probe_duration_seconds` on the cheapest route — an early-warning proxy until per-route histograms exist |
 | **Backup freshness** | `.last-success` marker from `scripts/backup-db.sh` → node_exporter textfile | `whity_backup_last_success_timestamp_seconds` |
 | **TLS validity** | probe | `probe_ssl_earliest_cert_expiry` |
@@ -71,9 +72,9 @@ can't tell them apart unless you accept 503 as a completed probe, which the
 
 ## Wiring it up
 
-1. **Probe** — deploy `blackbox_exporter`; add the `whity_health` and
-   `whity_build_drift` modules and their `whity-health` / `whity-build-drift`
-   scrape jobs from
+1. **Probe** — deploy `blackbox_exporter`; add the `whity_health`,
+   `whity_build_drift` and (if the app prints) `whity_printing` modules and their
+   `whity-health` / `whity-build-drift` / `whity-printing` scrape jobs from
    [`blackbox-and-scrape.example.yml`](../../ops/alerting/blackbox-and-scrape.example.yml)
    (set your staging + prod URLs and the exporter address).
 2. **Backup metric** — cron

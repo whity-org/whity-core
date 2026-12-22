@@ -206,6 +206,11 @@ body {
   text-align: center;
 }
 
+/* slotWidths "content": each slot as wide as it needs, the rest shared. */
+.flow-running-fit-content .flow-running-slot {
+  flex: 1 1 auto;
+}
+
 .flow-running-slot-end {
   text-align: end;
 }

@@ -56,12 +56,10 @@ operator-driven runbook — no deployment self-mutates.
   [Document-Render-Service.md](./Document-Render-Service.md)) but is published
   unconditionally, because it is the one image an operator cannot build from
   the others: its build context spans the app repo *and* the web source.
-  A deployment that runs it must run it at the tag matching the other two —
-  the renderer inside it is compiled from that release's `web/` and
-  `packages/` source, so an older render tier exports documents that no longer
-  match the designer preview while looking perfectly healthy.
-  `GET /health` on the render service reports the `core_version` it was built
-  from, which is the cheapest way to catch that.
+  A deployment with its own renderer runs it at the tag matching the other two.
+  A renderer several apps share may be another release, as long as it serves
+  each app's render contract; move it in the order described in
+  [Moving a shared renderer](./Document-Render-Service.md#moving-a-shared-renderer-to-another-release).
 
 ## Cutting a release (maintainers)
 
@@ -352,15 +350,15 @@ For a compose-based deployment (the per-product deployment anatomy in
    deployment reporting `unknown` cannot answer any of the above; for an image
    that means it was built without `--build-arg WHITY_BUILD_COMMIT=<sha>`.
 
-   **If the render profile is running, it is a third tier to check** — and the
-   one whose staleness is least visible, since a stale render container is
-   healthy and merely exports the previous release's layout:
+   **If this app prints documents, check that it still can**, in the app
+   container:
 
    ```bash
-   curl -s http://<render-host>:8130/health | jq '{status, core_version, commit}'
+   docker compose exec -u www-data frankenphp php bin/whity-cli render:check --print
    ```
 
-   Its `core_version` must equal the other two. See
+   It exits 1 with the reason when the renderer is healthy but does not serve
+   this release. `printing` on `/api/health` says the same from outside. See
    [Document-Render-Service.md](./Document-Render-Service.md).
 
 ## Upgrade paths
@@ -394,8 +392,9 @@ When you skip releases:
 - **Downgrades.** Migrations only go forward, so moving to an older release
   is a restore, not an update: see [Rolling back](#rolling-back). `whity update`
   refuses a target older than the installed version.
-- **Mixed versions.** The API, UI and render images of one deployment run the
-  same release (see [Versioning](#versioning)).
+- **Mixed versions.** The API and UI images of one deployment run the same
+  release (see [Versioning](#versioning)). A renderer may differ only within its
+  [render contract](./Document-Render-Service.md#the-render-contract).
 - **`whity update` before v0.2.21.** The CLI installs and updates to v0.2.21 or
   later; an install on an older release follows the manual runbook.
 

@@ -369,7 +369,7 @@ The editor, store theme listings and the SDK interface follow as their own piece
 
 - **Schema and validator:** `schemas/theme/v1.json` and `ThemeValidator` (PHP), kept in step by `ThemeEngineTest`. The schema ships as `@whity/tokens/theme.schema.json`. The TypeScript validator and compiler wait for Studio, which is where a browser needs them; core's picker previews what the server compiles.
 - **Compiler:** `ThemeCompiler` (OKLCH, on `TenantTheme`'s maths). Calm reproduces `TenantTheme` exactly for the tokens 2.8 derives; the guard rails can now also fix the tint text, the sidebar text and the focus ring, which 2.8 never checked (a very light main colour used to leave them under 4.5:1 and 3:1). Springs become a CSS `linear()` curve, with fast, base and slow capped at 200, 350 and 500ms so hover stays quick.
-- **Whity's own themes:** Whity (default), Harbour, Ink, Bloom and Desert, in `src/Core/Theme/themes/`.
+- **Whity's own themes:** Whity (default), Harbour, Ink, Bloom and Desert, in `src/Core/Theme/themes/`. Twelve more since WHIT-1726 (14.8).
 - **Storage:** migration 323 `themes` (a workspace's imported themes). The choice and the overrides are settings, `branding_theme` and `branding_theme_overrides`, so the global value is the installation theme with no extra table. **The main colour stays `branding_main_color`** and is read as the primary seed, rather than moved into the overrides: everything that already reads it (sign-up, templates, documents, push) keeps working. Migration 324 adds `profiles.contrast` for Higher contrast.
 - **API:** the resolved theme rides on the existing `GET /api/v1/branding` (`theme` with `vars`, `fonts`, `adjustments`, and `themeHigh`) instead of a new `GET /api/v1/theme`, so the web app, public pages and the phone read one endpoint. `GET/POST /api/v1/themes` and `DELETE /api/v1/themes/{themeId}` list, import and remove. Choosing is `PATCH /api/v1/settings`.
 - **Web and `packages/ui`:** one `<style>` from `brandThemeCss`, every value re-checked by pattern; Higher contrast under `[data-contrast="high"]`; the radius utilities read `--wy-radius-*`; the font pairs load through next/font without preloading.
@@ -500,7 +500,32 @@ The first seven workspace templates ship in the free `workspace-templates` store
 | Bakery or Café | `templates.market` | Desert's warm tones, Cairo, pebble |
 | Car dealership | `templates.showroom` | Ink with a red accent, Alexandria, cut, outline |
 
-Whity's own five (Whity, Harbour, Ink, Bloom, Desert) stay in core for every workspace.
+Whity's own five (Whity, Harbour, Ink, Bloom, Desert) stay in core for every workspace, with the twelve in 14.8.
+
+### 14.8 Twelve more of Whity's own (WHIT-1726)
+
+All are schema v1 files in `src/Core/Theme/themes/`, free, and in every workspace.
+
+| Theme | Made for | Look |
+| --- | --- | --- |
+| Balm | health and care | mint on pale mint, Readex, pebble, comfortable, soft shadows |
+| Chalkboard | schools and training | blackboard-green menu, paper pages, chalk-yellow marker, Rubik |
+| Counsel | law, audit and finance | burgundy on ivory, serif headings, crisp, compact, ruled |
+| Citrus | food and hotels | tomato on lemon cream, Cairo and Alexandria, round, expressive |
+| Workshop | trades and industry | steel with safety-yellow marks, Plex, cut corners, compact |
+| Arena | sport and youth | violet menu with a lime marker, Alexandria, expressive |
+| Town Hall | public services | navy and white, Source Sans, square, roomier text |
+| Poster | studios and events | cobalt on pink, square blocks and buttons, hard shadows |
+| Grove | farms, gardens, charities | moss on oat, rounded cards, soft shadows |
+| Majlis | Arabic first | coffee on sand, Naskh with Kufi headings, comfortable |
+| Velvet | boutiques and fine services | black and champagne, serif headings, thin lines |
+| Beacon | anyone who needs clearer screens | highest contrast, large text, yellow on black at night |
+
+Rules for a theme of ours, held by `ThemeEngineTest`: the guard rails change nothing, and its five chart colours stay 0.08 apart in OKLab for colour-blind readers. Quiet text on the menu (group headings, Collapse) reaches 4.5:1, at rest and pointed at; the guard rails do not check that pair. The main colour comes from the seed, never from an override in light mode, so a workspace's own main colour still replaces it.
+
+**A dark menu beside light pages.** A theme may set `sidebar` dark in light mode. The web app then draws what sits in the menu in the menu's colours, uses the workspace's dark logo, and puts a logo with no dark version on a white plate (`brandThemeCss`).
+
+**The gallery** shows filters from nine themes up: Calm, Warm, Bold, Formal, Easy to read, and Added for themes that are not Whity's own. The file format has no such field, so the picker holds the list (`MOODS_OF`), and a test fails when a new theme is missing from it.
 
 ### 14.7 Theme import and export
 
