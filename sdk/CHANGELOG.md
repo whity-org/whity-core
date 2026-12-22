@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 WORDS FOR PRIVATE CHATS (WHIT-1745): a plugin with lists for private chats can name them in its own words. `Contribute\PluginChatListLabelsInterface` returns `section`, the heading over the chats in the staff's Chat, and `people`, the heading over the staff a private person can write to, each in English and Arabic. Without them Whity says "Private chats" and "People you can write to", and it does so too where two plugins with lists don't say the same. Settings, roles and reports keep Whity's words.
 
 Additive: one new interface. A plugin without it sees no change, and an older host ignores it.
+## 1.244
+
+A WORKSPACE'S EXPORT (WHIT-1367): a plugin adds its data to "Download everything", the copy an owner can take of a whole workspace. The plugin class implements `Contribute\WorkspaceExportPart`, and core calls it in the background with the workspace in scope and a `Workspace\ExportWriter`: `records()` writes a file with a record per line, from a generator for a large table, `file()` writes one file, and `leftOut()` says in the README what is not there. Write only this workspace's rows, no secrets, and nothing an owner can't read in Whity.
+
+Purely additive: two new interfaces. A plugin without one keeps working; the README names it as a plugin whose data is not included.
 
 ## 1.243
 

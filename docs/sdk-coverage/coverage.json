@@ -1561,6 +1561,10 @@
                     "since": "1.124"
                 },
                 {
+                    "what": "Contribute\\WorkspaceExportPart: the plugin's data in \"Download everything\", written through Workspace\\ExportWriter",
+                    "since": "1.244"
+                },
+                {
                     "what": "PluginInstallLifecycleInterface: onInstalled and onUpgraded, once per version per deployment, after the plugin's migrations",
                     "since": "1.152"
                 },

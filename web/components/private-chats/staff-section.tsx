@@ -23,12 +23,22 @@ import { ListHeading, PrivateChatRow } from './private-chat-list';
 import type { PrivateChats } from './use-private-chats';
 import { daysLine, usePrivateName } from './words';
 
-export function PrivateStaffSection({ api, chats, selected, onOpen }: { api: PrivateChatApi; chats: PrivateChats; selected: number | null; onOpen: (id: number) => void }) {
+interface SectionProps {
+  api: PrivateChatApi;
+  chats: PrivateChats;
+  selected: number | null;
+  onOpen: (id: number) => void;
+}
+
+export function PrivateStaffSection(props: SectionProps) {
+  return props.chats.any ? <Section {...props} /> : null;
+}
+
+function Section({ api, chats, selected, onOpen }: SectionProps) {
   const t = useTranslation('chat');
   const nameOf = usePrivateName();
   const [starting, setStarting] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  if (!chats.any) return null;
   const canStart = chats.lists.length + chats.contacts.lists.length > 0;
   const heading = chats.labels.section ? nameOf(chats.labels.section) : t('private.section', 'Private chats');
   return (

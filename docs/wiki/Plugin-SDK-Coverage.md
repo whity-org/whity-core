@@ -1219,6 +1219,7 @@ Planned: later. Tracked in [#342](https://github.com/whity-org/whity-core/issues
 - PluginAccessInterface and PluginWorkspaceLifecycleInterface: paid plugins switched on per workspace, with trials, grace and read-only; WorkspaceAddons for billing plugins (SDK 1.107)
 - SdkException: every exception the SDK defines shares one marker interface, so a plugin can catch whatever the host refused (SDK 1.123)
 - PluginContext: one entry point to a plugin's settings, secrets, files, documents, notices, jobs, audit and outbound HTTP, in the workspace the call runs in; bound at the web, CLI and queue-worker entry points (SDK 1.124)
+- Contribute\WorkspaceExportPart: the plugin's data in "Download everything", written through Workspace\ExportWriter (SDK 1.244)
 - PluginInstallLifecycleInterface: onInstalled and onUpgraded, once per version per deployment, after the plugin's migrations (SDK 1.152)
 - sdk/CHANGELOG.md: what every SDK minor added, newest first, in one file a plugin author reads to pick a constraint (SDK 1.162)
 - plugin.json declares settings, notifications, jobs, dashboard, onboarding, contact fields and themes, and whity-cli plugin validate checks a manifest offline before it is installed (SDK 1.163)
