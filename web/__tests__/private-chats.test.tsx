@@ -240,3 +240,19 @@ test('a report nobody here can read says so before it is sent, with who to turn 
   expect(await screen.findByText(/Nobody else here can read it yet/)).toBeInTheDocument();
   expect(screen.getByText('help@example.com')).toBeInTheDocument();
 });
+
+test('a plugin’s own words name the staff section and the people to write to', async () => {
+  const labels = { section: { en: 'Class chats', ar: 'محادثات الصفوف' }, people: { en: 'Your coaches', ar: 'مدربوك' } };
+  answers['GET '] = { data: { on: true, groups: [group], lists: [], labels } };
+  answers['GET /contacts'] = { data: { staff: [{ profile_id: 11, name: 'Omar Coach', lists: [], takes_messages: true, note: null, usual: null }], lists: [] } };
+  serve(AREA);
+  const { unmount } = render(<Home />);
+  expect(await screen.findByText('Your coaches')).toBeInTheDocument();
+  expect(screen.queryByText('People you can write to')).not.toBeInTheDocument();
+  unmount();
+
+  serve('/api/v1/me/private-chats');
+  render(<Section onOpen={jest.fn()} />);
+  expect(await screen.findByRole('region', { name: 'Class chats' })).toBeInTheDocument();
+  expect(screen.queryByText('Private chats')).not.toBeInTheDocument();
+});

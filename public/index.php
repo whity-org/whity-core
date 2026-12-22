@@ -10028,6 +10028,7 @@ $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
     $privateChatSettings,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
     $auditLogger,
+    registry: $chatListRegistry,
 );
 $router->register('GET',   '/api/me/private-chats',                   [$privateChatsHandler, 'list'],           null);
 $router->register('POST',  '/api/me/private-chats',                   [$privateChatsHandler, 'make'],           null);

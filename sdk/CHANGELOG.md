@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.247
+
+WORDS FOR PRIVATE CHATS (WHIT-1745): a plugin with lists for private chats can name them in its own words. `Contribute\PluginChatListLabelsInterface` returns `section`, the heading over the chats in the staff's Chat, and `people`, the heading over the staff a private person can write to, each in English and Arabic. Without them Whity says "Private chats" and "People you can write to", and it does so too where two plugins with lists don't say the same. Settings, roles and reports keep Whity's words.
+
+Additive: one new interface. A plugin without it sees no change, and an older host ignores it.
+
 ## 1.243
 
 LISTS FOR PRIVATE CHATS (WHIT-1741): a plugin says who is on its lists, such as a class with its coaches and its learners, so that private people can write to the staff who look after them without seeing team chat. `Contribute\PluginChatListsInterface` returns one `Chat\ChatListSource` for each kind of list, and a source answers a `Chat\ChatList`: the staff (`Chat\ChatListStaff`), the private people, how many have no account yet, the last day and the starting settings of a new group. Core keeps its own copy, asks again within a minute of `Chat\ChatLists::changed($type, $id)`, and checks every list once a night. `ChatLists::group($type, $id)` answers the list's group. In tests, `Testing\FakeChatLists`. Core owns the chats and the rule for who may write to whom.

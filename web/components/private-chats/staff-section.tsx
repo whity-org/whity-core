@@ -25,12 +25,14 @@ import { daysLine, usePrivateName } from './words';
 
 export function PrivateStaffSection({ api, chats, selected, onOpen }: { api: PrivateChatApi; chats: PrivateChats; selected: number | null; onOpen: (id: number) => void }) {
   const t = useTranslation('chat');
+  const nameOf = usePrivateName();
   const [starting, setStarting] = useState(false);
   const [choosing, setChoosing] = useState(false);
   if (!chats.any) return null;
   const canStart = chats.lists.length + chats.contacts.lists.length > 0;
+  const heading = chats.labels.section ? nameOf(chats.labels.section) : t('private.section', 'Private chats');
   return (
-    <section aria-label={t('private.section', 'Private chats')} className="mt-2 border-t border-border" data-testid="private-section">
+    <section aria-label={heading} className="mt-2 border-t border-border" data-testid="private-section">
       <ListHeading
         action={
           <span className="flex">
@@ -39,7 +41,7 @@ export function PrivateStaffSection({ api, chats, selected, onOpen }: { api: Pri
           </span>
         }
       >
-        {t('private.section', 'Private chats')}
+        {heading}
       </ListHeading>
       {(chats.rows ?? []).length === 0 ? (
         <p className="px-4 py-2 text-sm text-muted-foreground">{t('private.section.none', 'Nobody has written yet. Make a group from one of your lists, or write to one person.')}</p>

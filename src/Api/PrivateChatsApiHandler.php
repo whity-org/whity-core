@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatException;
+use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
 use Whity\Core\Request;
@@ -29,17 +30,24 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         private readonly PrivateChatSettings $settings,
         private readonly \Closure $isAdmin,
         private readonly ?AuditLogger $audit = null,
+        private readonly ?ChatListRegistry $registry = null,
     ) {
     }
 
     /** @param array<string, string> $params */
     public function list(Request $request, array $params = []): Response
     {
-        return $this->guard($request, fn (int $tenantId, int $me): Response => Response::json(['data' => [
-            'on' => $this->groups->on($tenantId),
-            'groups' => $this->groups->mine($tenantId, $me),
-            'lists' => $this->groups->withoutGroup($tenantId, $me, ($this->isAdmin)($tenantId, $me)),
-        ]]));
+        return $this->guard($request, function (int $tenantId, int $me): Response {
+            $on = $this->groups->on($tenantId);
+
+            return Response::json(['data' => [
+                'on' => $on,
+                'groups' => $this->groups->mine($tenantId, $me),
+                'lists' => $this->groups->withoutGroup($tenantId, $me, ($this->isAdmin)($tenantId, $me)),
+                // Headings, which name nobody and no list.
+                'labels' => ($on ? $this->registry?->labels($tenantId) : null) ?? ['section' => null, 'people' => null],
+            ]]);
+        });
     }
 
     /** @param array<string, string> $params */

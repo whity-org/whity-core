@@ -39244,6 +39244,12 @@ export interface components {
                     id: string;
                     name: components["schemas"]["PrivateChatName"];
                 }[];
+                labels: {
+                    /** @description A plugin's own words for "Private chats", or null for Whity's */
+                    section: components["schemas"]["PrivateChatName"] | null;
+                    /** @description A plugin's own words for "People you can write to", or null for Whity's */
+                    people: components["schemas"]["PrivateChatName"] | null;
+                };
             };
         };
         PrivateChatMadeResponse: {

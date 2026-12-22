@@ -5823,6 +5823,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'getChatLists');
             }
+            // Its own words for them (SDK 1.247). Without good ones, Whity's show.
+            try {
+                $this->chatLists?->label($plugin->getName(), $plugin instanceof \Whity\Sdk\Contribute\PluginChatListLabelsInterface ? $plugin->getChatListLabels() : []);
+            } catch (\InvalidArgumentException $e) {
+                $this->logWarning("Plugin {$pluginKey} declares invalid chat list labels: " . $e->getMessage());
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'getChatListLabels');
+            }
         }
         if ($this->messageChannels !== null && $plugin instanceof PluginMessageChannelsInterface) {
             try {

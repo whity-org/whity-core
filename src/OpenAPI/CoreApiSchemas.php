@@ -9009,7 +9009,11 @@ final class CoreApiSchemas
                 'on' => self::bool(),
                 'groups' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChat')],
                 'lists' => ['type' => 'array', 'items' => self::object(['type' => self::str(), 'id' => self::str(), 'name' => SchemaBuilder::ref('PrivateChatName')], ['type', 'id', 'name'])],
-            ], ['on', 'groups', 'lists'])),
+                'labels' => self::object([
+                    'section' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PrivateChatName')], 'description' => "A plugin's own words for \"Private chats\", or null for Whity's"],
+                    'people' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PrivateChatName')], 'description' => "A plugin's own words for \"People you can write to\", or null for Whity's"],
+                ], ['section', 'people']),
+            ], ['on', 'groups', 'lists', 'labels'])),
             'PrivateChatMadeResponse' => self::dataEnvelope(self::object(['id' => self::int()], ['id'])),
             'PrivateChatResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatDetail')),
             'PrivateChatPeopleResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
