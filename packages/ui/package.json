@@ -15,6 +15,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./skin.css": "./src/skin.css",
     "./access-denied": "./src/access-denied.tsx",
     "./actor-chip": "./src/actor-chip.tsx",
     "./agent-run-status": "./src/agent-run-status.tsx",

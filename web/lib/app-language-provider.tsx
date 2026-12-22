@@ -22,10 +22,10 @@ import { useBranding } from '@/lib/branding-context';
  */
 export function AppLanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const { productName } = useBranding();
+  const { productName, skin } = useBranding();
 
   return (
-    <LanguageProvider identityKey={user?.id ?? null} productName={productName}>
+    <LanguageProvider identityKey={user?.id ?? null} productName={productName} words={skin?.words.strings}>
       {children}
     </LanguageProvider>
   );

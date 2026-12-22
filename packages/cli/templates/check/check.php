@@ -107,6 +107,16 @@ if (!class_exists(ProductFile::class)) {
     if (($product['theme'] ?? '') !== '' && !in_array($product['theme'], $themes, true)) {
         $problems[] = "product.json uses the theme {$product['theme']}, which the plugin does not ship.";
     }
+    if (($product['skin'] ?? '') !== '') {
+        if (!method_exists($loader, 'getPluginSkins')) {
+            $notes[] = 'This release has no skins yet, so product.json\'s skin is ignored.';
+        } else {
+            $skins = array_map(static fn (string $folder): string => (string) (json_decode((string) file_get_contents($folder . '/skin.json'), true)['id'] ?? ''), $loader->getPluginSkins());
+            if (!in_array($product['skin'], $skins, true)) {
+                $problems[] = "product.json uses the skin {$product['skin']}, which the plugin does not ship.";
+            }
+        }
+    }
 }
 
 // Lines about other things, such as the database this check runs without, are not the product's.

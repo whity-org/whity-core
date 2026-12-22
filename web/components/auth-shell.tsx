@@ -21,6 +21,7 @@ import { OperatorCreditLine } from '@/components/operator-credit';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import { useBranding } from '@/lib/branding-context';
 import type { Branding } from '@/lib/branding';
+import { SkinSignIn } from '@/components/skin/skin-sign-in';
 
 /**
  * A workspace shown under its own name or logo is white-labelled. A main
@@ -50,6 +51,15 @@ export function AuthShell({
 }) {
   const branding = useBranding();
   const t = useTranslation('auth');
+
+  // WHIT-1722: the skin's own sign-in layout and artwork.
+  if (aside && branding.skin) {
+    return (
+      <SkinSignIn title={title} subtitle={subtitle} skin={branding.skin}>
+        {children}
+      </SkinSignIn>
+    );
+  }
 
   if (aside) {
     const partner = isWhiteLabel(branding);
