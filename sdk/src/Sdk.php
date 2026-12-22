@@ -24,7 +24,7 @@ namespace Whity\Sdk;
 final class Sdk
 {
     /** The SDK contract version shipped by this package. */
-    public const VERSION = '1.233.0';
+    public const VERSION = '1.239.0';
 
     /**
      * Static identity only — never instantiated.

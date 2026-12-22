@@ -12,6 +12,7 @@ use Whity\Core\Audit\AuditContext;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
@@ -22,6 +23,7 @@ use Whity\Mcp\Tools\ToolsCallHandler;
 // on every real handler (WC-mcp-toolcall regression guard).
 use Whity\Core\Request;
 use Whity\Sdk\Http\Response;
+use Whity\Sdk\Mcp\CallingApp;
 
 /**
  * TDD tests for ToolsCallHandler (WC-2e6944d5).
@@ -293,6 +295,32 @@ final class ToolsCallHandlerTest extends TestCase
         // Legacy aliases retained for back-compat.
         self::assertSame(self::USER_ID, $claims['user_id']);
         self::assertSame(self::TENANT_ID, $claims['tenant_id']);
+    }
+
+    public function testInvoke_tellsTheRouteWhichAppIsCalling(): void
+    {
+        $this->roleChecker->method('hasPermissionForProfile')->willReturn(true);
+        $call = ['name' => 'patch_api_things_id', 'arguments' => ['id' => 1]];
+
+        ($this->handler)($call, self::BEARER);
+        self::assertNotNull($this->lastRequest);
+        self::assertNull(CallingApp::of($this->lastRequest), 'a host that does not know the app says so');
+
+        $db = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+        $db->exec('CREATE TABLE mcp_connected_apps (id INTEGER PRIMARY KEY, tenant_id INT, profile_id INT, app_key TEXT, name TEXT, kind TEXT, address TEXT,
+                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
+        $apps = new ConnectedApps($db);
+        $apps->admit(new McpPrincipal(self::USER_ID, self::USER_ID, self::TENANT_ID, 'user', ['tools:call'], 'jti-abc'), 'Claude', null);
+        $handler = new ToolsCallHandler($this->toolDeriver, $this->router, $this->roleChecker, $this->tokenValidator, connectedApps: $apps);
+        $handler($call, self::BEARER);
+
+        $app = CallingApp::of($this->lastRequest);
+        self::assertSame([1, 'Claude', 'user'], [$app?->id, $app?->name, $app?->kind]);
+
+        // A person's own request never names an app, whatever its claims hold.
+        $web = new Request('GET', '/api/things', [], '');
+        $web->setAttribute(Request::ATTR_JWT_CLAIMS, ['type' => 'access', CallingApp::CLAIM => $app]);
+        self::assertNull(CallingApp::of($web));
     }
 
     public function testInvoke_setsUserObject_onSynthesizedRequest(): void

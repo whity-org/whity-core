@@ -83,6 +83,9 @@ final class ToolsCallHandler implements MethodHandler
         // The usage ledger (business model, BM.17): an agent's call is agent
         // work, a person's call is an API call. Null: nothing is recorded.
         private readonly ?\Whity\Core\Usage\McpUsage $usage = null,
+        // WHIT-1729: which connected app is calling, for a plugin's handler.
+        // Null: handlers are told no app.
+        private readonly ?\Whity\Mcp\Auth\ConnectedApps $connectedApps = null,
         // WHIT-1670: holds an authored tool on a guided toolset to its
         // read-only label. Null: labels are trusted, as before.
         private readonly ?ReadLabelGuard $readLabels = null,
@@ -274,7 +277,7 @@ final class ToolsCallHandler implements MethodHandler
         // PHP ignores the extra argument.
         // SDK 1.59 (WHIT-837): and who is calling, so a tool can record
         // "agent X for person Y".
-        $context = self::contextFor($principal, $tenantId);
+        $context = $this->contextFor($principal, $tenantId);
 
         try {
             $result = ($tool['handler'])($arguments, $context);
@@ -1055,7 +1058,7 @@ final class ToolsCallHandler implements MethodHandler
             array_values(array_filter($principal->scope, 'is_string')),
             $permission !== null ? [$permission] : [],
             $summary,
-            diff: $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, self::contextFor($principal, $principal->tenantId)),
+            diff: $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId)),
             // WHIT-812: the card says how long it can be undone once it runs.
             undoWindowSeconds: is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null,
             argumentsHash: $hash,
@@ -1106,7 +1109,7 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */
-    private static function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
+    private function contextFor(McpPrincipal $principal, int $tenantId): McpToolContext
     {
         return new McpToolContext(
             $tenantId,
@@ -1116,6 +1119,7 @@ final class ToolsCallHandler implements MethodHandler
             $principal->isAgent() ? $principal->agentPrincipalId() : null,
             $principal->isAgent() ? $principal->agentName : null,
             $principal->subject,
+            $this->connectedApps?->callingApp($principal),
         );
     }
 
@@ -1433,6 +1437,7 @@ final class ToolsCallHandler implements MethodHandler
             // answer depends on the agent and not only its person: a team chat
             // shows an agent only the chats it is a member of (CH.2).
             'agent_principal_id' => $principal->isAgent() ? $principal->agentPrincipalId() : null,
+            \Whity\Sdk\Mcp\CallingApp::CLAIM => $this->connectedApps?->callingApp($principal),
         ];
         $request->setAttribute(Request::ATTR_JWT_CLAIMS, $claims);
         $request->user = (object) $claims;
