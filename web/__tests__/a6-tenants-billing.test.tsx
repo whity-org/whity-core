@@ -11,7 +11,8 @@ import userEvent from '@testing-library/user-event';
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const apiClient = jest.fn();
-jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ apiClient }) }));
+let mockUser = { tenant_id: 0 };
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ apiClient, user: mockUser }) }));
 jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => apiClient));
 
 const hasPermission = jest.fn<boolean, [string]>();
@@ -33,6 +34,7 @@ const TENANTS = [
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUser = { tenant_id: 0 };
   hasPermission.mockReturnValue(true);
 });
 
@@ -55,9 +57,19 @@ describe('tenants list', () => {
     expect(await screen.findByText(/No workspaces match/)).toBeInTheDocument();
   });
 
-  it('keeps Delete disabled until the workspace name is typed, then deletes', async () => {
+  it('offers Delete only in the System workspace', async () => {
+    mockUser = { tenant_id: 7 };
+    apiClient.mockResolvedValue(ok(TENANTS));
+    render(<TenantsPage />);
+    await screen.findByText('Example Bakery');
+    await userEvent.click(screen.getByRole('button', { name: 'Row actions' }));
+    await screen.findByRole('menuitem', { name: 'Edit' });
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Delete disabled until the workspace name is typed, then asks who it is, then deletes', async () => {
     apiClient.mockImplementation(async (url: string, init?: { method?: string }) =>
-      init?.method === 'DELETE' ? { ok: true, json: async () => ({}) } : ok(TENANTS)
+      url.endsWith('/identity-check') ? ok({ method: 'totp', email_hint: null }) : init?.method === 'DELETE' ? ok({ id: 7 }) : ok(TENANTS)
     );
     render(<TenantsPage />);
     await screen.findByText('Example Bakery');
@@ -71,7 +83,14 @@ describe('tenants list', () => {
     await act(async () => {
       await userEvent.click(confirm);
     });
-    expect(apiClient).toHaveBeenCalledWith('/api/v1/tenants/7', { method: 'DELETE' });
+    expect(apiClient).toHaveBeenCalledWith('/api/v1/tenants/7/deletion/identity-check', { method: 'POST' });
+    expect(apiClient.mock.calls.some((c) => c[1]?.method === 'DELETE')).toBe(false);
+
+    await userEvent.type(await screen.findByRole('textbox'), '123456');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(apiClient).toHaveBeenCalledWith('/api/v1/tenants/7', expect.objectContaining({ method: 'DELETE', body: '{"code":"123456"}' }))
+    );
   });
 });
 

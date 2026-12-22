@@ -152,12 +152,16 @@ The workspace then stays Closing and the job tries again the next day. The owner
 
 **As built** (M4d):
 
-- Off by default: `workspaces.self_delete` is `auto`, which follows "people create their own workspaces".
+- Off by default everywhere: `workspaces.self_delete` ships as `off`. `auto` follows "people create their own workspaces", for later.
 - The payment plugin stops and starts renewal through `RenewalControl` (SDK 1.245). A plugin without it still works; the page then asks the owner to cancel the subscription first. Ending the subscription for good is the plugin's, in `tenant.deleting`, and it can refuse there.
 - Plugins hear that a workspace is closing or was kept (`workspace.deletion_scheduled`, `workspace.deletion_cancelled`). There is no separate event for the end: `tenant.deleted.async` is it.
 - The emails can't be turned off. Members and customers are told nobody's name.
 - Keeping it needs no identity check, because it only puts back what was there.
-- The operator's Delete goes the same way: 14 days closed, and asked again while it is closing, it is deleted within the hour.
+- The operator's Delete goes the same way: 14 days closed, and asked again while it is closing, it is deleted within the hour. It works from the System workspace only, asks "Confirm it's you" for each of the two steps, and no agent, connected app or API key reaches it.
+- Keeping a workspace is noted outside the database, under `kept-workspaces/`. A backup from the days it was closing brings the request back; the purge sees that note and never carries it out. If the note could not be written, the workspace is kept all the same and the operator's activity log says so.
+- A request whose date had passed more than two days before the worker first looked waits until the operator deletes it again. That happens after a restore, or when the worker stood still.
+- Rows of other workspaces. A delete names the workspace, but a foreign key with `ON DELETE CASCADE` or `SET NULL` reaches any row that points there. `tests/Integration/workspace-links.txt` lists every such key, and a new one fails a test until it is added. By six of them a row of another workspace can point at this one, and is meant to go with it: a place, an application or a subscription on the platform it ran, the answers of such an application, and the notifications and paired phone of a browser session that was in this workspace. A row that points at it by any other key stops the deletion before anything is gone.
+- A column named `*_tenant_id` that nobody has answered for stops it too, when a row of another workspace names this one there.
 
 ### 4.4 The purge, step by step
 

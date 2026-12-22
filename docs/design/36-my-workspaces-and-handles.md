@@ -245,7 +245,7 @@ The workspace export, which BM.11 promises and the deletion needs.
 
 ### 4.6 Deleting a workspace (MW.6)
 
-**Who.** Any owner (question 1). The other owners are told at once and can cancel. On a self-hosted installation the operator can switch owner deletion off with `workspaces.self_delete_enabled` (default on).
+**Who.** Any owner (question 1). The other owners are told at once and can cancel. On a self-hosted installation the operator can switch owner deletion off with `workspaces.self_delete` (off in the first release; `auto` turns it on where people create their own workspaces).
 
 **The steps, on one page:**
 
