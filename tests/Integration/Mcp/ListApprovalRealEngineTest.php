@@ -209,7 +209,7 @@ final class ListApprovalRealEngineTest extends TestCase
         $this->whileRunning = function (int $question) use ($id, &$during, &$stored): void {
             if ($question === 2) {
                 $during = $this->call('get_proposal', ['id' => $id])['proposal'];
-                $stored = $this->proposals->find($id, self::TENANT)['item_list'];
+                $stored = $this->proposals->find($id, self::TENANT)['item_list'] ?? null;
             }
         };
         self::assertSame(['done', 'done', 'done'], array_column($this->approve($id, [1, 2, 3])[1]['items'], 'status'));

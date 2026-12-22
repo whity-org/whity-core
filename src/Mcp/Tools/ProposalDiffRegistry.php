@@ -37,7 +37,7 @@ final class ProposalDiffRegistry implements HostWiredService
     public const MAX_ROWS = 50;
     public const MAX_TEXT = 500;
 
-    /** @var array<string, callable(array<string, mixed>, int, ?McpToolContext): ?array<string, mixed>> */
+    /** @var array<string, callable(array<string, mixed>, int, ?McpToolContext): ?array<array-key, mixed>> */
     private array $previews = [];
 
     private ?AuthoredToolRegistry $authored = null;
@@ -45,7 +45,7 @@ final class ProposalDiffRegistry implements HostWiredService
     private ?ReadOnlyRun $readOnly = null;
 
     /**
-     * @param callable(array<string, mixed> $arguments, int $tenantId, ?McpToolContext $context): ?array<string, mixed> $preview
+     * @param callable(array<string, mixed> $arguments, int $tenantId, ?McpToolContext $context): ?array<array-key, mixed> $preview
      */
     public function register(string $tool, callable $preview): void
     {

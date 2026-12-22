@@ -47,7 +47,7 @@ final class AgentProposalRepository
      * @param array<string, mixed> $arguments
      * @param list<string>         $scope
      * @param list<string>         $permissions
-     * @param array<string, mixed>|null $diff
+     * @param array<array-key, mixed>|null $diff
      * @param array{app: ?string, appName: ?string, items: list<array<string, mixed>>}|null $itemList
      */
     public function create(
