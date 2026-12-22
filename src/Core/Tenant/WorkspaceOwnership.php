@@ -10,6 +10,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Identity\MembershipRepository;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Sdk\Hooks\Events;
 
 /**
@@ -569,6 +570,12 @@ final class WorkspaceOwnership
         );
         $stmt->execute([':t' => $tenantId, ':p' => $profileId]);
         return $stmt->fetchColumn() !== false;
+    }
+
+    /** Whether this person is shown the owners and their addresses: staff, but not a private person. */
+    public function seesOwners(int $tenantId, int $profileId): bool
+    {
+        return $this->isStaff($tenantId, $profileId) && !PrivatePeople::includes($this->db, $profileId, $tenantId);
     }
 
     // @tenant-guard-ignore: the shared column list; every use appends its own predicate (tenant_id, or the person's own to_profile_id / id)
