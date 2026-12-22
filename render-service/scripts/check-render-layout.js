@@ -183,7 +183,7 @@ async function main() {
     layouts[name] = await readLayout(pdf);
   }
 
-  const stored = fs.existsSync(EXPECTED) ? JSON.parse(fs.readFileSync(EXPECTED, 'utf8')) : { contract: null, browser: null, layouts: {} };
+  const stored = JSON.parse(fs.readFileSync(EXPECTED, 'utf8'));
   const problems = [];
   for (const name of new Set([...Object.keys(stored.layouts), ...Object.keys(layouts)])) {
     if (!stored.layouts[name] || !layouts[name]) problems.push(`${name}: ${layouts[name] ? 'has no expectation yet' : 'is no longer printed'}`);
