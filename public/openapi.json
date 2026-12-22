@@ -104983,6 +104983,97 @@
                 }
             }
         },
+        "/api/v1/me/private-chats/reports/{id}/open-again": {
+            "post": {
+                "operationId": "post_api_v1_me_private_chats_reports_id_open_again",
+                "summary": "Open the one to one chat again that this report closed. It shows nothing of the chat",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatReportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It closed no chat, or the chat is open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/private-chats/{id}": {
             "get": {
                 "operationId": "get_api_v1_me_private_chats_id",
@@ -219743,6 +219834,10 @@
                             ]
                         }
                     },
+                    "can_open_again": {
+                        "type": "boolean",
+                        "description": "It closed a one to one chat, which is closed still"
+                    },
                     "decided_by": {
                         "type": "string",
                         "nullable": true
@@ -219766,6 +219861,7 @@
                     "reason",
                     "note",
                     "outcome",
+                    "can_open_again",
                     "decided_by",
                     "decided_at",
                     "created_at"
@@ -219857,6 +219953,10 @@
                             ]
                         }
                     },
+                    "can_open_again": {
+                        "type": "boolean",
+                        "description": "It closed a one to one chat, which is closed still"
+                    },
                     "decided_by": {
                         "type": "string",
                         "nullable": true
@@ -219924,6 +220024,7 @@
                     "reason",
                     "note",
                     "outcome",
+                    "can_open_again",
                     "decided_by",
                     "decided_at",
                     "created_at",
@@ -220019,6 +220120,10 @@
                     "file_max_mb": {
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
+                    },
+                    "moderators": {
+                        "type": "integer",
+                        "description": "How many people handle reported messages. Turning private chats on needs two"
                     }
                 },
                 "required": [
@@ -220029,7 +220134,8 @@
                     "may_show_names",
                     "may_send_files",
                     "private_messages",
-                    "file_max_mb"
+                    "file_max_mb",
+                    "moderators"
                 ]
             },
             "PrivateChatSettingsRequest": {

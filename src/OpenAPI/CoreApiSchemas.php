@@ -8932,7 +8932,9 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 'seen_by' => ['type' => 'integer', 'description' => 'For the staff of the list: how many private people have read it'],
             ], ['id', 'kind', 'event', 'body', 'author', 'mine', 'can_delete', 'files', 'edited_at', 'removed', 'created_at']),
-            'PrivateChatSettings' => self::object(self::privateChatSettings(), array_keys(self::privateChatSettings())),
+            'PrivateChatSettings' => self::object(self::privateChatSettings() + [
+                'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
+            ], [...array_keys(self::privateChatSettings()), 'moderators']),
             'PrivateChatSettingsRequest' => self::object(self::privateChatSettings(), []),
             'PrivateChatListResponse' => self::dataEnvelope(self::object([
                 'on' => self::bool(),
@@ -26221,6 +26223,21 @@ final class CoreApiSchemas
                     ] + $notFound + self::authErrors(),
                 ],
             ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/reports/{id:\d+}/open-again',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Open the one to one chat again that this report closed. It shows nothing of the chat',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The report', 'PrivateChatReportResponse'),
+                        409 => self::errorResponse('It closed no chat, or the chat is open'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
         ];
     }
 
@@ -26268,6 +26285,7 @@ final class CoreApiSchemas
             'reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS],
             'note' => self::str(true),
             'outcome' => ['type' => 'array', 'nullable' => true, 'items' => ['type' => 'string', 'enum' => ['dismissed', 'remove', 'stop', 'close']]],
+            'can_open_again' => ['type' => 'boolean', 'description' => 'It closed a one to one chat, which is closed still'],
             'decided_by' => self::str(true),
             'decided_at' => self::str(true),
             'created_at' => self::str(),

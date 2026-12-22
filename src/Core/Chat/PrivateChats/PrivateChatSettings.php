@@ -39,8 +39,14 @@ final class PrivateChatSettings
         'file_max_mb' => self::FILE_MAX_MB,
     ];
 
-    public function __construct(private readonly PDO $db)
+    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators)
     {
+    }
+
+    /** How many people handle reports here. Turning private chats on asks for {@see PrivateChatModerators::NEEDED}. */
+    public function moderators(int $tenantId): int
+    {
+        return count($this->moderators->all($tenantId));
     }
 
     /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int} */
@@ -97,6 +103,9 @@ final class PrivateChatSettings
             } else {
                 throw new ChatException('That is not a setting of private chats.');
             }
+        }
+        if ($on['enabled'] && !$now['enabled'] && $this->moderators($tenantId) < PrivateChatModerators::NEEDED) {
+            throw new ChatException('First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.', 409);
         }
         $stmt = $this->db->prepare(
             'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, changed_by_profile_id, changed_at)

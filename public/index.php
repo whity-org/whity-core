@@ -9905,8 +9905,12 @@ $pluginLoader->setChatLists($chatListRegistry);
 // Groups made from those lists (WHIT-1742, design section 51). The routes name
 // no permission: being on the list is the whole check, and connected AI apps
 // are never offered a route without one.
-$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo());
 $privateChatRule = new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry);
+$privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators(
+    $privateChatRule,
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_MODERATE),
+);
+$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators);
 $privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
 $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $db->getPdo(),
@@ -9966,7 +9970,8 @@ $privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
     $privateGroups,
     $privateDirects,
     new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles),
-    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_MODERATE),
+    $privateChatModerators,
+    new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
     $auditLogger,
 );
 $inboxSourceRegistry->registerCoreSource(
@@ -9993,6 +9998,7 @@ $router->register('GET',    '/api/me/private-chats/reports/to-decide',          
 $router->register('GET',    '/api/me/private-chats/reports/{id:\d+}',                                  [$privateChatSafetyHandler, 'showReport'],      null);
 $router->register('GET',    '/api/me/private-chats/reports/{id:\d+}/files/{file:\d+}',                 [$privateChatSafetyHandler, 'reportFile'],      null);
 $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/decide',                           [$privateChatSafetyHandler, 'decide'],          null);
+$router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',                       [$privateChatSafetyHandler, 'openAfterReport'], null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).

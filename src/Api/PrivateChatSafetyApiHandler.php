@@ -152,6 +152,12 @@ final class PrivateChatSafetyApiHandler extends PrivateChatsHandler
         });
     }
 
+    /** @param array<string, string> $params */
+    public function openAfterReport(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, fn (int $tenantId, int $me): Response => Response::json(['data' => $this->reports->openAgain($tenantId, $me, self::id($params))]));
+    }
+
     private function chat(Request $request): PrivateGroups|PrivateDirects
     {
         return str_contains($request->getPath(), '/private-chats/direct/') ? $this->directs : $this->groups;

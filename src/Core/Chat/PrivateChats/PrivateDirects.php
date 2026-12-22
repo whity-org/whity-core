@@ -241,7 +241,7 @@ final class PrivateDirects
         } elseif ($row['closed_as'] === self::BY_MODERATORS) {
             throw new ChatException('This chat was closed after a report. It can\'t be opened again here.', 403);
         } else {
-            $this->openAgain($tenantId, $me, $id);
+            $this->openAgain($tenantId, $me, $id, self::BY_STAFF);
         }
 
         return $this->show($tenantId, $me, $id);
@@ -265,16 +265,24 @@ final class PrivateDirects
         }
     }
 
-    private function openAgain(int $tenantId, int $by, int $id): void
+    /**
+     * Open a chat that was closed as `$as`: the caller has found that `$by` may.
+     *
+     * @param self::BY_* $as
+     */
+    public function openAgain(int $tenantId, int $by, int $id, string $as): bool
     {
         $stmt = $this->db->prepare(
             "UPDATE private_chats SET closed_at = NULL, closed_as = NULL, closed_by_profile_id = NULL
-              WHERE tenant_id = :tid AND conversation_id = :id AND type = 'direct' AND closed_as = 'staff'"
+              WHERE tenant_id = :tid AND conversation_id = :id AND type = 'direct' AND closed_as = :as"
         );
-        $stmt->execute([':tid' => $tenantId, ':id' => $id]);
-        if ($stmt->rowCount() > 0) {
+        $stmt->execute([':as' => $as, ':tid' => $tenantId, ':id' => $id]);
+        $opened = $stmt->rowCount() > 0;
+        if ($opened) {
             $this->audit($tenantId, $by, 'private_chat.opened_again', $id);
         }
+
+        return $opened;
     }
 
     /** Throws "not found" unless this is their one to one chat. */

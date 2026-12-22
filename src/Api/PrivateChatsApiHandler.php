@@ -132,7 +132,7 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         return $this->guard($request, function (int $tenantId, int $me): Response {
             $this->adminsOnly($tenantId, $me);
 
-            return Response::json(['data' => $this->settings->get($tenantId)]);
+            return Response::json(['data' => $this->settings->get($tenantId) + ['moderators' => $this->settings->moderators($tenantId)]]);
         });
     }
 
@@ -148,7 +148,7 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
                 $this->audit?->record('private_chat.settings_changed', ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'metadata' => $changed]);
             }
 
-            return Response::json(['data' => $now]);
+            return Response::json(['data' => $now + ['moderators' => $this->settings->moderators($tenantId)]]);
         });
     }
 

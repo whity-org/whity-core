@@ -272,6 +272,18 @@ final class PrivateChatRule
         return McpCallerScope::active() === null && $this->holds(self::ordinaryStaff('x'), $tenantId, $profileId);
     }
 
+    /** @return list<int> everybody {@see isStaff()} says yes to */
+    public function staff(int $tenantId): array
+    {
+        if (McpCallerScope::active() !== null) {
+            return [];
+        }
+        $stmt = $this->db->prepare('SELECT DISTINCT x.profile_id FROM memberships x WHERE x.tenant_id = :tid AND ' . self::ordinaryStaff('x') . ' ORDER BY x.profile_id');
+        $stmt->execute([':tid' => $tenantId]);
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
     /**
      * Everybody this person and one other may write to each other with, for
      * each list that joins them: the rule of {@see shared()}, from one side.

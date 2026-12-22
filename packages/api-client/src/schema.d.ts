@@ -14831,6 +14831,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/private-chats/reports/{id}/open-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the one to one chat again that this report closed. It shows nothing of the chat */
+        post: operations["post_api_v1_me_private_chats_reports_id_open_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/private-chats/{id}": {
         parameters: {
             query?: never;
@@ -38993,6 +39010,8 @@ export interface components {
             reason: "unkind" | "threat" | "sexual" | "spam" | "private_details" | "other";
             note: string | null;
             outcome: ("dismissed" | "remove" | "stop" | "close")[] | null;
+            /** @description It closed a one to one chat, which is closed still */
+            can_open_again: boolean;
             decided_by: string | null;
             decided_at: string | null;
             created_at: string;
@@ -39019,6 +39038,8 @@ export interface components {
             reason: "unkind" | "threat" | "sexual" | "spam" | "private_details" | "other";
             note: string | null;
             outcome: ("dismissed" | "remove" | "stop" | "close")[] | null;
+            /** @description It closed a one to one chat, which is closed still */
+            can_open_again: boolean;
             decided_by: string | null;
             decided_at: string | null;
             created_at: string;
@@ -39059,6 +39080,8 @@ export interface components {
             private_messages: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb: number;
+            /** @description How many people handle reported messages. Turning private chats on needs two */
+            moderators: number;
         };
         PrivateChatSettingsRequest: {
             enabled?: boolean;
@@ -125088,6 +125111,82 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_private_chats_reports_id_open_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatReportResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It closed no chat, or the chat is open */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,6 +9,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\Lists\PrivateChatRule;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Tenant\WorkspaceOwners;
 
 /**
  * Reported messages (WHIT-1744, design section 51 §8).
@@ -20,6 +21,10 @@ use Whity\Core\Db\DbBool;
  *
  * `chat:moderate` is for reports alone. It opens no chat, closed or not, and
  * nobody reads what was not reported: reading with a reason (§10) isn't built.
+ *
+ * WHEN NOBODY CAN. The people above change, so an open report can have nobody
+ * left who isn't named in it. The workspace's owners then hear that a report
+ * needs someone else, and nothing of the report ({@see needsSomebodyElse()}).
  *
  * WHAT IT KEEPS: a copy of the message and the five before it, so deleting it
  * afterwards doesn't hide it. This is the only way words of a private chat
@@ -35,22 +40,16 @@ final class PrivateChatReports
     /** Reports one person has waiting at once, so nobody can bury the others. */
     private const MAX_OPEN = 10;
 
-    /** @param \Closure(int, int): bool $mayModerate (workspace, person) => whether they hold `chat:moderate` */
     public function __construct(
         private readonly PDO $db,
         private readonly PrivateChatRule $rule,
         private readonly PrivateGroups $groups,
         private readonly PrivateDirects $directs,
         private readonly PrivateChatLines $lines,
-        private readonly \Closure $mayModerate,
+        private readonly PrivateChatModerators $moderators,
+        private readonly WorkspaceOwners $owners,
         private readonly ?AuditLogger $audit = null,
     ) {
-    }
-
-    /** Whether they handle what is reported anywhere in the workspace. */
-    private function moderates(int $tenantId, int $me): bool
-    {
-        return $this->rule->isStaff($tenantId, $me) && ($this->mayModerate)($tenantId, $me);
     }
 
     /**
@@ -162,7 +161,7 @@ final class PrivateChatReports
             return [];
         }
         $managed = array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
-        $moderates = $this->moderates($tenantId, $me);
+        $moderates = $this->moderators->has($tenantId, $me);
         if (!$moderates && $managed === []) {
             return [];
         }
@@ -170,6 +169,40 @@ final class PrivateChatReports
         foreach ($this->rows($tenantId, $openOnly) as $row) {
             if ($this->isFor($row, $me, $moderates, $managed)) {
                 $out[] = $this->summary($row);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * For an owner: the open reports nobody here can handle, because everybody
+     * who could is named in them. When it came, and nothing else of it. An
+     * owner it is about isn't told, as nobody is.
+     *
+     * @return list<array{id: int, created_at: string}>
+     */
+    public function needsSomebodyElse(int $tenantId, int $me): array
+    {
+        if (!$this->groups->on($tenantId) || !$this->rule->isStaff($tenantId, $me) || !$this->owners->isOwner($tenantId, $me)) {
+            return [];
+        }
+        $rows = $this->rows($tenantId, true);
+        $moderators = $rows === [] ? [] : $this->moderators->all($tenantId);
+        $managers = [];
+        $out = [];
+        foreach ($rows as $row) {
+            $can = $moderators;
+            if (!DbBool::of($row['for_moderators'])) {
+                $list = (int) $row['chat_list_id'];
+                $managers[$list] ??= array_column(
+                    array_filter($this->rule->everybodyOn($tenantId, $list), static fn (array $one): bool => $one['role'] === PrivateChatRule::MANAGER),
+                    'profile_id'
+                );
+                $can = [...$can, ...$managers[$list]];
+            }
+            if (array_diff($can, self::namedIn($row)) === [] && (int) ($row['reported_profile_id'] ?? 0) !== $me) {
+                $out[] = ['id' => (int) $row['id'], 'created_at' => PrivateChatLines::iso((string) $row['created_at'])];
             }
         }
 
@@ -264,6 +297,22 @@ final class PrivateChatReports
         return $this->show($tenantId, $me, $reportId);
     }
 
+    /**
+     * Open the chat again that this report closed. It is for whoever may handle
+     * the report, and it shows them nothing of the chat.
+     *
+     * @return array<string, mixed> the report
+     */
+    public function openAgain(int $tenantId, int $me, int $reportId): array
+    {
+        $report = $this->reach($tenantId, $me, $reportId);
+        if (!self::closed($report) || !$this->directs->openAgain($tenantId, $me, (int) $report['conversation_id'], PrivateDirects::BY_MODERATORS)) {
+            throw new ChatException('This report has no closed chat to open again.', 409);
+        }
+
+        return $this->show($tenantId, $me, $reportId);
+    }
+
     // ── Inside ───────────────────────────────────────────────────────────────
 
     private function mustBeHere(int $tenantId, int $me): void
@@ -280,11 +329,30 @@ final class PrivateChatReports
     private function isFor(array $row, int $me, bool $moderates, array $managed): bool
     {
         // Nobody named in a report handles it.
-        if (in_array($me, [(int) ($row['reported_profile_id'] ?? 0), (int) ($row['reporter_profile_id'] ?? 0)], true)) {
+        if (in_array($me, self::namedIn($row), true)) {
             return false;
         }
 
         return $moderates || (!DbBool::of($row['for_moderators']) && in_array((int) $row['chat_list_id'], $managed, true));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return list<int>
+     */
+    private static function namedIn(array $row): array
+    {
+        return [(int) ($row['reported_profile_id'] ?? 0), (int) ($row['reporter_profile_id'] ?? 0)];
+    }
+
+    /**
+     * Whether this report closed its chat, and it is closed still.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function closed(array $row): bool
+    {
+        return $row['closed_as'] === PrivateDirects::BY_MODERATORS && in_array('close', explode(',', (string) $row['outcome']), true);
     }
 
     /** @return array<string, mixed> the report, when it is theirs to decide */
@@ -293,7 +361,7 @@ final class PrivateChatReports
         if ($this->groups->on($tenantId) && $this->rule->isStaff($tenantId, $me)) {
             $managed = array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
             $row = $this->rows($tenantId, false, $reportId)[0] ?? null;
-            if ($row !== null && $this->isFor($row, $me, $this->moderates($tenantId, $me), $managed)) {
+            if ($row !== null && $this->isFor($row, $me, $this->moderators->has($tenantId, $me), $managed)) {
                 return $row;
             }
         }
@@ -305,7 +373,7 @@ final class PrivateChatReports
     private function rows(int $tenantId, bool $openOnly, ?int $reportId = null): array
     {
         $stmt = $this->db->prepare(
-            'SELECT r.*, g.type, g.chat_list_id, l.name_en, l.name_ar, about.display_name AS about_name, teller.display_name AS reporter_name, judge.display_name AS decided_by
+            'SELECT r.*, g.type, g.chat_list_id, g.closed_as, l.name_en, l.name_ar, about.display_name AS about_name, teller.display_name AS reporter_name, judge.display_name AS decided_by
                FROM private_chat_reports r
                JOIN private_chats g ON g.conversation_id = r.conversation_id AND g.tenant_id = r.tenant_id
                LEFT JOIN chat_lists l ON l.id = g.chat_list_id AND l.tenant_id = g.tenant_id
@@ -337,6 +405,7 @@ final class PrivateChatReports
             'reason' => (string) $row['reason'],
             'note' => $row['note'] === null ? null : (string) $row['note'],
             'outcome' => $row['outcome'] === null ? null : explode(',', (string) $row['outcome']),
+            'can_open_again' => self::closed($row),
             'decided_by' => $row['decided_by'] === null ? null : (string) $row['decided_by'],
             'decided_at' => $row['decided_at'] === null ? null : PrivateChatLines::iso((string) $row['decided_at']),
             'created_at' => PrivateChatLines::iso((string) $row['created_at']),

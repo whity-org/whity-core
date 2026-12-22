@@ -15,6 +15,7 @@ use Whity\Sdk\Inbox\KeysetInboxSource;
  * Reported messages waiting for the person who decides them (WHIT-1744, design
  * section 51 §8). A row carries no word and no name of the chat: the Inbox is
  * read in more places than the chat is, and a connected app gets no row at all.
+ * A report nobody can handle is a row for the owners, who are told that alone.
  */
 final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
 {
@@ -66,7 +67,8 @@ final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
             return [];
         }
 
-        return array_map(static fn (array $report): InboxItem => new InboxItem(
+        $reports = ($this->reports)();
+        $mine = array_map(static fn (array $report): InboxItem => new InboxItem(
             id: (string) $report['id'],
             title: 'A message was reported',
             subtitle: $report['type'] === 'group' ? 'In a group' : 'One to one',
@@ -74,6 +76,19 @@ final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
             status: $report['decided_at'] === null ? 'waiting' : 'decided',
             resourceType: 'private_chat_report',
             resourceId: (string) $report['id'],
-        ), ($this->reports)()->toDecide($tenantId, $profileId, $openOnly));
+        ), $reports->toDecide($tenantId, $profileId, $openOnly));
+        $nobodys = array_map(static fn (array $report): InboxItem => new InboxItem(
+            id: (string) $report['id'],
+            title: 'A report needs someone else to handle it',
+            subtitle: 'Let one more person handle reported messages',
+            timestamp: $report['created_at'],
+            status: 'waiting',
+            resourceType: 'private_chat_report_for_nobody',
+            resourceId: null,
+        ), $reports->needsSomebodyElse($tenantId, $profileId));
+        $all = [...$mine, ...$nobodys];
+        usort($all, static fn (InboxItem $a, InboxItem $b): int => [$b->timestamp, (int) $b->id] <=> [$a->timestamp, (int) $a->id]);
+
+        return $all;
     }
 }

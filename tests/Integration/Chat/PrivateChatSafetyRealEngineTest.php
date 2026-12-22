@@ -16,6 +16,7 @@ use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
 use Whity\Core\Chat\PrivateChats\PrivateChatLines;
+use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
 use Whity\Core\Chat\PrivateChats\PrivateChatReports;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Chat\PrivateChats\PrivateChatStaff;
@@ -25,6 +26,7 @@ use Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Database\Database;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\OpenAPI\CoreApiSchemas;
@@ -77,7 +79,8 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         $repo = new ChatRepository($this->pdo);
         $files = new ChatAttachments($this->pdo, new LocalStorageDriver($this->root));
         $audit = new AuditLogger($this->pdo);
-        $this->settings = new PrivateChatSettings($this->pdo);
+        $moderators = new PrivateChatModerators($rule, fn (int $tenantId, int $who): bool => $tenantId === self::LEARNCO && in_array($who, $this->moderators, true));
+        $this->settings = new PrivateChatSettings($this->pdo, $moderators);
         $this->groups = new PrivateGroups($this->pdo, $repo, $rule, $this->settings, $registry, new ChatListCopy($this->pdo, $registry), $audit, $files);
         $staff = new PrivateChatStaff($this->pdo, static fn (): \DateTimeZone => new \DateTimeZone('UTC'));
         $this->directs = new PrivateDirects($this->pdo, $repo, $rule, $this->settings, $staff, $this->groups, $audit, $files);
@@ -87,7 +90,8 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
             $this->groups,
             $this->directs,
             new PrivateChatLines($this->pdo, $repo, $files),
-            fn (int $tenantId, int $who): bool => $tenantId === self::LEARNCO && in_array($who, $this->moderators, true),
+            $moderators,
+            new WorkspaceOwners($this->pdo),
             $audit
         );
         $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true]);
@@ -352,6 +356,66 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         self::assertSame([$by], array_column($this->reports->toDecide(self::LEARNCO, self::CARLA), 'id'));
         self::assertSame([$about], array_column($this->reports->toDecide(self::LEARNCO, self::OMAR), 'id'));
         self::assertSame([$by, $about], array_column($this->reports->toDecide(self::LEARNCO, self::ADAM), 'id'));
+    }
+
+    /** Whoever may handle the report undoes the closing, sees nothing of the chat, and it is in the record. */
+    public function testAClosingAfterAReportIsUndoneByWhoeverMayHandleThatReport(): void
+    {
+        $this->moderators = [self::ADAM, self::MONA, self::CARLA];
+        $chat = $this->direct();
+        $said = $this->directs->post(self::LEARNCO, self::CARLA, $chat, 'Unfair words')['id'];
+        $id = $this->reports->report(self::LEARNCO, self::LINA, $chat, $said, 'unkind', null)['id'];
+        $this->refused(409, fn () => $this->reports->openAgain(self::LEARNCO, self::ADAM, $id), 'nothing is closed');
+        self::assertTrue($this->reports->decide(self::LEARNCO, self::ADAM, $id, ['close'], null)['can_open_again']);
+
+        foreach ([self::CARLA, self::LINA, self::OMAR, self::NOUR] as $who) {
+            $this->refused(404, fn () => $this->reports->openAgain(self::LEARNCO, $who, $id));
+        }
+        self::assertSame('closed', $this->directs->show(self::LEARNCO, self::LINA, $chat)['why_not']);
+        $answer = $this->reports->openAgain(self::LEARNCO, self::MONA, $id);
+        self::assertSame([[], false, ['close']], [$answer['messages'], $answer['can_open_again'], $answer['outcome']]);
+        self::assertNull($this->directs->show(self::LEARNCO, self::LINA, $chat)['why_not']);
+        $this->refused(404, fn () => $this->directs->show(self::LEARNCO, self::MONA, $chat));
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM audit_log WHERE action = 'private_chat.opened_again' AND target_id = {$chat}"));
+
+        // Closed since by its member of staff, that is theirs alone to undo.
+        $this->directs->setClosed(self::LEARNCO, self::CARLA, $chat, true);
+        self::assertFalse($this->reports->show(self::LEARNCO, self::ADAM, $id)['can_open_again']);
+        $this->refused(409, fn () => $this->reports->openAgain(self::LEARNCO, self::ADAM, $id));
+    }
+
+    public function testTheOwnersHearOfAReportNobodyCanHandleAndNothingOfIt(): void
+    {
+        foreach ([self::MONA, self::OMAR] as $owner) {
+            $this->pdo->exec("INSERT INTO workspace_owners (tenant_id, profile_id, created_at) VALUES (1, {$owner}, CURRENT_TIMESTAMP)");
+        }
+        $this->moderators = [self::ADAM, self::CARLA];
+        $chat = $this->direct();
+        $said = $this->directs->post(self::LEARNCO, self::CARLA, $chat, 'Kumquat')['id'];
+        $id = $this->reports->report(self::LEARNCO, self::LINA, $chat, $said, 'threat', 'It hurt.')['id'];
+        $inGroup = $this->report(self::LINA, $this->say(self::NOUR, 'Rude'));
+        self::assertSame([], $this->reports->needsSomebodyElse(self::LEARNCO, self::MONA), 'Adam can');
+
+        $this->moderators = [self::CARLA];
+        self::assertSame([$id], array_column($this->reports->needsSomebodyElse(self::LEARNCO, self::MONA), 'id'), 'the managers handle the one in the group');
+        foreach ([self::ADAM, self::CARLA, self::LINA] as $who) {
+            self::assertSame([], $this->reports->needsSomebodyElse(self::LEARNCO, $who), 'not an owner');
+        }
+        $inbox = new PrivateReportsInboxSource(fn (): PrivateChatReports => $this->reports);
+        $item = $inbox->list(self::LEARNCO, self::MONA, true, 10, 0)[0];
+        self::assertSame(['A report needs someone else to handle it', 'waiting', 'private_chat_report_for_nobody', null, null, []], [$item->title, $item->status, $item->resourceType, $item->resourceId, $item->sender, $item->meta]);
+        $words = json_encode($item, JSON_THROW_ON_ERROR);
+        foreach (['Kumquat', 'It hurt', 'threat', 'Carla', 'Lina'] as $never) {
+            self::assertStringNotContainsString($never, $words);
+        }
+        $this->refused(404, fn () => $this->reports->show(self::LEARNCO, self::MONA, $id), 'told of it, not let into it');
+        self::assertSame([$inGroup], array_column($this->reports->toDecide(self::LEARNCO, self::OMAR), 'id'));
+        self::assertSame(2, $inbox->count(self::LEARNCO, self::OMAR, true), 'one to handle, one that needs somebody');
+
+        $this->pdo->exec('INSERT INTO workspace_owners (tenant_id, profile_id, created_at) VALUES (1, ' . self::CARLA . ', CURRENT_TIMESTAMP)');
+        self::assertSame([], $this->reports->needsSomebodyElse(self::LEARNCO, self::CARLA), 'the one it is about is not told, owner or not');
+        $this->moderators = [self::CARLA, self::ADAM];
+        self::assertSame([], $this->reports->needsSomebodyElse(self::LEARNCO, self::MONA), 'somebody was found');
     }
 
     /** `chat:moderate` reads reported messages with the few around them, and nothing else. */

@@ -411,6 +411,7 @@ GET /api/me/private-chats/reports/to-decide
 GET /api/me/private-chats/reports/{id:\d+}
 GET /api/me/private-chats/reports/{id:\d+}/files/{file:\d+}
 POST /api/me/private-chats/reports/{id:\d+}/decide
+POST /api/me/private-chats/reports/{id:\d+}/open-again
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 
