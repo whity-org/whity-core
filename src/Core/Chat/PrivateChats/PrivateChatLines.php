@@ -30,6 +30,17 @@ final class PrivateChatLines
     public const BY_MANAGERS = 'managers';
     public const BY_MODERATORS = 'moderators';
 
+    /** What happened to words that are kept apart: `was`. */
+    public const CHANGED = 'changed';
+    public const TAKEN_BACK = 'taken_back';
+    public const REMOVED = 'removed';
+
+    /** How long they are kept, for a report's copy and for nothing else. */
+    public const KEEP_DAYS = 30;
+
+    /** How often one line can be changed: every wording is kept. */
+    public const CHANGES = 20;
+
     /** How fast a private person writes in one chat, and sends files in all of them. */
     public const LINES_IN_TEN_MINUTES = 20;
     public const FILES_IN_AN_HOUR = 10;
@@ -121,7 +132,35 @@ final class PrivateChatLines
     }
 
     /**
-     * Change the words of one's own line: "edited" shows on it.
+     * A line somebody wrote that can be reported, and its earlier wordings of
+     * the last {@see KEEP_DAYS} days. One that is gone can be, as long as its
+     * last words are kept.
+     *
+     * For {@see PrivateChatReports} alone: nothing else reads kept words.
+     *
+     * @return array{line: array<string, mixed>, earlier: list<array{body: string, was: string, written_at: string, gone_at: string}>}
+     */
+    public function reportable(int $tenantId, int $id, int $messageId): array
+    {
+        $line = $this->repo->messagesByIds($tenantId, [$messageId])[$messageId] ?? null;
+        if ($line === null || (int) $line['conversation_id'] !== $id || $line['source'] !== self::WRITTEN) {
+            throw new ChatException('Message not found', 404);
+        }
+        $stmt = $this->db->prepare('SELECT body, was, written_at, gone_at FROM private_chat_kept_words WHERE tenant_id = :tid AND message_id = :mid AND gone_at > :since ORDER BY id');
+        $stmt->execute([':tid' => $tenantId, ':mid' => $messageId, ':since' => self::keptSince()]);
+        $earlier = array_map(static fn (array $row): array => [
+            'body' => (string) $row['body'], 'was' => (string) $row['was'], 'written_at' => (string) $row['written_at'], 'gone_at' => (string) $row['gone_at'],
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+        if ($line['deleted_at'] !== null && array_diff(array_column($earlier, 'was'), [self::CHANGED]) === []) {
+            throw new ChatException('Message not found', 404);
+        }
+
+        return ['line' => $line, 'earlier' => array_values($earlier)];
+    }
+
+    /**
+     * Change the words of one's own line, for as long as it can be taken back:
+     * "edited" shows on it, and the earlier words are kept apart.
      *
      * @return array<string, mixed> the line
      */
@@ -131,23 +170,37 @@ final class PrivateChatLines
         if ((int) ($line['author_profile_id'] ?? 0) !== $me) {
             throw new ChatException('Only the person who wrote a message can change it.', 403);
         }
+        if (!self::canChange($me, $line)) {
+            throw new ChatException('A message can be changed up to 2 days after it was sent.', 403);
+        }
         $body = trim($body);
         if ($body === '') {
             throw new ChatException('The message is empty. To take it back, delete it instead.');
         }
         self::notTooLong($body);
-        $this->repo->editMessage($tenantId, $messageId, $body, self::meta($line));
+        if ($body === (string) $line['body_text']) {
+            return $line;
+        }
+        $this->inOneGo(function () use ($tenantId, $messageId, $body, $line): void {
+            $this->keep($tenantId, $messageId, self::CHANGED);
+            $stmt = $this->db->prepare('SELECT COUNT(*) FROM private_chat_kept_words WHERE tenant_id = :tid AND message_id = :mid');
+            $stmt->execute([':tid' => $tenantId, ':mid' => $messageId]);
+            if ((int) $stmt->fetchColumn() > self::CHANGES) {
+                throw new ChatException('This message has been changed too many times. Please write a new one.', 429);
+            }
+            $this->repo->editMessage($tenantId, $messageId, $body, self::meta($line));
+        });
         $this->tell($tenantId, $id);
 
         return $this->written($tenantId, $id, $messageId);
     }
 
     /**
-     * Whether this person can still take back this line of theirs for everyone.
+     * Whether this person can still change this line of theirs, or take it back for everyone.
      *
      * @param array<string, mixed> $line
      */
-    public static function canTakeBack(int $me, array $line): bool
+    public static function canChange(int $me, array $line): bool
     {
         $sent = strtotime($line['created_at'] . ' UTC');
 
@@ -155,34 +208,64 @@ final class PrivateChatLines
     }
 
     /**
+     * Whether this line of somebody else can be reported: also the trace of one
+     * that is gone, for as long as its words are kept.
+     *
+     * @param array<string, mixed> $line
+     */
+    public static function canReport(int $me, array $line): bool
+    {
+        return (int) ($line['author_profile_id'] ?? 0) !== $me && ($line['deleted_at'] === null || (string) $line['deleted_at'] > self::keptSince());
+    }
+
+    /**
      * Take a line and its files away for everyone. It leaves a trace that says
-     * who did: "Removed by the managers". While an open report holds the line,
-     * its files stay for those who decide the report, and for nobody else.
+     * who did: "Removed by the managers". Its words are kept apart, and its
+     * files where they are, until {@see forgetOld()}: only a report shows them.
      *
      * @param array<string, mixed> $line
      * @param self::BY_*           $by
-     * @param bool                 $files false where the caller calls {@see forgetFiles()} itself, once the rest is saved
      */
-    public function remove(int $tenantId, array $line, string $by, bool $files = true): void
+    public function remove(int $tenantId, array $line, string $by): void
     {
         $messageId = (int) $line['id'];
-        $this->repo->deleteMessage($tenantId, $messageId);
-        $this->repo->updateMessage($tenantId, $messageId, array_intersect_key(self::meta($line), ['role' => true]) + ['removed' => $by], (string) $line['status']);
-        if ($files) {
-            $this->forgetFiles($tenantId, $messageId);
-        }
+        $this->inOneGo(function () use ($tenantId, $messageId, $line, $by): void {
+            $this->keep($tenantId, $messageId, $by === self::BY_AUTHOR ? self::TAKEN_BACK : self::REMOVED);
+            $this->repo->deleteMessage($tenantId, $messageId);
+            $this->repo->updateMessage($tenantId, $messageId, array_intersect_key(self::meta($line), ['role' => true]) + ['removed' => $by], (string) $line['status']);
+        });
         $this->tell($tenantId, (int) $line['conversation_id']);
     }
 
-    /** The files of a line that is gone go too, unless an open report still holds them. */
-    public function forgetFiles(int $tenantId, int $messageId): void
+    /**
+     * Once a day: delete the words kept longer than {@see KEEP_DAYS} days, and
+     * the files of lines that are gone, unless an open report holds the line.
+     *
+     * @return int how many wordings went
+     */
+    public function forgetOld(): int
     {
-        $stmt = $this->db->prepare('SELECT 1 FROM private_chat_report_lines h WHERE h.tenant_id = :tid AND h.message_id = :mid LIMIT 1');
-        $stmt->execute([':tid' => $tenantId, ':mid' => $messageId]);
-        $line = $this->repo->messagesByIds($tenantId, [$messageId])[$messageId] ?? null;
-        if ($stmt->fetchColumn() === false && ($line === null || $line['deleted_at'] !== null)) {
-            $this->attachments?->deleteForMessage($tenantId, $messageId);
-        }
+        $gone = 0;
+        do {
+            // Kept 30 days everywhere, so this picks by age alone, and each row is deleted in its own workspace.
+            $stmt = $this->db->prepare(
+                'SELECT w.id, w.tenant_id, w.message_id, w.was FROM private_chat_kept_words w
+                  WHERE w.gone_at <= :since AND NOT EXISTS (SELECT 1 FROM private_chat_report_lines h WHERE h.tenant_id = w.tenant_id AND h.message_id = w.message_id)
+                  ORDER BY w.id LIMIT 500'
+            );
+            $stmt->execute([':since' => self::keptSince()]);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $row) {
+                // The files first: if this stops half way, the row brings it back tomorrow.
+                if ($row['was'] !== self::CHANGED) {
+                    $this->files()->deleteForMessage((int) $row['tenant_id'], (int) $row['message_id']);
+                }
+                $this->db->prepare('DELETE FROM private_chat_kept_words WHERE tenant_id = :tid AND id = :id')->execute([':tid' => (int) $row['tenant_id'], ':id' => (int) $row['id']]);
+                $gone++;
+            }
+        } while ($rows !== []);
+
+        return $gone;
     }
 
     /**
@@ -346,6 +429,60 @@ final class PrivateChatLines
         $ts = strtotime($at . ' UTC');
 
         return $ts === false ? $at : gmdate('Y-m-d\TH:i:s\Z', $ts);
+    }
+
+    /**
+     * Do it all or not at all, inside what the caller began if it did.
+     *
+     * @template T
+     * @param \Closure(): T $do
+     * @return T
+     */
+    public function inOneGo(\Closure $do): mixed
+    {
+        if ($this->db->inTransaction()) {
+            return $do();
+        }
+        $this->db->beginTransaction();
+        try {
+            $out = $do();
+            $this->db->commit();
+
+            return $out;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Keep the words a line has now, just before they change or go. The first
+     * statement holds the line, so of two changes at once neither wording is
+     * lost.
+     *
+     * @param self::CHANGED|self::TAKEN_BACK|self::REMOVED $was
+     */
+    private function keep(int $tenantId, int $messageId, string $was): void
+    {
+        $hold = $this->db->prepare(
+            "UPDATE messages SET changed_at = NOW() WHERE tenant_id = :tid AND id = :mid AND deleted_at IS NULL
+                AND conversation_id IN (SELECT c.id FROM conversations c WHERE c.tenant_id = :tid2 AND c.kind = 'private')"
+        );
+        $hold->execute([':tid' => $tenantId, ':mid' => $messageId, ':tid2' => $tenantId]);
+        if ($hold->rowCount() !== 1) {
+            throw new ChatException('Message not found', 404);
+        }
+        $this->db->prepare(
+            "INSERT INTO private_chat_kept_words (tenant_id, message_id, body, was, written_at)
+             SELECT m.tenant_id, m.id, COALESCE(m.body_text, ''), CAST(:was AS VARCHAR(12)), COALESCE(m.edited_at, m.created_at)
+               FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.tenant_id = m.tenant_id AND c.kind = 'private'
+              WHERE m.tenant_id = :tid AND m.id = :mid"
+        )->execute([':was' => $was, ':tid' => $tenantId, ':mid' => $messageId]);
+    }
+
+    private static function keptSince(): string
+    {
+        return gmdate('Y-m-d H:i:s', time() - self::KEEP_DAYS * 86400);
     }
 
     /** A line taken back still counts. */

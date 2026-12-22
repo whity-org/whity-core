@@ -433,7 +433,7 @@ export function PrivateThread({
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={removing?.mine ? t('delete.title', 'Delete this message?') : t('private.remove.title', 'Remove this message?')}
-        description={removing?.mine ? t('private.delete.body', 'It goes for everyone in this chat, with its files. They see that a message was deleted.') : t('private.remove.body', 'It goes for everyone in the group, with its files. They see that the managers removed it.')}
+        description={removing?.mine ? t('private.delete.body', 'It disappears for everyone here. If somebody reports it, those who handle reports can still see it for 30 days.') : t('private.remove.body', 'It disappears for everyone here, and they see that the managers removed it. If somebody reports it, those who handle reports can still see it for 30 days.')}
         confirmLabel={removing?.mine ? t('delete.confirm', 'Delete for everyone') : t('private.remove.confirm', 'Remove message')}
         cancelLabel={t('delete.keep', 'Keep it')}
         onConfirm={async () => {
@@ -520,7 +520,7 @@ function Message({
           <bdi>{time(m.created_at)}</bdi>
         </p>
       </div>
-      {!removed && (
+      {(!removed || m.can_report) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
@@ -532,25 +532,25 @@ function Message({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={m.mine ? 'end' : 'start'}>
-            {onPrivately && (
+            {!removed && onPrivately && (
               <DropdownMenuItem onSelect={onPrivately}>
                 <Icon name="undo" size={16} />
                 {chat.my_role === 'person' ? t('private.replyPrivately', 'Reply privately') : t('private.writePrivately', 'Write to them privately')}
               </DropdownMenuItem>
             )}
-            {m.body !== '' && (
+            {!removed && m.body !== '' && (
               <DropdownMenuItem onSelect={() => void navigator.clipboard?.writeText(m.body).catch(() => undefined)}>
                 <Icon name="copy" size={16} />
                 {t('msg.copy', 'Copy text')}
               </DropdownMenuItem>
             )}
-            {m.mine && chat.can_write && (
+            {m.can_edit && chat.can_write && (
               <DropdownMenuItem onSelect={onEdit}>
                 <Icon name="edit" size={16} />
                 {t('msg.edit', 'Edit')}
               </DropdownMenuItem>
             )}
-            {(m.can_delete || !m.mine) && <DropdownMenuSeparator />}
+            {!removed && (m.can_delete || m.can_report) && <DropdownMenuSeparator />}
             {onStop && (
               <DropdownMenuItem onSelect={onStop}>
                 <Icon name="ban" size={16} />
@@ -563,7 +563,7 @@ function Message({
                 {m.mine ? t('msg.delete', 'Delete') : t('private.remove.confirm', 'Remove message')}
               </DropdownMenuItem>
             )}
-            {!m.mine && (
+            {m.can_report && (
               <DropdownMenuItem onSelect={onReport}>
                 <Icon name="flag" size={16} />
                 {t('private.report.action', 'Report')}
