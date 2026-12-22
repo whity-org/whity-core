@@ -878,6 +878,8 @@
         "audit.sentence.webhook_paused": "أوقف {actor} خطاف الويب {target} مؤقتًا",
         "audit.sentence.webhook_resumed": "استأنف {actor} خطاف الويب {target}",
         "audit.sentence.webhook_secret_replaced": "استبدل {actor} سر خطاف الويب {target}",
+        "audit.sentence.workspace_export_downloaded": "نزّل {actor} نسخة من كل ما في مساحة العمل",
+        "audit.sentence.workspace_export_requested": "طلب {actor} نسخة من كل ما في مساحة العمل",
         "audit.sentence.workspace_left": "غادر {actor} مساحة العمل",
         "audit.target.agent": "مساعد",
         "audit.target.api_key": "مفتاح برمجي",
