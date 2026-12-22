@@ -1,1 +1,0 @@
-- The web app's test tools now use jsdom 31 with parse5 8.1.1, which fixes advisory GHSA-wp8c-jm64-5g84 in parse5. Only the tests used the old parse5; nothing that ships to people changes.
