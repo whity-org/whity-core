@@ -40,6 +40,6 @@ final class WorkspacePurgeJob implements JobInterface
             }
         }
 
-        return ['workspaces' => $states, 'handles_freed' => $purge->forgetOldHandles()];
+        return ['reminded' => $purge->remind(), 'workspaces' => $states, 'handles_freed' => $purge->forgetOldHandles()];
     }
 }

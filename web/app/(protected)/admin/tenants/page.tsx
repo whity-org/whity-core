@@ -44,8 +44,9 @@ const SYSTEM_TENANT_ID = 0;
 export type { Tenant };
 
 /** The card's four words for a workspace's status (TplTenants). */
-function TenantStatus({ status }: { status: Tenant['status'] }) {
+function TenantStatus({ status, closesAt }: Pick<Tenant, 'status' | 'closesAt'>) {
   const t = useTranslation('admin');
+  if (closesAt !== null) return <Badge variant="destructive">{t('tenants.status.closing', 'Closing')}</Badge>;
   switch (status.state) {
     case 'trial':
       return (
@@ -163,7 +164,7 @@ export default function TenantsPage() {
     {
       id: 'status',
       header: t('tenants.table.status', 'Status'),
-      cell: (tenant) => <TenantStatus status={tenant.status} />,
+      cell: (tenant) => <TenantStatus status={tenant.status} closesAt={tenant.closesAt} />,
     },
     // #1068, and the same two changes the users list needed: gated on the
     // tenant preference, and formatted at all rather than rendered as the raw

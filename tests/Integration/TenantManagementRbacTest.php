@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
+use Tests\Support\SchemaFromMigrations;
 use Whity\Api\TenantsApiHandler;
 use Whity\Auth\JwtParser;
 use Whity\Core\Hooks\HookManager;
@@ -82,15 +89,15 @@ class TenantManagementRbacTest extends TestCase
         $payload = ['user_id' => 1, 'tenant_id' => 0, 'email' => 'root@system'];
         $middleware = $this->isolationMiddlewareFor($payload);
 
-        $db = $this->createMock(PDO::class);
-        $db->method('prepare')->willReturnOnConsecutiveCalls(
-            $this->statement(['id' => 7]),       // SELECT target tenant
-            $this->statement(['count' => 0]),    // user count
-            $this->statement(),                  // DELETE its localized names (#821)
-            $this->statement(),                  // SELECT active sessions to revoke (#2584)
-            $this->statement()                   // DELETE
-        );
+        $db = SchemaFromMigrations::make();
+        $db->exec("INSERT INTO tenants (id, name, slug) VALUES (7, 'Orbit', 'orbit')");
         $handler = new TenantsApiHandler($db, $this->createMock(HookManager::class));
+        $handler->useDeletion(new WorkspaceDeletion(
+            $db,
+            new SettingsService(new GlobalSettingsRepository($db), new TenantSettingsRepository($db)),
+            new QueueService(new JobRepository($db)),
+            new HookManager(),
+        ));
 
         $request = new Request('DELETE', '/api/tenants/7', ['Authorization' => 'Bearer sys.token']);
 

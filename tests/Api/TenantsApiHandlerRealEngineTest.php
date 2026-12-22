@@ -8,6 +8,12 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\MockRequestFactory;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Api\TenantsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
@@ -547,11 +553,7 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
             $response->getStatusCode(),
             'A tenant whose only membership is suspended must be deletable (active count is 0).'
         );
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn(),
-            'The tenant must be deleted.'
-        );
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 2')->fetchColumn());
     }
 
     /**
@@ -633,11 +635,8 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $data = json_decode($response->getBody(), true);
         $this->assertSame(2, $data['data']['id']);
-        $this->assertSame('Tenant deleted', $data['data']['message']);
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn()
-        );
+        $this->assertSame('Tenant is closing', $data['data']['message']);
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 2')->fetchColumn());
     }
 
     /**
@@ -860,10 +859,7 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/1', []), ['id' => 1]);
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 1')->fetchColumn()
-        );
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 1')->fetchColumn());
     }
 
     /**
@@ -925,7 +921,15 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $hooks->method('dispatch')->willReturnArgument(1);
         $hooks->method('dispatchAsync');
 
-        return new TenantsApiHandler($this->pdo, $hooks);
+        $handler = new TenantsApiHandler($this->pdo, $hooks);
+        $handler->useDeletion(new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $hooks,
+        ));
+
+        return $handler;
     }
 
     private function seedUser(int $id, int $tenantId, string $email): void

@@ -237,6 +237,9 @@ final class AuditSentences
      *   audit.sentence.webhook_paused = {actor} paused webhook {target}
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.sentence.workspace_deletion_requested = {actor} asked to delete {target}
+     *   audit.sentence.workspace_deletion_cancelled = {actor} kept {target}
+     *   audit.sentence.workspace_deletion_brought_forward = {actor} ended the 14 days of {target}
      *   audit.sentence.workspace_deleted = Everything in {target} is gone
      *   audit.sentence.workspace_export_downloaded = {actor} downloaded a copy of everything in the workspace
      *   audit.sentence.workspace_export_requested = {actor} asked for a copy of everything in the workspace
@@ -463,6 +466,9 @@ final class AuditSentences
         'webhook.paused' => '{actor} paused webhook {target}',
         'webhook.resumed' => '{actor} resumed webhook {target}',
         'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
+        'workspace.deletion_requested' => '{actor} asked to delete {target}',
+        'workspace.deletion_cancelled' => '{actor} kept {target}',
+        'workspace.deletion_brought_forward' => '{actor} ended the 14 days of {target}',
         'workspace.deleted' => 'Everything in {target} is gone',
         'workspace.export_downloaded' => '{actor} downloaded a copy of everything in the workspace',
         'workspace.export_requested' => '{actor} asked for a copy of everything in the workspace',

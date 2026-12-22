@@ -19,13 +19,15 @@ use Whity\Http\InputLimits;
 use Whity\Http\JsonBody;
 use Whity\Http\ListQuery;
 use Whity\Http\ListSpec;
+use Whity\Core\Tenant\Deletion\DeletionRefused;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\TenantProvisioner;
 use Whity\Core\Tenant\HandleException;
 use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
+use Whity\Core\Tenant\WorkspaceLifecycle;
 use Whity\Core\Tenant\WorkspaceOwners;
-use Whity\Sdk\Hooks\HookVetoException;
 use PDO;
 
 /**
@@ -54,11 +56,19 @@ class TenantsApiHandler
 
     private Handles $handles;
 
+    private ?WorkspaceDeletion $deletion = null;
+
     public function __construct(PDO $db, HookManager $hookManager, ?Handles $handles = null)
     {
         $this->db = $db;
         $this->hookManager = $hookManager;
         $this->handles = $handles ?? new Handles($db, null, null, $hookManager);
+    }
+
+    /** Set once the payment portal exists, far below this handler in public/index.php. */
+    public function useDeletion(WorkspaceDeletion $deletion): void
+    {
+        $this->deletion = $deletion;
     }
 
     /**
@@ -216,7 +226,7 @@ class TenantsApiHandler
                 // are counted (invited/suspended do not represent active accounts).
                 // System-tenant (isSystemUser) lists all real tenants; memberships LEFT JOIN is unscoped by design — each row is a distinct tenant
                 $stmt = $this->db->prepare('
-                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at,
+                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at,
                            tp.status AS subscription_status, tp.current_period_end,
                            pl.plan_key, pl.name AS plan_name,
                            COUNT(DISTINCT m.profile_id) as userCount
@@ -225,7 +235,7 @@ class TenantsApiHandler
                     LEFT JOIN tenant_plan tp ON tp.tenant_id = t.id
                     LEFT JOIN plans pl ON pl.id = tp.plan_id
                     WHERE t.id != 0 AND t.lifecycle <> \'deleted\'' . $search . '
-                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
+                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
                     ' . $q->orderBy() . '
                     LIMIT :limit OFFSET :offset
                 ');
@@ -246,7 +256,7 @@ class TenantsApiHandler
                 // caller's own tenant so no cross-tenant data leaks.
                 // Caller's own tenant; WHERE t.id = :tenant_id on tenants constrains the memberships LEFT JOIN to one tenant's rows
                 $stmt = $this->db->prepare('
-                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at,
+                    SELECT t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at,
                            tp.status AS subscription_status, tp.current_period_end,
                            pl.plan_key, pl.name AS plan_name,
                            COUNT(DISTINCT m.profile_id) as userCount
@@ -255,7 +265,7 @@ class TenantsApiHandler
                     LEFT JOIN tenant_plan tp ON tp.tenant_id = t.id
                     LEFT JOIN plans pl ON pl.id = tp.plan_id
                     WHERE t.id = :tenant_id' . $search . '
-                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
+                    GROUP BY t.id, t.name, t.name_language, t.slug, t.created_at, t.deletion_purge_at, tp.status, tp.current_period_end, pl.plan_key, pl.name
                     ' . $q->orderBy() . '
                     LIMIT :limit OFFSET :offset
                 ');
@@ -316,7 +326,7 @@ class TenantsApiHandler
      *
      * @param array<string, mixed> $row Raw row from the tenants SELECT.
      * @param array<string, string> $otherNames Its names in other languages.
-     * @return array{id: int, name: string, nameLanguage: string, names: array<string, string>|\stdClass, slug: string|null, userCount: int, createdAt: string|null, plan: array{key: string, name: string}|null, status: array{state: string, daysLeft: int|null}}
+     * @return array{id: int, name: string, nameLanguage: string, names: array<string, string>|\stdClass, slug: string|null, userCount: int, createdAt: string|null, closesAt: string|null, plan: array{key: string, name: string}|null, status: array{state: string, daysLeft: int|null}}
      */
     private function toPublicTenant(array $row, array $otherNames = []): array
     {
@@ -338,6 +348,8 @@ class TenantsApiHandler
             'slug' => isset($row['slug']) ? (string)$row['slug'] : null,
             'userCount' => (int)$userCount,
             'createdAt' => isset($row['created_at']) ? (string)$row['created_at'] : null,
+            // Closing: when everything in it is deleted (WHIT-1368).
+            'closesAt' => isset($row['deletion_purge_at']) ? gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($row['deletion_purge_at'] . ' UTC')) : null,
             'plan' => isset($row['plan_key'])
                 ? ['key' => (string) $row['plan_key'], 'name' => (string) ($row['plan_name'] ?? $row['plan_key'])]
                 : null,
@@ -808,10 +820,17 @@ class TenantsApiHandler
                 return Response::error('Unauthorized: Cannot delete other tenants', 403);
             }
 
-            $stmt = $this->db->prepare('SELECT id FROM tenants WHERE id = ?');
+            $stmt = $this->db->prepare('SELECT lifecycle FROM tenants WHERE id = ?');
             $stmt->execute([$id]);
-            if (!$stmt->fetch()) {
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            // One that is being deleted, or was, is no workspace any more.
+            if (!is_array($row) || !in_array($row['lifecycle'], [WorkspaceLifecycle::ACTIVE, WorkspaceLifecycle::CLOSING], true)) {
                 return Response::error('Tenant not found', 404);
+            }
+            $isClosing = $row['lifecycle'] === WorkspaceLifecycle::CLOSING;
+            // Ending the 14 days early is the operator's alone.
+            if ($isClosing && TenantContext::getTenantId() !== self::SYSTEM_TENANT_ID) {
+                return Response::error('This workspace is closing already', 409, ['code' => DeletionRefused::ALREADY_CLOSING]);
             }
 
             // Check if tenant has ACTIVE members (ROLE/TENANT data: memberships are
@@ -823,97 +842,28 @@ class TenantsApiHandler
             );
             $checkStmt->execute([$id]);
             $activeMembers = (int) $checkStmt->fetchColumn();
-            if ($activeMembers > 0) {
+            if (!$isClosing && $activeMembers > 0) {
                 return Response::error('Cannot delete tenant with ' . $activeMembers . ' member(s)', 409);
             }
 
-            // WC-713: the `tenant.deleting` hook, the DELETE, and the
-            // `tenant.deleted` hook run inside ONE transaction — see the same
-            // comment on OusApiHandler::delete(). Deleting a tenant cascades
-            // across 32 core FK constraints; a plugin's own tenant-scoped tables
-            // carry NO such FK, so the synchronous hook is their only cleanup
-            // mechanism and it must be atomic with the tenant row itself.
-            $ownTransaction = !$this->db->inTransaction();
-            if ($ownTransaction) {
-                $this->db->beginTransaction();
+            if ($this->deletion === null) {
+                return Response::error('Deleting workspaces is not available', 503);
             }
+            // WHIT-1368: the same way as for its owner. It closes for 14 days,
+            // and then everything it has is deleted in the background. Asked
+            // again while it is closing, its days are over now.
+            $actor = is_object($request->user) && isset($request->user->profile_id) && is_int($request->user->profile_id) ? $request->user->profile_id : null;
+            $until = $isClosing ? $this->deletion->now($id, $actor) : $this->deletion->startAsOperator($id, $actor);
 
-            try {
-                // Filter hook BEFORE the delete — the row (and everything that
-                // cascades off it) is still readable here, so this is where a
-                // listener reads what it needs, and where it may veto.
-                $this->hookManager->dispatch('tenant.deleting', [
-                    'id' => (int)$id,
-                ]);
-
-                // Its names in other languages (#821). The foreign key cascades
-                // on PostgreSQL; this also covers an engine that does not.
-                (new LocalizedTexts($this->db))->forgetTenant((int) $id);
-
-                // #2584: blacklist active access/refresh JTIs before CASCADE deletes
-                // sessions so stateless JWTs cannot continue hitting /api/me/* routes.
-                $sessStmt = $this->db->prepare(
-                    'SELECT access_jti, refresh_jti, expires_at FROM sessions WHERE tenant_id = ? AND revoked_at IS NULL'
-                );
-                $sessStmt->execute([$id]);
-                $activeSessions = $sessStmt->fetchAll(PDO::FETCH_ASSOC);
-                if ($activeSessions !== []) {
-                    $revokeStmt = $this->db->prepare(
-                        'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
-                    );
-                    foreach ($activeSessions as $sess) {
-                        $exp = is_string($sess['expires_at'] ?? null) ? $sess['expires_at'] : gmdate('Y-m-d H:i:s', time() + 86400);
-                        foreach (['access_jti', 'refresh_jti'] as $col) {
-                            $jti = $sess[$col] ?? null;
-                            if (is_string($jti) && $jti !== '') {
-                                $revokeStmt->execute([$jti, $exp]);
-                            }
-                        }
-                    }
-                }
-
-                // Delete tenant
-                $deleteStmt = $this->db->prepare('DELETE FROM tenants WHERE id = ?');
-                $deleteStmt->execute([$id]);
-
-                // Synchronous cleanup hook, still INSIDE the transaction: a
-                // listener that throws takes the delete down with it.
-                $this->hookManager->dispatch('tenant.deleted', [
-                    'id' => (int)$id,
-                ]);
-
-                if ($ownTransaction) {
-                    $this->db->commit();
-                }
-            } catch (\Throwable $e) {
-                if ($ownTransaction && $this->db->inTransaction()) {
-                    $this->db->rollBack();
-                }
-                throw $e;
-            }
-
-            // Durable/async notification only AFTER the delete has COMMITTED.
-            $this->hookManager->dispatchAsync('tenant.deleted.async', [
-                'id' => (int)$id,
-            ]);
-
-            return Response::json(['data' => ['id' => (int)$id, 'message' => 'Tenant deleted']], 200);
-        } catch (HookVetoException $e) {
-            // A plugin refused the deletion (or its cleanup failed); the
-            // transaction rolled back, so the tenant still exists. 409 matches
-            // the active-members guard above. `reason()` is the plugin's own
-            // client-safe text — the raw exception message never leaks (WC-186).
-            error_log(sprintf(
-                '[tenants] delete vetoed by a hook listener: tenant_id=%s target_tenant_id=%s event=%s',
-                var_export(TenantContext::getTenantId(), true),
-                var_export($params['id'] ?? null, true),
-                $e->eventName()
-            ));
-            return Response::error(
-                'Cannot delete tenant: blocked by an installed plugin',
-                409,
-                ['reason' => $e->reason()]
-            );
+            return Response::json(['data' => [
+                'id' => $id,
+                'message' => $isClosing ? 'Tenant is being deleted' : 'Tenant is closing',
+                'purge_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($until . ' UTC')),
+            ]], 200);
+        } catch (DeletionRefused $e) {
+            return $e->reason === DeletionRefused::BLOCKED
+                ? Response::error('Something has to end before this workspace can be deleted', 409, ['code' => $e->reason, 'blocks' => $e->blocks])
+                : Response::error($e->reason === DeletionRefused::BILLING ? 'The payment service did not answer, so nothing changed' : 'This workspace changed a moment ago. Look again.', $e->reason === DeletionRefused::BILLING ? 503 : 409, ['code' => $e->reason]);
         } catch (SystemTenantProtectedException $e) {
             error_log(sprintf(
                 '[tenants] blocked system tenant deletion: tenant_id=%s, detail=%s',

@@ -7,6 +7,7 @@ namespace Whity\Cli\Commands;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditOrigin;
 use Whity\Core\Kernel\HostKernel;
+use Whity\Core\Tenant\Deletion\DeletionNotifier;
 use Whity\Core\Tenant\Deletion\PurgeRefused;
 use Whity\Core\Tenant\Deletion\PurgeResult;
 use Whity\Core\Tenant\Deletion\WorkspacePurge;
@@ -84,8 +85,11 @@ final class WorkspacePurgeCommand implements CliCommand, CommandHelp
         $pdo = $host['db']->getPdo();
         $audit = new AuditLogger($pdo, null, AuditOrigin::cli('workspace:purge'));
 
+        // What --again deletes was deleted before, and its people were told then.
+        $notifier = $lookAgain === null ? \Whity\app(DeletionNotifier::class) : null;
+
         return $lookAgain === null
-            ? WorkspacePurge::forInstallation($pdo, $hooks, $loader->getPlugins(...), $audit)
+            ? WorkspacePurge::forInstallation($pdo, $hooks, $loader->getPlugins(...), $audit, notifier: $notifier instanceof DeletionNotifier ? $notifier : null)
             : WorkspacePurge::forInstallation($pdo, $hooks, $loader->getPlugins(...), $audit, null, $lookAgain);
     }
 

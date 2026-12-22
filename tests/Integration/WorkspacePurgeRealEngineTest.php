@@ -9,10 +9,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\FullWorkspaces;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\CoreTables;
 use Whity\Core\Tenant\Deletion\PurgeRefused;
 use Whity\Core\Tenant\Deletion\PurgeResult;
 use Whity\Core\Tenant\Deletion\PurgeTables;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Core\Tenant\Deletion\WorkspacePurge;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceData;
@@ -114,7 +120,7 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         FullWorkspaces::insert($this->pdo, 'kpis', self::GONE, []);
         FullWorkspaces::strict($this->pdo);
         $progress = json_decode((string) $this->row('SELECT deletion_progress FROM tenants WHERE id = ' . self::GONE)['deletion_progress'], true);
-        $progress['clean_at'] -= 3601;
+        $progress['cleanAt'] -= 3601;
         $this->pdo->prepare('UPDATE tenants SET deletion_progress = ? WHERE id = ?')->execute([json_encode($progress), self::GONE]);
 
         self::assertSame(PurgeResult::CHECKING, $this->purge(3600)->run(self::GONE)->state, 'The hour starts again.');
@@ -259,6 +265,35 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertArrayNotHasKey('invoices', $what['rows']);
         self::assertSame(2, $what['files']);
         self::assertSame($before, $this->everything());
+    }
+
+    /** Keep the workspace: 14 days later every row of every table is what it was. */
+    public function testKeepingItPutsEverythingBack(): void
+    {
+        $open = ['lifecycle' => 'active', 'deletion_requested_at' => null, 'deletion_requested_by_profile_id' => null, 'deletion_purge_at' => null, 'deletion_progress' => null];
+        FullWorkspaces::fill($this->pdo, self::GONE, ['tenants' => $open]);
+        FullWorkspaces::fill($this->pdo, self::STAYS, ['tenants' => $open]);
+        $this->files->put('tenants/' . self::GONE . '/documents/a.pdf', 'OURS');
+        FullWorkspaces::strict($this->pdo);
+        $before = $this->everything();
+
+        $deletion = new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $this->hooks,
+        );
+        $deletion->start(self::GONE, self::GONE);
+        self::assertSame([], $this->purge()->due());
+        self::assertNotSame($before['tenants'], $this->everything()['tenants']);
+        $deletion->keep(self::GONE, self::GONE);
+
+        $after = $this->everything();
+        // The two notices to its people are the one trace.
+        self::assertCount(count($before['jobs']) + 2, $after['jobs']);
+        unset($before['jobs'], $after['jobs']);
+        self::assertSame($before, $after);
+        self::assertSame('OURS', $this->files->get('tenants/' . self::GONE . '/documents/a.pdf'));
     }
 
     public function testAfterARestoreTheSameWorkspaceIsDeletedAgainButNeverANewOneWithItsNumber(): void
