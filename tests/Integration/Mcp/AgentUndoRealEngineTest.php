@@ -51,6 +51,9 @@ final class AgentUndoRealEngineTest extends TestCase
     /** @var array<int, array{id: int, name: string}> */
     private array $notes = [];
 
+    /** Whether the routes answer privately (WHIT-1734). */
+    private bool $private = false;
+
     protected function setUp(): void
     {
         ToolDeriver::clearCache();
@@ -69,11 +72,13 @@ final class AgentUndoRealEngineTest extends TestCase
         $router->registerUnversioned('POST', '/api/notes', function (Request $request): Response {
             $id = count($this->notes) + 1;
             $this->notes[$id] = ['id' => $id, 'name' => (string) (json_decode($request->getBody(), true)['name'] ?? '')];
-            return Response::json(['data' => $this->notes[$id]], 201);
+            $answer = Response::json(['data' => $this->notes[$id]], 201);
+            return $this->private ? \Whity\Sdk\Http\PrivateAnswer::mark($answer) : $answer;
         }, null, null, 'notes:manage');
         $router->registerUnversioned('GET', '/api/notes/{id:\d+}', function (Request $request, array $params): Response {
             $note = $this->notes[(int) $params['id']] ?? null;
-            return $note !== null ? Response::json(['data' => $note]) : Response::json(['message' => 'Note not found'], 404);
+            $answer = $note !== null ? Response::json(['data' => $note]) : Response::json(['message' => 'Note not found'], 404);
+            return $this->private ? \Whity\Sdk\Http\PrivateAnswer::mark($answer) : $answer;
         }, null, null, 'notes:read');
         $router->registerUnversioned('PATCH', '/api/notes/{id:\d+}', function (Request $request, array $params): Response {
             $id = (int) $params['id'];
@@ -205,6 +210,23 @@ final class AgentUndoRealEngineTest extends TestCase
         self::assertSame(200, $this->undo($approved['action']['id'], self::RANA)->getStatusCode());
         self::assertSame('undone', $this->proposals->find($proposalId, self::TENANT)['status'] ?? null);
         self::assertSame([], $this->notes);
+    }
+
+    /** WHIT-1734: neither what it answered nor what it read first is written down. */
+    public function testAPrivateAnswerIsNotRecordedForUndo(): void
+    {
+        $this->private  = true;
+        $this->notes[1] = ['id' => 1, 'name' => 'Only for the caller'];
+
+        $created = $this->call('post_api_notes', ['name' => 'Bread order']);
+        $renamed = $this->call('patch_api_notes_id', ['id' => 1, 'name' => 'Cake order']);
+
+        self::assertArrayNotHasKey(ToolsCallHandler::META_UNDO, $created['_meta'] ?? []);
+        self::assertArrayNotHasKey(ToolsCallHandler::META_UNDO, $renamed['_meta'] ?? []);
+        self::assertCount(2, $this->notes, 'the calls ran');
+        $stored = $this->pdo->query('SELECT COUNT(*) FROM agent_actions');
+        self::assertNotFalse($stored);
+        self::assertSame(0, (int) $stored->fetchColumn());
     }
 
     public function testOnlyThePersonItActedForCanUndoIt(): void

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.240
+
+PRIVATE ANSWERS (WHIT-1734): an answer sent with `Cache-Control: no-store` is handed over once and the host keeps no copy of it. `Http\PrivateAnswer::mark($response)` sets that header on a route's answer; a hand-written MCP tool returns `new PrivateAnswer($data)`. Before, a call with an idempotency key had its answer kept for 24 hours, and an approved proposal and an undo record could hold it for longer. Now a retry with the same key does not run again and is told that the answer was already handed over (a `GET` runs again instead), an approved run keeps only that it ran, and no undo is recorded. `class_exists(PrivateAnswer::class)` tells a plugin that the host does this.
+
+Additive: one new class. A route that already sent `no-store` changes: its answer is no longer replayed to a retry.
+
 ## 1.239
 
 WHICH APP IS CALLING (WHIT-1729): `Mcp\CallingApp` tells a plugin which connected AI app made the current MCP call, so a screen that asks a person to confirm something can name the app that asked. A route handler reads it with `CallingApp::of($request)`; an authored tool or a resource reads `McpToolContext::$app`. It has the app's `id`, the same as in `McpConnections::apps()`, its `name` and its `kind`. It is null when no app made the call or the host can't tell which. The name is what the app calls itself, so it is not proof of who the app is. No token, token id or client id is in it.

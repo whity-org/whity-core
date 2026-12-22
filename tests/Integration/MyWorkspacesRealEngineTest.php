@@ -179,6 +179,25 @@ final class MyWorkspacesRealEngineTest extends TestCase
         self::assertSame(1, $this->data($this->api->show($this->as($this->sara), $this->in($this->northwind)))['staff_count']);
     }
 
+    public function testStaffWhoDoNotOwnItSeeTheOwnersNamesAndNobodyElse(): void
+    {
+        $lina = $this->profile('Lina Odeh', 'lina@example.test');
+        $rami = $this->profile('Rami Qasem', 'rami@example.test');
+        $this->join($lina, $this->northwind, 'user');
+        $this->join($rami, $this->northwind, 'user');
+
+        $page = $this->api->show($this->as($lina), $this->in($this->northwind));
+        self::assertSame(200, $page->getStatusCode());
+        self::assertSame(['Sara Haddad'], array_column($this->data($page)['owners'], 'name'));
+        self::assertStringNotContainsString('Rami Qasem', $page->getBody());
+        self::assertStringNotContainsString('@example.test', $page->getBody());
+
+        // The owners' list has addresses, so it is for owners.
+        $list = $this->owners->list($this->as($lina, [], 'GET'), $this->in($this->northwind));
+        self::assertSame(403, $list->getStatusCode());
+        self::assertStringNotContainsString('@example.test', $list->getBody());
+    }
+
     // ── name and handle ─────────────────────────────────────────────────────
 
     public function testAnOwnerRenamesFromAnotherWorkspaceAndTheOtherStaysAsItWas(): void

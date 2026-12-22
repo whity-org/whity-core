@@ -184,7 +184,7 @@ Open offers sent to you ("Awss Haddad wants to hand over Example Bakery to you")
 | Leave | 4.4 | New |
 | Delete workspace | 4.6, on its own at the bottom, outline and red | New |
 
-**For a member or customer:** the name, handle, your role, the owners as names (so you know whom to ask), and **Leave**.
+**For a member or customer:** the name, handle, your role, the owners as names (so you know whom to ask), and **Leave**. Nobody else is named and no address is given, so a private person (WHIT-1735) learns of no one here but the owners. They aren't offered **Invite people** either, even where their role could invite; that check goes in once WHIT-1735 has merged.
 
 **Invite people (MW.9, asked for by the owner on 22 December 2026).** Anyone who may invite in that workspace (`users:write` there) gets **Invite people** on its page, without switching in. It is the same invitation as Users › Invite people: the same limits, staff places, roles you may give and email.
 

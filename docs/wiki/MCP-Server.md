@@ -359,6 +359,8 @@ A key belongs to one workspace, one principal (the person, or the agent for its 
 
 Arguments are compared after sorting object keys, so the same arguments in another order are the same call. A call that fails (a protocol error, or a result with `isError: true`) keeps nothing, so the same key can try again. A key still "running" after 15 minutes belongs to a process that died, and the next retry takes it over. Keys are kept for 24 hours: `schedule:run` queues `core.mcp.call_keys_prune` hourly, and a retry later than that runs as a new call. A replayed result counts no agent work.
 
+**Private answers are not kept (WHIT-1734).** When the answer is private, a retry with the same key gets a result with `isError: true` that says the call already ran and its answer was handed over; nothing runs again. A `GET` runs again instead. An answer is private when its route sends `Cache-Control: no-store` or a hand-written tool returns `Whity\Sdk\Http\PrivateAnswer`; it carries `_meta["dev.whity/notKept"] = true`. An approved proposal keeps only that such a call ran, and no undo is recorded for it. The audit log has a call's arguments and never its answer.
+
 **Ask first without a key.** Most clients send no key. An agent's Ask-first call that matches a proposal still waiting (the same agent, person, tool and arguments) answers with that proposal, marked `alreadyWaiting: true`, instead of adding a second card to the person's approvals. Once the person decides, or the proposal expires, the same call asks again. A unique index on waiting proposals (`agent_proposals.arguments_hash`, migration 308) keeps this true when two arrive at once.
 
 ---

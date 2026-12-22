@@ -15,6 +15,7 @@ use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\RequestContext;
 use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Sdk\Http\PrivateAnswer;
 use Whity\Sdk\Mcp\McpToolContext;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Throwable;
@@ -115,6 +116,9 @@ final class ToolsCallHandler implements MethodHandler
     /** WHIT-931: on a result handed back for a retry instead of running again. */
     public const META_REPLAYED = 'dev.whity/replayed';
 
+    /** WHIT-1734: on a private answer, handed over now and kept nowhere. */
+    public const META_NOT_KEPT = 'dev.whity/notKept';
+
     /**
      * Run a call a person approved (WHIT-784). Every check runs again for the
      * agent and its granting person, in the proposal's tenant; only the Ask-first
@@ -126,7 +130,17 @@ final class ToolsCallHandler implements MethodHandler
      */
     public function runApproved(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId = null): mixed
     {
-        return $this->run($principal, $toolName, $arguments, true, proposalId: $proposalId);
+        $result = $this->run($principal, $toolName, $arguments, true, proposalId: $proposalId);
+        if (!self::isPrivate($result)) {
+            return $result;
+        }
+
+        // WHIT-1734: what this returns is kept on the proposal and read back by
+        // the agent, so a private answer stops here.
+        return self::notKept(
+            'The approved call ran. Its answer is private, so no copy was kept and it can not be shown here.',
+            is_array($result) && ($result['isError'] ?? false) === true,
+        );
     }
 
     /**
@@ -311,9 +325,12 @@ final class ToolsCallHandler implements MethodHandler
      * mistake surfaces to the model as a malformed response rather than as a
      * plugin bug.
      */
-    /** @return array{content: list<array{type: string, text: string}>} */
+    /** @return array{content: list<array{type: string, text: string}>, _meta?: array<string, mixed>} */
     private function asToolResult(mixed $result): array
     {
+        if ($result instanceof PrivateAnswer) {
+            return $this->asToolResult($result->value) + ['_meta' => [self::META_NOT_KEPT => true]];
+        }
         if (is_string($result)) {
             return ['content' => [['type' => 'text', 'text' => $result]]];
         }
@@ -454,6 +471,10 @@ final class ToolsCallHandler implements MethodHandler
      * no agent work. The same key with other arguments is INVALID_PARAMS. A
      * call that fails releases its key, so the same key can try again.
      *
+     * A private answer ({@see PrivateAnswer}, WHIT-1734) is never stored: the
+     * retry is told it was already handed over. One a GET gave releases the
+     * key instead, so the retry reads again, with today's permissions.
+     *
      * @param array<string, mixed> $arguments
      * @throws McpException
      */
@@ -506,8 +527,20 @@ final class ToolsCallHandler implements MethodHandler
             $this->releaseKey($keys, $id, $principal->tenantId);
             return $result;
         }
+        $kept = $result;
+        if (self::isPrivate($result)) {
+            if (strtoupper((string) ($this->toolDeriver->findDeclarationByName($toolName)['method'] ?? '')) === 'GET') {
+                $this->releaseKey($keys, $id, $principal->tenantId);
+                return $result;
+            }
+            $kept = self::notKept(
+                'This call already ran, and its answer was handed over then. The answer is private, so no copy was kept and it can not be given again. '
+                    . 'Do not send it again with a new key unless you want the call to run again.',
+                true,
+            );
+        }
         try {
-            $keys->finish($id, $principal->tenantId, $result);
+            $keys->finish($id, $principal->tenantId, $kept);
         } catch (Throwable $e) {
             $this->warn("[mcp] storing the result of {$toolName} for its idempotency key failed (tenant {$principal->tenantId}): " . $e->getMessage());
         }
@@ -590,6 +623,26 @@ final class ToolsCallHandler implements MethodHandler
         return [
             'requiredPermission' => is_string($matched['requiredPermission'] ?? null) ? $matched['requiredPermission'] : null,
             'requiredRole'       => is_string($matched['requiredRole'] ?? null) ? $matched['requiredRole'] : null,
+        ];
+    }
+
+    /** Whether a result must not be kept anywhere (WHIT-1734). */
+    private static function isPrivate(mixed $result): bool
+    {
+        return is_array($result) && ($result['_meta'][self::META_NOT_KEPT] ?? false) === true;
+    }
+
+    /**
+     * What is kept in place of a private answer.
+     *
+     * @return array<string, mixed>
+     */
+    private static function notKept(string $message, bool $isError): array
+    {
+        return [
+            'content' => [['type' => 'text', 'text' => $message]],
+            'isError' => $isError,
+            '_meta'   => [self::META_NOT_KEPT => true],
         ];
     }
 
@@ -816,6 +869,9 @@ final class ToolsCallHandler implements MethodHandler
      * call, or an inverse argument that points at nothing, records the action
      * as one that can't be undone. Recording never fails the call itself.
      *
+     * A private answer (WHIT-1734) is not undone either: the record would hold
+     * parts of it. Nor is a call whose "before" could only be read privately.
+     *
      * @param array<string, mixed> $arguments
      * @param \Closure(): mixed   $execute
      */
@@ -852,6 +908,9 @@ final class ToolsCallHandler implements MethodHandler
         $result = $execute();
         if (!is_array($result) || ($result['isError'] ?? false) === true) {
             return $result;
+        }
+        if (self::isPrivate($result)) {
+            return $proposalId !== null ? $plain($result) : $result;
         }
 
         try {
@@ -917,7 +976,8 @@ final class ToolsCallHandler implements MethodHandler
 
     /**
      * Run a read as $principal and return its JSON body, or null when it
-     * failed or answered something that is not a JSON object.
+     * failed, answered privately (what is read here is stored for undo) or
+     * answered something that is not a JSON object.
      *
      * @param array<string, mixed> $arguments
      * @return array<string, mixed>|null
@@ -929,7 +989,7 @@ final class ToolsCallHandler implements MethodHandler
         } catch (McpException) {
             return null;
         }
-        if (!is_array($result) || ($result['isError'] ?? false) === true) {
+        if (!is_array($result) || ($result['isError'] ?? false) === true || self::isPrivate($result)) {
             return null;
         }
         $text    = $result['content'][0]['text'] ?? null;
@@ -1269,7 +1329,7 @@ final class ToolsCallHandler implements MethodHandler
         return [
             'isError' => $response->getStatusCode() >= 400,
             'content' => self::contentOf($response, $versionedPath),
-        ];
+        ] + (PrivateAnswer::isMarked($response) ? ['_meta' => [self::META_NOT_KEPT => true]] : []);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

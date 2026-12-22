@@ -65,6 +65,11 @@ final class WorkspaceOwnersApiHandler
         }
         $owners = $this->ownership->owners()->list($tenantId);
         $isOwner = in_array($profileId, array_column($owners, 'profile_id'), true);
+        // My workspaces gives everyone else the owners' names and nothing more
+        // about anybody (WHIT-1365); this list carries addresses.
+        if (!$isOwner && isset($params[WorkspaceFromPath::PARAM])) {
+            return Response::error('Only an owner can do this', 403, ['code' => 'not_owner']);
+        }
 
         return Response::json(['data' => [
             'owners' => array_map(static fn (array $o): array => [
