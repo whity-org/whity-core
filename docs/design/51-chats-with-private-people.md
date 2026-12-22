@@ -1,6 +1,6 @@
 # 51 · Chats with private people
 
-**Status: proposed (WHIT-1737, 22 December 2026).** Nothing here is built. The owner's four questions are in section 13. Register rows are added when they are answered.
+**Status: decided by the owner on 22 December 2026 (WHIT-1737): "Accept all", every question in section 13 as recommended.** The register rows are PV.1–PV.10. Building follows the steps in section 14.
 
 Some workspaces hold people who don't work there and whose names are nobody's business: the learners of a school, the members of a support programme. A role can mark them private (WHIT-1735). They must not see team chat or the staff directory. They still need to write to the people who look after them, and those people need to write to all of them at once.
 
@@ -51,7 +51,9 @@ A new column `chats.audience` (`team` or `private`) says which kind a chat is, a
 
 ## 4. Lists
 
-A plugin declares kinds of list and answers what is on each one (proposed SDK 1.243, additive):
+A private person is usually a **customer** of the workspace, signed in through the customer area. One whose account is an ordinary membership with a private role works the same way.
+
+A plugin declares kinds of list and answers what is on each one (SDK 1.243, additive):
 
 ```php
 interface PluginChatListsInterface
@@ -194,16 +196,14 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 - **Group settings** are one page: who writes, the private people, who manages, the end date.
 - **Arabic:** the word for each side comes from the plugin's translations. Whity is masculine, and an agent is مساعد.
 
-## 13. Questions for the owner
+## 13. Questions for the owner (all accepted as recommended, 22 December 2026)
 
 1. **Do private people see each other's names?** Recommended: no list of names. When everyone writes, those who write show their name.
 2. **Are private messages to staff on from the first day?** Recommended: yes, and each member of staff can turn them off for themselves.
 3. **May an administrator read these chats?** Recommended: only what someone reports. Reading with a reason is for owners, off until switched on, and tells the chat's staff.
 4. **How long are they kept?** Recommended: read-only 14 days after the list ends, readable for 12 months, then deleted.
 
-## 14. Build plan (proposed)
-
-Numbers are proposals; the release coordinator assigns them. The next free ones are SDK 1.243 and migration 469.
+## 14. Build plan
 
 | Step | Holds | SDK | Migration |
 | --- | --- | --- | --- |
@@ -217,7 +217,7 @@ Numbers are proposals; the release coordinator assigns them. The next free ones 
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
 | 9 Later | Drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
 
-Steps 2 to 8 stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.
+Everything stays off and out of sight in a workspace where no plugin supplies a list. Steps 2 to 8 also stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.
 
 **Done when:** a learner reaches no team chat route, list or search; a class of 500 gets an announcement within a minute; a learner taken off a list can't read or write a minute later; nothing a connected app can call returns a word or a name from a private chat; and every screen is walked on a phone in Arabic.
 
