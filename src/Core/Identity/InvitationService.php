@@ -573,7 +573,9 @@ final class InvitationService
                     i.kind, r.name AS role_name
                FROM invitations i
                LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
-              WHERE i.tenant_id = :tenant_id AND i.status <> :not_sent
+              WHERE i.tenant_id = :tenant_id AND i.status <> :not_sent'
+            // An invited private person is an email address and a role (WHIT-1735).
+            . (\Whity\Core\Privacy\PrivatePeople::areLeftOut() ? ' AND r.private_set_by IS NULL' : '') . '
               ORDER BY i.created_at DESC, i.id DESC'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':not_sent' => self::STATUS_NOT_SENT]);

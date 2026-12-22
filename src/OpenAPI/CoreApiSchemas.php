@@ -978,7 +978,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Update confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, or a plugin keeps the role private'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -5150,6 +5150,10 @@ final class CoreApiSchemas
             // Shipped to every workspace: the same fact as `global`, under the name
             // the screens use.
             'builtIn' => self::bool(),
+            // WHIT-1735: people who hold only private roles are left out of lists for connected AI apps.
+            'private' => self::bool(),
+            // A plugin keeps it private; it can't be turned off here.
+            'privateLocked' => self::bool(),
             // True when the current tenant may update/delete this role. A global
             // NULL-tenant base role is visible but not manageable by a regular
             // tenant (only the SYSTEM tenant may manage it); the admin UI gates
@@ -6080,12 +6084,12 @@ final class CoreApiSchemas
                 'roles' => ['type' => 'array', 'items' => self::str()],
                 'is_owner' => self::bool(),
                 'owners' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
-                'plan' => ['type' => 'object', 'nullable' => true, 'description' => 'Null when nothing is billed here, and for a customer.', 'properties' => [
+                'plan' => ['type' => 'object', 'nullable' => true, 'description' => 'Null when nothing is billed here, and for a customer or a private person.', 'properties' => [
                     'name' => self::str(),
                     'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'read_only']],
                     'trial_ends_at' => self::str(true),
                 ], 'required' => ['name', 'state', 'trial_ends_at']],
-                'staff_count' => self::int(true) + ['description' => 'Null for a customer.'],
+                'staff_count' => self::int(true) + ['description' => 'Null for a customer or a private person.'],
                 'can_invite' => self::bool(),
                 'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
@@ -10717,6 +10721,7 @@ final class CoreApiSchemas
                 // `empty()` rejects it, so "" is a 400 as surely as an omission.
                 'name' => self::name(nonEmpty: true) + ['description' => 'Role name, unique among the roles this tenant can see.'],
                 'description' => self::text() + ['description' => 'What the role is for.'],
+                'private' => self::bool() + ['description' => 'Leave people who hold only private roles out of the lists connected AI apps read.'],
                 // Mixed id-or-`resource:action` notation. A DIGIT-STRING is read
                 // as an id, never as a name, and a reference that resolves to
                 // nothing is dropped silently rather than refused.
@@ -10727,6 +10732,7 @@ final class CoreApiSchemas
             'RoleUpdateRequest' => self::object([
                 'name' => self::name(nonEmpty: true) + ['description' => 'New role name.'],
                 'description' => self::text() + ['description' => 'New description.'],
+                'private' => self::bool() + ['description' => 'Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private.'],
                 // A full REPLACE of the role's grants, so `[]` revokes every one
                 // of them. Omitting the key leaves the grants untouched — the
                 // two are emphatically not the same request.

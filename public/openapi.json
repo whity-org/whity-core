@@ -140313,7 +140313,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists",
+                        "description": "Role name already exists, or a plugin keeps the role private",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -210957,7 +210957,7 @@
                     "plan": {
                         "type": "object",
                         "nullable": true,
-                        "description": "Null when nothing is billed here, and for a customer.",
+                        "description": "Null when nothing is billed here, and for a customer or a private person.",
                         "properties": {
                             "name": {
                                 "type": "string"
@@ -210984,7 +210984,7 @@
                     "staff_count": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Null for a customer."
+                        "description": "Null for a customer or a private person."
                     },
                     "can_invite": {
                         "type": "boolean"
@@ -227786,6 +227786,12 @@
                     "builtIn": {
                         "type": "boolean"
                     },
+                    "private": {
+                        "type": "boolean"
+                    },
+                    "privateLocked": {
+                        "type": "boolean"
+                    },
                     "manageable": {
                         "type": "boolean"
                     },
@@ -227878,6 +227884,10 @@
                         "type": "string",
                         "maxLength": 10000,
                         "description": "What the role is for."
+                    },
+                    "private": {
+                        "type": "boolean",
+                        "description": "Leave people who hold only private roles out of the lists connected AI apps read."
                     },
                     "permissions": {
                         "type": "array",
@@ -228156,6 +228166,10 @@
                         "type": "string",
                         "maxLength": 10000,
                         "description": "New description."
+                    },
+                    "private": {
+                        "type": "boolean",
+                        "description": "Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private."
                     },
                     "permissions": {
                         "type": "array",

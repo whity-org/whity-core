@@ -315,10 +315,13 @@ final class ManifestValidator
                 $errors[] = "{$path}: must be an object";
                 continue;
             }
-            self::onlyKeys($role, ['label', 'parent', 'permissions'], $path, $errors);
+            self::onlyKeys($role, ['label', 'parent', 'permissions', 'private'], $path, $errors);
             self::checkLabel($role['label'] ?? null, "{$path}.label", self::MAX_LABEL, true, $errors);
             if (isset($role['parent']) && (!is_string($role['parent']) || $role['parent'] === '')) {
                 $errors[] = "{$path}.parent: must be a role name";
+            }
+            if (isset($role['private']) && !is_bool($role['private'])) {
+                $errors[] = "{$path}.private: must be true or false";
             }
             $grants = $role['permissions'] ?? [];
             if (!is_array($grants) || !array_is_list($grants)) {

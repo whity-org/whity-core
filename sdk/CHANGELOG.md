@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.241
+
+PRIVATE ROLES (WHIT-1735): a plugin can say that the people who hold one of its roles are private, such as the learners of a school. `'private' => true` in `getRoles()`, or `"private": true` on a role in `plugin.json`. Core's lists of people, searches and pickers leave somebody out for a connected AI app when all their active roles in the workspace are private. People in Whity and API keys see the lists as before, and headcounts still count everybody. The mark is stored with the role, so it stays when the plugin is disabled, and an administrator can't remove it. The plugin still decides what its own routes and tools answer (`Mcp\CallingApp`).
+
+Additive: a role without the key is ordinary, and an older host ignores it. A `plugin.json` with it needs `"sdk": "^1.241"`, because an older host refuses a key it doesn't know.
+
 ## 1.240
 
 PRIVATE ANSWERS (WHIT-1734): an answer sent with `Cache-Control: no-store` is handed over once and the host keeps no copy of it. `Http\PrivateAnswer::mark($response)` sets that header on a route's answer; a hand-written MCP tool returns `new PrivateAnswer($data)`. Before, a call with an idempotency key had its answer kept for 24 hours, and an approved proposal and an undo record could hold it for longer. Now a retry with the same key does not run again and is told that the answer was already handed over (a `GET` runs again instead), an approved run keeps only that it ran, and no undo is recorded. `class_exists(PrivateAnswer::class)` tells a plugin that the host does this.

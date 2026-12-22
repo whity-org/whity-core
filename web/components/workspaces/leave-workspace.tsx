@@ -17,6 +17,7 @@ import { useHomePath } from '@/lib/branding-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { useToast } from '@/lib/toast-context';
 import { refusalCode, type MyWorkspace } from '@/lib/workspaces/my-workspaces';
+import { rememberLeftWorkspace } from '@/lib/workspaces/left-workspace';
 import { useWorkspaceName } from '@/components/workspaces/workspace-words';
 import {
   ConfirmItsYouDialog,
@@ -127,6 +128,7 @@ export function useLeaveWorkspace(onLeft: () => void): {
       setOpen(null);
       if (result.signed_out) {
         // No workspace left: start one or wait for an invitation, else sign in.
+        if (!result.welcome) rememberLeftWorkspace(workspace.name);
         await logout();
         window.location.assign(result.welcome ? '/welcome' : '/login');
         return;

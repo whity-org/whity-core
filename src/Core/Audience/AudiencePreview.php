@@ -104,4 +104,16 @@ final class AudiencePreview
     {
         return $this->total > count($this->sample);
     }
+
+    /**
+     * The same preview with these people out of the sample. The total stays.
+     *
+     * @param list<int> $profileIds
+     */
+    public function withoutPeople(array $profileIds): self
+    {
+        $sample = array_values(array_filter($this->sample, static fn (ResolvedRecipient $r): bool => !in_array($r->profileId, $profileIds, true)));
+
+        return new self($this->total, $sample, $this->sampleSize, $this->resolvedForProfileId, $this->resolvedForOuId);
+    }
 }

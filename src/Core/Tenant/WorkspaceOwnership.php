@@ -613,7 +613,7 @@ final class WorkspaceOwnership
               WHERE m.tenant_id = :t AND m.status = 'active' AND m.kind = 'member'
                 AND NOT EXISTS (SELECT 1 FROM workspace_owners o WHERE o.tenant_id = m.tenant_id AND o.profile_id = m.profile_id)
                 AND NOT EXISTS (SELECT 1 FROM workspace_ownership_offers f
-                                 WHERE f.tenant_id = m.tenant_id AND f.to_profile_id = m.profile_id AND f.status = 'open')
+                                 WHERE f.tenant_id = m.tenant_id AND f.to_profile_id = m.profile_id AND f.status = 'open')" . \Whity\Core\Privacy\PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . "
               ORDER BY p.display_name ASC"
         );
         $stmt->execute([':t' => $tenantId]);

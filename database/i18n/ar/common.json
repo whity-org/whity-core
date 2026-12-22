@@ -386,6 +386,8 @@
         "referral.status.reversed": "مستردّة",
         "referral.status.rewarded": "مُنحت المكافآت",
         "referral.status.waiting": "بانتظارك",
+        "roles.builtIn.admin": "مسؤول",
+        "roles.builtIn.user": "عضو",
         "roles.summary.all": "كل الأدوار: {roles}",
         "roles.summary.more": "+{count} أخرى",
         "roles.summary.separator": "، ",

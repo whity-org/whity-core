@@ -224,7 +224,7 @@ They answer 404 for a workspace you don't belong to, the same as a workspace tha
   - The owners and admins get a notification in the app when somebody on the staff leaves. A customer leaving is only in the audit log.
   - Documents, messages and records you made stay with the workspace, under your name.
   - A customer who leaves keeps their contact record at the business, as with any contact. Only their sign-in to that workspace ends.
-- If you leave the workspace you're in, your session moves to the next one in your list. With none left you are signed out and go to `/welcome`, or to sign-in where the operator has no provider of their own. An app that keeps its own tokens switches workspace first (409 `switch_first`).
+- If you leave the workspace you're in, your session moves to the next one in your list. With none left you are signed out and go to `/welcome`, or to sign-in where the operator has no provider of their own; the sign-in page then says "You left {workspace}". An app that keeps its own tokens switches workspace first (409 `switch_first`).
 - Neither the payment wall nor a workspace's two-step rule stops anyone from leaving.
 - **Agents** that work for you in that workspace are switched off with you.
 

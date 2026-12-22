@@ -124,6 +124,29 @@ final class MyWorkspacesRealEngineTest extends TestCase
         self::assertSame([$this->orbit], array_column($omars['workspaces'], 'id'));
     }
 
+    public function testAPrivatePersonSeesNoMoreOfTheBusinessThanACustomerAndInvitesNobody(): void
+    {
+        $lina = $this->profile('Lina Odeh', 'lina@example.test');
+        $this->join($lina, $this->orbit, 'user');
+        $this->pdo->prepare('INSERT INTO roles (name, description, tenant_id, private_set_by, created_at) VALUES (\'Learner\', \'\', :t, \'admin\', NOW())')->execute([':t' => $this->orbit]);
+        $learner = (int) $this->pdo->lastInsertId();
+        // Even a private role that was given the permission to invite.
+        $this->pdo->prepare('INSERT INTO role_permissions (role_id, permission_id) SELECT :r, id FROM permissions WHERE name = \'users:write\'')->execute([':r' => $learner]);
+        $this->pdo->prepare('UPDATE memberships SET role_id = :r WHERE profile_id = :p')->execute([':r' => $learner, ':p' => $lina]);
+        RoleChecker::clearCache();
+
+        $orbit = $this->data($this->api->show($this->as($lina, [], 'GET'), $this->in($this->orbit)));
+        self::assertNull($orbit['plan']);
+        self::assertNull($orbit['staff_count']);
+        self::assertFalse($orbit['can_invite']);
+        self::assertSame([], $orbit['invite_roles']);
+        self::assertSame(['Omar Nasser'], array_column($orbit['owners'], 'name'), 'whom to ask, and nobody else');
+
+        $refused = $this->inviting->create($this->as($lina, ['email' => 'friend@example.test']), $this->in($this->orbit));
+        self::assertSame(403, $refused->getStatusCode());
+        self::assertSame([], $this->invitedTo('friend@example.test'));
+    }
+
     public function testAWorkspaceThatIsNotYoursLooksLikeOneThatDoesNotExist(): void
     {
         $this->signedInTo($this->orbit);

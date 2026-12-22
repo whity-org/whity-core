@@ -47,6 +47,7 @@ jest.mock('@/lib/api/client', () => ({
 
 import MyWorkspacesPage from '@/app/(protected)/workspaces/page';
 import MyWorkspacePage from '@/app/(protected)/workspaces/[id]/page';
+import { forgetLeftWorkspace, leftWorkspace } from '@/lib/workspaces/left-workspace';
 import { forgetWaiting, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 
 const ok = (data: unknown) => ({ data: { data }, response: { ok: true, status: 200 } });
@@ -146,7 +147,7 @@ describe('the list', () => {
     serve({ workspaces: [northwind], invitations: [invitation] });
     mockPost.mockResolvedValue(ok({ status: 'joined' }));
     render(<MyWorkspacesPage />);
-    expect(await screen.findByText('Lina invited you to Learnco as admin')).toBeInTheDocument();
+    expect(await screen.findByText('Lina invited you to Learnco as Admin')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(sessionChanged).toHaveBeenCalledWith({ here: false }));
     expect(mockPost).toHaveBeenCalledWith('/api/v1/me/workspaces/invitations/{id}/accept', { params: { path: { id: 31 } } });
@@ -238,6 +239,19 @@ describe('leaving', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/workspaces'));
     expect(mockPost).toHaveBeenCalledWith(leavePath, { params: { path: { workspaceId: 8 } }, body: {} });
     expect(sessionChanged).toHaveBeenCalledWith({ here: false });
+  });
+
+  it('keeps the name for the sign-in page after leaving the only workspace', async () => {
+    window.sessionStorage.clear();
+    holding(held);
+    mockPost.mockResolvedValue(ok({ moved_to: null, signed_out: true, welcome: false }));
+    render(<MyWorkspacePage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Leave Orbit' }));
+    await waitFor(() => expect(logout).toHaveBeenCalled());
+    expect(leftWorkspace()).toBe('Orbit');
+    forgetLeftWorkspace();
+    expect(leftWorkspace()).toBeNull();
   });
 
   it('follows the session to the next workspace after leaving the one in use', async () => {

@@ -17,7 +17,7 @@ import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@whity/ui/card';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { TenantLogo } from '@whity/ui/tenant-logo';
-import { roleLabel } from '@whity/features/roles/role-label';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 
@@ -29,6 +29,7 @@ export function WaitingForYou({
   const t = useTranslation('common');
   const dates = useDateDisplay();
   const language = useLanguageCode();
+  const roleWords = useRoleWords();
   const { sessionChanged } = useAuth();
   const { addToast } = useToast();
   const [busy, setBusy] = useState<number | null>(null);
@@ -91,7 +92,7 @@ export function WaitingForYou({
     const values = {
       name: invitation.inviter_name ?? '',
       workspace: named(invitation),
-      role: invitation.role_name === null ? '' : roleLabel(invitation.role_name),
+      role: invitation.role_name === null ? '' : roleWords(invitation.role_name),
     };
     const asRole = invitation.kind !== 'customer' && invitation.role_name !== null;
     if (invitation.inviter_name === null) {
