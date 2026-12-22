@@ -28,12 +28,16 @@ export const MARK = unicodeConsole()
   : { ok: 'ok', no: 'x', warn: '!', doing: '..', dot: '-' };
 
 const en = {
-  help: () => `whity: install and update a self-hosted Whity on Docker.
+  help: () => `whity: install and update a self-hosted Whity on Docker, and build a product on it.
 
 Usage:
   whity install [version]    Install Whity with Docker. Default: the latest release.
                              On a terminal it asks for the web address and your email.
   whity update [version]     Back up, then update to a release. Default: the latest.
+  whity new <name>           Make a product's repository: a plugin, a screen, a theme,
+                             product.json, tests and CI.
+  whity dev                  In that folder: run it on a real Whity on this computer.
+                             What you save shows at once.
   whity --version            Print the version of this tool.
 
 Options for install and update:
@@ -55,9 +59,21 @@ Options for install:
 Options for update:
   --force                    Update even though an earlier update did not finish.
 
+Options for new:
+  --dir <path>               The new folder. Default: the name, such as ./learnco
+  --whity <version>          Build on this release. Default: the latest
+
+Options for dev:
+  --stop                     Stop it. The data stays.
+  --reset                    Delete its data and start again.
+  --logs                     Follow the logs.
+  --port <port>              The port, the first time. Default: the first free one from 3200
+  --core <path>              Use a Whity checkout instead of the release.
+  --verbose                  Show each Docker command's own output.
+
 Planned, not in this version:
   whity login                Sign in to an instance and work through its API.
-  whity plugin               Create, check and package plugins.
+  whity plugin               Check and package plugins.
 
 The server's own tool, bin/whity-cli, runs inside the containers. This tool calls it.
 `,
@@ -176,6 +192,31 @@ The server's own tool, bin/whity-cli, runs inside the containers. This tool call
   updated: (to, backupPath) => `
 Whity is now on ${to}.
   Backup from before the update: ${backupPath}`,
+
+  // Products (new, dev)
+  nameNeeded: () => 'Give the product a name, for example: whity new Learnco',
+  badProductName: (name) => `"${name}" can't name a product. Use 2 to 30 Latin letters and digits, starting with a letter. `
+    + 'The name people see can be anything: change "name" in product.json afterwards.',
+  folderNotEmpty: (dir) => `${dir} isn't empty. Choose another folder with --dir.\n  Nothing was changed.`,
+  productMade: (name, version) => `Made ${name}, built on Whity ${version}`,
+  productNext: (dir) => `\nNext:\n  cd ${dir}\n  whity dev`,
+  noProduct: (dir) => `There is no product.json in ${dir}. Go to the product's folder, or make one with: whity new <name>`,
+  badFile: (path, reason) => `${path} can't be used: ${reason}`,
+  productNeedsPlugin: () => '"plugin" must be the plugin\'s name, in letters and digits.',
+  noPluginFile: (path) => `The plugin's main file is missing: ${path}`,
+  seconds: (count) => `${count} s`,
+  devGetting: (version, checkout) => (checkout ? 'Building Whity from your checkout' : `Getting Whity ${version}`),
+  devStartingWorkers: () => 'Starting the background jobs',
+  devFirstPage: () => 'Preparing the home page',
+  devStopping: () => 'Stopping; the data stays',
+  devResetting: () => 'Deleting the data',
+  devStepFailed: (label, detail) => `${label} failed.\n${detail}\nSee more with: whity dev --logs`,
+  verbatim: (text) => text,
+  devRefused: (call, status, detail) => `Whity is running, but ${call} answered HTTP ${status}.\n${detail}\nSee more with: whity dev --logs`,
+  sampleAdded: (count) => `Added ${count} rows from sample-data.json`,
+  devReady: (name, url, email, password) => `${name} is running.\n  Open     ${url}\n  Sign in  ${email} / ${password}\n`
+    + '  What you save in plugin/ and product.json shows at once. After adding a migration, run "whity dev" again.\n'
+    + '  Stop it with: whity dev --stop',
 
   // Backup
   backupStepFailed: (step, detail) => `The backup failed at "${step}".\n${detail}`,

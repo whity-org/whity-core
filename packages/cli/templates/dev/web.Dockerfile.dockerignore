@@ -1,0 +1,10 @@
+*
+!package.json
+!package-lock.json
+!packages
+!templates
+!web
+!src/Core/CoreVersion.php
+**/node_modules
+**/.next
+**/.env*

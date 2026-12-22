@@ -1,0 +1,10 @@
+{
+  "$schema": "https://whity.dev/schema/product/v1.json",
+  "name": "{{name}}",
+  "home": "/admin/x/{{slug}}-items",
+  "hide": ["boards", "inventory", "catalogue", "sales", "money", "goals"],
+  "theme": "{{slug}}.brand",
+  "settings": {},
+  "plugin": "{{plugin}}",
+  "whity": "{{whity}}"
+}
