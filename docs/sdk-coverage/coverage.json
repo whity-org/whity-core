@@ -1982,6 +1982,10 @@
                     "since": "1.240"
                 },
                 {
+                    "what": "Private roles: 'private' => true in getRoles() or plugin.json; core's lists of people leave their holders out for connected AI apps",
+                    "since": "1.241"
+                },
+                {
                     "what": "Ai\\Models host service: ask the Anthropic, Google Gemini or local model the workspace can use, by tier or model id, with tools returned and never run, streaming, token counts and usage counted per workspace; Testing\\FakeModels",
                     "since": "1.222"
                 }

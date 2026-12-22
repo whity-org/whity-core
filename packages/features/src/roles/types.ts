@@ -50,6 +50,10 @@ export interface Role {
    * tenant's role" to the operator about to change it for the whole install.
    */
   global: boolean;
+  /** People who hold only private roles are left out of the lists connected AI apps read. */
+  private?: boolean;
+  /** A plugin keeps the role private; it can't be turned off here. */
+  privateLocked?: boolean;
 }
 
 export interface RoleWithPermissions extends Role {
@@ -173,7 +177,7 @@ export interface RoleInput {
  * either gets created with a name, a description and a permission set, or it is
  * not created.
  */
-export type RoleUpdateInput = Partial<RoleInput>;
+export type RoleUpdateInput = Partial<RoleInput> & { private?: boolean };
 
 /**
  * One tenant a system operator may create a role for (#888).

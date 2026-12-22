@@ -1168,6 +1168,7 @@ Planned: later.
 - Connected AI apps: McpConnections::apps(), recorded on first use, with mcp.app.connected and mcp.app.revoked (SDK 1.228)
 - The app that made the current MCP call: Mcp\CallingApp::of($request) in a route handler, McpToolContext::$app in a tool or resource (SDK 1.239)
 - Private answers: Http\PrivateAnswer::mark($response) in a route, new PrivateAnswer($data) from a tool; handed over once, kept nowhere (SDK 1.240)
+- Private roles: 'private' => true in getRoles() or plugin.json; core's lists of people leave their holders out for connected AI apps (SDK 1.241)
 - Ai\Models host service: ask the Anthropic, Google Gemini or local model the workspace can use, by tier or model id, with tools returned and never run, streaming, token counts and usage counted per workspace; Testing\FakeModels (SDK 1.222)
 
 Planned: 0.2.27.

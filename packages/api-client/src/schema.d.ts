@@ -41470,6 +41470,8 @@ export interface components {
             permissionCount: number;
             peopleCount?: number;
             builtIn?: boolean;
+            private?: boolean;
+            privateLocked?: boolean;
             manageable: boolean;
             global: boolean;
         };
@@ -41493,6 +41495,8 @@ export interface components {
             name: string;
             /** @description What the role is for. */
             description?: string;
+            /** @description Leave people who hold only private roles out of the lists connected AI apps read. */
+            private?: boolean;
             /** @description Permissions to grant, each as an id or a `resource:action` name (see GET /api/permissions). Unknown entries are ignored. */
             permissions?: (number | string)[];
             /** @description Tenant that owns the role. Platform administrators only; others get their own tenant. */
@@ -41563,6 +41567,8 @@ export interface components {
             name?: string;
             /** @description New description. */
             description?: string;
+            /** @description Leave people who hold only private roles out of the lists connected AI apps read. 409 when a plugin keeps the role private. */
+            private?: boolean;
             /** @description The complete new permission set, replacing the current one: `[]` revokes everything, omitting the key leaves grants unchanged. */
             permissions?: (number | string)[];
         };
@@ -149237,7 +149243,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Role name already exists */
+            /** @description Role name already exists, or a plugin keeps the role private */
             409: {
                 headers: {
                     [name: string]: unknown;
