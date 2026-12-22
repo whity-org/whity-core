@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.244
+
+A WORKSPACE'S EXPORT (WHIT-1367): a plugin adds its data to "Download everything", the copy an owner can take of a whole workspace. The plugin class implements `Contribute\WorkspaceExportPart`, and core calls it in the background with the workspace in scope and a `Workspace\ExportWriter`: `records()` writes a file with a record per line, from a generator for a large table, `file()` writes one file, and `leftOut()` says in the README what is not there. Write only this workspace's rows, no secrets, and nothing an owner can't read in Whity.
+
+Purely additive: two new interfaces. A plugin without one keeps working; the README names it as a plugin whose data is not included.
+
 ## 1.243
 
 LISTS FOR PRIVATE CHATS (WHIT-1741): a plugin says who is on its lists, such as a class with its coaches and its learners, so that private people can write to the staff who look after them without seeing team chat. `Contribute\PluginChatListsInterface` returns one `Chat\ChatListSource` for each kind of list, and a source answers a `Chat\ChatList`: the staff (`Chat\ChatListStaff`), the private people, how many have no account yet, the last day and the starting settings of a new group. Core keeps its own copy, asks again within a minute of `Chat\ChatLists::changed($type, $id)`, and checks every list once a night. `ChatLists::group($type, $id)` answers the list's group. In tests, `Testing\FakeChatLists`. Core owns the chats and the rule for who may write to whom.
