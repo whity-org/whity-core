@@ -49,6 +49,80 @@ final class S3StorageDriverTest extends TestCase
         self::assertSame('PDFBYTES', $req['body']);
     }
 
+    public function testASmallStreamIsOnePut(): void
+    {
+        $t = new FakeTransport([new ObjectHttpResponse(200, [], '')]);
+        (new S3StorageDriver($this->pathStyleConfig(), $t))->putStream('tenants/1/x.zip', $this->stream('ZIP'));
+
+        self::assertSame(['PUT'], array_column($t->requests, 'method'));
+        self::assertSame('ZIP', $t->requests[0]['body']);
+    }
+
+    public function testALargeStreamIsSentInPartsAndPutTogether(): void
+    {
+        $t = new FakeTransport([
+            new ObjectHttpResponse(200, [], '<InitiateMultipartUploadResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><UploadId>u/1+a</UploadId></InitiateMultipartUploadResult>'),
+            new ObjectHttpResponse(200, ['etag' => '"one"'], ''),
+            new ObjectHttpResponse(200, ['etag' => '"two"'], ''),
+            new ObjectHttpResponse(200, [], '<CompleteMultipartUploadResult><ETag>"all"</ETag></CompleteMultipartUploadResult>'),
+        ]);
+        (new S3StorageDriver($this->pathStyleConfig(), $t))->putStream('tenants/1/x.zip', $this->stream(str_repeat('a', 16 * 1024 * 1024) . 'end'), ['ContentType' => 'application/zip']);
+
+        $base = 'https://s3.us-east-1.amazonaws.com/whity-bucket/tenants/1/x.zip';
+        self::assertSame([
+            ['POST', $base . '?uploads='],
+            ['PUT', $base . '?partNumber=1&uploadId=u%2F1%2Ba'],
+            ['PUT', $base . '?partNumber=2&uploadId=u%2F1%2Ba'],
+            ['POST', $base . '?uploadId=u%2F1%2Ba'],
+        ], array_map(static fn (array $r): array => [$r['method'], $r['url']], $t->requests));
+        self::assertSame('application/zip', $t->requests[0]['headers']['Content-Type']);
+        self::assertSame('end', $t->requests[2]['body']);
+        self::assertStringContainsString('<PartNumber>2</PartNumber><ETag>"two"</ETag>', (string) $t->requests[3]['body']);
+    }
+
+    public function testAnUploadThatFailsIsRemoved(): void
+    {
+        $t = new FakeTransport([
+            new ObjectHttpResponse(200, [], '<R><UploadId>u1</UploadId></R>'),
+            new ObjectHttpResponse(200, ['etag' => '"one"'], ''),
+            new ObjectHttpResponse(200, [], '<Error><Code>InternalError</Code></Error>'),
+            new ObjectHttpResponse(204, [], ''),
+        ]);
+        try {
+            (new S3StorageDriver($this->pathStyleConfig(), $t))->putStream('tenants/1/x.zip', $this->stream(str_repeat('a', 16 * 1024 * 1024)));
+            self::fail('A 200 with an error inside is a failure.');
+        } catch (StorageException) {
+            self::assertSame('DELETE', $t->requests[3]['method']);
+            self::assertStringEndsWith('?uploadId=u1', $t->requests[3]['url']);
+        }
+    }
+
+    public function testReadsARange(): void
+    {
+        $t = new FakeTransport([
+            new ObjectHttpResponse(206, ['content-length' => '3'], 'cde'),
+            new ObjectHttpResponse(200, ['content-length' => '6'], 'abcdef'),
+            new ObjectHttpResponse(416, [], ''),
+        ]);
+        $driver = new S3StorageDriver($this->pathStyleConfig(), $t);
+
+        self::assertSame('cde', $driver->readRange('tenants/1/x.zip', 2, 3));
+        self::assertSame('bytes=2-4', $t->requests[0]['headers']['Range']);
+        self::assertSame('cde', $driver->readRange('tenants/1/x.zip', 2, 3), 'A store that ignores the range sends everything.');
+        self::assertSame('', $driver->readRange('tenants/1/x.zip', 6, 3));
+    }
+
+    /** @return resource */
+    private function stream(string $contents)
+    {
+        $stream = fopen('php://temp', 'w+b');
+        self::assertNotFalse($stream);
+        fwrite($stream, $contents);
+        rewind($stream);
+
+        return $stream;
+    }
+
     public function testPutThrowsOnErrorStatus(): void
     {
         $t = new FakeTransport([new ObjectHttpResponse(403, [], 'AccessDenied')]);

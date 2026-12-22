@@ -19,7 +19,7 @@ namespace Whity\Storage;
  * A key that does not carry a tenant segment routes to the platform default —
  * the resolver's own fallback for tenant 0 / unconfigured tenants.
  */
-final class TenantRoutingStorageDriver implements StorageDriverInterface
+final class TenantRoutingStorageDriver implements StorageDriverInterface, StreamingStorage
 {
     private StorageDriverInterface $default;
     private TenantStorageResolver $resolver;
@@ -33,6 +33,26 @@ final class TenantRoutingStorageDriver implements StorageDriverInterface
     public function put(string $key, string $contents, array $metadata = []): void
     {
         $this->driverForKey($key)->put($key, $contents, $metadata);
+    }
+
+    public function putStream(string $key, $stream, array $metadata = []): void
+    {
+        $this->streaming($key)->putStream($key, $stream, $metadata);
+    }
+
+    public function readRange(string $key, int $offset, int $length): string
+    {
+        return $this->streaming($key)->readRange($key, $offset, $length);
+    }
+
+    private function streaming(string $key): StreamingStorage
+    {
+        $driver = $this->driverForKey($key);
+        if (!$driver instanceof StreamingStorage) {
+            throw new StorageException('This storage cannot hold a file larger than memory.');
+        }
+
+        return $driver;
     }
 
     public function get(string $key): string
