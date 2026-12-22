@@ -1860,7 +1860,7 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromSettings(
 // admin can always pay/upgrade — payment can happen externally). Dormant until a
 // tenant is lapsed AND has an enforcing mode; env BILLING_WALL_ENABLED is the
 // master off switch, BILLING_URL sets the 402 Link target.
-$kernel->use(new \Whity\Http\Middleware\PaymentWall(
+$paymentWall = new \Whity\Http\Middleware\PaymentWall(
     new \Whity\Core\Subscription\SubscriptionService(
         new \Whity\Core\Subscription\SubscriptionRepository($db->getPdo()),
         $settingsService
@@ -1889,7 +1889,8 @@ $kernel->use(new \Whity\Http\Middleware\PaymentWall(
     exemptPrefixes: \Whity\Http\Middleware\PaymentWall::DEADLOCK_EXEMPT_PREFIXES,
     billingUrl: ($_ENV['BILLING_URL'] ?? getenv('BILLING_URL')) ?: null,
     logger: $logger,
-));
+);
+$kernel->use($paymentWall);
 
 // The workspace's date today, in its own time zone, for what is counted by day.
 $workspaceTodayFor = static function (int $tenantId) use ($settingsService): string {
@@ -3687,14 +3688,15 @@ $codePluginActivation->useCashCover(static fn (int $tenantId, string $product): 
 $externalBillingHandler->useCashPayments($cashPayments);
 // WHIT-1207: a further workspace's trial, for the payment step after creating
 // it, the banner across the app and checkouts that keep the trial free.
-$externalBillingHandler->useWorkspaceTrial(new \Whity\Core\Billing\WorkspaceTrial(
+$workspaceTrial = new \Whity\Core\Billing\WorkspaceTrial(
     $db->getPdo(),
     new \Whity\Core\Subscription\SubscriptionService(
         new \Whity\Core\Subscription\SubscriptionRepository($db->getPdo()),
         $settingsService
     ),
     $settingsService,
-));
+);
+$externalBillingHandler->useWorkspaceTrial($workspaceTrial);
 // 2026-11-22: an expired or canceled workspace is paused; members who can't pay
 // are told so and who its owners are, instead of meeting a 402.
 $externalBillingHandler->useWorkspacePause(new \Whity\Core\Billing\WorkspacePause(
@@ -9038,10 +9040,18 @@ $workspaceOwnership = new \Whity\Core\Tenant\WorkspaceOwnership(
     $hookManager,
     new \Whity\Core\Tenant\OwnershipNotifier($notificationDispatcher, $brandedEmailSender, $profileEmailRepository, $frontendUrls, $settingsService),
 );
+// WHIT-1365: the workspace a /api/me/workspaces/{workspaceId}/… route names,
+// with that workspace's own membership, two-step and payment checks.
+$workspaceFromPath = new \Whity\Api\WorkspaceFromPath(
+    $db->getPdo(),
+    $paymentWall->refusalFor(...),
+    $authHandler->twoStepBlocks(...),
+);
 $workspaceOwnersHandler = new \Whity\Api\WorkspaceOwnersApiHandler(
     $workspaceOwnership,
     $tokenValidator,
     $gatedApproval,
+    $workspaceFromPath,
 );
 $router->register('GET',    '/api/workspace/owners',                         [$workspaceOwnersHandler, 'list'], null);
 $router->register('POST',   '/api/workspace/owners/offers/identity-check',   [$workspaceOwnersHandler, 'offerIdentityCheck'], null);
@@ -9055,6 +9065,38 @@ $router->register('GET',    '/api/me/ownership-offers/{id:\d+}',             [$w
 $router->register('POST',   '/api/me/ownership-offers/{id:\d+}/identity-check', [$workspaceOwnersHandler, 'acceptIdentityCheck'], null);
 $router->register('POST',   '/api/me/ownership-offers/{id:\d+}/accept',      [$workspaceOwnersHandler, 'accept'], null);
 $router->register('POST',   '/api/me/ownership-offers/{id:\d+}/decline',     [$workspaceOwnersHandler, 'decline'], null);
+
+// WHIT-1365 (design section 36, M1): My workspaces. About the person, from
+// whichever workspace they are in: each route checks them in the workspace its
+// path names and answers 404 when they are not in it. Owners, offers and
+// invitations are the same handlers as above, not copies. No permission slug on
+// purpose, which also keeps them off MCP and API keys.
+$invitationsHandler->useWorkspaceFromPath($workspaceFromPath);
+$meWorkspacesHandler = new \Whity\Api\MeWorkspacesApiHandler(
+    $db->getPdo(),
+    $workspaceFromPath,
+    $authHandler->listActiveMemberships(...),
+    $workspaceOwnership,
+    $invitationService,
+    $invitationsHandler,
+    $tenantsHandler,
+    $workspaceHandles,
+    $roleChecker,
+    $workspaceTrial,
+    $brandingService,
+);
+$router->register('GET',    '/api/me/workspaces',                            [$meWorkspacesHandler, 'list'], null);
+$router->register('POST',   '/api/me/workspaces/invitations/{id:\d+}/accept',  [$invitationAcceptHandler, 'acceptMine'], null);
+$router->register('POST',   '/api/me/workspaces/invitations/{id:\d+}/decline', [$invitationAcceptHandler, 'declineMine'], null);
+$router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}',          [$meWorkspacesHandler, 'show'], null);
+$router->register('PATCH',  '/api/me/workspaces/{workspaceId:\d+}',          [$meWorkspacesHandler, 'update'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/invitations', [$invitationsHandler, 'create'], null);
+$router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}/owners',   [$workspaceOwnersHandler, 'list'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check', [$workspaceOwnersHandler, 'offerIdentityCheck'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/offers', [$workspaceOwnersHandler, 'offer'], null);
+$router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/owners/offers/{id:\d+}', [$workspaceOwnersHandler, 'cancel'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}/identity-check', [$workspaceOwnersHandler, 'removeIdentityCheck'], null);
+$router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}', [$workspaceOwnersHandler, 'removeOwner'], null);
 
 // 13g. Authenticated "connected accounts" management (WC-f3b17bd2): the caller
 // lists / unlinks their own federated identities. Self-authenticating via the
@@ -9589,6 +9631,33 @@ $mcpSignIns = new \Whity\Mcp\Connect\SignInConnections(new DatabaseSharedStore($
 // WHIT-1670: the AI apps people connected, recorded as they call; an app whose
 // access a person removed is refused until it signs in again.
 $mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager);
+// WHIT-1366 (design section 36, M2): leaving one of my workspaces. Registered
+// here, once agents' assignments exist: the ones working for the person there
+// are switched off with them. No permission slug, so never on MCP or API keys.
+$leaveWorkspaceHandler = new \Whity\Api\LeaveWorkspaceApiHandler(
+    $workspaceFromPath,
+    new \Whity\Core\Tenant\WorkspaceLeaving(
+        $db->getPdo(),
+        $workspaceOwnership,
+        $auditLogger,
+        $hookManager,
+        $agentAssignments,
+        new \Whity\Core\Tenant\LeavingNotifier($db->getPdo(), $notificationDispatcher, $frontendUrls, $brandedEmailSender),
+    ),
+    new \Whity\Auth\SessionService($db->getPdo()),
+    $authHandler->sessionWhenLeaving(...),
+    $gatedApproval,
+    static function (int $profileId) use ($db, $profileEmailRepository, $ssoWorkspaceSetupHandler): bool {
+        $linked = (new \Whity\Core\Identity\ExternalIdentityRepository($db->getPdo()))->findByProfileId($profileId);
+        $providerIds = array_values(array_filter(array_map(static fn (array $row): int => (int) ($row['provider_id'] ?? 0), $linked)));
+
+        return $ssoWorkspaceSetupHandler->begin($profileId, (string) ($profileEmailRepository->findPrimaryForProfile($profileId)['email'] ?? ''), $providerIds);
+    },
+);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'preview'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [$leaveWorkspaceHandler, 'identityCheck'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'leave'], null);
+
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
     $mcpSignIns->record($principal, $clientName);

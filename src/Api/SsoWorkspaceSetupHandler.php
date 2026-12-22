@@ -67,6 +67,40 @@ final class SsoWorkspaceSetupHandler
     }
 
     /**
+     * Let somebody who just left their last workspace onto the "no workspace
+     * yet" page (WHIT-1366), as if they had signed in again with the operator's
+     * provider. Only for a person that provider knows; false means they sign in
+     * again themselves.
+     *
+     * @param list<int> $providerIds The providers the person's account is linked to.
+     */
+    public function begin(int $profileId, string $email, array $providerIds): bool
+    {
+        if (!$this->ssoEnabled() || $email === '') {
+            return false;
+        }
+        foreach ($providerIds as $providerId) {
+            $provider = $this->providers->findById($providerId, 0);
+            if ($provider === null || ($provider['enabled'] ?? false) !== true) {
+                continue;
+            }
+            $ctx = new FederatedProviderContext($providerId, (string) $provider['provider_key'], 0);
+            if ($this->workspaces->stateFor($profileId, $ctx) === FederatedWorkspaceProvisioner::STATE_REFUSED) {
+                return false;
+            }
+            CookieManager::setWorkspaceSetupToken($this->jwtParser->create([
+                'profile_id'  => $profileId,
+                'email'       => $email,
+                'provider_id' => $providerId,
+            ], self::TOKEN_TTL, self::TOKEN_TYPE), self::TOKEN_TTL);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * GET /api/auth/sso/workspace — which "no workspace yet" screen to show.
      *
      * @param array<string, string> $params

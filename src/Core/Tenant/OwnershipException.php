@@ -20,6 +20,8 @@ final class OwnershipException extends \RuntimeException
     public const NOT_OPEN = 'not_open';
     public const EXPIRED = 'expired';
     public const LAST_OWNER = 'last_owner';
+    /** Nobody owns the workspace and this is its only admin (WHIT-1366). */
+    public const LAST_ADMIN = 'last_admin';
 
     public function __construct(public readonly string $reason)
     {
@@ -32,7 +34,7 @@ final class OwnershipException extends \RuntimeException
         return match ($this->reason) {
             self::NOT_OWNER => 403,
             self::NOT_FOUND => 404,
-            self::PENDING, self::NOT_OPEN, self::EXPIRED, self::ALREADY_OWNER, self::LAST_OWNER => 409,
+            self::PENDING, self::NOT_OPEN, self::EXPIRED, self::ALREADY_OWNER, self::LAST_OWNER, self::LAST_ADMIN => 409,
             default => 422,
         };
     }

@@ -202,6 +202,7 @@ final class AuditSentences
      *   audit.sentence.tenant_invitation_accept_failed = An invitation could not be accepted
      *   audit.sentence.tenant_invitation_accepted = {actor} accepted an invitation
      *   audit.sentence.tenant_invitation_created = {actor} invited someone
+     *   audit.sentence.tenant_invitation_declined = {actor} declined an invitation
      *   audit.sentence.tenant_invitation_resent = {actor} sent an invitation again
      *   audit.sentence.tenant_invitation_revoked = {actor} cancelled an invitation
      *   audit.sentence.tenant_signup_approved = {actor} let someone join as a customer
@@ -236,6 +237,7 @@ final class AuditSentences
      *   audit.sentence.webhook_paused = {actor} paused webhook {target}
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.sentence.workspace_left = {actor} left the workspace
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
      *   audit.target.agent = an agent
@@ -421,6 +423,7 @@ final class AuditSentences
         'tenant.invitation.accept_failed' => 'An invitation could not be accepted',
         'tenant.invitation.accepted' => '{actor} accepted an invitation',
         'tenant.invitation.created' => '{actor} invited someone',
+        'tenant.invitation.declined' => '{actor} declined an invitation',
         'tenant.invitation.resent' => '{actor} sent an invitation again',
         'tenant.invitation.revoked' => '{actor} cancelled an invitation',
         'tenant.signup.approved' => '{actor} let someone join as a customer',
@@ -455,6 +458,7 @@ final class AuditSentences
         'webhook.paused' => '{actor} paused webhook {target}',
         'webhook.resumed' => '{actor} resumed webhook {target}',
         'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
+        'workspace.left' => '{actor} left the workspace',
     ];
 
     /**
