@@ -6,6 +6,7 @@ namespace Tests\Api;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\FixedCodeGate;
 use Tests\Support\MockRequestFactory;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\TenantsApiHandler;
@@ -188,7 +189,11 @@ final class TenantLocalizedNamesRealEngineTest extends TestCase
         MockRequestFactory::setTestTenant(0);
         $this->update(2, ['names' => ['en' => 'Example Florist', 'ar' => 'زهور المثال']]);
 
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/2', []), ['id' => 2]);
+        $handler = $this->handler();
+        $request = new Request('DELETE', '/api/tenants/2', [], (string) json_encode(['code' => FixedCodeGate::CODE]));
+        $request->user = (object) ['profile_id' => 1];
+        $handler->deleteIdentityCheck($request, ['id' => 2]);
+        $response = $handler->delete($request, ['id' => 2]);
         $this->assertSame(200, $response->getStatusCode(), $response->getBody());
 
         $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM localized_texts WHERE tenant_id = 2'));
@@ -220,7 +225,7 @@ final class TenantLocalizedNamesRealEngineTest extends TestCase
         $hooks->method('dispatch')->willReturnArgument(1);
         $hooks->method('dispatchAsync');
 
-        return new TenantsApiHandler($this->pdo, $hooks);
+        return new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
     }
 
     private function scalar(string $sql): mixed
