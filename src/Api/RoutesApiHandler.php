@@ -492,7 +492,7 @@ final class RoutesApiHandler
             $names[(string) $row['id']] = trim((string) ($row['display_name'] ?? ''));
         }
 
-        return $names;
+        return \Whity\Core\Privacy\PrivatePeople::names($this->db, $names, $tenantId);
     }
 
     /** @return array{0: int, 1: int}|Response */

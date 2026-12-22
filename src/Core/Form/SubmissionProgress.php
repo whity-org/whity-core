@@ -343,6 +343,6 @@ final class SubmissionProgress
             }
         }
 
-        return $names;
+        return \Whity\Core\Privacy\PrivatePeople::names($this->db, $names, $tenantId);
     }
 }
