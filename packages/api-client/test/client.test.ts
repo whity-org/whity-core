@@ -115,6 +115,29 @@ test('cookie mode shares one refresh between concurrent 401s', async () => {
   assert.equal(backend.calls('/api/v1/auth/refresh').length, 1);
 });
 
+test('a 401 the server marks as a wrong code is handed over without a second try', async () => {
+  const path = '/api/v1/auth/email-code/verify';
+  const wrong = () =>
+    new Response('{"error":"wrong"}', {
+      status: 401,
+      headers: { 'Content-Type': 'application/json', 'X-Auth-Refusal': 'credentials' },
+    });
+  for (const auth of ['cookie', 'token'] as const) {
+    const backend = fakeBackend({ [path]: wrong, '/api/v1/auth/refresh': () => json(tokenBody(2)) });
+    const api = createApiClient({
+      baseUrl: BASE,
+      fetch: backend.fetch,
+      auth,
+      tokenStore: createMemoryTokenStore(pair(1)),
+    });
+
+    const { response } = await api.POST(path, { body: { challenge: 'c1', code: '000000' } });
+
+    assert.equal(response.status, 401);
+    assert.equal(backend.seen.length, 1);
+  }
+});
+
 test('a failed sign-in is not treated as an expired session', async () => {
   const backend = fakeBackend({
     '/api/v1/login': () => json({ error: 'Invalid credentials' }, 401),

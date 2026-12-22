@@ -97,6 +97,12 @@ const ISSUING_PATHS = [
 const LOGOUT_PATH = '/api/v1/auth/logout';
 
 /**
+ * On a 401, the server's word that a password, code or key was wrong rather
+ * than that the session is over. Sending it again would use up another try.
+ */
+const CREDENTIAL_REFUSAL_HEADER = 'X-Auth-Refusal';
+
+/**
  * Endpoints whose 401 means "wrong credentials", not "expired session" — a
  * refresh cannot fix them, and refreshing on a refresh's own 401 would loop.
  */
@@ -243,7 +249,12 @@ export function createApiClient(options: CreateApiClientOptions = {}) {
         }
       }
 
-      if (response.status !== 401 || entry === undefined || endsWithAny(path, NO_REFRESH_PATHS)) {
+      if (
+        response.status !== 401 ||
+        entry === undefined ||
+        response.headers.has(CREDENTIAL_REFUSAL_HEADER) ||
+        endsWithAny(path, NO_REFRESH_PATHS)
+      ) {
         return response;
       }
       if (tokenMode && entry.sentToken === null) {

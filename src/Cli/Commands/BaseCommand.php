@@ -748,6 +748,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         \Whity\register_service(\Whity\Sdk\Chat\ChatLists::class, new \Whity\Core\Chat\Lists\HostChatLists(
             $chatListRegistry,
             new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())),
+            $db->getPdo(),
         ));
         $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
         $walletIssuers->setWorkspaceGate($pluginLoader);

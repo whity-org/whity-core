@@ -29,17 +29,16 @@ use Whity\Sdk\Http\Request;
  *    IP and a timestamp under that secret, no older than
  *    {@see self::MAX_SKEW_SECONDS}. The Next.js proxy signs when the web
  *    container has the same secret.
- *  - {@see self::PROXIES_ENV} (`WHITY_TRUSTED_PROXIES`): addresses and CIDR
- *    ranges whose header is believed as it is, for a proxy that cannot sign
- *    (Caddy, nginx, a load balancer).
+ *  - {@see self::PROXIES_ENV} (`WHITY_TRUSTED_PROXIES`): addresses, CIDR
+ *    ranges and host names ({@see ProxyNames}) whose header is believed as it
+ *    is, for a proxy that cannot sign (Caddy, nginx, a load balancer).
  *
  * When either is configured and the request passes neither, the header is
  * ignored and the client IP is the peer address (`REMOTE_ADDR`): the caller is
  * then counted as itself and can rotate nothing. When NEITHER is configured,
- * the header is believed from any caller, as before, so an existing deployment
- * behind the bundled proxy keeps its real client IPs; a request without the
- * header is counted as its peer address (TM-19). The shared-origin guide
- * (docs/wiki/Same-Origin-Setup.md) requires one of them.
+ * the same happens (#2659), except with a development APP_ENV. Every visitor
+ * then shares the address of the web app in front, and
+ * {@see \Whity\Core\Setup\VisitorAddressCheck} tells the operator.
  *
  * The decision is made ONCE per request, in {@see self::authenticate()} at the
  * entry point, and stored on the request; every caller of
@@ -68,6 +67,8 @@ final class ClientIp
     public const ATTRIBUTE = 'whity.client_ip';
 
     private const MAX_LENGTH = 45;
+
+    private static ?ProxyNames $names = null;
 
     /**
      * The client IP for this request. After {@see self::authenticate()} this is
@@ -105,11 +106,11 @@ final class ClientIp
     {
         $secret = self::env(self::SECRET_ENV, $env);
         $secret = strlen($secret) >= self::MIN_SECRET_LENGTH ? $secret : '';
-        $proxies = self::parseProxies(self::env(self::PROXIES_ENV, $env));
+        $trusted = self::env(self::PROXIES_ENV, $env);
         $claimed = self::clean($request->getHeader(self::HEADER));
         $remote = self::clean(is_string($server['REMOTE_ADDR'] ?? null) ? $server['REMOTE_ADDR'] : null);
 
-        if ($secret === '' && $proxies === []) {
+        if ($secret === '' && self::parseProxies($trusted) === [] && ProxyNames::parse($trusted) === []) {
             $appEnv = strtolower(
                 ($env !== null && array_key_exists('APP_ENV', $env))
                     ? trim($env['APP_ENV'])
@@ -127,7 +128,7 @@ final class ClientIp
         if ($claimed === null) {
             return $remote;
         }
-        if ($remote !== null && self::inAny($remote, $proxies)) {
+        if ($remote !== null && self::inProxies($remote, $trusted, $now ?? time())) {
             return $claimed;
         }
         if ($secret !== '' && self::signatureValid($claimed, $request->getHeader(self::SIGNATURE_HEADER), $secret, $now ?? time())) {
@@ -135,6 +136,24 @@ final class ClientIp
         }
 
         return $remote;
+    }
+
+    /**
+     * Whether WHITY_TRUSTED_PROXIES covers this address, for the operator's
+     * check ({@see \Whity\Core\Setup\VisitorAddressCheck}).
+     *
+     * @param array<string, string>|null $env
+     */
+    public static function trustsAddress(string $ip, ?array $env = null): bool
+    {
+        return self::inProxies($ip, self::env(self::PROXIES_ENV, $env), time());
+    }
+
+    private static function inProxies(string $ip, string $trusted, int $now): bool
+    {
+        // Addresses first: they need no lookup.
+        return self::inAny($ip, self::parseProxies($trusted))
+            || (self::$names ??= new ProxyNames())->hold($ip, ProxyNames::parse($trusted), $now);
     }
 
     /** The signature header value a proxy sends for this IP, at this time. */
@@ -159,7 +178,8 @@ final class ClientIp
 
     /**
      * Addresses and CIDR ranges, comma-separated. Anything that is neither is
-     * dropped rather than widening trust by accident.
+     * dropped here rather than widening trust by accident; names are read by
+     * {@see ProxyNames::parse()}.
      *
      * @return list<array{string, int}> packed network address and prefix length
      */

@@ -49,6 +49,9 @@ final class WorkspaceData
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
             'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
+        "Chats with private people: an owner can't read them in Whity either." => [
+            'private_chat_people', 'private_chat_settings', 'private_chats',
+        ],
         "A reviewer's private notes: an owner can't read them in Whity either." => [
             'route_opinion_notes',
         ],
@@ -70,7 +73,7 @@ final class WorkspaceData
      * @var array<string, string>
      */
     private const PRIVATE_ROWS = [
-        // Team chats that aren't open to the whole workspace.
+        // Every chat but those privateRowSql() names: customers' and the team's public channels.
         'conversations' => '{chat:t.id}',
         'chats' => '{chat:t.conversation_id}',
         'messages' => '{chat:t.conversation_id}',
@@ -175,7 +178,10 @@ final class WorkspaceData
         return $sql === null ? null : (string) preg_replace_callback(
             '/\{(chat|source|block):([a-z_.]+)\}/',
             static fn (array $m): string => match ($m[1]) {
-                'chat' => "EXISTS (SELECT 1 FROM chats pc WHERE pc.conversation_id = {$m[2]} AND pc.tenant_id = t.tenant_id AND NOT (pc.type = 'channel' AND pc.visibility = 'public'))",
+                // It says what may leave, so a kind of conversation nobody has decided on stays: with
+                // customers, and team channels open to the whole workspace. Not chats with private people.
+                'chat' => "NOT EXISTS (SELECT 1 FROM conversations pk WHERE pk.id = {$m[2]} AND pk.tenant_id = t.tenant_id AND (pk.kind = 'customer' OR (pk.kind = 'team'"
+                    . " AND EXISTS (SELECT 1 FROM chats pc WHERE pc.conversation_id = pk.id AND pc.tenant_id = pk.tenant_id AND pc.type = 'channel' AND pc.visibility = 'public'))))",
                 'source' => "EXISTS (SELECT 1 FROM document_sources ps WHERE ps.id = {$m[2]} AND ps.tenant_id = t.tenant_id AND ps.scope = 'personal')",
                 default => "EXISTS (SELECT 1 FROM saved_blocks pb WHERE pb.id = {$m[2]} AND pb.tenant_id = t.tenant_id AND pb.sharing = 'me')",
             },
