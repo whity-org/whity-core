@@ -139067,6 +139067,91 @@
                 }
             }
         },
+        "/api/v1/public/browser-errors": {
+            "post": {
+                "operationId": "post_api_v1_public_browser_errors",
+                "summary": "Report an error in the browser (PUBLIC, unauthenticated, rate-limited)",
+                "tags": [
+                    "errors"
+                ],
+                "description": "Sent by the web app itself, for the operator's error list: the kind of error, the places in the app's own scripts and the page as a pattern. Never the error's message or the address.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BrowserErrorReport"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Received"
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not an error report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many reports",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/public/calendar/feeds/{token}": {
             "get": {
                 "operationId": "get_api_v1_public_calendar_feeds_token",
@@ -180072,6 +180157,35 @@
                 "required": [
                     "key",
                     "count"
+                ]
+            },
+            "BrowserErrorReport": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "The kind of error, such as `TypeError`."
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "The page as a pattern, such as `/forms/[id]`."
+                    },
+                    "calls": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Places in the app's own scripts, `/file.js:line:column`, nearest first."
+                    },
+                    "react": {
+                        "type": "integer",
+                        "description": "React's own error number, when it has one."
+                    }
+                },
+                "required": [
+                    "kind",
+                    "page",
+                    "calls"
                 ]
             },
             "BuildIdentityResponse": {

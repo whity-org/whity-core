@@ -2155,6 +2155,24 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'POST',
+                'path' => '/api/public/browser-errors',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report an error in the browser (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'Sent by the web app itself, for the operator\'s error list: the kind of error, the places in the '
+                        . 'app\'s own scripts and the page as a pattern. Never the error\'s message or the address.',
+                    'tags' => ['errors'],
+                    'request' => 'BrowserErrorReport',
+                    'responses' => [
+                        204 => ['description' => 'Received'],
+                        422 => self::errorResponse('Not an error report'),
+                        429 => self::errorResponse('Too many reports'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
                 'path' => '/api/public/form-reminders/{token:[a-f0-9]{64}}/stop',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -11785,6 +11803,12 @@ final class CoreApiSchemas
                     'ignored_keys' => ['type' => 'array', 'items' => ['type' => 'string']],
                 ], ['routed', 'ignored_keys']),
             ], ['data']),
+            'BrowserErrorReport' => self::object([
+                'kind' => self::str() + ['description' => 'The kind of error, such as `TypeError`.'],
+                'page' => self::str() + ['description' => 'The page as a pattern, such as `/forms/[id]`.'],
+                'calls' => ['type' => 'array', 'items' => self::str(), 'description' => 'Places in the app\'s own scripts, `/file.js:line:column`, nearest first.'],
+                'react' => self::int() + ['description' => 'React\'s own error number, when it has one.'],
+            ], ['kind', 'page', 'calls']),
             'FormReminderStoppedResponse' => self::dataEnvelope(self::object([
                 'stopped' => self::bool(),
                 'language' => self::str(true),

@@ -70,3 +70,12 @@ describe('the picker', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
+
+test('of a light and a dark logo one shows at a time, whatever the caller asks for', () => {
+  const skin = { ...comet!, brand: { ...comet!.brand, logo: { light: '/l.svg', dark: '/d.svg' } } };
+  const { container } = inBrand(<SkinBrand className="block text-3xl" />, { skin });
+  const [light, dark] = container.querySelectorAll('img');
+  expect(light).toHaveClass('block', 'dark:hidden');
+  expect(dark).toHaveClass('hidden', 'dark:block');
+  expect(dark).not.toHaveClass('block');
+});

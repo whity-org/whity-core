@@ -2,7 +2,9 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { cache } from 'react';
 import { fetchBranding, fetchPublicBranding } from '@/lib/branding';
+import { offlineSkin } from '@/lib/pwa/offline-skin';
 import { type AppInstall, WHITY_BLUE } from '@/lib/pwa/shared';
+import { parseSkin, parseTokens } from '@/lib/skin';
 
 function toAppInstall(d: Record<string, unknown> | null): AppInstall {
   if (!d || typeof d.siteName !== 'string') {
@@ -12,17 +14,22 @@ function toAppInstall(d: Record<string, unknown> | null): AppInstall {
   const mainColor = typeof d.mainColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(d.mainColor) ? d.mainColor.toLowerCase() : null;
   const logoSquareUrl = typeof d.logoSquareUrl === 'string' ? d.logoSquareUrl : null;
   const themeColor = mainColor ?? WHITY_BLUE;
+  const skin = parseSkin(d.skin);
+  const own = skin && offlineSkin(skin, parseTokens(d.theme));
 
   return {
     // An older backend does not send the field at all. Absent means the switch
     // predates it, and the default is on.
     state: d.installable === false ? 'off' : 'on',
     siteName: d.siteName,
+    // A name set by hand in Settings wins, and has one form.
+    arabicName: skin?.brand.name?.en === d.siteName ? (skin.brand.name.ar ?? null) : null,
+    skin: own,
     themeColor,
     logoSquareUrl,
     // Changes whenever anything drawn on the icons changes, so an installed
     // app's icon URLs change with the branding instead of staying cached.
-    version: createHash('sha256').update(`${d.siteName}|${themeColor}|${logoSquareUrl ?? ''}`).digest('hex').slice(0, 10),
+    version: createHash('sha256').update(`${d.siteName}|${themeColor}|${logoSquareUrl ?? ''}${own ? JSON.stringify(own) : ''}`).digest('hex').slice(0, 10),
   };
 }
 
