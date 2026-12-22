@@ -1,6 +1,6 @@
 /** Built-in roles in the reader's words, other roles as they were named (WHIT-1365). */
 import { renderHook } from '@testing-library/react';
-import { useRoleWords } from '@/hooks/useRoleWords';
+import { useMembershipRoles, useRoleWords } from '@/hooks/useRoleWords';
 
 const arabic: Record<string, string> = { 'roles.builtIn.admin': 'مسؤول', 'roles.builtIn.user': 'عضو' };
 let language = 'en';
@@ -23,4 +23,11 @@ test('reads the built-in roles in English and in Arabic', () => {
 test('leaves every other role as it was named', () => {
   language = 'ar';
   expect(words(['Branch manager', 'hello_viewer', 'مشرف', 'Admin'])).toEqual(['Branch manager', 'Hello viewer', 'مشرف', 'Admin']);
+});
+
+test('calls a customer a customer, whatever role is stored', () => {
+  language = 'en';
+  const { result } = renderHook(() => useMembershipRoles());
+  expect(result.current({ role: 'user', kind: 'customer' })).toEqual(['Customer']);
+  expect(result.current({ role: 'admin', roles: ['admin', 'Baker'], kind: 'member' })).toEqual(['Admin', 'Baker']);
 });

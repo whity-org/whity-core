@@ -31,10 +31,8 @@ import { TenantSwitcher as WorkspaceSwitcher } from '@whity/ui/tenant-switcher';
 import { AppSidebar, useForcedRail } from '@whity/ui/app-sidebar';
 import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
 import { useCurrentLanguage, useLanguageCode, useI18nEnabled, useTranslation } from '@whity/features/i18n';
-import { roleLabel } from '@whity/features/roles/role-label';
 import { RoleSummary } from '@whity/ui/role-summary';
-import { roleLabels, roleNames } from '@/lib/workspace-memberships';
-import { useRoleWords } from '@/hooks/useRoleWords';
+import { useMembershipRoles, useRoleWords } from '@/hooks/useRoleWords';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
 import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
@@ -86,7 +84,7 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
   const refusalMessage = useSwitchRefusalMessage();
   const currentLanguage = useLanguageCode();
   const [isSwitching, setIsSwitching] = useState(false);
-  const roleWords = useRoleWords();
+  const membershipRoles = useMembershipRoles();
   const roleSummaryLabels = useRoleSummaryLabels();
 
   const workspaces = useMemo(
@@ -98,10 +96,9 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
         // "Owner" first when they own it (WHIT-1169), then the first role and
         // "+N more" on one line (WHIT-1175).
         roleBefore: m.is_owner ? t('sidebar.tenantSwitcher.owner', 'Owner') : undefined,
-        // A customer's stored role is a staff word; here they are a customer.
-        roles: m.kind === 'customer' ? [t('myWorkspaces.role.customer', 'Customer')] : roleNames(m).map(roleWords),
+        roles: membershipRoles(m),
       })),
-    [memberships, currentLanguage, t, roleWords],
+    [memberships, currentLanguage, t, membershipRoles],
   );
 
   const handleSwitch = useCallback(
@@ -178,6 +175,8 @@ export function AccountMenu({
   const { isHidden = NEVER_HIDDEN } = useNavigation();
   const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
   const canManageWorkspaces = useCanManageWorkspaces();
+  const roleWords = useRoleWords();
+  const membershipRoles = useMembershipRoles();
 
   const handleLogout = () => {
     logout();
@@ -193,8 +192,8 @@ export function AccountMenu({
   const activeMembership = memberships.find((membership) => membership.tenant_id === user?.tenant_id);
   // Every role held here, in words; the row shows the first and "+N more"
   // (WHIT-1175) and the menu it opens lists them all.
-  const activeRoles = activeMembership ? roleLabels(activeMembership) : [];
-  if (activeRoles.length === 0 && user?.role) activeRoles.push(roleLabel(user.role));
+  const activeRoles = activeMembership ? membershipRoles(activeMembership) : [];
+  if (activeRoles.length === 0 && user?.role) activeRoles.push(roleWords(user.role));
   const roleSummaryLabels = useRoleSummaryLabels();
   return (
     <DropdownMenu>
