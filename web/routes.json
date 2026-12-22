@@ -2743,6 +2743,22 @@
       "since": "0.2.28"
     },
     {
+      "path": "/workspaces",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
+      "path": "/workspaces/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
       "path": "/workspaces/new",
       "kind": "page",
       "area": "protected",

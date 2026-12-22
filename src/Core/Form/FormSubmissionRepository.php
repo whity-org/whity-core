@@ -57,6 +57,30 @@ final class FormSubmissionRepository
         return new ProfileNames($this->db);
     }
 
+    /** The same lookup for whoever is reading (WHIT-1735), for an export. */
+    public function profileNamesShown(int $tenantId): \Closure
+    {
+        $names = $this->profileNames();
+
+        return function (int $profileId) use ($names, $tenantId): ?string {
+            $name = $names($profileId);
+
+            return $name === null ? null : \Whity\Core\Privacy\PrivatePeople::names($this->db, [$profileId => $name], $tenantId)[$profileId];
+        };
+    }
+
+    /**
+     * Submissions as whoever is reading may see them (WHIT-1735). A printout
+     * and the approved document read the rows as they are.
+     *
+     * @param list<array<string, mixed>> $submissions
+     * @return list<array<string, mixed>>
+     */
+    public function shown(int $tenantId, array $submissions): array
+    {
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $submissions, $tenantId, ['submitted_by_name' => 'submitted_by_profile_id']);
+    }
+
     /**
      * Insert a submission. Called only from inside
      * {@see SubmissionIssuer::submit()}'s transaction — a submission that exists

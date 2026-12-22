@@ -512,8 +512,17 @@ final class SigningService
         $chain = RouteTrailChain::verify($this->db, $tenantId, $documentId);
         $out = [];
         $recorded = [];
-        foreach ($this->signatures->listForDocument($tenantId, $documentId) as $row) {
-            $out[] = self::present($row, $withDetails) + $this->check($row);
+        $rows = $this->signatures->listForDocument($tenantId, $documentId);
+        // The seal is over the signer's own name, so the check reads the row as it is.
+        $shown = \Whity\Core\Privacy\PrivatePeople::onRecords(
+            $this->db,
+            $rows,
+            $tenantId,
+            ['signer_name' => 'signer_profile_id'],
+            ['signer_email' => 'signer_profile_id', 'ip_address' => 'signer_profile_id', 'user_agent' => 'signer_profile_id'],
+        );
+        foreach ($rows as $i => $row) {
+            $out[] = self::present($shown[$i], $withDetails) + $this->check($row);
             $recorded[(int) $row['event_id']] = true;
         }
 
@@ -579,7 +588,12 @@ final class SigningService
 
         return array_map(
             self::presentCurrent(...),
-            $this->signatures->listForContent($tenantId, $subjectType, $subjectId, RouteSubjectVersionRepository::hash($snapshot)),
+            \Whity\Core\Privacy\PrivatePeople::onRecords(
+                $this->db,
+                $this->signatures->listForContent($tenantId, $subjectType, $subjectId, RouteSubjectVersionRepository::hash($snapshot)),
+                $tenantId,
+                ['signer_name' => 'signer_profile_id'],
+            ),
         );
     }
 
