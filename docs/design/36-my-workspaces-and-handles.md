@@ -194,7 +194,7 @@ The owner actions repeat Settings › Owners on purpose. Settings › Owners sta
 - `GET /api/me/workspaces`
 - `GET /api/me/workspaces/{id}`
 - `PATCH /api/me/workspaces/{id}` (name, handle)
-- `POST /api/me/workspaces/{id}/leave`
+- `GET /api/me/workspaces/{id}/leave` (what you still hold there, and whether you may leave), `POST …/leave/identity-check` (owners) and `POST …/leave`
 - `POST /api/me/workspaces/{id}/exports`
 - `POST /api/me/workspaces/{id}/deletion` and `DELETE …/deletion` (cancel)
 - the owner and offer actions, delegating to `WorkspaceOwnership`
@@ -210,21 +210,22 @@ They answer 404 for a workspace you don't belong to, the same as a workspace tha
 
 ### 4.4 Leaving (MW.4)
 
-- **Anyone can leave**, except the last owner. The last owner sees "You're the only owner. Hand the workspace over or delete it first."
+- **Anyone can leave**, except the last owner. The last owner sees "You're the only owner. Hand the workspace over first, then you can leave." Once deleting exists (4.6), the message offers it too. Where nobody is recorded as an owner, the only admin stays the same way.
 - **An owner who leaves** steps down first, which needs the existing identity check.
-- **Before confirming**, a dialog says what you still hold there in plain words: "You're assigned 3 chats and 5 upcoming bookings. They'll become unassigned and the admins will be told." Leaving can only be undone by a new invitation, so the dialog confirms by how undoable it is (section 21): **Leave Example Bakery** in red outline. No typed name and no identity check.
+- **Before confirming**, a dialog says what you still hold there in plain words: "You're assigned 3 chats and 5 upcoming bookings. The conversations become unassigned, the bookings stay under your name until an admin gives them to someone else, and the admins are told." Leaving can only be undone by a new invitation, so the dialog confirms by how undoable it is (section 21): **Leave Example Bakery** in red outline. No typed name and no identity check.
 - **What leaving does, in one transaction:**
   - ends every membership row in the workspace (primary and secondary);
   - takes you out of its chats (`chat_members.removed_at`, so the history stays);
   - unassigns your open conversations;
-  - removes you from future bookings as staff, which flags those bookings for the admins and never cancels a customer's booking silently;
+  - takes you off the services, so nobody can book you, and stops your private calendar link. Bookings already made keep your name and are never cancelled or changed silently: a booking always names somebody on the staff, so the admins are told how many need someone else and move them in the calendar;
   - ends your sessions in that workspace;
   - writes an audit entry ("Ahmad Khalil left").
 - **Afterwards:**
-  - The admins get a notification.
+  - The owners and admins get a notification in the app when somebody on the staff leaves. A customer leaving is only in the audit log.
   - Documents, messages and records you made stay with the workspace, under your name.
   - A customer who leaves keeps their contact record at the business, as with any contact. Only their sign-in to that workspace ends.
-- If you leave the workspace you're in, you go to the next one in your list, or to `/welcome`.
+- If you leave the workspace you're in, your session moves to the next one in your list. With none left you are signed out and go to `/welcome`, or to sign-in where the operator has no provider of their own; the sign-in page then says "You left {workspace}". An app that keeps its own tokens switches workspace first (409 `switch_first`).
+- Neither the payment wall nor a workspace's two-step rule stops anyone from leaving.
 - **Agents** that work for you in that workspace are switched off with you.
 
 ### 4.5 Download everything (MW.5)

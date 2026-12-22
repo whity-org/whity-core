@@ -13,12 +13,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { fetchMyWorkspace, MY_WORKSPACES_HREF, type MyWorkspace } from '@/lib/workspaces/my-workspaces';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { InviteLinkDialog, InviteModal, useReportDelivery } from '@/components/invitations/invite-dialogs';
+import { useLeaveWorkspace } from '@/components/workspaces/leave-workspace';
 import { WorkspaceNameCard } from '@/components/workspaces/workspace-name-card';
 import { WorkspaceOwners } from '@/components/workspaces/workspace-owners';
 import { Handle, MyRole, useOpenWorkspace, usePlanText, useWorkspaceName } from '@/components/workspaces/workspace-words';
@@ -103,6 +104,8 @@ function WorkspacePage({
   const nameOf = useWorkspaceName();
   const planText = usePlanText();
   const { open, opening } = useOpenWorkspace();
+  const router = useRouter();
+  const { ask: askToLeave, asking, dialogs: leaveDialogs } = useLeaveWorkspace(() => router.push(MY_WORKSPACES_HREF));
   const roleWords = useRoleWords();
   const [inviting, setInviting] = useState(false);
   const [handOver, setHandOver] = useState<SentInvitation | null>(null);
@@ -170,6 +173,28 @@ function WorkspacePage({
           )}
         </>
       )}
+
+      <Card data-testid="my-workspace-leave">
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-48 space-y-1">
+            <CardTitle>{t('myWorkspaces.leave.card', 'Leave this workspace')}</CardTitle>
+            <CardDescription>
+              {workspace.is_owner && workspace.owners.length <= 1
+                ? t('myWorkspaces.leave.lastOwner', 'You’re the only owner. Hand the workspace over first, then you can leave.')
+                : t('myWorkspaces.leave.cardText', 'You lose access. What you made there stays, under your name.')}
+            </CardDescription>
+          </div>
+          <Button
+            variant="outline"
+            className="text-destructive"
+            loading={asking !== null}
+            onClick={() => void askToLeave(workspace)}
+          >
+            {t('myWorkspaces.leave', 'Leave')}
+          </Button>
+        </CardHeader>
+      </Card>
+      {leaveDialogs}
 
       <InviteModal
         isOpen={inviting}

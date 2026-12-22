@@ -9633,6 +9633,33 @@ $mcpSignIns = new \Whity\Mcp\Connect\SignInConnections(new DatabaseSharedStore($
 // WHIT-1670: the AI apps people connected, recorded as they call; an app whose
 // access a person removed is refused until it signs in again.
 $mcpConnectedApps = new \Whity\Mcp\Auth\ConnectedApps($db->getPdo(), $hookManager);
+// WHIT-1366 (design section 36, M2): leaving one of my workspaces. Registered
+// here, once agents' assignments exist: the ones working for the person there
+// are switched off with them. No permission slug, so never on MCP or API keys.
+$leaveWorkspaceHandler = new \Whity\Api\LeaveWorkspaceApiHandler(
+    $workspaceFromPath,
+    new \Whity\Core\Tenant\WorkspaceLeaving(
+        $db->getPdo(),
+        $workspaceOwnership,
+        $auditLogger,
+        $hookManager,
+        $agentAssignments,
+        new \Whity\Core\Tenant\LeavingNotifier($db->getPdo(), $notificationDispatcher, $frontendUrls, $brandedEmailSender),
+    ),
+    new \Whity\Auth\SessionService($db->getPdo()),
+    $authHandler->sessionWhenLeaving(...),
+    $gatedApproval,
+    static function (int $profileId) use ($db, $profileEmailRepository, $ssoWorkspaceSetupHandler): bool {
+        $linked = (new \Whity\Core\Identity\ExternalIdentityRepository($db->getPdo()))->findByProfileId($profileId);
+        $providerIds = array_values(array_filter(array_map(static fn (array $row): int => (int) ($row['provider_id'] ?? 0), $linked)));
+
+        return $ssoWorkspaceSetupHandler->begin($profileId, (string) ($profileEmailRepository->findPrimaryForProfile($profileId)['email'] ?? ''), $providerIds);
+    },
+);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'preview'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [$leaveWorkspaceHandler, 'identityCheck'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'leave'], null);
+
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
     $mcpSignIns->record($principal, $clientName);

@@ -274,6 +274,9 @@ GET /api/me/workspaces
 POST /api/me/workspaces/invitations/{id:\d+}/accept
 POST /api/me/workspaces/invitations/{id:\d+}/decline
 GET /api/me/workspaces/{workspaceId:\d+}
+GET /api/me/workspaces/{workspaceId:\d+}/leave
+POST /api/me/workspaces/{workspaceId:\d+}/leave
+POST /api/me/workspaces/{workspaceId:\d+}/leave/identity-check
 GET /api/navigation
 GET /api/oauth/workspaces
 POST /api/remote/desktop/codes

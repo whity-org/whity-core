@@ -6118,6 +6118,22 @@ final class CoreApiSchemas
                 'nameLanguage' => self::str() + ['description' => 'The language of the original name.'],
                 'handle' => self::str(),
             ], []),
+            // Leaving a workspace (WHIT-1366).
+            'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
+                'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
+                'blocked' => ['type' => 'string', 'nullable' => true, 'enum' => ['last_owner', 'last_admin', null], 'description' => 'Why you may not leave; null when you may.'],
+                'conversations' => self::int() + ['description' => 'Open conversations assigned to you. They become unassigned.'],
+                'bookings' => self::int() + ['description' => 'Your bookings still to come. They stay under your name until an admin gives them to someone else.'],
+                'agents' => self::int() + ['description' => 'Agents working for you there. They are switched off for you.'],
+            ], ['is_owner', 'blocked', 'conversations', 'bookings', 'agents'])),
+            'WorkspaceLeaveRequest' => self::object([
+                'code' => self::str() + ['description' => 'For an owner: the code from their authenticator, or the one emailed by the identity check.'],
+            ], []),
+            'WorkspaceLeaveResponse' => self::dataEnvelope(self::object([
+                'moved_to' => self::int(true) + ['description' => 'The workspace your session is in now, when it was in the one you left.'],
+                'signed_out' => self::bool() + ['description' => 'Your session ended: it was in the workspace you left, and there is no other to go to.'],
+                'welcome' => self::bool() + ['description' => 'The "no workspace yet" page is open to you without signing in again.'],
+            ], ['moved_to', 'signed_out', 'welcome'])),
             'WorkspaceOwnersResponse' => self::dataEnvelope(self::object([
                 'owners' => ['type' => 'array', 'items' => self::object([
                     'profile_id' => self::int(),
@@ -15755,6 +15771,39 @@ final class CoreApiSchemas
                 ] + $notYours + $paused + self::authErrors(),
             ]),
         ];
+        // WHIT-1366: leaving, from inside or outside. No payment wall and no
+        // two-step rule: neither can hold a person in a workspace.
+        $mayNotLeave = [409 => self::errorResponse('The last owner, or the only admin where nobody owns it, cannot leave (`last_owner`, `last_admin`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/leave', [
+                'summary' => 'What I still hold in a workspace, and whether I may leave it',
+                'parameters' => [$workspaceId],
+                'responses' => [200 => self::jsonResponse('What leaving would let go of', 'WorkspaceLeavePreviewResponse')] + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [
+                'summary' => 'Start "confirm it is you" before an owner leaves',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner needs it'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotLeave + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/leave', [
+                'summary' => 'Leave a workspace; an owner steps down first and sends the code',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceLeaveRequest',
+                'responses' => [
+                    200 => self::jsonResponse('Left', 'WorkspaceLeaveResponse'),
+                    403 => self::errorResponse('An owner, and the identity check failed'),
+                    409 => self::errorResponse('The last owner or only admin cannot leave, or an app that holds its own tokens must switch to another workspace first (`switch_first`)'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $notYours + self::authErrors(),
+            ]),
+        );
         foreach (array_slice($ownershipRoutes, 0, 6) as $route) {
             $route['path'] = str_replace('/api/workspace/owners', '/api/me/workspaces/{workspaceId:\d+}/owners', $route['path']);
             $route['schema']['parameters'] = [$workspaceId, ...($route['schema']['parameters'] ?? [])];
