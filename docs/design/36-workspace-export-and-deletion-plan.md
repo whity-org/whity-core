@@ -76,6 +76,7 @@ Counted on `develop` on 22 December 2026.
 - **Secrets:** every password, key, token, hash and encrypted value. The list is by column and allows what is named, so a new column stays out until somebody adds it.
 - **Working data:** jobs, sessions, drafts of messages, presence, delivery attempts, counters.
 - **What the owner may not read today** (question 1): direct messages they are not in, and reviewers' private notes. The README gives the number left out.
+- **Private chats** (design section 51, WHIT-1742): conversations of the kind `private` with their messages and files, and the tables `private_chats` and `private_chat_people`. They are other people's words, and the owner can't read them in Whity, so they stay out like direct messages, with their number given. The query for team chat names its kind (`c.kind = 'team'`), so these can't come along by accident. Deletion takes them all: every one of these tables has a `tenant_id`.
 - **Other workspaces' data:** a platform's vendors and customers beyond what its owner already sees, and other workspaces' names in shared chats beyond what the chat shows.
 - **Whity's own invoices** are included as PDFs. The payment provider's references are not.
 
