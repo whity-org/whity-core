@@ -55,6 +55,7 @@ import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { ThemeDiff } from '@/components/theme-diff';
+import { SkinPicker, type SkinList } from '@/components/skin/skin-picker';
 import { ThemeHistory } from '@/components/theme-history';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -137,6 +138,8 @@ export type Tweaks = Record<TweakKey, string | null>;
 interface ThemeList {
   current: string;
   themes: ThemeListItem[];
+  /** WHIT-1739: the skins plugins ship. */
+  skins?: SkinList;
   tweaks?: Tweaks;
   options?: { shape: string[]; density: string[]; font: FontOption[] };
   colour_overrides?: { light?: Record<string, string>; dark?: Record<string, string> };
@@ -718,6 +721,21 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
     }
   };
 
+  /** WHIT-1739: '' gives the look back to Whity, or a workspace's to the installation. */
+  const applySkin = async (id: string) => {
+    setBusy('skin');
+    try {
+      await saveSettings({ branding_skin: id });
+      refetch();
+      void refreshAppBranding();
+      addToast(t('skin.applied', 'Skin applied.'), 'success');
+    } catch {
+      addToast(t('skin.applyFailed', 'The skin could not be applied. Try again.'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const importFile = async (file: File) => {
     setBusy('import');
     try {
@@ -778,6 +796,17 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
   };
 
   return (
+    <>
+    {data?.skins && data.skins.items.length > 0 && (
+      <SkinPicker
+        skins={data.skins}
+        scope={scope}
+        canWrite={canWrite}
+        busy={busy !== null}
+        onUse={(id) => void applySkin(id)}
+        preview={(item) => <ThemePreview preview={item.preview as ThemeListItem['preview']} dark={resolved === 'dark'} />}
+      />
+    )}
     <Card data-testid="theme-picker">
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="grid gap-1">
@@ -1074,5 +1103,6 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
         </AlertDialogContent>
       </AlertDialog>
     </Card>
+    </>
   );
 }

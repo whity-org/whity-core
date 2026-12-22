@@ -2761,7 +2761,8 @@ $platformVersionHandler = new \Whity\Api\PlatformVersionApiHandler(
     static fn (): array => $pluginLoader->getDeclaredRequirements(),
     // Image or source checkout decides what the update steps are. Resolved
     // once at boot, the same way /api/build resolves it.
-    \Whity\Core\BuildIdentity::resolve(dirname(__DIR__))->source
+    \Whity\Core\BuildIdentity::resolve(dirname(__DIR__))->source,
+    new \Whity\Core\Setup\SetupChecks($db->getPdo()),
 );
 $router->register('GET', '/api/platform/version',        [$platformVersionHandler, 'version'], null, null, CorePermissions::SETTINGS_MANAGE);
 // Separate route because it reaches out to the release stream: the local
@@ -2773,6 +2774,8 @@ $router->register('GET', '/api/platform/version/preflight', [$platformVersionHan
 // WHIT-1001: is the document renderer connected, the same release, and
 // accepting the shared secret — and if not, the exact fix.
 $router->register('GET', '/api/platform/renderer',       [$platformVersionHandler, 'renderer'], null, null, CorePermissions::SETTINGS_MANAGE);
+// WHIT-1760: what to change on this installation, each with its fix.
+$router->register('GET', '/api/platform/checks',         [$platformVersionHandler, 'checks'], null, null, CorePermissions::SETTINGS_MANAGE);
 
 // WC-209: dynamic OpenAPI document. Regenerates the spec from the LIVE router
 // at request time, so a plugin installed/uninstalled/reloaded after the last
@@ -8875,6 +8878,7 @@ $themesHandler = new \Whity\Api\ThemesApiHandler(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
     $settingsService,
     static fn (): array => $pluginLoader->getPluginThemes(),
+    $skinLibrary,
 );
 $router->register('GET',    '/api/themes',            [$themesHandler, 'list'],   null, null, CorePermissions::SETTINGS_READ);
 $router->register('GET',    '/api/themes/export',     [$themesHandler, 'export'], null, null, CorePermissions::SETTINGS_READ);
@@ -9687,6 +9691,23 @@ $leaveWorkspaceHandler = new \Whity\Api\LeaveWorkspaceApiHandler(
 $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'preview'], null);
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [$leaveWorkspaceHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/leave',                [$leaveWorkspaceHandler, 'leave'], null);
+
+// WHIT-1367 (MW.5): "Download everything", for the workspace's owners. The
+// worker makes the copy. No permission slug, so never on MCP or API keys.
+$workspaceExportsHandler = new \Whity\Api\WorkspaceExportsApiHandler(
+    $db->getPdo(),
+    $workspaceFromPath,
+    new \Whity\Core\Tenant\Export\WorkspaceExports($db->getPdo()),
+    $storageDriver,
+    $queueService,
+    $gatedApproval,
+    $auditLogger,
+    new \Whity\Core\Tenant\Export\WorkspaceExportNotifier($db->getPdo(), $notificationDispatcher, $frontendUrls, $brandedEmailSender, $profileEmailRepository),
+);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'show'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [$workspaceExportsHandler, 'identityCheck'], null);
+$router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'request'], null);
+$router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',  [$workspaceExportsHandler, 'file'], null);
 
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {

@@ -33,6 +33,7 @@ import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useBranding } from '@/lib/branding-context';
+import { SkinBrand } from '@/components/skin/skin-brand';
 import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
 import { formSignInHref, joinHref, MY_SUBMISSIONS_PATH, readJoinSlug } from '@/lib/form-return';
 import { openPage } from '@/lib/open-page';
@@ -348,12 +349,16 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     <main className="flex min-h-screen flex-col items-center bg-background px-4 py-10">
       <div className="w-full max-w-2xl flex-1 space-y-6">
         <div className="flex justify-center">
-          <TenantLogo
-            name={branding.siteName}
-            src={branding.logoWideUrl ?? branding.logoSquareUrl}
-            shape={branding.logoWideUrl ? 'wide' : 'square'}
-            size={40}
-          />
+          {branding.skin ? (
+            <SkinBrand className="block text-2xl" />
+          ) : (
+            <TenantLogo
+              name={branding.siteName}
+              src={branding.logoWideUrl ?? branding.logoSquareUrl}
+              shape={branding.logoWideUrl ? 'wide' : 'square'}
+              size={40}
+            />
+          )}
         </div>
         {children}
       </div>

@@ -183,6 +183,49 @@ describe('typed api client — 401 silent refresh', () => {
   });
 });
 
+/** WHIT-1759: a wrong code sent twice used up two of the person's tries. */
+describe('a 401 about what was sent, with an old session present', () => {
+  const wrongCode = () =>
+    new Response(JSON.stringify({ error: 'That code is not right' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json', 'X-Auth-Refusal': 'credentials' },
+    });
+
+  it('sends a wrong email code exactly once', async () => {
+    // A refresh would succeed, so only the header stops the second send.
+    const { fn, calls } = scriptedFetch(wrongCode(), jsonResponse(200, {}), wrongCode());
+
+    const result = await client(fn).POST('/api/v1/auth/email-code/verify', {
+      body: { challenge: 'c1', code: '000000' },
+    });
+
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual(['/api/v1/auth/email-code/verify']);
+    expect(result.response.status).toBe(401);
+  });
+
+  it('does the same for a path the spec cannot name', async () => {
+    const { fn } = scriptedFetch(wrongCode(), jsonResponse(200, {}), wrongCode());
+
+    const response = await requestWith(fn, '/api/v1/plugins/notes/unlock', { method: 'POST' });
+
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(401);
+  });
+
+  it('still renews an expired session first, then sends the wrong password once', async () => {
+    const { fn, calls } = scriptedFetch(
+      jsonResponse(401, { error: 'Authentication required' }),
+      jsonResponse(200, {}),
+      wrongCode()
+    );
+
+    const result = await client(fn).PATCH('/api/v1/me', { body: { current_password: 'x' } });
+
+    expect(calls).toHaveLength(3);
+    expect(result.response.status).toBe(401);
+  });
+});
+
 describe('typed api client — module surface', () => {
   it('exports a ready-to-use singleton for app code', async () => {
     const mod = await import('@/lib/api/client');
