@@ -145,7 +145,8 @@ final class ScheduledJobRepository
     public function workspaceIds(): array
     {
         // The tenants themselves, for the scheduler (system infra).
-        $stmt = $this->pdo->query('SELECT id FROM tenants WHERE id <> 0 ORDER BY id ASC');
+        // Not those being deleted: a new schedule there would only have to go again.
+        $stmt = $this->pdo->query("SELECT id FROM tenants WHERE id <> 0 AND lifecycle IN ('active', 'closing') ORDER BY id ASC");
         /** @var list<int|string> $ids */
         $ids = $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_COLUMN);
 
