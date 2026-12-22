@@ -19,7 +19,7 @@
 | Plugins hear about a deletion only through a hook they may ignore, and their tables have no foreign key to `tenants` | A plugin can leave data behind without anyone knowing. The purge has to look for itself (5) |
 | A plugin can declare a table "global" that still holds workspace data. Whity Pay does: `whity_pay_customers` (by `subject_ref`) and `whity_pay_workspace_hooks` (by `tenant_id`) | The declaration can't be trusted for deletion. The scan reads the real columns |
 | A workspace with its own storage falls back to the installation's when its plan loses that entitlement | Its files can be in two places. Both are checked |
-| `backup-db.sh` copies the database, not the files. It deletes its local copies after 14 days and leaves remote copies to the bucket's own rule | "At most 30 days" is true only where the operator has set that rule (4.6) |
+| `backup-db.sh` copies the database, not the files. It deletes its local copies after 14 days and leaves remote copies to the bucket's own rule | How long a copy lives depends on those rules (4.6) |
 | Restoring a backup brings a deleted workspace back | Restoring needs a step that deletes it again (4.6) |
 
 ## 2. Where a workspace's data lives
@@ -193,7 +193,10 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 
 ### 4.6 Backups
 
-- The page's sentence uses a number the operator sets, and shows it only when it is set. Otherwise it says that backups keep a copy for a limited time, and names no number. There is no default: 30 days is only true where the operator has set it.
+- The page and the last email say "Backups may still hold a copy" and name no number. Checked on 22 December 2026:
+  - Whity Cloud's nightly copies are gone within 36 days of the deletion.
+  - Copies made there by hand before a release have no end yet, so a deleted workspace's data stays in them.
+  - On self-hosted servers the operator's own backup rules apply.
 - **After a restore** the deleted workspace is back. The purge therefore also writes each deleted id and date to a small file in the installation's storage, outside the database. The restore guide gets a step, `whity-cli workspace:purge --again`, that deletes them again before the site opens. It works from the list, and only for ids on it.
 
 ### 4.7 How we know it is complete and touched nothing else
