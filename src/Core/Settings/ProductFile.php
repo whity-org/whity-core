@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Settings;
 
+use Whity\Core\Log\ScrubbedErrorLog;
+
 /**
  * A product's own choices for the installation (WHIT-1723): its name, theme,
  * home page, hidden menu items and any other setting, from `product.json`.
@@ -70,7 +72,7 @@ final class ProductFile
         if ($reason === null) {
             return $value;
         }
-        error_log('[product] ' . $key . ' ignored: ' . $reason);
+        ScrubbedErrorLog::write('[product] ' . $key . ' ignored: ' . $reason);
         unset(self::$values[$key]);
 
         return $default;
@@ -112,7 +114,7 @@ final class ProductFile
     {
         $file = json_decode((string) file_get_contents($path), true);
         if (!is_array($file)) {
-            error_log('[product] ' . $path . ' is not a JSON object; Whity\'s own defaults apply.');
+            ScrubbedErrorLog::write('[product] ' . $path . ' is not a JSON object; Whity\'s own defaults apply.');
 
             return [];
         }
@@ -134,7 +136,7 @@ final class ProductFile
                 default => null,
             };
             if ($text === null) {
-                error_log('[product] ' . $key . ' ignored: write text, a whole number, true or false, or a list of texts.');
+                ScrubbedErrorLog::write('[product] ' . $key . ' ignored: write text, a whole number, true or false, or a list of texts.');
                 continue;
             }
             $values[(string) $key] = $text;
