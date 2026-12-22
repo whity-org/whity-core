@@ -11,6 +11,9 @@ import {
   workerVersion,
   type AppInstall,
 } from '@/lib/pwa/shared';
+import { offlineSkin } from '@/lib/pwa/offline-skin';
+import { parseSkin, parseTokens } from '@/lib/skin';
+import compiled from '../../tests/fixtures/skin/compiled.json';
 
 const install: AppInstall = {
   state: 'on',
@@ -56,9 +59,10 @@ type Listener = (event: unknown) => void;
 function loadWorker(source: string, network: (req: Request) => Promise<Response>) {
   const listeners: Record<string, Listener> = {};
   const stored = new Map<string, Response>();
+  const address = (req: Request | string) => (typeof req === 'string' ? new URL(req, 'https://app.whity.dev').href : req.url);
   const cache = {
-    match: async (req: Request) => stored.get(req.url)?.clone(),
-    put: async (req: Request, res: Response) => void stored.set(req.url, res),
+    match: async (req: Request | string) => stored.get(address(req))?.clone(),
+    put: async (req: Request | string, res: Response) => void stored.set(address(req), res),
   };
   const self = {
     location: { origin: 'https://app.whity.dev' },
@@ -169,5 +173,58 @@ describe('the switched-off worker (#1733)', () => {
     expect(w.caches.delete).not.toHaveBeenCalledWith('someone-else');
     expect(w.self.registration.unregister).toHaveBeenCalled();
     expect(w.listeners.fetch).toBeUndefined();
+  });
+});
+
+describe('the offline page in a skin (WHIT-1754)', () => {
+  const comet = offlineSkin(parseSkin(compiled.comet.payload), parseTokens(compiled.comet))!;
+  const source = serviceWorkerSource({ version: 'v1', cacheStatic: true, name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' }, themeColor: '#ff5a1f', skin: comet });
+  const at = (file: string) => `https://app.whity.dev${file}`;
+
+  it('wears the brand in its own colours, font and drawing, in both languages', async () => {
+    const w = loadWorker(source, async () => {
+      throw new TypeError('offline');
+    });
+    const res = await w.fetchEvent('https://app.whity.dev/dashboard', 'navigate');
+    const html = (await res?.text()) ?? '';
+    expect(html).toContain('--brand:#ff5a1f;--on:#171717;');
+    expect(html).toContain('"skin-lalezar"');
+    expect(html).toContain('كوميت للناشئين</span>');
+    expect(html).toContain('src="/api/v1/skins/comet.juniors/empty.svg?v=1.0.0"');
+    expect(html).not.toContain('class="mark"');
+    expect(res?.headers.get('Content-Security-Policy')).toContain("img-src 'self'; font-src 'self'");
+  });
+
+  it('keeps the files that page shows, and no other, and one that fails stops nothing', async () => {
+    const network = jest.fn(async (req: Request | string) => {
+      if (String(req).includes('empty.svg')) throw new TypeError('gone');
+      return new Response('file');
+    });
+    const w = loadWorker(source, network as never);
+    let done: Promise<unknown> = Promise.resolve();
+    w.listeners.install({ waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+    expect([...w.stored.keys()]).toEqual(comet.files.filter((file) => !file.includes('empty.svg')).map(at));
+    expect(comet.files.some((file) => file.includes('cover'))).toBe(false);
+    expect(await w.fetchEvent(at('/api/v1/skins/comet.juniors/cover.svg?v=1.0.0'))).toBeUndefined();
+  });
+
+  it('shows a kept file only when the network is gone', async () => {
+    let online = true;
+    const w = loadWorker(source, async () => {
+      if (!online) throw new TypeError('offline');
+      return new Response('new');
+    });
+    const font = comet.files.find((file) => file.endsWith('latin.woff2?v=1.0.0'))!;
+    w.stored.set(at(font), new Response('kept'));
+    expect(await (await w.fetchEvent(at(font)))?.text()).toBe('new');
+    online = false;
+    expect(await (await w.fetchEvent(at(font)))?.text()).toBe('kept');
+  });
+
+  it('without a skin there is nothing to keep and the page is what it was', () => {
+    expect(offlineSkin(null, parseTokens(null))).toBeNull();
+    expect(installName('Comet Juniors', 'ar', 'كوميت للناشئين')).toBe('كوميت للناشئين');
+    expect(installName('Comet Juniors', 'en', 'كوميت للناشئين')).toBe('Comet Juniors');
   });
 });
