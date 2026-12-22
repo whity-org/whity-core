@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/lib/toast-context';
+import { ExtensionRecordLinks } from '@/lib/plugin-web-extensions';
 import { meetingErrorText, meetingsApi } from '@/lib/meetings/api';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
@@ -114,9 +115,13 @@ export function BodiesScreen() {
                     <dt className="text-muted-foreground">{t('bodies.members', 'Members')}</dt>
                     <dd className="text-foreground tabular-nums">{active.length}</dd>
                   </dl>
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`/calendar/meetings?body=${body.id}`}>{t('bodies.meetings', 'See its meetings')}</Link>
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/calendar/meetings?body=${body.id}`}>{t('bodies.meetings', 'See its meetings')}</Link>
+                    </Button>
+                    {/* Plugins' own links for this body (such as Members). */}
+                    <ExtensionRecordLinks record="meeting-body" recordId={body.id} />
+                  </div>
                 </CardContent>
               </Card>
             );

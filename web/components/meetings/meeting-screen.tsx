@@ -47,6 +47,7 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { ExtensionRecordLinks, ExtensionRecordTabContents, ExtensionRecordTabTriggers } from '@/lib/plugin-web-extensions';
 import { MeetingStatusBadge, MeetingsNav, useMeetingAccess, usePeopleNames, wallClock } from './meetings-shared';
 
 type Confirming = 'hold' | 'cancel' | null;
@@ -168,6 +169,7 @@ export function MeetingScreen({ id }: { id: number }) {
                 {t('fact.onCalendar', 'See it on the calendar')}
               </Link>
             )}
+            <ExtensionRecordLinks record="meeting" recordId={id} />
           </div>
 
           <Tabs defaultValue="agenda">
@@ -179,6 +181,8 @@ export function MeetingScreen({ id }: { id: number }) {
               <TabsTrigger value="decisions">
                 {t('tab.decisions', 'Decisions')} <Count n={data.decisions.length} />
               </TabsTrigger>
+              {/* Plugins' own tabs, after core's (such as Minutes). */}
+              <ExtensionRecordTabTriggers record="meeting" />
             </TabsList>
             <TabsContent value="agenda" className="pt-4">
               <AgendaTab meeting={data} canManage={access.canManage} canDecide={access.canDecide} onChanged={meeting.refetch} />
@@ -189,6 +193,7 @@ export function MeetingScreen({ id }: { id: number }) {
             <TabsContent value="decisions" className="pt-4">
               <DecisionsTab meeting={data} />
             </TabsContent>
+            <ExtensionRecordTabContents record="meeting" recordId={id} className="pt-4" />
           </Tabs>
 
           <ScheduleDialog
