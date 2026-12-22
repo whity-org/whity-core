@@ -2,13 +2,16 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "../../packages/ui/src/editor/editor.css";
+/* WHIT-1722: component variants, shell tones and sign-in layouts of a skin. */
+@import "../../packages/ui/src/skin.css";
+@import "../lib/generated/plugin-web-extensions.css";
 
 @source "../../packages/ui/src";
 /* The shared feature screens (the document editor screen, its issuing bar, record pages) render here too. */
 @source "../../packages/features/src";
 /* Plugin web extensions (@whity/plugin-sdk/web) are compiled into this app, so
-   their class names must be scanned too, or a class only a plugin uses is never built. */
-@source "../../plugins/*/web";
+   their class names must be scanned too, or a class only a plugin uses is never
+   built. The generated file names each plugin's folder (see its script). */
 
 /*
  * WHIT-1379: `rtl:` and `ltr:` follow the NEAREST `dir`, not the outermost one.

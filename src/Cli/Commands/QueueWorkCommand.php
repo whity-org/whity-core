@@ -129,7 +129,13 @@ final class QueueWorkCommand implements CliCommand
             $auditLogger = new AuditLogger($pdo, $this->logger, AuditOrigin::job());
             $auditLogger->subscribe($hookManager);
             \Whity\register_service(HookManager::class, $hookManager);
-            \Whity\Core\Plugin\HostPluginServices::register($pdo, $auditLogger, $this->logger);
+            // The plugins load further down; what needs them asks through this.
+            $loaded = new class {
+                public ?\Whity\Core\PluginLoader $loader = null;
+            };
+            \Whity\Core\Plugin\HostPluginServices::register($pdo, $auditLogger, $this->logger, skins: new \Whity\Core\Skin\SkinLibrary(
+                static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? []
+            ));
 
             $repo ??= new JobRepository($pdo);
             $registry = new JobRegistry();
@@ -147,9 +153,6 @@ final class QueueWorkCommand implements CliCommand
             // A plugin's job may issue with no person where the workspace
             // allowed it (slice 3): which plugin a job is, and what it
             // declares, is the host's answer from the registry and loader.
-            $loaded = new class {
-                public ?\Whity\Core\PluginLoader $loader = null;
-            };
             $jobPlugin = static function (string $job) use ($registry, $loaded): ?array {
                 $plugin = $registry->sourceOf($job);
                 $loader = $loaded->loader;

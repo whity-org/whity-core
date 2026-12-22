@@ -82,7 +82,14 @@ export interface LanguageProviderProps {
    * product's own name. Defaults to Whity.
    */
   productName?: string
+  /**
+   * The brand's own words, by `domain:key` and language (a skin's vocabulary,
+   * WHIT-1722). They win over the catalogue, in the languages they cover.
+   */
+  words?: Readonly<Record<string, { en: string; ar?: string }>>
 }
+
+const NO_WORDS = {}
 
 /** The direction assumed before any language has resolved. */
 const FALLBACK_DIRECTION: Direction = 'ltr'
@@ -92,6 +99,7 @@ export function LanguageProvider({
   defaultLanguage = 'en',
   identityKey = null,
   productName = DEFAULT_PRODUCT_NAME,
+  words = NO_WORDS,
 }: LanguageProviderProps) {
   const [currentLanguage, setCurrentLanguage] = useState<string | null>(null)
   const [availableLanguages, setAvailableLanguages] = useState<Language[]>([])
@@ -330,6 +338,10 @@ export function LanguageProvider({
   // Helper to get a translation
   const getTranslation = useCallback(
     (domain: string, key: string, fallback?: string): string => {
+      const own = (words[`${domain}:${key}`] as Record<string, string | undefined> | undefined)?.[currentLanguage ?? 'en']
+      if (own) {
+        return own
+      }
       if (!currentLanguage) {
         return fallback || key
       }
@@ -341,7 +353,7 @@ export function LanguageProvider({
 
       return domainTranslations[key] || fallback || key
     },
-    [currentLanguage, translations]
+    [currentLanguage, translations, words]
   )
 
   // Direction comes off the RECORD, not off the code. An unknown or

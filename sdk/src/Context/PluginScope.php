@@ -146,4 +146,10 @@ interface PluginScope
      * people who hold each topic's permission.
      */
     public function liveUpdates(): LiveUpdates;
+
+    /**
+     * The workspace's look with every colour filled in, for an email, a
+     * document, a chart or an image this plugin draws itself (SDK 1.238).
+     */
+    public function skin(): \Whity\Sdk\Skin\WorkspaceSkin;
 }

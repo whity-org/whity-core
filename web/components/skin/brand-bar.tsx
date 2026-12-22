@@ -1,0 +1,104 @@
+'use client';
+
+/**
+ * The `topbar` shell of a skin (WHIT-1722, 50-skins 5.4): the brand and the
+ * navigation across the top, the page below at full width. The same entries,
+ * counts and permissions as the sidebar, from useShellNav. The first group's
+ * entries are tabs; each other group is a menu. On a phone the bar holds the
+ * brand and the account, and PhoneNav's tab bar carries the navigation.
+ */
+import Link from 'next/link';
+import { IconChevronDown } from '@tabler/icons-react';
+import { Icon } from '@whity/ui/icon';
+import { cn } from '@whity/ui/utils';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
+import { useTranslation } from '@whity/features/i18n';
+import { useAuth } from '@/lib/auth-context';
+import { useBranding, useHomePath } from '@/lib/branding-context';
+import { AccountMenu, TenantSwitcher } from '@/components/sidebar';
+import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/app-command-palette';
+import { useShellNav } from '@/components/shell/use-shell-nav';
+import { SkinBrand } from '@/components/skin/skin-brand';
+
+const TAB = 'relative flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current';
+
+export function BrandBar() {
+  const t = useTranslation('common');
+  const { groups } = useShellNav();
+  const { user, memberships } = useAuth();
+  const homePath = useHomePath();
+  const branding = useBranding();
+  const [first, ...rest] = groups;
+
+  return (
+    <header data-slot="brand-bar" className="relative z-30 shrink-0">
+      <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6 md:px-8">
+        <Link
+          href={homePath}
+          aria-label={t('sidebar.homeLink', '{name}: home').replace('{name}', branding.siteName)}
+          className="me-auto min-w-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-current"
+        >
+          <SkinBrand onBrand className="block truncate text-2xl sm:text-3xl" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+          aria-label={t('topBar.search', 'Search')}
+          data-slot="brand-bar-button"
+          className="flex size-11 items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-current"
+        >
+          <Icon name="search" size={22} />
+        </button>
+        {memberships.length > 1 && (
+          <div className="hidden sm:block">
+            <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed />
+          </div>
+        )}
+        <AccountMenu collapsed side="bottom" />
+      </div>
+      <nav aria-label={t('sidebar.navLabel', 'Main')} data-slot="brand-bar-nav" className="hidden sm:block">
+        <div className="mx-auto flex max-w-7xl items-stretch overflow-x-auto px-3 sm:px-5 md:px-6">
+          {first?.items.map((item) => (
+            <Link key={item.id} href={item.href} aria-current={item.active ? 'page' : undefined} data-slot="brand-bar-link" className={TAB}>
+              {item.label}
+              {item.count ? (
+                <span data-slot="brand-bar-count" className="rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums">
+                  {item.count}
+                </span>
+              ) : null}
+            </Link>
+          ))}
+          {rest.map((group, index) => {
+            const active = group.items.some((item) => item.active);
+            if (group.items.length === 1) {
+              const [item] = group.items;
+              return (
+                <Link key={group.id} href={item.href} aria-current={active ? 'page' : undefined} data-slot="brand-bar-link" className={cn(TAB, index === rest.length - 1 && 'ms-auto')}>
+                  {item.label}
+                </Link>
+              );
+            }
+            return (
+              <DropdownMenu key={group.id}>
+                <DropdownMenuTrigger data-slot="brand-bar-link" data-current={active || undefined} className={TAB}>
+                  {group.label}
+                  <IconChevronDown size={14} aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-52">
+                  {group.items.map((item) => (
+                    <DropdownMenuItem key={item.id} asChild>
+                      <Link href={item.href}>
+                        {item.icon}
+                        {item.label}
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          })}
+        </div>
+      </nav>
+    </header>
+  );
+}

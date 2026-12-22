@@ -30,6 +30,11 @@
       "pattern": "^[a-z0-9][a-z0-9-]*\\.[a-z0-9][a-z0-9-]*$",
       "description": "The id of the theme the product's plugin ships, such as learnco.brand."
     },
+    "skin": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*\\.[a-z0-9][a-z0-9-]*$",
+      "description": "The id of the skin the product's plugin ships, such as learnco.brand: colours, fonts, logos, menu and sign-in in one. It replaces theme."
+    },
     "settings": {
       "type": "object",
       "additionalProperties": { "type": ["string", "integer", "boolean", "array"] },
