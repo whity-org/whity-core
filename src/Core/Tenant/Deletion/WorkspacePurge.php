@@ -83,18 +83,24 @@ final class WorkspacePurge
      * These are the ones that can happen and are meant to. A row that points at
      * this workspace by any other key stops the deletion before it begins.
      */
-    public const LINKS_FROM_OTHERS = [
-        // Still on the platform, and DeletionBlocks waits. Only invitations, refusals and those who left get here.
-        'platform_vendors.platform_id' => 'A place on this workspace\'s platform goes with the platform.',
-        'platform_vendors.plan_id+platform_id' => 'As above: the plan is the platform\'s.',
-        'platform_vendors.commission_rule_id+platform_id' => 'As above: the rule is the platform\'s.',
-        'platform_applications.platform_id' => 'An application to the platform goes with it.',
-        'platform_applications.form_submission_id' => 'The answers are in the platform\'s workspace and go with it.',
-        'platform_subscriptions.platform_id' => 'What it paid the platform for ended with its place there.',
-        'platform_subscriptions.plan_id+platform_id' => 'As above: the plan is the platform\'s.',
+    private const LINKS_FROM_OTHERS = [
+        // While it is on the platform, a deletion waits (heldBy). Only invitations, refusals and those who left get here.
+        'platform_vendors' => [
+            'platform_id' => "A place on this workspace's platform goes with the platform.",
+            'plan_id+platform_id' => 'Goes with that place.',
+            'commission_rule_id+platform_id' => 'Goes with that place.',
+        ],
+        'platform_applications' => [
+            'platform_id' => 'An application to the platform goes with it.',
+            'form_submission_id' => 'The answers belong to the workspace of the platform, and go with it.',
+        ],
+        'platform_subscriptions' => [
+            'platform_id' => 'What it paid the platform for ended with its place there.',
+            'plan_id+platform_id' => 'Goes with that.',
+        ],
         // A session follows the person from workspace to workspace. One that is in this workspace ends.
-        'push_subscriptions.session_id' => 'The browser is signed out, so it gets no more notifications until the next sign-in.',
-        'remote_pairings.session_id' => 'The phone is signed out, so it is paired again after the next sign-in.',
+        'push_subscriptions' => ['session_id' => 'The browser is signed out, so it gets no more notifications until the next sign-in.'],
+        'remote_pairings' => ['session_id' => 'The phone is signed out, so it is paired again after the next sign-in.'],
     ];
 
     private readonly PurgeTables $tables;
@@ -284,7 +290,7 @@ final class WorkspacePurge
                 $held[] = "{$count} rows in {$table} name this workspace in {$column}, and nobody has said what happens to them.";
             }
         }
-        foreach (array_diff_key($this->tables->pointingAt($tenantId), self::LINKS_FROM_OTHERS) as $key => $count) {
+        foreach (array_diff_key($this->tables->pointingAt($tenantId), self::linksFromOthers()) as $key => $count) {
             $held[] = "{$count} rows of another workspace belong to rows of this one ({$key}), and would go or change with it.";
         }
         $held = [...$held, ...array_values((new DeletionBlocks($this->db))->of($tenantId))];
@@ -554,6 +560,19 @@ final class WorkspacePurge
         }
 
         return $left;
+    }
+
+    /** @return array<string, string> `child.column` as in {@see PurgeTables::linksBetweenWorkspaces()} => what is meant to happen */
+    public static function linksFromOthers(): array
+    {
+        $out = [];
+        foreach (self::LINKS_FROM_OTHERS as $table => $columns) {
+            foreach ($columns as $column => $says) {
+                $out["{$table}.{$column}"] = $says;
+            }
+        }
+
+        return $out;
     }
 
     /** The one place that says what happens to a column that names a workspace: delete, clear, keep or wait. */

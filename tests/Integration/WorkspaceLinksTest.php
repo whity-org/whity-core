@@ -41,7 +41,7 @@ final class WorkspaceLinksTest extends TestCase
 
         self::assertSame([], array_values(array_diff($real, $listed)), 'New: can a row of one workspace point at another\'s by these? See the top of this test.');
         self::assertSame([], array_values(array_diff($listed, $real)), 'These are gone; take them off the list.');
-        self::assertSame([], array_diff_key(WorkspacePurge::LINKS_FROM_OTHERS, $tables->linksBetweenWorkspaces()));
+        self::assertSame([], array_diff_key(WorkspacePurge::linksFromOthers(), $tables->linksBetweenWorkspaces()));
     }
 
     /** What belongs to a person or to the installation, and goes when the workspace's row does. */
