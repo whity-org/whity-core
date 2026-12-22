@@ -11025,6 +11025,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/forms/{id}/unfinished": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many started a form and have not sent it
+         * @description Numbers only: how many people have answers saved and nothing sent, at which step they stopped, and how many of them can still be reminded (`can_remind`). No names and no answers.
+         */
+        get: operations["get_api_v1_forms_id_unfinished"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/forms/{id}/uploads": {
         parameters: {
             query?: never;
@@ -19645,6 +19665,26 @@ export interface paths {
          * @description Files the message in the inbox of the workspace named by website.contact_workspace. Limited per address. A filled website field is dropped quietly with the same answer. A form-encoded post (scripts off) is answered with a redirect back to the contact page.
          */
         post: operations["post_api_v1_public_contact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/form-reminders/{token}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop reminders about one form, from the link in the email (PUBLIC, unauthenticated, rate-limited)
+         * @description The token names one person and one form, and stopping those reminders is all it does. `language` is the one they read, or null.
+         */
+        post: operations["post_api_v1_public_form_reminders_token_stop"];
         delete?: never;
         options?: never;
         head?: never;
@@ -33136,6 +33176,7 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             sent_back_email?: boolean;
+            draft_reminders?: boolean;
             approved_email?: {
                 ar?: string;
                 en?: string;
@@ -33552,6 +33593,12 @@ export interface components {
             };
             date?: components["schemas"]["FormSuggestedDate"];
         };
+        FormReminderStoppedResponse: {
+            data: {
+                stopped: boolean;
+                language: string | null;
+            };
+        };
         FormRenderResponse: {
             data: {
                 form: components["schemas"]["Form"];
@@ -33836,6 +33883,22 @@ export interface components {
                 }[];
             };
         };
+        FormUnfinishedResponse: {
+            data: {
+                total: number;
+                steps: {
+                    key: string | null;
+                    title: {
+                        ar?: string;
+                        en?: string;
+                    } | null;
+                    count: number;
+                }[];
+                /** @description Stopped at the last step, before sending. */
+                review: number;
+                can_remind: number;
+            };
+        };
         FormUpdateRequest: {
             /** @description New name as `{"en": ..., "ar": ...}`; a plain string is read as English. */
             name?: {
@@ -33875,6 +33938,10 @@ export interface components {
             final_document_to_applicant?: boolean;
             /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
             sent_back_email?: boolean;
+            /** @description Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default. */
+            draft_reminders?: boolean;
+            /** @description With `draft_reminders` true: also remind, once, the people who already have an unfinished form. */
+            remind_started?: boolean;
             /** @description The workspace's own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence. */
             approved_email?: {
                 ar?: string;
@@ -105179,6 +105246,73 @@ export interface operations {
             };
         };
     };
+    get_api_v1_forms_id_unfinished: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormUnfinishedResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Form not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_forms_id_uploads: {
         parameters: {
             query?: never;
@@ -151636,6 +151770,64 @@ export interface operations {
             };
             /** @description The contact form is not set up */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_public_form_reminders_token_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormReminderStoppedResponse"];
+                };
+            };
+            /** @description The link is not valid */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts from this address */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

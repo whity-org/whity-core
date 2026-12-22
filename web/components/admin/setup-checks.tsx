@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
+import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
 import { api, type components } from '@/lib/api/client';
+import { useToast } from '@/lib/toast-context';
 
 type Check = components['schemas']['PlatformCheck'];
 
@@ -32,14 +34,19 @@ export function SetupChecks() {
   return (
     <div className="grid gap-3" data-testid="setup-checks">
       {checks.map((check) => (
-        <SetupCheckAlert key={check.key} check={check} />
+        <SetupCheckAlert
+          key={check.key}
+          check={check}
+          onFixed={() => setChecks((all) => all.filter((other) => other.key !== check.key))}
+        />
       ))}
     </div>
   );
 }
 
-function SetupCheckAlert({ check }: { check: Check }) {
+function SetupCheckAlert({ check, onFixed }: { check: Check; onFixed: () => void }) {
   const t = useTranslation('admin');
+  if (check.key === 'errors.not_collected') return <ErrorsNotCollected onFixed={onFixed} />;
   // The server's own words for a check this app has none for yet.
   let title = t('setupChecks.title', 'A setting needs changing');
   let problem = check.problem;
@@ -69,6 +76,51 @@ function SetupCheckAlert({ check }: { check: Check }) {
       <AlertDescription>
         <p>{problem}</p>
         <p>{fix}</p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/** The one an operator can put right from here: errors people meet are recorded nowhere (WHIT-1761). */
+function ErrorsNotCollected({ onFixed }: { onFixed: () => void }) {
+  const t = useTranslation('admin');
+  const { addToast } = useToast();
+  const [saving, setSaving] = useState(false);
+
+  const turnOn = async () => {
+    setSaving(true);
+    try {
+      const { response } = await api.PATCH('/api/v1/settings/global', {
+        body: { settings: { 'error_tracking.enabled': 'true', 'error_tracking.provider': 'internal' } },
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      addToast(t('setupChecks.errors.done', 'Errors are collected from now on.'), 'success');
+      onFixed();
+    } catch {
+      addToast(t('setupChecks.errors.failed', 'Could not turn it on. Try again.'), 'error');
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Alert>
+      <AlertTitle>{t('setupChecks.errors.title', 'Errors are not being collected')}</AlertTitle>
+      <AlertDescription>
+        <p>
+          {t(
+            'setupChecks.errors.problem',
+            'When somebody meets an error and gives you its reference, there is nothing to look up.'
+          )}
+        </p>
+        <p>
+          {t(
+            'setupChecks.errors.fix',
+            'Turn it on to keep errors in this installation’s own database, without what people wrote. Administrators get an email about a new error, at most five an hour. You can change both under Settings, Error tracking.'
+          )}
+        </p>
+        <Button size="sm" className="mt-2" disabled={saving} onClick={() => void turnOn()}>
+          {t('setupChecks.errors.turnOn', 'Turn on')}
+        </Button>
       </AlertDescription>
     </Alert>
   );

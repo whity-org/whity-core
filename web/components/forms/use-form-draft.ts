@@ -33,7 +33,12 @@ export interface LoadedDraft {
   marks: SuggestedMarks;
   step: number;
   files: Record<string, DraftFile>;
+  /** When it was last saved. */
+  savedAt: string | null;
 }
+
+/** The draft as the server answers it. */
+type StoredDraft = { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown; updated_at?: string };
 
 export function useFormDraft(id: string) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -87,14 +92,14 @@ export function useFormDraft(id: string) {
 
   /** What they had, or null when this is a fresh start. */
   const load = useCallback(async (): Promise<LoadedDraft | null> => {
-    let server: { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown } | null = null;
+    let server: StoredDraft | null = null;
     try {
       const { data, response } = await api.GET('/api/v1/me/forms/{id}/draft', {
         params: { path: { id: id as never } },
         headers: { Accept: 'application/json' },
       });
       if (response.ok) {
-        const body = (data ?? {}) as { data?: { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown } | null };
+        const body = (data ?? {}) as { data?: StoredDraft | null };
         server = body.data ?? null;
       }
     } catch {
@@ -112,6 +117,7 @@ export function useFormDraft(id: string) {
         marks: server.suggested ?? {},
         step: typeof server.step === 'number' ? server.step : 0,
         files: files !== null && typeof files === 'object' && !Array.isArray(files) ? (files as Record<string, DraftFile>) : {},
+        savedAt: server.updated_at ?? null,
       };
     }
 

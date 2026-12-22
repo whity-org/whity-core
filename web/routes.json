@@ -2521,6 +2521,14 @@
       "since": "0.1.0"
     },
     {
+      "path": "/stop-reminders/:token",
+      "kind": "page",
+      "area": "public",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
       "path": "/sw.js",
       "kind": "file",
       "area": "public",

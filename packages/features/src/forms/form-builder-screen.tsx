@@ -38,6 +38,7 @@ import { useStatusLabel } from "./forms-list-screen"
 import { QuestionPanel } from "./question-panel"
 import { ResponsesTab } from "./responses-tab"
 import { asMap, statusVariant } from "./text"
+import { UnfinishedReminders } from "./unfinished-forms"
 import type { DocumentFit, DocumentFitNeed, FieldDraft, FieldKind, FinalTemplateOption, FormRow, FormSectionDef, FormsScreenEnv, GuidedFillMode } from "./types"
 import { localizedText } from "@whity/ui/localized-text"
 
@@ -372,7 +373,7 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
   }, [api, t])
 
   /** WHIT-921: the form's final document template, whether the applicant gets it, and the send-back email. */
-  async function setFinalDocument(changes: { final_template_id?: number | null; final_document_to_applicant?: boolean; document_left_out?: string[]; sent_back_email?: boolean }) {
+  async function setFinalDocument(changes: { final_template_id?: number | null; final_document_to_applicant?: boolean; document_left_out?: string[]; sent_back_email?: boolean; draft_reminders?: boolean; remind_started?: boolean }) {
     if (loaded === null) return
     setPublicBusy(true)
     const result = await api.updateForm(formId, changes, t("builder.action.failed", "That did not work. Try again."))
@@ -751,6 +752,17 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
             finalTemplates={finalTemplates}
             onFinalDocument={(changes) => void setFinalDocument(changes)}
             onSentBackEmail={(on) => void setFinalDocument({ sent_back_email: on })}
+            unfinished={
+              form.draft_reminders !== undefined && (
+                <UnfinishedReminders
+                  env={env}
+                  formId={formId}
+                  on={form.draft_reminders}
+                  disabled={readOnly || publicBusy}
+                  onChange={(changes) => void setFinalDocument(changes)}
+                />
+              )
+            }
             documentFit={
               <>
                 {documentFit !== null && (
