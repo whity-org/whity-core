@@ -154,6 +154,25 @@
   border-end-end-radius: var(--radius-card);
 }
 
+/* On a phone a row's values are stacked, so the row is the card, not each value. */
+@media (width < 40rem) {
+  [data-skin-table="cards"] [data-stack] [data-slot="table-body"] [data-slot="table-row"] {
+    margin-block-end: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--card);
+  }
+  [data-skin-table="cards"] [data-stack] [data-slot="table-body"] [data-slot="table-row"]:hover {
+    background: var(--primary-tint);
+  }
+  [data-skin-table="cards"] [data-stack] [data-slot="table-body"] [data-slot="table-row"]:is(*, :hover) [data-slot="table-cell"]:is(:first-child, :last-child, *) {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+
 /* ledger: rules and no box, as in a printed register. */
 [data-skin-table="ledger"] [data-slot="data-table"] {
   border: 0;
