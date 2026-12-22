@@ -75,7 +75,7 @@ export default function TenantsPage() {
   // button would only lead to a 403.
   const canCreate = user?.tenant_id === SYSTEM_TENANT_ID && hasPermission(TENANTS_WRITE);
   const canEdit = hasPermission(TENANTS_WRITE);
-  const canDelete = user?.tenant_id === SYSTEM_TENANT_ID && hasPermission(TENANTS_DELETE);
+  const canDelete = hasPermission(TENANTS_DELETE);
 
   const router = useRouter();
 
