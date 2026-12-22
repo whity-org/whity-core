@@ -157,7 +157,7 @@ The daily job takes one workspace at a time, under a database lock, so two worke
 2. **End billing** for good and end the licences.
 3. **Point of no return.** In one transaction: `closing → purging`, end remaining sessions, and dispatch `tenant.deleted`, where plugins delete their own rows. If a listener throws, everything rolls back and the workspace stays Closing.
 4. **Files.** List `tenants/{id}/` **with its closing slash**, so workspace 4 never matches 42, and delete each. This runs before the storage settings are deleted.
-5. **Rows that name it elsewhere.** Other workspaces keep their own history. In their chats the person stays under their name and "Deleted workspace" replaces the workspace's. Points it funded keep the points and lose the link. Its vendor record on a platform is closed, and its orders stay with the platform.
+5. **Rows that name it elsewhere.** Other workspaces keep their own history. In their chats the person stays under their name and "Deleted workspace" replaces the workspace's. Points it funded keep the points and lose the link. Its place on a platform goes with it, as migration 406 has it.
 6. **Tables,** children before parents, in batches of a few thousand rows. The order comes from the foreign keys and is checked in CI. Every statement is made by one function that always adds `WHERE tenant_id = :id`; it refuses id 0 and any workspace that isn't `purging`.
 7. **Check** (4.7). Anything found goes back to step 4. After three rounds it stops and alerts the operator.
 8. **Tombstone.** The names become "Deleted workspace", the logo and address are cleared, the handle goes to `tenant_handle_history` for 90 days, state `deleted`. `workspace.deleted` and `tenant.deleted.async` are sent, with the id only.
