@@ -971,6 +971,7 @@ final class InvitationService
                LEFT JOIN profiles p ON p.id = i.invited_by
                LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
               WHERE i.token_hash = :hash AND i.status = :pending AND i.expires_at > :now
+                AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('i.tenant_id') . '
               LIMIT 1'
         );
         $stmt->execute([
@@ -1010,6 +1011,7 @@ final class InvitationService
                    LEFT JOIN profiles p ON p.id = i.invited_by
                    LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
                   WHERE LOWER(i.email) = :email AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
+                    AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('i.tenant_id') . '
                   ORDER BY i.created_at DESC, i.id DESC
                   LIMIT 50'
             );
@@ -1081,6 +1083,7 @@ final class InvitationService
             'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.invited_by, i.contact_id
                FROM invitations i
               WHERE i.id = :id AND i.status = :pending AND i.expires_at > :now AND i.tenant_id <> 0
+                AND ' . \Whity\Core\Tenant\WorkspaceLifecycle::open('i.tenant_id') . '
               LIMIT 1'
         );
         $stmt->execute([':id' => $invitationId, ':pending' => self::STATUS_PENDING, ':now' => gmdate('Y-m-d H:i:s')]);

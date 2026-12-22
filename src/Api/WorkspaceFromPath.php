@@ -38,6 +38,7 @@ final class WorkspaceFromPath
         private readonly PDO $db,
         private readonly ?Closure $wall = null,
         private readonly ?Closure $twoStepBlocks = null,
+        private readonly ?\Whity\Core\Tenant\WorkspaceLifecycle $lifecycle = null,
     ) {
     }
 
@@ -74,17 +75,23 @@ final class WorkspaceFromPath
 
     /**
      * That the person may act there now, as they could after switching into it.
+     * Nothing changes in a workspace that is closing (WHIT-1368), except what
+     * the owners do about the deletion itself.
      *
      * @param array<string, string> $params
      * @return array{0: int, 1: int}|Response The workspace and the person.
      */
-    public function enter(Request $request, array $params, bool $isWrite): array|Response
+    public function enter(Request $request, array $params, bool $isWrite, bool $whileClosing = false): array|Response
     {
         $caller = $this->see($request, $params);
         if ($caller instanceof Response) {
             return $caller;
         }
         [$tenantId, $profileId] = $caller;
+        $closing = $isWrite && !$whileClosing ? $this->lifecycle?->refusalFor($tenantId, $profileId) : null;
+        if ($closing !== null) {
+            return Response::error($closing['message'], 403, $closing['more']);
+        }
         if ($this->twoStepBlocks !== null && ($this->twoStepBlocks)($profileId, $tenantId)) {
             return Response::error('This workspace needs two-step sign-in. Open it to set that up first.', 403, ['code' => 'two_step_required']);
         }

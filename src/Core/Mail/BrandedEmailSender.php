@@ -160,6 +160,9 @@ final class BrandedEmailSender
         }
 
         try {
+            if (!($options->whileClosing ?? false) && !$this->gate()->isOpen($tenantId)) {
+                return false;
+            }
             $this->deliver($tenantId, $to, $subject, $content, $options);
 
             return true;

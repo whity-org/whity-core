@@ -331,6 +331,7 @@ final class PublicChatApiHandler
             if ($hostTenant !== null && $hostTenant !== $tenantId) {
                 return null;
             }
+            \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
             $settings = $this->settings->get($tenantId);
             if (!$settings['webchat_enabled']) {
                 return null;
