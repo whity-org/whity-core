@@ -1148,7 +1148,27 @@ function normaliseRunning(spec) {
   return out;
 }
 
+/**
+ * The words a payload may use, for the render contract's check (WHIT-1720,
+ * test/contract-vocabulary.test.js): a word added here is a payload an older
+ * renderer would refuse, so it raises the contract.
+ */
+const VOCABULARY = {
+  blockTypes: [...BLOCK_TYPES],
+  themeKeys: THEME_KEYS,
+  faces: FACES,
+  answerStyles: ANSWER_STYLES,
+  titleFaces: TITLE_FACES,
+  accentUses: ACCENT_USES,
+  slotKeys: [...SLOT_KEYS],
+  bandLayouts: [BAND_LAYOUT],
+  frontMatterKinds: [...FRONT_MATTER_KINDS],
+  barcodeSymbologies: Object.keys(BARCODE_SYMBOLOGIES),
+  pagePresets: Object.keys(PAGE_PRESETS),
+};
+
 module.exports = {
+  VOCABULARY,
   BARCODE_SYMBOLOGIES,
   validateFlowPayload,
   validateBlocks,

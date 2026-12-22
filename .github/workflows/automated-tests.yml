@@ -247,11 +247,14 @@ jobs:
               - '.github/workflows/automated-tests.yml'
             # ADR 0012: the render service is self-contained (no front-end
             # source is bundled in since the fixed-canvas harness went in
-            # editor M4c); the only outside file its image reads is
-            # src/Core/CoreVersion.php, for /health's identity.
+            # editor M4c); the only outside files its image reads are the two
+            # PHP constants files for /health's identity and render contract
+            # (WHIT-1720), and the fonts.
             render_service:
               - 'render-service/**'
               - 'src/Core/CoreVersion.php'
+              - 'src/Core/Document/Render/RenderContract.php'
+              - 'packages/tokens/fonts/**'
               - '.github/workflows/automated-tests.yml'
             # The English catalogue is derived from the t() calls in the
             # frontend, but the guard that checks it is PHP. It therefore
@@ -1553,6 +1556,7 @@ jobs:
           docker run -d --name whity_render_ci \
             --cap-drop ALL --security-opt no-new-privileges:true \
             -e RENDER_SHARED_SECRET=ci_render_shared_secret_min_32_chars_zz \
+            -e RENDER_SHARED_SECRETS=northwind:ci_render_second_app_secret_32_chars_zz \
             -p 18130:8130 \
             whity-render:ci
 
@@ -1568,6 +1572,24 @@ jobs:
           echo "render service never became healthy"
           docker logs whity_render_ci || true
           exit 1
+
+      # WHIT-1720: the app and the image must mean the same number, and that
+      # number must still print what it printed. The layout check runs as the
+      # SECOND app this container serves, so it also proves that two secrets
+      # work at once and that each app has a render budget of its own.
+      - name: The image reports this repository's render contract
+        run: |
+          want=$(sed -nE 's/.*const (CURRENT|OLDEST_SERVED) = ([0-9]+);/\1=\2/p' src/Core/Document/Render/RenderContract.php | sort | paste -sd' ')
+          got=$(curl -fsS http://127.0.0.1:18130/health | python3 -c 'import json,sys; h=json.load(sys.stdin); print("CURRENT=%s OLDEST_SERVED=%s" % (h["render_contract"], h["render_contract_oldest"]))')
+          echo "repository: ${want} / image: ${got}"
+          [ -n "${want}" ] && [ "${want}" = "${got}" ]
+
+      - name: Existing payloads still print where the render contract promises
+        working-directory: render-service
+        env:
+          RENDER_SHARED_SECRET: ci_render_second_app_secret_32_chars_zz
+        run: |
+          node scripts/check-render-layout.js --url http://127.0.0.1:18130
 
       # The image installs `chromium` unpinned, so the browser can move without
       # this repository moving (#1134). Two things have to hold on every build:

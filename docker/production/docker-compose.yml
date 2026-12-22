@@ -115,6 +115,8 @@ services:
     init: true
     environment:
       RENDER_SHARED_SECRET: ${RENDER_SHARED_SECRET:-}
+      # A renderer several apps share: `name:secret` for each (WHIT-1720).
+      RENDER_SHARED_SECRETS: ${RENDER_SHARED_SECRETS:-}
     expose:
       - "8130"
     healthcheck:
