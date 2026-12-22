@@ -140,6 +140,9 @@ function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): voi
   (skin.fonts ?? []).forEach((font, i) => {
     const at = `fonts[${i}]`;
     if (!font.files.some((f) => f.weight === 400) && !font.files.some((f) => f.weight === 600)) add('error', 'font-weight', `${at}.files`, `${font.family} has neither a 400 nor a 600 file.`, 'Add the regular cut as 400 or the strong cut as 600.');
+    if (font.licence.id !== 'commercial' && !font.licence.file) {
+      add('error', 'font-licence', `${at}.licence`, `${font.family} is open, and its licence asks for its text to travel with it.`, 'Put the licence text in `assets/` and name it in `licence.file`.');
+    }
     if (font.licence.id === 'commercial' && (!font.licence.holder || font.licence.webUse !== true)) {
       add('error', 'font-licence', `${at}.licence`, `${font.family} is a commercial font, and the skin doesn't say who holds a licence that covers web use.`, 'Fill in `holder` and set `webUse: true` once you have checked the licence.');
     }
@@ -182,7 +185,7 @@ export function assetsOf(skin: Skin): [string, string][] {
   if (skin.art?.empty) out.push(['art.empty', skin.art.empty]);
   (skin.fonts ?? []).forEach((font, i) => {
     font.files.forEach((f, j) => out.push([`fonts[${i}].files[${j}].path`, f.path]));
-    out.push([`fonts[${i}].licence.file`, font.licence.file]);
+    if (font.licence.file) out.push([`fonts[${i}].licence.file`, font.licence.file]);
   });
   return out;
 }

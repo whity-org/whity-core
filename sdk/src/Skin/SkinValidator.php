@@ -68,6 +68,9 @@ final class SkinValidator
         foreach ($skin['fonts'] ?? [] as $i => $font) {
             $fonts[$font['id']] = $font;
             $licence = $font['licence'];
+            if ($licence['id'] !== 'commercial' && ($licence['file'] ?? '') === '') {
+                $problems[] = ['path' => "fonts[{$i}].licence", 'message' => "{$font['family']} is open, and its licence asks for its text to travel with it.", 'fix' => 'Put the licence text in `assets/` and name it in `licence.file`.'];
+            }
             if ($licence['id'] === 'commercial' && (($licence['holder'] ?? '') === '' || ($licence['webUse'] ?? false) !== true)) {
                 $problems[] = ['path' => "fonts[{$i}].licence", 'message' => "{$font['family']} is a commercial font, and the skin doesn't say who holds a licence that covers web use.", 'fix' => 'Fill in `holder` and set `webUse: true` once you have checked the licence.'];
             }

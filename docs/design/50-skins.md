@@ -88,7 +88,7 @@ Files sit directly in `assets/`: svg, png, webp, jpg, woff2 and the licence text
 ### Fonts
 
 - **Self-hosted, woff2 only.** No font services, so no visitor's address goes to a third party.
-- **The licence is declared.** An open licence needs its text in the folder. A commercial one needs the holder and a statement that web use is covered. Whity can't check that it is true; it records who said so.
+- **The licence is declared.** An open licence needs its text in the folder. A commercial one needs the holder and a statement that web use is covered. Its text stays out of the folder, since files there are public. Whity can't check that it is true; it records who said so.
 - **Scripts are declared.** Using a face for Arabic that has no Arabic letters is an error, because the text would silently fall back.
 - Latin and Arabic are chosen apart, so a brand face with no Arabic can be paired with a good Arabic one.
 

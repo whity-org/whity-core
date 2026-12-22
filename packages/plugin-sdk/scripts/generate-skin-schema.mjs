@@ -93,7 +93,7 @@ const schema = {
         },
         licence: object(
           { id: { enum: ['OFL-1.1', 'Apache-2.0', 'UFL-1.0', 'commercial'] }, file: ref('asset'), holder: ref('text'), webUse: { type: 'boolean' } },
-          ['id', 'file']
+          ['id']
         ),
       },
       ['id', 'family', 'scripts', 'files', 'licence']

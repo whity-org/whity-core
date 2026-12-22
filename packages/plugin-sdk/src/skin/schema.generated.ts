@@ -671,8 +671,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "id",
-            "file"
+            "id"
           ],
           "properties": {
             "id": {

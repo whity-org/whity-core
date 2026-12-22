@@ -107,8 +107,8 @@ export interface SkinFont {
   licence: {
     /** `OFL-1.1`, `Apache-2.0`, or `commercial` with `holder`. */
     id: 'OFL-1.1' | 'Apache-2.0' | 'UFL-1.0' | 'commercial';
-    /** The licence text, shipped with the skin. */
-    file: AssetPath;
+    /** The licence text, shipped with the skin. Needed for an open licence; leave a commercial one out, files here are public. */
+    file?: AssetPath;
     /** Commercial fonts: who holds the licence. */
     holder?: string;
     /** Commercial fonts: that it covers self-hosted web use. */
