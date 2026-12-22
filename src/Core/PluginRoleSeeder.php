@@ -184,6 +184,7 @@ final class PluginRoleSeeder
             $id = $this->seedRole($roleName, $description, $parentName, $tenantId, $pluginName);
             if ($id !== null) {
                 $roleIds[$roleName] = $id;
+                $this->markPrivate($id, ($descriptor['private'] ?? false) === true, $pluginName, $tenantId);
             }
         }
 
@@ -540,6 +541,37 @@ final class PluginRoleSeeder
         }
 
         return $own;
+    }
+
+    /**
+     * Keep the role's private mark as the plugin declares it (SDK 1.241, WHIT-1735).
+     *
+     * On every start, so a role made before the plugin declared it gets the
+     * mark, and one the plugin no longer declares private loses it. An
+     * administrator's own mark stays, unless the plugin says private too. Only on a role
+     * the plugin may grant to. {@see \Whity\Core\Privacy\PrivatePeople}
+     */
+    private function markPrivate(int $roleId, bool $private, string $pluginName, int $tenantId): void
+    {
+        try {
+            $current = $this->pdo->prepare('SELECT private_set_by FROM roles WHERE id = :id AND COALESCE(tenant_id, 0) = :tenant_id');
+            $current->execute([':id' => $roleId, ':tenant_id' => $tenantId]);
+            $setBy = $current->fetchColumn();
+            if ($private ? $setBy === 'plugin' : $setBy !== 'plugin') {
+                return;
+            }
+            if (!$this->mayGrantTo($roleId, $pluginName, $tenantId)) {
+                return;
+            }
+            $stmt = $this->pdo->prepare('UPDATE roles SET private_set_by = :by WHERE id = :id AND COALESCE(tenant_id, 0) = :tenant_id');
+            $stmt->execute([':by' => $private ? 'plugin' : null, ':id' => $roleId, ':tenant_id' => $tenantId]);
+        } catch (PDOException $e) {
+            $this->log(
+                'error',
+                sprintf('PluginRoleSeeder: could not set the private mark of role %d for plugin "%s": %s', $roleId, $pluginName, $e->getMessage()),
+                ['role_id' => $roleId, 'plugin' => $pluginName, 'tenant_id' => $tenantId]
+            );
+        }
     }
 
     /**

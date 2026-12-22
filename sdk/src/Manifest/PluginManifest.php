@@ -142,6 +142,9 @@ final class PluginManifest
             if (isset($role['parent'])) {
                 $entry['parent'] = (string) $role['parent'];
             }
+            if (($role['private'] ?? false) === true) {
+                $entry['private'] = true;
+            }
             $roles[$name] = $entry;
         }
 

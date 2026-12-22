@@ -2523,6 +2523,8 @@ final class CakeOrdersPlugin extends \Whity\Sdk\Manifest\ManifestPlugin
 
 **The manifest is checked as a whole, and refused as a whole.** A role may grant only permissions the manifest declares. A screen must be gated by one of them, and its blocks must pass the block contract. A data type must live in a table declared under `tables` with scope `tenant`, and a limit's key must start with the plugin's lowercase name. Every label needs `en` and `ar`, and an unknown key anywhere is an error, not a silent no-op. When anything fails, the constructor throws `InvalidManifestException` with every error, and the plugin doesn't load. Loading half of it would leave a role granting a permission that was dropped.
 
+**A role can be private since SDK 1.241.** `"private": true` on a role says its holders are private people, such as the learners of a school. Core leaves them out of its lists of people for connected AI apps. See [PERMISSION_SYSTEM](PERMISSION_SYSTEM.md#private-roles-whit-1735). Your own routes and tools decide for themselves.
+
 **More of it is data since SDK 1.163 (D4).** `plugin.json` also takes `settings`, `notifications`, `jobs`, `dashboard`, `onboarding`, `contactFields` and `themes`, each in the shape its PHP interface returns (`PluginSettingsInterface`, `PluginNotificationsInterface`, `PluginDashboardInterface`, `PluginOnboardingInterface`, `PluginContactFieldsInterface`, `PluginThemesInterface`):
 
 ```json

@@ -103,6 +103,9 @@
             "type": "string",
             "minLength": 1
           },
+          "private": {
+            "type": "boolean"
+          },
           "permissions": {
             "type": "array",
             "items": {
