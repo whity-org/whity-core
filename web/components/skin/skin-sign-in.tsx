@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * The sign-in page as a skin lays it out (WHIT-1722, 50-skins 5.5). The form
+ * The sign-in page as a skin lays it out (WHIT-1722, 50-skins 5.5), and the
+ * pages beside it: signing up, a new password, an invitation (WHIT-1739). The form
  * is the caller's and never changes, so a layout can't drop two-step codes,
  * single sign-on or an error. Four layouts, one component:
  *
@@ -25,7 +26,23 @@ import { inLanguage } from '@/lib/skin';
 import { SkinSlot, useSkinSlot } from '@/lib/plugin-web-extensions';
 import { SkinBrand } from './skin-brand';
 
-export function SkinSignIn({ title, subtitle, skin, children }: { title: string; subtitle?: string; skin: SkinPayload; children: React.ReactNode }) {
+export function SkinSignIn({
+  title,
+  subtitle,
+  icon,
+  verify = false,
+  skin,
+  children,
+}: {
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  /** A round state icon above the title, for an outcome. */
+  icon?: React.ReactNode;
+  /** The way in to "Verify a document": on sign-in only. */
+  verify?: boolean;
+  skin: SkinPayload;
+  children: React.ReactNode;
+}) {
   const branding = useBranding();
   const language = useLanguageCode();
   const t = useTranslation('auth');
@@ -67,17 +84,20 @@ export function SkinSignIn({ title, subtitle, skin, children }: { title: string;
           <div data-slot="skin-sign-in-brand">
             <SkinBrand className="block text-3xl" />
           </div>
+          {icon}
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold text-heading">{title}</h1>
             {subtitle ? <p className="text-muted-foreground">{subtitle}</p> : null}
           </div>
           {children}
-          <p className="text-center">
-            <Button type="button" variant="link" data-testid="verify-document-open" onClick={() => setVerifyOpen(true)}>
-              <IconQrcode aria-hidden />
-              {t('login.panel.verify', 'Verify a document')}
-            </Button>
-          </p>
+          {verify && (
+            <p className="text-center">
+              <Button type="button" variant="link" data-testid="verify-document-open" onClick={() => setVerifyOpen(true)}>
+                <IconQrcode aria-hidden />
+                {t('login.panel.verify', 'Verify a document')}
+              </Button>
+            </p>
+          )}
           {branding.builtOnWhity && (
             <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
               <BuiltOnWhity label={t('join.builtOn', 'Built on Whity')} />
@@ -86,7 +106,7 @@ export function SkinSignIn({ title, subtitle, skin, children }: { title: string;
           )}
         </div>
       </main>
-      <VerifyDocumentDialog open={verifyOpen} onOpenChange={setVerifyOpen} siteName={branding.siteName} />
+      {verify && <VerifyDocumentDialog open={verifyOpen} onOpenChange={setVerifyOpen} siteName={branding.siteName} />}
     </div>
   );
 }

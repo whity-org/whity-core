@@ -126,9 +126,9 @@ Each variant is drawn once, in `packages/ui/src/skin.css`, keyed on names the ki
 | Navigation | `tint`, `pill`, `bar`, `underline` |
 | Heading | case `normal` or `upper` (Latin only), scale `standard` or `loud` |
 
-- **Shell:** `sidebar`, `topbar`, and `rail` (in the file format, not drawn yet). Tone `page`, `ink` or `brand`. A `focused` layout with no menu exists already for single screens and stays the screen's choice. Phones keep the tab bar in every layout, because people know where it is.
+- **Shell:** `sidebar`, `topbar`, and `rail` (in the file format, not drawn yet). Tone `page`, `ink` or `brand`. A `focused` layout with no menu exists already for single screens and stays the screen's choice. Phones keep the tab bar in every layout, because people know where it is, with the skin's names for Home, Inbox and Chat.
 - **Menus by role:** order, names and which entries come first. The rest is folded under "More" or follows. **A menu never hides something for good and never gives access:** permissions decide that on the server.
-- **Sign-in:** `split`, `cover`, `centred`, `letterhead`. The form itself is the same component in all four, so a layout can't lose two-step codes, single sign-on or an error message.
+- **Sign-in:** `split`, `cover`, `centred`, `letterhead`. The form itself is the same component in all four, so a layout can't lose two-step codes, single sign-on or an error message. Signing up, a forgotten or new password, confirming an email, an invitation, recovery and the welcome page use the same layout (WHIT-1739). In `cover` the picture is mirrored in Arabic, because the form changes side, and on a phone it is a band above the form. So keep words out of the picture and put them in `headline`.
 - **Words:** the product's name and vocabulary, by text key. Today a skin changes single texts. A small vocabulary table ("contact" → "patient", with Arabic singular, dual and plural) is milestone 4, since replacing words inside Arabic sentences by machine gives wrong grammar.
 
 ### Simple mode
@@ -264,7 +264,7 @@ Invented names, wordmarks as text. All three run in the real app. They are sampl
 4. **A canvas can't read CSS variables**, so the first version of `skin.fonts` was useless there. It now hands out real family names, once loaded.
 5. **Artwork in the page background and words over it can collide**, and nothing warns. The preview is the only check.
 
-What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons, avatars (they keep Whity's shapes and colours), the phone and desktop apps, an editor, and choosing a skin in Settings.
+What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons, avatars (they keep Whity's shapes and colours), the phone and desktop apps, and an editor. The offline page and the operator's first steps keep Whity's look.
 
 ## 12. Safety
 
@@ -279,7 +279,7 @@ What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons,
 | | What | Why now |
 | --- | --- | --- |
 | 1a | **The foundation (built):** a skin chosen for the installation and by a workspace, logos, fonts, variants, two shells, four sign-in layouts, menus, `plugin.json` skins, SDK 1.238 | Everything else stands on it |
-| 1b | **Every page:** sign-up, forgotten password, confirm email, invitation, recovery, welcome, not found and error pages; a picker in Settings. In the same release as 1a | A brand that stops at the sign-in page isn't one |
+| 1b | **Every page (built):** sign-up, forgotten password, confirm email, invitation, recovery, welcome, not found and error pages; a picker in Settings. In the same release as 1a | A brand that stops at the sign-in page isn't one |
 | 2 | **Developer tools (SDK 1.242):** compiled tools, typed menu ids and text keys, guide in the wiki, used by the product kit's CLI | What plugin developers wait for |
 | 3 | **Emails, documents, notifications, link previews and the installed app follow the skin;** the faults in section 1 | Today the brand stops at the app's edge |
 | 4 | **Vocabulary,** English and Arabic with grammar, and workspace wording fixed | "Patients", everywhere |

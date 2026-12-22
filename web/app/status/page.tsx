@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { useBranding } from '@/lib/branding-context';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import type { DateDisplay } from '@whity/features/datetime';
@@ -179,6 +180,7 @@ export default function StatusPage() {
     };
   }, [load]);
 
+  const { skin, siteName } = useBranding();
   const overall: ComponentStatus = unreachable ? 'unknown' : (data?.status ?? 'unknown');
   const tone = TONE[overall];
 
@@ -187,7 +189,7 @@ export default function StatusPage() {
       <div className="mx-auto w-full max-w-3xl px-6 py-16">
         <header className="mb-10">
           <p className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
-            Whity
+            {skin ? siteName : 'Whity'}
           </p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">
             {t('title', 'Service status')}

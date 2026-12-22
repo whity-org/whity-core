@@ -233839,6 +233839,64 @@
                                     ]
                                 }
                             },
+                            "skins": {
+                                "type": "object",
+                                "properties": {
+                                    "current": {
+                                        "type": "string",
+                                        "description": "The skin chosen here. Empty for Whity's own look, or in a workspace for the installation's skin."
+                                    },
+                                    "installation": {
+                                        "type": "string",
+                                        "description": "The installation's skin, empty for none."
+                                    },
+                                    "items": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string"
+                                                },
+                                                "version": {
+                                                    "type": "string"
+                                                },
+                                                "name": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    },
+                                                    "description": "en, and ar when given."
+                                                },
+                                                "description": {
+                                                    "type": "object",
+                                                    "nullable": true,
+                                                    "additionalProperties": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "preview": {
+                                                    "type": "object",
+                                                    "additionalProperties": true,
+                                                    "description": "Colours for light and dark, and the corner radii."
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "version",
+                                                "name",
+                                                "preview"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "current",
+                                    "installation",
+                                    "items"
+                                ],
+                                "description": "The skins plugins ship, to choose with the branding_skin setting."
+                            },
                             "tweaks": {
                                 "type": "object",
                                 "properties": {
@@ -233915,7 +233973,8 @@
                         },
                         "required": [
                             "current",
-                            "themes"
+                            "themes",
+                            "skins"
                         ]
                     }
                 },

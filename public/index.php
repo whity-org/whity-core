@@ -8841,6 +8841,7 @@ $themesHandler = new \Whity\Api\ThemesApiHandler(
     new \Whity\Core\Theme\ThemeRepository($db->getPdo()),
     $settingsService,
     static fn (): array => $pluginLoader->getPluginThemes(),
+    $skinLibrary,
 );
 $router->register('GET',    '/api/themes',            [$themesHandler, 'list'],   null, null, CorePermissions::SETTINGS_READ);
 $router->register('GET',    '/api/themes/export',     [$themesHandler, 'export'], null, null, CorePermissions::SETTINGS_READ);

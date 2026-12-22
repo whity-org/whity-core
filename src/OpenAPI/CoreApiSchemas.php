@@ -14379,6 +14379,18 @@ final class CoreApiSchemas
                     'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
                     'adjustments' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']], 'description' => 'What the guard rails changed: mode, role and change.'],
                 ], ['id', 'version', 'name', 'source', 'current', 'preview'])],
+                // WHIT-1739: the skins plugins ship.
+                'skins' => self::object([
+                    'current' => self::str() + ['description' => 'The skin chosen here. Empty for Whity\'s own look, or in a workspace for the installation\'s skin.'],
+                    'installation' => self::str() + ['description' => 'The installation\'s skin, empty for none.'],
+                    'items' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::str(),
+                        'version' => self::str(),
+                        'name' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'en, and ar when given.'],
+                        'description' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string']],
+                        'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
+                    ], ['id', 'version', 'name', 'preview'])],
+                ], ['current', 'installation', 'items']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),
@@ -14391,7 +14403,7 @@ final class CoreApiSchemas
                     'font' => ['type' => 'array', 'items' => self::object(['id' => self::str(), 'name' => self::str(), 'stack' => self::str(), 'heading_stack' => self::str()], ['id', 'name'])],
                 ], ['shape', 'density', 'font']),
                 'colour_overrides' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The workspace\'s colour overrides, light and dark, kept when the tweaks are saved.'],
-            ], ['current', 'themes'])),
+            ], ['current', 'themes', 'skins'])),
             // TH.16: the theme in use as a theme file.
             'ThemeExportResponse' => self::dataEnvelope(self::object([
                 'theme' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A theme file (schemas/theme/v1.json) with the main colour, colour overrides and tweaks folded in.'],
