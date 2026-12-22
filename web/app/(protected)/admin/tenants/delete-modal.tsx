@@ -119,8 +119,8 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
                   : tenant.userCount === 0
                     ? t('tenants.delete.consequence14', 'It closes at once, and everything in it is deleted after 14 days. Until then an owner can keep it, and you can delete it at once from here.')
                     : tenant.userCount === 1
-                      ? t('tenants.delete.userCount.one', 'This tenant has 1 associated user. Deleting it may impact those users.')
-                      : t('tenants.delete.userCount.other', 'This tenant has {count} associated users. Deleting it may impact those users.', {
+                      ? t('tenants.delete.userCount.one', '1 person is still in it.')
+                      : t('tenants.delete.userCount.other', 'People still in it: {count}.', {
                           count: tenant.userCount,
                         })}
               </span>
@@ -131,7 +131,7 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
               )}
             </>
           }
-          confirmLabel={t('tenants.delete.submit', 'Delete Tenant')}
+          confirmLabel={t('tenants.delete.submit', 'Delete workspace')}
           cancelLabel={t('tenants.delete.cancel', 'Cancel')}
           typeToConfirm={{
             value: tenant.name,

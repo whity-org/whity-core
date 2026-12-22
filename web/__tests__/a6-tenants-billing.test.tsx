@@ -64,7 +64,7 @@ describe('tenants list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Row actions' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 
-    const confirm = await screen.findByRole('button', { name: 'Delete Tenant' });
+    const confirm = await screen.findByRole('button', { name: 'Delete workspace' });
     expect(confirm).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Type Example Bakery to confirm'), 'Example Bakery');
     expect(confirm).toBeEnabled();
