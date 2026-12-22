@@ -222,14 +222,16 @@ validateSkinFolder(folder, { baseFolder? }): Promise<SkinReport>
 buildSkin(folder, { baseFolder? }): Promise<SkinReport>          // skin.ts → skin.json
 previewSkin({ folder, port?, baseFolder? }): Promise<{ url, close }>
 formatReport(report): string
-// bin: whity-skin validate|build|preview <folder> [--base <folder>] [--port <n>]
+// `whity skin make|check|preview|build|words`: the same tools in the product kit's command (1.242)
 ```
 
 The preview shows sign-in, home, a table, a form, an empty list and the charts, in light, dark, Arabic and phone width, and reloads when a file changes. It is drawn with the kit's real style sheet but simple markup, so it is close to the app, not the app.
 
 **Two engines, one answer.** The skin is compiled in PHP (the app) and TypeScript (checks and preview). Both are tested against one fixture, `tests/fixtures/skin/compiled.json`.
 
-**Before it can be published:** the package ships TypeScript source, and Node won't run TypeScript from `node_modules`. The tools need a compiled build (milestone 2).
+**With nothing to install.** Node won't run TypeScript from `node_modules`, so the `whity` command carries the tools compiled (`packages/cli/scripts/build-skin-tools.mjs`; a test fails when they are out of date). Inside it a `skin.ts` may import `@whity/plugin-sdk/skin` without installing it.
+
+**Names are checked, not guessed (1.242).** Menu ids are a typed list, `MENU_IDS`, and the schema offers them. Text keys aren't a type: Whity has about 15,000 and they differ by release, so `whity skin check` and `whity check` compare them with the release in `product.json`, and `whity skin words` finds one by its words.
 
 ## 10. A stable contract
 
@@ -259,7 +261,7 @@ Invented names, wordmarks as text. All three run in the real app. They are sampl
 **Comet, as a plugin developer would write it:** 63 lines for the brand, 37 for its own Home panel, 8 to register it, an 11-line `plugin.json` and an empty PHP class. No CSS. What was awkward:
 
 1. **Four empty PHP methods** for a plugin that only ships a brand. Fixed: `plugin.json` names the skin folder, as it can a theme.
-2. **Menu ids and text keys must be found by reading core.** The builder should know both. Milestone 2 ships them as types.
+2. **Menu ids and text keys had to be found by reading core.** Fixed in 1.242: menu ids are typed, and `whity skin words` finds a text's key.
 3. **Words are one by one.** "Players" as a title doesn't change "Customers" in the tabs beside it. This is why vocabulary is its own milestone.
 4. **A canvas can't read CSS variables**, so the first version of `skin.fonts` was useless there. It now hands out real family names, once loaded.
 5. **Artwork in the page background and words over it can collide**, and nothing warns. The preview is the only check.
@@ -280,7 +282,7 @@ What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons,
 | --- | --- | --- |
 | 1a | **The foundation (built):** a skin chosen for the installation and by a workspace, logos, fonts, variants, two shells, four sign-in layouts, menus, `plugin.json` skins, SDK 1.238 | Everything else stands on it |
 | 1b | **Every page:** sign-up, forgotten password, confirm email, invitation, recovery, welcome, not found and error pages; a picker in Settings. In the same release as 1a | A brand that stops at the sign-in page isn't one |
-| 2 | **Developer tools (SDK 1.242):** compiled tools, typed menu ids and text keys, guide in the wiki, used by the product kit's CLI | What plugin developers wait for |
+| 2 | **Developer tools (SDK 1.242, built):** `whity skin`, checked menu ids and text keys, a skin in `whity new`, and the guide, [Brand your product](../wiki/Brand-Your-Product.md) | What plugin developers wait for |
 | 3 | **Emails, documents, notifications, link previews and the installed app follow the skin;** the faults in section 1 | Today the brand stops at the app's edge |
 | 4 | **Vocabulary,** English and Arabic with grammar, and workspace wording fixed | "Patients", everywhere |
 | 5 | **More places to fill** and the kit bridge for common libraries | For products that need more |

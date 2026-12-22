@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.242
+
+SKIN NAMES (WHIT-1738): a skin's check now knows what it names in Whity. `MENU_IDS` and the type `MenuId` list Whity's own menu entries, the skin schema offers them while you type, and `validateSkin` warns about an entry that doesn't exist and suggests the nearest one. A plugin's screen is `plugin-<feature id>`. With the new option `texts` (key to words) it also warns about a key in `words` that no text has. The `whity` command does all of this without installing anything: `whity skin make`, `check`, `preview`, `build` and `words`.
+
+Purely additive: one list, one type and one option. An unknown id or key stays a warning, so every skin that was accepted still is.
+
 ## 1.240
 
 PRIVATE ANSWERS (WHIT-1734): an answer sent with `Cache-Control: no-store` is handed over once and the host keeps no copy of it. `Http\PrivateAnswer::mark($response)` sets that header on a route's answer; a hand-written MCP tool returns `new PrivateAnswer($data)`. Before, a call with an idempotency key had its answer kept for 24 hours, and an approved proposal and an undo record could hold it for longer. Now a retry with the same key does not run again and is told that the answer was already handed over (a `GET` runs again instead), an approved run keeps only that it ran, and no undo is recorded. `class_exists(PrivateAnswer::class)` tells a plugin that the host does this.

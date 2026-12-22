@@ -6,7 +6,7 @@ import { namesFor, newProductFiles, recordNames } from '../product.js';
 import { latestVersion, normalizeVersion, sdkOf } from '../release.js';
 
 /** `whity new "Name"`: a product's repository, ready for `whity dev`. */
-export async function create({ name, dir, version, record }, deps) {
+export async function create({ name, dir, version, record, core }, deps) {
   const names = namesFor(name);
   const target = resolve(dir ?? names.slug);
   let there = [];
@@ -21,7 +21,7 @@ export async function create({ name, dir, version, record }, deps) {
   const records = recordNames(answer || 'Item');
 
   const whity = version ? normalizeVersion(version) : await latestVersion(deps);
-  const sdk = await sdkOf(whity, deps);
+  const sdk = await sdkOf(whity, deps, core);
   const values = { ...names, ...records, whity, sdk, sdkMinor: sdk.split('.').slice(0, 2).join('.') };
   for (const [path, text] of newProductFiles(values)) {
     mkdirSync(dirname(join(target, path)), { recursive: true });

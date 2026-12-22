@@ -110,3 +110,17 @@ test('text can never leave the style sheet it is written into', () => {
   assert.ok(!css.includes('</'));
   assert.match(bridgeCss('.their-kit', { '--accent': 'primary' }), /\.their-kit\s*\{[^}]*--accent:\s*var\(--primary\)/);
 });
+
+test('menu entries and texts that do not exist are named, with the nearest one', () => {
+  const skin = defineSkin({
+    ...skinFromColour('#1b5e8c', { id: 'orbit.one', name: { en: 'Orbit', ar: 'أوربت' } }),
+    shell: { menus: [{ roles: ['*'], items: [{ id: 'contacts' }, { id: 'plugin-orbit-tours' }, { id: 'documentLibrary' }] }] },
+    words: { strings: { 'admin:contacts.titel': { en: 'Guests', ar: 'الضيوف' }, 'chat:other': { en: 'Hello', ar: 'أهلا' } } },
+  });
+  const report = validateSkin(skin, { texts: { 'admin:contacts.title': 'Contacts' } });
+  assert.equal(report.ok, true);
+  assert.deepEqual(
+    report.issues.filter((i) => i.level === 'warning').map((i) => [i.code, i.path]),
+    [['unknown-menu-id', 'shell.menus[0].items[2].id'], ['unknown-text', 'words.strings.admin:contacts.titel']]
+  );
+});

@@ -9,6 +9,7 @@ on:
     paths:
       - 'packages/cli/**'
       - 'packages/plugin-sdk/**'
+      - 'packages/ui/src/skin.css'
       - 'schemas/product/**'
       - 'src/Core/PluginLoader.php'
       - 'src/Core/Settings/ProductFile.php'
@@ -46,7 +47,11 @@ jobs:
       - run: test -f .whity-tool/packages/cli/src/commands/check.js && rm -r .whity-tool
 
       - name: Make a product
-        run: node packages/cli/bin/whity.js new Learnco --record Course --dir "$RUNNER_TEMP/learnco"
+        run: |
+          node packages/cli/bin/whity.js new Learnco --record Course --dir "$RUNNER_TEMP/released"
+          # The same on this code: until a release has skins, only this one ships a skin.
+          node packages/cli/bin/whity.js new Learnco --record Course --dir "$RUNNER_TEMP/learnco" --core .
+          node packages/cli/bin/whity.js skin check --dir "$RUNNER_TEMP/learnco" --core .
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
@@ -56,14 +61,14 @@ jobs:
 
       - name: Its own tests
         run: |
-          composer install --no-interaction --prefer-dist --working-dir "$RUNNER_TEMP/learnco"
-          composer test --working-dir "$RUNNER_TEMP/learnco"
+          composer install --no-interaction --prefer-dist --working-dir "$RUNNER_TEMP/released"
+          composer test --working-dir "$RUNNER_TEMP/released"
 
       - name: Both images on this code
         run: node packages/cli/bin/whity.js check --dir "$RUNNER_TEMP/learnco" --core .
 
       - name: Both images on the newest release
-        run: node packages/cli/bin/whity.js check --dir "$RUNNER_TEMP/learnco"
+        run: node packages/cli/bin/whity.js check --dir "$RUNNER_TEMP/released"
 
       # A check that can't fail proves nothing. Each of these must be named.
       - name: What is wrong is named
@@ -78,9 +83,9 @@ jobs:
           cp -r plugin product.json "$RUNNER_TEMP/"
           back() { rm -r plugin && cp -r "$RUNNER_TEMP/plugin" "$RUNNER_TEMP/product.json" .; }
 
-          jq '.home = "/admin/x/nothing" | .theme = "learnco.none" | .settings.no_such_setting = "1"' "$RUNNER_TEMP/product.json" > product.json
+          jq '.home = "/admin/x/nothing" | .skin = "learnco.none" | .settings.no_such_setting = "1"' "$RUNNER_TEMP/product.json" > product.json
           refused 'has no menu entry nothing'
-          refused 'uses the theme learnco.none'
+          refused 'uses the skin learnco.none'
           refused 'no_such_setting'
           back
           sed -i "s/return '^1/return '^9/" plugin/LearncoPlugin.php

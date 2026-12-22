@@ -18,6 +18,7 @@ export { themeFromCssVariables, themeFromDesignTokens, type Imported } from '#sk
 export { contrast, bestLabel } from '#skin/colour';
 export { TEXT_PAIRS, NON_TEXT_PAIRS, type Adjustment } from '#skin/theme';
 export { BASE_COLOURS } from '#skin/base.generated';
+export { MENU_IDS } from '#skin/names.generated';
 
 /** The address of the schema, so an editor completes and checks a skin.json as it is typed. */
 export const SKIN_SCHEMA_URL = 'https://whity.dev/schema/skin/v1.json';
