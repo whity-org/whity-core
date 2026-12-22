@@ -123,6 +123,9 @@ final class RouteFinaliseRealEngineTest extends TestCase
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $fired = [];
 
+    /** @var list<\Whity\Core\Mail\OutgoingEmail> */
+    private array $mails = [];
+
     protected function setUp(): void
     {
         RoleChecker::clearCache();
@@ -943,6 +946,177 @@ final class RouteFinaliseRealEngineTest extends TestCase
             'route_id' => (int) $route['id'], 'subject_type' => FormSubmissionRouteSubject::TYPE, 'subject_id' => (int) $submission['id'],
         ]);
         self::assertCount(1, $mails);
+    }
+
+    /**
+     * WHIT-1625: the render service never answers, so the final document
+     * fails for good once the attempts run out. The person who sent the form
+     * still gets the decision, once, with no file and a line saying the letter
+     * follows; the people who may manage forms are told, once; and when a later
+     * try makes the document, it follows once.
+     */
+    public function testAFinalDocumentThatFailsForGoodStillSendsTheDecisionAndTellsStaff(): void
+    {
+        $this->decisionMails();
+        $staff = $this->formManager(self::SUPERVISOR);
+
+        $formId = $this->form($this->clerkThenFinalise(null), $this->letter);
+        $submission = $this->send($formId, ['supplier' => 'Example Mill']);
+        $route = $this->routeOf((int) $submission['id']);
+        $routeId = (int) $route['id'];
+
+        $this->render->throwOnRender = true;
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        $job = new FinaliseRouteJob(fn (): RouteFinaliser => $this->finaliser);
+        for ($i = 2; $i < RouteFinaliser::MAX_ATTEMPTS; $i++) {
+            self::assertSame(RouteFinaliser::WAITING, $this->finaliser->finalise(self::TENANT, $routeId));
+        }
+        self::assertCount(0, $this->mails, 'still waiting: nothing yet');
+        self::assertSame(0, $this->notices($staff));
+
+        self::assertSame(['outcome' => RouteFinaliser::FAILED], $job->handle(['route_id' => $routeId]), 'the last attempt gives up');
+        self::assertSame(RouteFinaliser::REASON_GAVE_UP, $this->finalisations->findForRoute(self::TENANT, $routeId)['reason'] ?? null);
+
+        self::assertCount(1, $this->mails, 'the decision, once');
+        $mail = $this->mails[0];
+        self::assertSame('applicant@example.test', $mail->to);
+        self::assertStringStartsWith('Approved: ', $mail->subject);
+        self::assertCount(0, $mail->attachments, 'no document to attach');
+        self::assertStringContainsString('Your approval letter will follow; staff have been told.', $mail->textBody);
+        self::assertSame(1, $this->notices($staff), 'the form manager, once');
+        self::assertSame(0, $this->notices(self::APPLICANT), 'the applicant gets the email, not the staff notice');
+        self::assertSame(0, $this->notices(self::CLERK), 'the clerk may not manage forms');
+
+        // The job running again, or the event arriving again, changes nothing.
+        self::assertSame(['outcome' => RouteFinaliser::FAILED], $job->handle(['route_id' => $routeId]));
+        $this->hooks->dispatch(RouteFinaliser::FINALISE_FAILED, [
+            'tenant_id' => self::TENANT, 'route_id' => $routeId, 'subject_type' => FormSubmissionRouteSubject::TYPE,
+            'subject_id' => (int) $submission['id'], 'reason' => RouteFinaliser::REASON_GAVE_UP, 'document_id' => null,
+        ]);
+        self::assertCount(1, $this->mails, 'no second decision');
+
+        // Somebody tries again once the render service is back: the document follows, once.
+        $this->render->throwOnRender = false;
+        self::assertTrue($this->finaliser->retry(self::TENANT, $routeId));
+        self::assertSame(['outcome' => RouteFinaliser::DONE], $job->handle(['route_id' => $routeId]));
+        self::assertCount(2, $this->mails, 'the document that was owed');
+        $ready = $this->mails[1];
+        self::assertStringStartsWith('Your document is ready: ', $ready->subject);
+        self::assertCount(1, $ready->attachments);
+        self::assertSame('approval.pdf', $ready->attachments[0]->filename);
+
+        $job->handle(['route_id' => $routeId]);
+        $done = $this->finalisations->findForRoute(self::TENANT, $routeId);
+        self::assertNotNull($done);
+        $this->hooks->dispatch(Events::DOCUMENT_FINALISED, [
+            'tenant_id' => self::TENANT, 'document_id' => (int) $done['document_id'], 'artifact_id' => (int) $done['artifact_id'],
+            'route_id' => $routeId, 'subject_type' => FormSubmissionRouteSubject::TYPE, 'subject_id' => (int) $submission['id'],
+        ]);
+        self::assertCount(2, $this->mails, 'and only once');
+    }
+
+    /**
+     * A render refused at once (a cover that runs over) is the same case. A
+     * form that keeps its final document from applicants sends the plain
+     * decision, promises nothing, and sends nothing when a retry makes it.
+     */
+    public function testAFormThatKeepsItsDocumentFromApplicantsPromisesNoLetter(): void
+    {
+        $this->decisionMails();
+        $staff = $this->formManager(self::SUPERVISOR);
+        $formId = $this->form($this->clerkThenFinalise(null), $this->letter);
+        $this->pdo->exec('UPDATE forms SET final_document_to_applicant = false WHERE id = ' . $formId);
+        $submission = $this->send($formId, ['supplier' => 'Example Mill']);
+        $route = $this->routeOf((int) $submission['id']);
+        $routeId = (int) $route['id'];
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::DOCUMENTS_PERSIST_ENABLED, 'false');
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertSame(RouteFinaliser::REASON_PDFS_OFF, $this->finalisations->findForRoute(self::TENANT, $routeId)['reason'] ?? null);
+
+        self::assertCount(1, $this->mails);
+        self::assertStringStartsWith('Approved: ', $this->mails[0]->subject);
+        self::assertStringNotContainsString('will follow', $this->mails[0]->textBody);
+        self::assertSame(1, $this->notices($staff));
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::DOCUMENTS_PERSIST_ENABLED, 'true');
+        self::assertTrue($this->finaliser->retry(self::TENANT, $routeId));
+        self::assertSame(['outcome' => RouteFinaliser::DONE], (new FinaliseRouteJob(fn (): RouteFinaliser => $this->finaliser))->handle(['route_id' => $routeId]));
+        self::assertCount(1, $this->mails, 'nothing of theirs was owed');
+    }
+
+    /** The applicant's address, and both processes' decision listeners on one store, as deployed. */
+    private function decisionMails(): void
+    {
+        $this->pdo->exec(
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
+             VALUES (' . self::APPLICANT . ", 'applicant@example.test', true, true, CURRENT_TIMESTAMP)"
+        );
+        $sink = function (\Whity\Core\Mail\OutgoingEmail $email): void {
+            $this->mails[] = $email;
+        };
+        $mailer = new class ($sink) implements \Whity\Core\Mail\Mailer, \Whity\Core\Mail\ThreadedMailer {
+            public function __construct(private readonly \Closure $sink)
+            {
+            }
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                ($this->sink)(new \Whity\Core\Mail\OutgoingEmail($toEmail, $subject, $textBody, $htmlBody));
+            }
+
+            public function sendThreaded(\Whity\Core\Mail\OutgoingEmail $email): void
+            {
+                ($this->sink)($email);
+            }
+        };
+        $store = new \Whity\Core\Store\DatabaseSharedStore($this->pdo);
+        foreach ([0, 1] as $process) {
+            (new \Whity\Core\Form\FormDecisionEmail(
+                $this->pdo,
+                new \Whity\Core\Identity\ProfileEmailRepository($this->pdo),
+                new \Whity\Core\Mail\BrandedEmailSender($mailer, new \Whity\Core\Mail\EmailLayout(), $this->settings),
+                $this->settings,
+                'https://app.example.test',
+                $this->store,
+                $store,
+            ))->subscribe($this->hooks);
+        }
+    }
+
+    /** Gives a member a role that may manage forms, and the staff notice listener. */
+    private function formManager(int $profileId): int
+    {
+        $now = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? "datetime('now')" : 'NOW()';
+        $this->pdo->exec("INSERT INTO permissions (name, description, created_at) VALUES ('forms:manage', '', {$now}) ON CONFLICT (name) DO NOTHING");
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (101, 'forms desk', '', 1, {$now})");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id) SELECT 101, id FROM permissions WHERE name = 'forms:manage'");
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM role_permissions WHERE role_id = 101'), 'the grant exists');
+        $this->pdo->exec('UPDATE memberships SET role_id = 101 WHERE profile_id = ' . $profileId);
+        RoleChecker::clearCache();
+
+        (new \Whity\Core\Document\Routing\FinalDocumentFailedNotice(
+            $this->pdo,
+            new \Whity\Core\Notification\NotificationDispatcher(
+                new \Whity\Core\Notification\NotificationRepository($this->pdo),
+                \Whity\Core\Notification\CoreTransports::make(),
+                new QueueService(new JobRepository($this->pdo)),
+            ),
+            new \Whity\Core\Mail\WorkspaceRecipients(
+                $this->pdo,
+                new RoleChecker(Database::withFactory(fn (): PDO => $this->pdo), new PermissionRegistry()),
+            ),
+        ))->subscribe($this->hooks);
+
+        return $profileId;
+    }
+
+    private function notices(int $profileId): int
+    {
+        return $this->scalar(
+            "SELECT COUNT(*) FROM notifications WHERE tenant_id = 1 AND type = '"
+            . \Whity\Core\Document\Routing\FinalDocumentFailedNotice::TYPE . "' AND recipient_profile_id = " . $profileId
+        );
     }
 
     public function testFinaliseIsRefusedWhenNotLastTwiceOrWithoutARenderService(): void

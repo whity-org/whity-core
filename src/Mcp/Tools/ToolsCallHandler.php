@@ -1264,11 +1264,62 @@ final class ToolsCallHandler implements MethodHandler
         // 9. Wrap in the MCP result shape.
         return [
             'isError' => $response->getStatusCode() >= 400,
-            'content' => [['type' => 'text', 'text' => $response->getBody()]],
+            'content' => self::contentOf($response, $versionedPath),
         ];
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
+
+    /** The largest file handed over inside a reply; base64 adds a third to it. */
+    private const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+    /**
+     * A response as MCP content. A file (a PDF, an image, a zip) travels as an
+     * embedded resource, base64 as the protocol asks: its bytes are not text,
+     * and putting them in a text block made the whole reply impossible to
+     * encode, so the caller got a 502 instead of the file.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function contentOf(\Whity\Sdk\Http\Response $response, string $path): array
+    {
+        $body = $response->getBody();
+        if (mb_check_encoding($body, 'UTF-8')) {
+            return [['type' => 'text', 'text' => $body]];
+        }
+
+        $type = 'application/octet-stream';
+        $name = basename((string) parse_url($path, PHP_URL_PATH));
+        foreach ($response->getHeaders() as $header => $value) {
+            if (strcasecmp((string) $header, 'Content-Type') === 0 && $value !== '') {
+                $type = trim(explode(';', $value)[0]);
+            } elseif (strcasecmp((string) $header, 'Content-Disposition') === 0
+                && preg_match('/filename="?([^";]+)"?/i', $value, $m) === 1 && mb_check_encoding($m[1], 'UTF-8')) {
+                $name = $m[1];
+            }
+        }
+        $size = strlen($body);
+        if ($size > self::MAX_FILE_BYTES) {
+            return [['type' => 'text', 'text' => sprintf(
+                'The file "%s" (%s, %.1f MB) is too large to hand over here. Open it in the workspace instead.',
+                $name,
+                $type,
+                $size / 1048576,
+            )]];
+        }
+
+        return [
+            ['type' => 'text', 'text' => (string) json_encode(
+                ['file' => $name, 'type' => $type, 'bytes' => $size],
+                JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+            )],
+            ['type' => 'resource', 'resource' => [
+                'uri' => 'file:///' . rawurlencode($name),
+                'mimeType' => $type,
+                'blob' => base64_encode($body),
+            ]],
+        ];
+    }
 
     /**
      * Whether the router matched the route the tool was derived from.

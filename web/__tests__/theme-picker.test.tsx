@@ -189,7 +189,9 @@ it('previews the chosen font pair in English and Arabic, with only a well-formed
   });
   render(<ThemePicker scope="tenant" canWrite />);
   const preview = await screen.findByTestId('theme-font-preview');
-  expect(preview.querySelector('[lang="ar"]')).toHaveStyle({ fontFamily: stack });
+  // The inline style, not the computed one: jsdom 27+ resolves var() and the
+  // --font-* variables are not defined in Jest.
+  expect((preview.querySelector('[lang="ar"]') as HTMLElement | null)?.style.fontFamily).toBe(stack);
   expect(fontStack('Comic Sans; } body {')).toBeUndefined();
   expect(fontStack(stack)).toBe(stack);
 });
