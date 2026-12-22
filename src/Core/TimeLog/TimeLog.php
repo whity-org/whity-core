@@ -346,6 +346,7 @@ final class TimeLog
               LIMIT 2000',
             $params
         );
+        $rows = \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $rows, $tenantId, ['person_name' => 'profile_id']);
         $entries = array_map(fn (array $r): array => $this->presentEntry($r), $rows);
         $total = 0;
         $billable = 0;
@@ -399,6 +400,7 @@ final class TimeLog
               GROUP BY c.id, c.code, c.name, c.names, c.position ORDER BY c.position, c.id',
             $params
         );
+        $byPerson = \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $byPerson, $tenantId, ['person_name' => 'profile_id']);
         $total = 0;
         $billable = 0;
         foreach ($byPerson as $row) {

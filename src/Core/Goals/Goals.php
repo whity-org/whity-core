@@ -110,11 +110,11 @@ final class Goals
                 $children[] = $book->summary($child);
             }
         }
-        $updates = array_map(fn (array $u): array => $this->entry($u, $kpiVisible), $this->db->all(
+        $updates = array_map(fn (array $u): array => $this->entry($u, $kpiVisible), \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $this->db->all(
             'SELECT u.*, p.display_name AS author_name FROM goal_updates u LEFT JOIN profiles p ON p.id = u.author_profile_id
               WHERE u.tenant_id = :tenant_id AND u.goal_id = :goal_id ORDER BY u.created_at DESC, u.id DESC LIMIT 200',
             [':tenant_id' => $tenantId, ':goal_id' => $id]
-        ));
+        ), $tenantId, ['author_name' => 'author_profile_id']));
         $snapshots = array_map(static fn (array $s): array => [
             'on_date' => substr((string) $s['on_date'], 0, 10),
             'progress' => $seesProgress ? InventoryDb::int($s['progress']) : null,
@@ -595,6 +595,12 @@ final class Goals
               ORDER BY g.period_to, g.id LIMIT 2000',
             [':tenant_id' => $tenantId]
         );
+        $rows = \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $rows, $tenantId, [
+            'person_name' => 'person_profile_id',
+            'owner_name' => 'owner_profile_id',
+            'hand_by_name' => 'hand_by_profile_id',
+            'closed_by_name' => 'closed_by_profile_id',
+        ]);
         $kpis = [];
         foreach ($this->db->all('SELECT * FROM kpis WHERE tenant_id = :tenant_id', [':tenant_id' => $tenantId]) as $kpi) {
             $kpis[(int) $kpi['id']] = $kpi;

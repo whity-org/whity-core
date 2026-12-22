@@ -84,6 +84,17 @@ final class MessageRepository
         return is_string($at) && $at !== '' ? $at : null;
     }
 
+    /**
+     * Messages as whoever is reading may see them (WHIT-1735).
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public function shown(int $tenantId, array $rows): array
+    {
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $rows, $tenantId, ['author_name' => 'author_profile_id']);
+    }
+
     /** @return array<string, mixed>|null */
     public function find(int $tenantId, int $id): ?array
     {

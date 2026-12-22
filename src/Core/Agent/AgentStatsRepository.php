@@ -61,7 +61,8 @@ final class AgentStatsRepository
         }
         $stmt = $this->db->prepare($sql . ' ORDER BY p.display_name, asg.profile_id');
         $stmt->execute($params);
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $people = \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, array_values($stmt->fetchAll(PDO::FETCH_ASSOC)), $tenantId, ['display_name' => 'profile_id']);
+        foreach ($people as $row) {
             $agentId = (int) $row['agent_id'];
             $stats[$agentId] ??= $entry();
             $seen($stats[$agentId], $row['last_active_at']);

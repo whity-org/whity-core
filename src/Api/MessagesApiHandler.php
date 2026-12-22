@@ -80,7 +80,7 @@ final class MessagesApiHandler
             }
 
             return Response::json([
-                'data' => array_map([MessagesPresenter::class, 'conversation'], $rows),
+                'data' => array_map([MessagesPresenter::class, 'conversation'], $repo->shown($tenantId, $rows)),
                 'next_cursor' => $next,
                 'total' => $repo->count($tenantId, $filters),
                 'counts' => $repo->countsByStatus($tenantId),
@@ -98,11 +98,17 @@ final class MessagesApiHandler
             }
             $messages = $this->messaging->messages()->forConversation($tenantId, (int) $conversation['id'], null, MessagingService::pageSize());
 
-            return Response::json(['data' => MessagesPresenter::conversation($conversation) + [
-                'messages' => array_map([MessagesPresenter::class, 'message'], $messages),
+            $shown = $this->messaging->conversations()->shown($tenantId, [$conversation])[0];
+            $addresses = $this->messaging->contacts()->addresses($tenantId, (int) $conversation['id']);
+            if ($shown['contact_address'] !== $conversation['contact_address']) {
+                $addresses = array_fill_keys(array_keys($addresses), (string) $shown['contact_address']);
+            }
+
+            return Response::json(['data' => MessagesPresenter::conversation($shown) + [
+                'messages' => array_map([MessagesPresenter::class, 'message'], $this->messaging->messages()->shown($tenantId, $messages)),
                 // C5 (UC.3): what "Send by" offers: the channels this customer
                 // wrote on, the one they last used first.
-                'send_by' => MessagesPresenter::sendBy($this->messaging->contacts()->addresses($tenantId, (int) $conversation['id'])),
+                'send_by' => MessagesPresenter::sendBy($addresses),
             ]]);
         });
     }
@@ -190,7 +196,7 @@ final class MessagesApiHandler
                 $repo->assign($tenantId, $id, $assignee);
             }
 
-            return Response::json(['data' => MessagesPresenter::conversation((array) $repo->find($tenantId, $id))]);
+            return Response::json(['data' => MessagesPresenter::conversation($repo->shown($tenantId, [(array) $repo->find($tenantId, $id)])[0])]);
         });
     }
 

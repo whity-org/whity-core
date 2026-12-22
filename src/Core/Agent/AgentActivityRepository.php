@@ -109,7 +109,7 @@ final class AgentActivityRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return array_map(self::normalize(...), \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $rows, $tenantId, ['person_name' => 'on_behalf_of_profile_id']));
     }
 
     /**
