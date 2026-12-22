@@ -281,7 +281,7 @@ What isn't built yet: `rail`, simple mode, vocabulary, emails, documents, icons,
 | | What | Why now |
 | --- | --- | --- |
 | 1a | **The foundation (built):** a skin chosen for the installation and by a workspace, logos, fonts, variants, two shells, four sign-in layouts, menus, `plugin.json` skins, SDK 1.238 | Everything else stands on it |
-| 1b | **Every page:** sign-up, forgotten password, confirm email, invitation, recovery, welcome, not found and error pages; a picker in Settings. In the same release as 1a | A brand that stops at the sign-in page isn't one |
+| 1b | **Every page (built):** sign-up, forgotten password, confirm email, invitation, recovery, welcome, not found and error pages; a picker in Settings. In the same release as 1a | A brand that stops at the sign-in page isn't one |
 | 2 | **Developer tools (SDK 1.242, built):** `whity skin`, checked menu ids and text keys, a skin in `whity new`, and the guide, [Brand your product](../wiki/Brand-Your-Product.md) | What plugin developers wait for |
 | 3 | **Emails, documents, notifications, link previews and the installed app follow the skin;** the faults in section 1 | Today the brand stops at the app's edge |
 | 4 | **Vocabulary,** English and Arabic with grammar, and workspace wording fixed | "Patients", everywhere |
