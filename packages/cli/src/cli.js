@@ -26,6 +26,7 @@ const OPTIONS = {
   'admin-email': { type: 'string' },
   core: { type: 'string' },
   whity: { type: 'string' },
+  record: { type: 'string' },
   stop: { type: 'boolean', default: false },
   reset: { type: 'boolean', default: false },
   logs: { type: 'boolean', default: false },
@@ -75,7 +76,7 @@ async function run(argv, deps) {
   }
   if (command === 'new') {
     if (!version) throw new CliError(m.nameNeeded(), 2);
-    await create({ name: [version, ...extra].join(' '), dir: values.dir, version: values.whity }, deps);
+    await create({ name: [version, ...extra].join(' '), dir: values.dir, version: values.whity, record: values.record }, deps);
     return 0;
   }
   if (command === 'dev') {

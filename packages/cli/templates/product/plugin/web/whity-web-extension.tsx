@@ -1,8 +1,8 @@
 import { defineWebExtension } from '@whity/plugin-sdk/web';
-import { ItemsScreen } from './screens/items';
+import { {{Records}}Screen } from './screens/{{recordsSlug}}';
 
 /** Each screen, by the id getFrontendFeatures() gives it in {{plugin}}Plugin.php. */
 export default defineWebExtension({
   plugin: '{{plugin}}',
-  screens: { '{{slug}}-items': ItemsScreen },
+  screens: { '{{slug}}-{{recordsSlug}}': {{Records}}Screen },
 });

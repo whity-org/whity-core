@@ -7,18 +7,18 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@whity/ui/input';
 import { PageHeader } from '@whity/ui/page-header';
 
-interface Item {
+interface Row {
   id: number;
   name: string;
   status: 'open' | 'done';
 }
 
-const API = '/api/v1/{{slug}}/items';
+const API = '/api/v1/{{slug}}/{{recordsSlug}}';
 
 /** Every word people read, in English and Arabic. */
 const words = {
   about: { en: 'Everything your team is working on.', ar: 'كل ما يعمل عليه فريقك.' },
-  add: { en: 'New item', ar: 'عنصر جديد' },
+  add: { en: 'New {{recordLabel}}', ar: 'عنصر جديد' },
   name: { en: 'Name', ar: 'الاسم' },
   status: { en: 'Status', ar: 'الحالة' },
   open: { en: 'Open', ar: 'مفتوح' },
@@ -31,18 +31,18 @@ const words = {
   failed: { en: 'That did not work. Try again.', ar: 'لم ينجح ذلك. حاول مرة أخرى.' },
 };
 
-export function ItemsScreen({ feature }: WebExtensionScreenProps) {
+export function {{Records}}Screen({ feature }: WebExtensionScreenProps) {
   const host = useWhityHost();
   const { request, toast, text } = host;
-  const adding = host.path[0] === 'new'; // /admin/x/{{slug}}-items/new
-  const [items, setItems] = useState<Item[] | null>(null);
+  const adding = host.path[0] === 'new'; // /admin/x/{{slug}}-{{recordsSlug}}/new
+  const [rows, setRows] = useState<Row[] | null>(null);
   const [name, setName] = useState('');
 
   const load = useCallback(async () => {
     const response = await request(API);
-    if (response.ok) setItems(((await response.json()) as { data: Item[] }).data);
+    if (response.ok) setRows(((await response.json()) as { data: Row[] }).data);
     else {
-      setItems([]);
+      setRows([]);
       toast(text(words.failed), 'error');
     }
   }, [request, toast, text]);
@@ -72,7 +72,7 @@ export function ItemsScreen({ feature }: WebExtensionScreenProps) {
     }
   };
 
-  const canManage = host.can('{{table}}_items:manage');
+  const canManage = host.can('{{table}}_{{recordsTable}}:manage');
 
   return (
     <>
@@ -81,30 +81,30 @@ export function ItemsScreen({ feature }: WebExtensionScreenProps) {
         description={text(words.about)}
         action={canManage ? <Button onClick={() => host.navigate('new')}>{text(words.add)}</Button> : undefined}
       />
-      <DataTable<Item>
+      <DataTable<Row>
         columns={[
           { accessorKey: 'name', header: text(words.name) },
           {
             accessorKey: 'status',
             header: text(words.status),
-            cell: (item) => (
-              <Badge variant={item.status === 'open' ? 'default' : 'outline'}>{text(words[item.status])}</Badge>
+            cell: (row) => (
+              <Badge variant={row.status === 'open' ? 'default' : 'outline'}>{text(words[row.status])}</Badge>
             ),
           },
         ]}
-        data={items ?? []}
-        isLoading={items === null}
-        getRowId={(item) => String(item.id)}
+        data={rows ?? []}
+        isLoading={rows === null}
+        getRowId={(row) => String(row.id)}
         emptyState={{ title: text(words.empty) }}
         rowActions={
           canManage
-            ? (item) => (
+            ? (row) => (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void send(`${API}/${item.id}`, 'PATCH', { status: item.status === 'open' ? 'done' : 'open' })}
+                  onClick={() => void send(`${API}/${row.id}`, 'PATCH', { status: row.status === 'open' ? 'done' : 'open' })}
                 >
-                  {text(item.status === 'open' ? words.finish : words.reopen)}
+                  {text(row.status === 'open' ? words.finish : words.reopen)}
                 </Button>
               )
             : undefined

@@ -7,9 +7,9 @@ namespace {{plugin}}\Migrations;
 use Whity\Sdk\MigrationInterface;
 
 /** Without a grant nobody holds a new permission, not even an administrator. */
-final class GrantItemsToAdmin implements MigrationInterface
+final class Grant{{Records}}ToAdmin implements MigrationInterface
 {
-    private const PERMISSIONS = ['{{table}}_items:view', '{{table}}_items:manage'];
+    private const PERMISSIONS = ['{{table}}_{{recordsTable}}:view', '{{table}}_{{recordsTable}}:manage'];
 
     public function up(\PDO $pdo): void
     {

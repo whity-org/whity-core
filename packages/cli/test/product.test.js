@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readable } from '../src/commands/dev.js';
 import { main } from '../src/cli.js';
-import { namesFor, newProductFiles } from '../src/product.js';
+import { namesFor, newProductFiles, recordNames } from '../src/product.js';
 import { fakeDeps, indexOfCall } from './support.js';
 
 const SDK = '1.232.0';
@@ -54,9 +54,9 @@ test('names come from the name people see', () => {
 });
 
 test('a new product has every name filled in', () => {
-  const values = { ...namesFor('Bright desk'), whity: 'v0.2.40', sdk: SDK, sdkMinor: '1.232' };
+  const values = { ...namesFor('Bright desk'), ...recordNames('Study plan'), whity: 'v0.2.40', sdk: SDK, sdkMinor: '1.232' };
   const files = new Map(newProductFiles(values).map(([path, text]) => [path.replaceAll('\\', '/'), text]));
-  for (const path of ['product.json', '.gitignore', '.github/workflows/tests.yml', 'plugin/BrightDeskPlugin.php', 'plugin/web/whity-web-extension.tsx']) {
+  for (const path of ['product.json', '.gitignore', '.github/workflows/tests.yml', 'plugin/BrightDeskPlugin.php', 'plugin/Api/StudyPlansApi.php', 'plugin/web/screens/study-plans.tsx', 'plugin/web/whity-web-extension.tsx']) {
     assert.ok(files.has(path), path);
   }
   for (const [path, text] of files) {
@@ -75,6 +75,27 @@ test('the names the plugin, screen, theme and product file share agree', async (
   assert.equal(product.theme, theme.id);
   assert.ok(plugin.includes(`'id' => '${feature}'`) && screen.includes(`'${feature}'`));
   assert.ok(plugin.includes("return '^1.232'"));
+});
+
+test('the record names the table, API and screen, and no variable', () => {
+  assert.deepEqual(recordNames('Study plan'), {
+    recordLabel: 'study plan', recordsLabel: 'Study plans', Records: 'StudyPlans', recordsSlug: 'study-plans', recordsTable: 'study_plans',
+  });
+  assert.equal(recordNames('Category').Records, 'Categories');
+  assert.equal(recordNames('Class').Records, 'Classes');
+  assert.equal(recordNames('Person/People').recordsTable, 'people');
+  for (const bad of ['x', '9 lives', 'a/b/c', "Course'", 'دورة']) assert.throws(() => recordNames(bad), /can't name a record/);
+
+  const values = { ...namesFor('Learnco'), ...recordNames('Class'), whity: 'v0.2.40', sdk: SDK, sdkMinor: '1.232' };
+  for (const [path, text] of newProductFiles(values)) assert.doesNotMatch(text, /\bItems?\b/, path);
+});
+
+test('new asks for the record on a terminal, and takes Item for an answer left empty', async (t) => {
+  for (const [answer, file] of [['Course', 'CoursesApi.php'], ['', 'ItemsApi.php']]) {
+    const dir = folder(t);
+    await main(['new', 'Learnco', '--dir', dir, '--whity', 'v0.2.40'], { ...deps(), ask: async () => answer });
+    assert.ok(existsSync(join(dir, 'plugin/Api', file)), file);
+  }
 });
 
 test('new refuses a folder with files in it', async (t) => {

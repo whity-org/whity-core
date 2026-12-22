@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace {{plugin}}\Tests;
 
-use {{plugin}}\Migrations\CreateItemsTable;
+use {{plugin}}\Migrations\Create{{Records}}Table;
 use Whity\Sdk\Tenant\TenantTableRegistry;
 use Whity\Sdk\Testing\TenantIsolationConformanceTestCase;
 
 /** Whity's own check that no table or query can reach another workspace's rows. */
-final class ItemsStayInTheirWorkspaceTest extends TenantIsolationConformanceTestCase
+final class {{Records}}StayInTheirWorkspaceTest extends TenantIsolationConformanceTestCase
 {
     protected function tenantTableRegistry(): TenantTableRegistry
     {
-        return TenantTableRegistry::for(['{{table}}_items' => 'The product\'s items.']);
+        return TenantTableRegistry::for(['{{table}}_{{recordsTable}}' => 'The product\'s records.']);
     }
 
     protected function migrationsDirectory(): string
@@ -28,6 +28,6 @@ final class ItemsStayInTheirWorkspaceTest extends TenantIsolationConformanceTest
 
     protected function schemaMigrations(): array
     {
-        return [new CreateItemsTable()];
+        return [new Create{{Records}}Table()];
     }
 }

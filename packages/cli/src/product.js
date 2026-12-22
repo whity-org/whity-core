@@ -28,6 +28,35 @@ export function namesFor(name) {
   };
 }
 
+/**
+ * Every name the example's record goes by: "Course", or "Person/People" when
+ * the plural isn't regular. They fill file names, classes, addresses and text,
+ * never a variable, so a record called Class or Button is fine.
+ */
+export function recordNames(record) {
+  const split = (text) => (text ?? '').trim().split(/[ _-]+/).filter(Boolean);
+  const [one, many, ...rest] = record.split('/').map(split);
+  const plural = many ?? [...one.slice(0, -1), pluralOf(one.at(-1) ?? '')];
+  const pattern = /^[a-z][a-z0-9 ]{1,23}$/i;
+  if (rest.length > 0 || !pattern.test(one.join(' ')) || !pattern.test(plural.join(' '))) {
+    throw new CliError(m.badRecordName(record), 2);
+  }
+  const label = one.join(' ').toLowerCase();
+  const labels = plural.join(' ').toLowerCase();
+  return {
+    recordLabel: label,
+    recordsLabel: labels[0].toUpperCase() + labels.slice(1),
+    Records: plural.map((word) => word[0].toUpperCase() + word.slice(1)).join(''),
+    recordsSlug: labels.replaceAll(' ', '-'),
+    recordsTable: labels.replaceAll(' ', '_'),
+  };
+}
+
+function pluralOf(word) {
+  if (/[^aeiou]y$/i.test(word)) return `${word.slice(0, -1)}ies`;
+  return /(s|x|z|ch|sh)$/i.test(word) ? `${word}es` : `${word}s`;
+}
+
 /** A new product's files, as [path, text]. */
 export function newProductFiles(values) {
   const fill = (text) => text.replace(/\{\{(\w+)\}\}/g, (whole, key) => values[key] ?? whole);

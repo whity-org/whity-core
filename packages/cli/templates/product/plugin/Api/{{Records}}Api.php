@@ -8,10 +8,10 @@ use Whity\Sdk\Database\WorkspaceTables;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
-/** The items of the workspace the person is in. WorkspaceTables never reaches another's. */
-final class ItemsApi
+/** The records of the workspace the person is in. WorkspaceTables never reaches another's. */
+final class {{Records}}Api
 {
-    private const TABLE = '{{table}}_items';
+    private const TABLE = '{{table}}_{{recordsTable}}';
     private const STATUSES = ['open', 'done'];
 
     /** @param \Closure(): WorkspaceTables $tables */

@@ -10,9 +10,14 @@ PHP and Composer are only needed to run the tests outside CI.
 ## 1. Make it
 
 ```bash
-npx @whity/cli new Learnco
+npx @whity/cli new Learnco --record Course
 cd learnco
 ```
+
+`--record` is the thing your product keeps. It names the example's table, API,
+screen and menu entry, so there is nothing to rename later; without it the
+command asks. The Arabic menu name is a general word: put yours in
+`getFrontendFeatures()`.
 
 This writes a plugin with one table, three API routes and one screen, a theme,
 `product.json`, sample data, tests and a CI workflow. All of it is yours to

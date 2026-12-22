@@ -61,6 +61,8 @@ Options for update:
 
 Options for new:
   --dir <path>               The new folder. Default: the name, such as ./learnco
+  --record <name>            What it keeps, such as Course: it names the example's table,
+                             API and screen. Person/People when the plural is irregular.
   --whity <version>          Build on this release. Default: the latest
 
 Options for dev:
@@ -197,6 +199,10 @@ Whity is now on ${to}.
   nameNeeded: () => 'Give the product a name, for example: whity new Learnco',
   badProductName: (name) => `"${name}" can't name a product. Use 2 to 30 Latin letters and digits, starting with a letter. `
     + 'The name people see can be anything: change "name" in product.json afterwards.',
+  badRecordName: (name) => `"${name}" can't name a record. Use 2 to 24 Latin letters, digits and spaces, such as Course or "Study plan". `
+    + 'For an irregular plural give both: Person/People.',
+  askRecord: () => 'What does it keep? One record',
+  askRecordExample: () => '(e.g. Course; leave empty for Item)',
   folderNotEmpty: (dir) => `${dir} isn't empty. Choose another folder with --dir.\n  Nothing was changed.`,
   productMade: (name, version) => `Made ${name}, built on Whity ${version}`,
   productNext: (dir) => `\nNext:\n  cd ${dir}\n  whity dev`,

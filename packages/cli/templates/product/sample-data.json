@@ -1,5 +1,5 @@
 {
-  "/api/v1/{{slug}}/items": [
+  "/api/v1/{{slug}}/{{recordsSlug}}": [
     { "name": "First example", "status": "open" },
     { "name": "Second example", "status": "open" },
     { "name": "A finished one", "status": "done" }

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace {{plugin}};
 
-use {{plugin}}\Api\ItemsApi;
-use {{plugin}}\Migrations\CreateItemsTable;
-use {{plugin}}\Migrations\GrantItemsToAdmin;
+use {{plugin}}\Api\{{Records}}Api;
+use {{plugin}}\Migrations\Create{{Records}}Table;
+use {{plugin}}\Migrations\Grant{{Records}}ToAdmin;
 use Whity\Sdk\Context\Service;
 use Whity\Sdk\Contribute\PluginCapabilitiesInterface;
 use Whity\Sdk\Contribute\PluginThemesInterface;
@@ -57,42 +57,42 @@ final class {{plugin}}Plugin implements
     /** The tables this plugin reads and writes, each with a `tenant_id` column. */
     public function getTables(): array
     {
-        return ['{{table}}_items'];
+        return ['{{table}}_{{recordsTable}}'];
     }
 
     public function getPermissions(): array
     {
-        return ['{{table}}_items:view', '{{table}}_items:manage'];
+        return ['{{table}}_{{recordsTable}}:view', '{{table}}_{{recordsTable}}:manage'];
     }
 
-    /** Served under /api/v1: `/api/{{slug}}/items` answers at `/api/v1/{{slug}}/items`. */
+    /** Served under /api/v1: `/api/{{slug}}/{{recordsSlug}}` answers at `/api/v1/{{slug}}/{{recordsSlug}}`. */
     public function getRoutes(): array
     {
-        $api = new ItemsApi(
+        $api = new {{Records}}Api(
             fn (): WorkspaceTables => \Whity\app(PluginContext::class)->for($this)->database(),
         );
 
         return [
             [
                 'method' => 'GET',
-                'path' => '/api/{{slug}}/items',
+                'path' => '/api/{{slug}}/{{recordsSlug}}',
                 'handler' => $api->list(...),
                 'requiredRole' => null,
-                'requiredPermission' => '{{table}}_items:view',
+                'requiredPermission' => '{{table}}_{{recordsTable}}:view',
             ],
             [
                 'method' => 'POST',
-                'path' => '/api/{{slug}}/items',
+                'path' => '/api/{{slug}}/{{recordsSlug}}',
                 'handler' => $api->create(...),
                 'requiredRole' => null,
-                'requiredPermission' => '{{table}}_items:manage',
+                'requiredPermission' => '{{table}}_{{recordsTable}}:manage',
             ],
             [
                 'method' => 'PATCH',
-                'path' => '/api/{{slug}}/items/{id:\d+}',
+                'path' => '/api/{{slug}}/{{recordsSlug}}/{id:\d+}',
                 'handler' => $api->update(...),
                 'requiredRole' => null,
-                'requiredPermission' => '{{table}}_items:manage',
+                'requiredPermission' => '{{table}}_{{recordsTable}}:manage',
             ],
         ];
     }
@@ -101,13 +101,13 @@ final class {{plugin}}Plugin implements
     public function getFrontendFeatures(): array
     {
         return [[
-            'id' => '{{slug}}-items',
-            'label' => ['en' => 'Items', 'ar' => 'العناصر'],
+            'id' => '{{slug}}-{{recordsSlug}}',
+            'label' => ['en' => '{{recordsLabel}}', 'ar' => 'العناصر'],
             'icon' => 'list-check',
             'group' => 'overview',
             'order' => 1,
             'screen' => 'custom',
-            'requiredPermission' => '{{table}}_items:view',
+            'requiredPermission' => '{{table}}_{{recordsTable}}:view',
         ]];
     }
 
@@ -123,6 +123,6 @@ final class {{plugin}}Plugin implements
 
     public function getMigrations(): array
     {
-        return [CreateItemsTable::class, GrantItemsToAdmin::class];
+        return [Create{{Records}}Table::class, Grant{{Records}}ToAdmin::class];
     }
 }
