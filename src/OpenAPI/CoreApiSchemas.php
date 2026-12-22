@@ -26279,7 +26279,7 @@ final class CoreApiSchemas
             'id' => self::int(),
             'chat_id' => self::int(),
             'type' => ['type' => 'string', 'enum' => ['group', 'direct']],
-            'group' => ['type' => 'object', 'nullable' => true, 'properties' => ['en' => self::str(), 'ar' => self::str(true)]],
+            'group' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('PrivateChatName')]],
             'message_id' => self::int(),
             'about' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
             'reported_by' => ['type' => 'object', 'nullable' => true, 'properties' => ['profile_id' => ['type' => 'integer', 'nullable' => true], 'name' => self::str()]],
