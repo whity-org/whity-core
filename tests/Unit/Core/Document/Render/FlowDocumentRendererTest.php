@@ -111,7 +111,7 @@ final class FlowDocumentRendererTest extends TestCase
 
         self::assertFalse($this->renderer->isEnabled(self::TENANT));
         self::assertSame(
-            'The document renderer is version 0.2.26 but this app is 0.2.27, so printing is paused until they match',
+            'The document renderer is version 0.2.26 and does not print for this app\'s version, 0.2.27, so printing is paused',
             $this->renderer->unavailableReason(self::TENANT)
         );
     }

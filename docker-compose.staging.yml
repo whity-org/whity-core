@@ -196,6 +196,8 @@ services:
     environment:
       PORT: "8130"
       RENDER_SHARED_SECRET: ${RENDER_SHARED_SECRET:-}
+      # A renderer several apps share: `name:secret` for each (WHIT-1720).
+      RENDER_SHARED_SECRETS: ${RENDER_SHARED_SECRETS:-}
     # Loopback only (WHIT-1001): the app reaches it over the compose network,
     # and this port is just for `curl localhost:8130/health` while debugging.
     # The renderer must never be on a public interface.
@@ -250,6 +252,9 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set for staging}
       WHITY_PUBLIC_URL: ${WHITY_PUBLIC_URL:-${APP_URL:-http://localhost:8100}}
       WHITY_RENDER_URL: ${RENDER_SERVICE_URL:-}
+      # The same secret the app prints with, or the collector can't tell whether
+      # a print would go through (WHIT-1720).
+      RENDER_SHARED_SECRET: ${RENDER_SHARED_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy

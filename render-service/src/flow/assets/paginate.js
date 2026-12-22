@@ -1257,6 +1257,11 @@
       band.innerHTML = fillTokens(spec.html, { page: values.page, pages: values.pages });
       return { el: band, any: true };
     }
+    // slotWidths "content": the slots share the band by what they hold, so a
+    // long code at one side is not cut to a third of the width.
+    if (spec && spec.slotWidths === 'content') {
+      band.className += ' flow-running-fit-content';
+    }
     var slots = ['start', 'center', 'end'];
     var any = false;
     for (var i = 0; i < slots.length; i += 1) {

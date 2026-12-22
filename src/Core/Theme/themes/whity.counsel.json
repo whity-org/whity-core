@@ -1,0 +1,24 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.counsel",
+  "version": "1.0.0",
+  "name": { "en": "Counsel", "ar": "المستشار" },
+  "description": { "en": "Burgundy on ivory, serif headings, ruled lines and close rows. For law, audit and finance.", "ar": "عنابي على عاجي، وعناوين بخط النسخ، وخطوط دقيقة وصفوف متقاربة. للمحاماة والتدقيق والمالية." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#74202f", "secondary": "#6b5a4a", "tertiary": "#4c5f3f" },
+    "neutral": "warm",
+    "exactSeeds": true,
+    "overrides": {
+      "light": { "background": "#f8f5ee", "card": "#fffdf8", "popover": "#fffdf8", "border": "#dcd3c3", "divider": "#dcd3c3", "secondary": "#f0ebe0", "muted": "#f0ebe0", "accent": "#f0ebe0", "table-header": "#f0ebe0", "sidebar": "#f1ebdf", "sidebar-border": "#dcd3c3", "sidebar-accent": "#e7dfcf", "sidebar-primary": "#74202f", "sidebar-primary-foreground": "#fffdf8", "heading": "#3d1820", "input": "#928f89", "muted-foreground": "#5e5a54", "chart-2": "#975c24", "chart-3": "#7ca764", "chart-4": "#43a6c8", "chart-5": "#755d9f" },
+      "dark": { "background": "#17110f", "card": "#211917", "popover": "#211917", "border": "#3f322d", "divider": "#3f322d", "secondary": "#302522", "muted": "#302522", "accent": "#302522", "table-header": "#2a201d", "sidebar": "#1b1412", "input": "#706866", "muted-foreground": "#a09895", "chart-2": "#9d612b", "chart-3": "#c0eea8", "chart-4": "#6cccf0", "chart-5": "#6c68ac" }
+    }
+  },
+  "type": { "family": "source-sans", "headingFamily": "naskh" },
+  "shape": { "preset": "crisp" },
+  "density": "compact",
+  "elevation": { "style": "outline", "float": "light" },
+  "motion": { "preset": "calm" },
+  "documents": { "accentUse": "title-and-headings" }
+}

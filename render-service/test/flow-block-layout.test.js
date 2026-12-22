@@ -262,3 +262,47 @@ describe('a divider that prints only if it fits (WHIT-1717)', () => {
     expect(doc.validateFlowPayload(end({ onlyIfFits: true }))).toBeNull();
   });
 });
+
+describe('a question note under its text (notePosition)', () => {
+  const doc = require('../src/flow/document');
+  const { buildFlowHtml: html } = require('../src/flow/html');
+  const question = (extra) => ({
+    content: [{ type: 'question', number: '1', text: 'Pick one', note: 'Second-language line', choices: { columns: 2, items: [{ label: 'A', text: 'one' }, { label: 'B', text: 'two' }] }, ...extra }],
+  });
+  const body = (p) => stripSections(stripSections(html(doc.normaliseFlowDocument(p)), 'style'), 'script');
+  const order = (markup) => [markup.indexOf('flow-question-note'), markup.indexOf('flow-choices')];
+
+  test('by default the note stays after the choices, as before', () => {
+    const [note, choices] = order(body(question({})));
+    expect(choices).toBeGreaterThan(-1);
+    expect(note).toBeGreaterThan(choices);
+  });
+
+  test('"afterText" puts it before the choices, straight under the text', () => {
+    const [note, choices] = order(body(question({ notePosition: 'afterText' })));
+    expect(note).toBeGreaterThan(-1);
+    expect(note).toBeLessThan(choices);
+  });
+
+  test('refuses an unknown position', () => {
+    expect(doc.validateFlowPayload(question({ notePosition: 'top' }))).toMatch(/notePosition/);
+    expect(doc.validateFlowPayload(question({ notePosition: 'afterText' }))).toBeNull();
+    expect(doc.validateFlowPayload(question({ notePosition: 'end' }))).toBeNull();
+  });
+});
+
+describe('a running band that shares its width by content (slotWidths)', () => {
+  const doc = require('../src/flow/document');
+  const withFooter = (footer) => ({ footer, content: [{ type: 'paragraph', text: 'x' }] });
+
+  test('is off unless asked for, and kept when asked for', () => {
+    expect(doc.normaliseFlowDocument(withFooter({ start: 'A-LONG-CODE' })).footer.slotWidths).toBeUndefined();
+    expect(doc.normaliseFlowDocument(withFooter({ start: 'A-LONG-CODE', slotWidths: 'content' })).footer.slotWidths).toBe('content');
+  });
+
+  test('refuses an unknown value', () => {
+    expect(doc.validateFlowPayload(withFooter({ start: 'x', slotWidths: 'wide' }))).toMatch(/slotWidths/);
+    expect(doc.validateFlowPayload(withFooter({ start: 'x', slotWidths: 'equal' }))).toBeNull();
+    expect(doc.validateFlowPayload(withFooter({ start: 'x', slotWidths: 'content' }))).toBeNull();
+  });
+});

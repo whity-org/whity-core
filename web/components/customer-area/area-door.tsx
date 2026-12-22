@@ -123,7 +123,7 @@ export function AreaDoor({ area, onChanged }: { area: CustomerAreaData; onChange
     <PublicShell brand={area.workspace.brand}>
       <Card>
         <CardContent className="space-y-5 py-8 text-center" data-testid="customer-door">
-          <h1 className="text-2xl font-semibold">
+          <h1 className="font-heading text-2xl font-semibold">
             <UserText>{title}</UserText>
           </h1>
           {body && <p className="text-muted-foreground">{body}</p>}

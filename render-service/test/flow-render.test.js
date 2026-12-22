@@ -17,24 +17,39 @@
 
 const mockPdfCalls = [];
 const mockContentCalls = [];
+const mockContexts = [];
 
 let mockFlowResult;
 let mockFlowError;
+let mockHang;
 
 jest.mock('../src/renderer', () => ({
   getBrowser: jest.fn(async () => ({
-    newPage: async () => ({
-      setContent: async (html, opts) => {
-        mockContentCalls.push({ html, opts });
-      },
-      waitForFunction: async () => {},
-      evaluate: async () => ({ error: mockFlowError, result: mockFlowResult }),
-      pdf: async (options) => {
-        mockPdfCalls.push(options);
-        return Buffer.from('%PDF-1.4\nflow\n%%EOF');
-      },
-      close: async () => {},
-    }),
+    createBrowserContext: async () => {
+      // Closing a context fails whatever its page is waiting for, as Chromium does.
+      let fail;
+      const closed = new Promise((_resolve, reject) => { fail = reject; });
+      closed.catch(() => {});
+      const context = { closes: 0 };
+      mockContexts.push(context);
+      return {
+        newPage: async () => ({
+          setContent: async (html, opts) => {
+            mockContentCalls.push({ html, opts });
+          },
+          waitForFunction: () => (mockHang ? closed : Promise.resolve()),
+          evaluate: async () => ({ error: mockFlowError, result: mockFlowResult }),
+          pdf: async (options) => {
+            mockPdfCalls.push(options);
+            return Buffer.from('%PDF-1.4\nflow\n%%EOF');
+          },
+        }),
+        close: async () => {
+          context.closes += 1;
+          fail(new Error('Target closed'));
+        },
+      };
+    },
   })),
   shutdown: jest.fn(),
   lockDownPage: jest.fn(async () => {}),
@@ -71,6 +86,8 @@ describe('renderFlowToPdf', () => {
     mockContentCalls.length = 0;
     mockFlowResult = goodResult();
     mockFlowError = null;
+    mockContexts.length = 0;
+    mockHang = false;
   });
 
   test('returns the bytes and the pagination record on success', async () => {
@@ -156,6 +173,24 @@ describe('renderFlowToPdf', () => {
     expect(err.name).toBe('FlowLayoutError');
     expect(err.contentOnly).toBe(true);
     expect(err.problems).toHaveLength(1);
+  });
+
+  // WHIT-1720: several apps share one browser, so no render may see another's.
+  test('every render has a browser context of its own, closed whatever happens', async () => {
+    await renderFlowToPdf(payload());
+    mockFlowError = 'broken';
+    await expect(renderFlowToPdf(payload())).rejects.toThrow();
+    expect(mockContexts.map((c) => c.closes)).toEqual([1, 1]);
+  });
+
+  test('a caller that hung up stops its render', async () => {
+    mockHang = true;
+    const hungUp = new AbortController();
+    const render = renderFlowToPdf(payload(), { signal: hungUp.signal });
+    setImmediate(() => hungUp.abort());
+    await expect(render).rejects.toThrow();
+    expect(mockPdfCalls).toHaveLength(0);
+    expect(mockContexts[0].closes).toBeGreaterThan(0);
   });
 
   test('no PDF is produced by any of the refusals', async () => {

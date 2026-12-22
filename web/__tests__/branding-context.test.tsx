@@ -207,7 +207,7 @@ describe('BrandingProvider — main colour theme (#1716)', () => {
 
     expect(mockFetch).toHaveBeenCalledWith('/api/v1/branding', { cache: 'no-store' });
     const css = brandStyle(container);
-    expect(css).toContain(':root{--primary:#00792f;--brand:#00792f;--plane-rest:-3px 3px 0 0 #00792f;}');
+    expect(css).toContain(':root:where(:not(.dark)){--primary:#00792f;--brand:#00792f;--plane-rest:-3px 3px 0 0 #00792f;}');
     expect(css).toContain('.dark{--primary:#56b669;--brand:#56b669;}');
     expect(css).not.toContain('#b74c05');
     expect(screen.getByTestId('siteName').textContent).toBe('Example Bakery');
@@ -267,7 +267,7 @@ describe('BrandingProvider — main colour theme (#1716)', () => {
     const parsed = parseBrandingResponse({
       data: { ...NONE, theme: { light: { primary: 'red;}body{display:none', 'x}y': '#000000', ok: '#123abc' }, dark: {} } },
     });
-    expect(parsed?.themeCss).toBe(':root{--ok:#123abc;}');
+    expect(parsed?.themeCss).toBe(':root:where(:not(.dark)){--ok:#123abc;}');
     expect(parseBrandingResponse({ data: null })).toBeNull();
   });
 

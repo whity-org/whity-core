@@ -554,7 +554,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
             <Icon name="chevron-left" size={24} />
             {tc('phoneNav.more', 'More')}
           </Link>
-          <h1 className="text-2xl font-semibold">{t('settingsArea.title', 'Settings')}</h1>
+          <h1 className="font-heading text-2xl font-semibold">{t('settingsArea.title', 'Settings')}</h1>
           {menuGroups.map((group) => (
             <section key={group.id} aria-label={group.label}>
               {group.id === firstWorkspaceMenuGroup && (

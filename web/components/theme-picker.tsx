@@ -25,7 +25,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { IconCheck, IconChevronDown, IconDownload, IconFileImport, IconPalette, IconTrash, IconUpload } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDots, IconDownload, IconFileImport, IconPalette, IconTrash, IconUpload } from '@tabler/icons-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,6 +51,7 @@ import {
   DropdownMenuTrigger,
 } from '@whity/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
+import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { ThemeDiff } from '@/components/theme-diff';
@@ -61,6 +62,41 @@ import { useRefreshBranding } from '@/lib/branding-context';
 import { useThemeMode } from '@/lib/theme-mode-context';
 
 type Swatch = Record<string, string>;
+
+/** Past this many themes the gallery offers a way to narrow them (WHIT-1726). */
+const FILTER_FROM = 9;
+
+export const THEME_MOODS = ['calm', 'warm', 'bold', 'formal', 'readable'] as const;
+export type ThemeMood = (typeof THEME_MOODS)[number];
+type ThemeFilter = 'all' | ThemeMood | 'other';
+
+/** What each of Whity's own themes feels like. The theme file has no such field, and a theme may fit two. */
+const MOODS_OF: Record<string, readonly ThemeMood[]> = {
+  'whity.default': ['calm'],
+  'whity.arena': ['bold'],
+  'whity.balm': ['calm'],
+  'whity.beacon': ['readable'],
+  'whity.bloom': ['bold'],
+  'whity.chalkboard': ['warm'],
+  'whity.citrus': ['warm', 'bold'],
+  'whity.counsel': ['formal'],
+  'whity.desert': ['warm', 'readable'],
+  'whity.grove': ['calm', 'warm'],
+  'whity.harbour': ['calm'],
+  'whity.ink': ['formal'],
+  'whity.majlis': ['warm', 'readable'],
+  'whity.poster': ['bold'],
+  'whity.town-hall': ['formal', 'readable'],
+  'whity.velvet': ['formal'],
+  'whity.workshop': ['bold'],
+};
+
+/** Whether a theme belongs under a filter. `other` is every theme that isn't Whity's own. */
+export function inFilter(item: { id: string; source: string }, filter: ThemeFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'other') return item.source !== 'whity';
+  return item.source === 'whity' && (MOODS_OF[item.id] ?? []).includes(filter);
+}
 
 /** The workspace's own themes: imported from a file, made in the editor or restored (TH.25). */
 const OWN = ['import', 'editor', 'restore'];
@@ -304,14 +340,25 @@ function ThemePreview({ preview, dark }: { preview: ThemeListItem['preview']; da
   const s = (dark ? preview.dark : preview.light) ?? {};
   const radius = safe(preview.radius, PX, '10px');
   const cardRadius = safe(preview.card_radius, PX, '12px');
+  const menuText = safe(s['sidebar-foreground'], HEX, safe(s.foreground, HEX, '#252525'));
   return (
     <div
       aria-hidden="true"
-      className="grid gap-2 p-3"
-      style={{ background: safe(s.background, HEX, '#eeeeee'), borderRadius: cardRadius }}
+      className="flex overflow-hidden border"
+      style={{ background: safe(s.background, HEX, '#eeeeee'), borderColor: safe(s.border, HEX, '#e5e5e5'), borderRadius: cardRadius }}
     >
+      {/* The menu: in several themes it is what sets them apart. */}
       <div
-        className="grid gap-1.5 border p-3"
+        className="grid w-14 shrink-0 content-start gap-1.5 border-e p-2"
+        style={{ background: safe(s.sidebar, HEX, '#fafafa'), borderColor: safe(s['sidebar-border'], HEX, safe(s.border, HEX, '#e5e5e5')) }}
+      >
+        <div className="mb-1 h-2 w-6 rounded-full" style={{ background: menuText }} />
+        <div className="h-3.5 w-full" style={{ background: safe(s['sidebar-primary'], HEX, '#ebf3fc'), borderRadius: `min(${radius}, 6px)` }} />
+        <div className="h-1.5 w-8 rounded-full opacity-60" style={{ background: menuText }} />
+        <div className="h-1.5 w-7 rounded-full opacity-60" style={{ background: menuText }} />
+      </div>
+      <div
+        className="m-3 grid min-w-0 flex-1 gap-1.5 border p-3"
         style={{
           background: safe(s.card, HEX, '#ffffff'),
           borderColor: safe(s.border, HEX, '#e5e5e5'),
@@ -548,6 +595,7 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
   const { resolved } = useThemeMode();
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [filter, setFilter] = useState<ThemeFilter>('all');
 
   const { data, loading, error, refetch } = useFetch(async () => {
     const { data: body } = await api.GET('/api/v1/themes');
@@ -705,6 +753,22 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
 
   const themes = data?.themes ?? [];
   const current = themes.find((item) => item.current);
+  const filterNames: Record<ThemeFilter, string> = {
+    all: t('theme.filter.all', 'All'),
+    calm: t('theme.filter.calm', 'Calm'),
+    warm: t('theme.filter.warm', 'Warm'),
+    bold: t('theme.filter.bold', 'Bold'),
+    formal: t('theme.filter.formal', 'Formal'),
+    readable: t('theme.filter.readable', 'Easy to read'),
+    other: t('theme.filter.other', 'Added'),
+  };
+  // Only the filters that find something, and none at all while the list is short.
+  const filters = themes.length < FILTER_FROM
+    ? []
+    : (['all', ...THEME_MOODS, 'other'] as const).filter((f) => themes.some((item) => inFilter(item, f)));
+  // Removing the last added theme takes its filter away, so the list goes back to all.
+  const activeFilter = filters.includes(filter) ? filter : 'all';
+  const shown = themes.filter((item) => inFilter(item, activeFilter));
   const options = data?.options;
   const tweaks: Tweaks = { shape: null, density: null, font: null, ...(data?.tweaks ?? {}) };
   const tweakLabels: Record<TweakKey, string> = {
@@ -784,8 +848,19 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
         {error && !data && (
           <p className="text-sm text-muted-foreground">{t('theme.loadFailed', 'The themes could not be loaded. Try again later.')}</p>
         )}
+        {filters.length > 0 && (
+          <div data-testid="theme-filters" className="min-w-0 overflow-x-auto">
+            <ToggleGroup
+              label={t('theme.filter.label', 'Show themes')}
+              required
+              value={activeFilter}
+              onChange={(value) => setFilter(value as ThemeFilter)}
+              options={filters.map((f) => ({ value: f, label: filterNames[f] }))}
+            />
+          </div>
+        )}
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {themes.map((item) => {
+          {shown.map((item) => {
             const name = pick(item.name, lang) || item.id;
             return (
               <li key={item.id} className="grid gap-3 rounded-card border bg-card p-3" data-theme-id={item.id}>
@@ -828,42 +903,39 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
                   )}
                 </div>
                 {canWrite && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex items-center gap-2 self-end">
                     {!item.current && (
                       <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void apply(item.id)}>
                         {t('theme.use', 'Use this theme')}
                       </Button>
                     )}
-                    {scope === 'tenant' && (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link href={`/admin/settings/branding/theme?from=${encodeURIComponent(item.id)}`}>
-                          {OWN.includes(item.source)
-                            ? t('theme.edit', 'Edit')
-                            : t('theme.copy', 'Make a copy')}
-                        </Link>
-                      </Button>
-                    )}
-                    {OWN.includes(item.source) && scope === 'tenant' && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setHistoryFor({ id: item.id, name })}
-                        aria-label={t('theme.history.title', 'Versions of {name}', { name })}
-                      >
-                        {t('theme.history.open', 'Versions')}
-                      </Button>
-                    )}
-                    {OWN.includes(item.source) && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy !== null}
-                        onClick={() => void remove(item.id)}
-                        aria-label={t('theme.remove.label', 'Remove {name}', { name })}
-                      >
-                        <IconTrash aria-hidden="true" />
-                        {t('theme.remove', 'Remove')}
-                      </Button>
+                    {/* One button and a menu, so a card stays one row of actions short. */}
+                    {(scope === 'tenant' || OWN.includes(item.source)) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="icon-sm" variant="ghost" className="ms-auto" aria-label={t('theme.more', 'More for {name}', { name })}>
+                            <IconDots aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {scope === 'tenant' && (
+                            <DropdownMenuItem asChild>
+                              <Link href={`/admin/settings/branding/theme?from=${encodeURIComponent(item.id)}`}>
+                                {OWN.includes(item.source) ? t('theme.edit', 'Edit') : t('theme.copy', 'Make a copy')}
+                              </Link>
+                            </DropdownMenuItem>
+                          )}
+                          {OWN.includes(item.source) && scope === 'tenant' && (
+                            <DropdownMenuItem onSelect={() => setHistoryFor({ id: item.id, name })}>{t('theme.history.open', 'Versions')}</DropdownMenuItem>
+                          )}
+                          {OWN.includes(item.source) && (
+                            <DropdownMenuItem variant="destructive" disabled={busy !== null} onSelect={() => void remove(item.id)}>
+                              <IconTrash aria-hidden="true" />
+                              {t('theme.remove', 'Remove')}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     )}
                   </div>
                 )}

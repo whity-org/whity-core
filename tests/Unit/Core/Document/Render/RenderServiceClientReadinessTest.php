@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Core\Document\Render;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Document\Render\RenderContract;
 use Whity\Core\Document\Render\RenderReadiness;
 use Whity\Core\Document\Render\RenderServiceClient;
+use Whity\Core\Document\Render\RenderServiceUnavailableException;
 
 /**
  * The questions the print paths ask before they print (WHIT-1001), against a
@@ -36,7 +39,7 @@ final class RenderServiceClientReadinessTest extends TestCase
     /**
      * @param array<string, array{0: int, 1: string}|null> $answers by path
      */
-    private function client(array $answers, string $url = 'http://render:8130', string $secret = self::SECRET): RenderServiceClient
+    private function client(array $answers, string $url = 'http://render:8130', string $secret = self::SECRET, int $contract = RenderContract::CURRENT): RenderServiceClient
     {
         $get = function (string $requested, array $headers, int $timeout) use ($answers): ?array {
             $this->requests[] = [$requested, $headers];
@@ -45,13 +48,19 @@ final class RenderServiceClientReadinessTest extends TestCase
             return $answers[$path] ?? null;
         };
 
-        return new RenderServiceClient($url, $secret, 30, 1024, \Closure::fromCallable($get), self::APP);
+        return new RenderServiceClient($url, $secret, 30, 1024, \Closure::fromCallable($get), self::APP, $contract);
     }
 
-    /** @return array{0: int, 1: string} */
-    private static function health(?string $version): array
+    /**
+     * @param array{0: int, 1: int}|null $serves The oldest and current contract; null for an image from before them.
+     * @return array{0: int, 1: string}
+     */
+    private static function health(?string $version, ?array $serves = null): array
     {
-        return [200, (string) json_encode(['status' => 'ok', 'core_version' => $version])];
+        return [200, (string) json_encode(['status' => 'ok', 'core_version' => $version] + ($serves === null ? [] : [
+            'render_contract_oldest' => $serves[0],
+            'render_contract' => $serves[1],
+        ]))];
     }
 
     public function testReadyWhenReachableMatchedAndTheSecretIsAccepted(): void
@@ -105,6 +114,92 @@ final class RenderServiceClientReadinessTest extends TestCase
 
         self::assertSame(RenderReadiness::VERSION_MISMATCH, $readiness->state);
         self::assertNull($readiness->renderVersion);
+    }
+
+    /** WHIT-1720: one renderer serves apps of several releases. */
+    public function testAnotherReleaseThatServesTheAppsContractIsReady(): void
+    {
+        foreach (['0.1.0', '0.9.9'] as $renderer) {
+            $readiness = $this->client(
+                ['/health' => self::health($renderer, [2, 4]), '/auth-check' => [204, '']],
+                contract: 3,
+            )->readiness(true);
+
+            self::assertTrue($readiness->isReady(), $renderer);
+            self::assertSame($renderer, $readiness->renderVersion);
+        }
+    }
+
+    public function testARendererThatIsTooOldOrTooNewIsRefusedAndSaysWhich(): void
+    {
+        foreach ([[[1, 2], 'too old'], [[4, 6], 'too new']] as [$serves, $why]) {
+            $this->requests = [];
+            $readiness = $this->client(
+                ['/health' => self::health('0.9.9', $serves), '/auth-check' => [204, '']],
+                contract: 3,
+            )->readiness(true);
+
+            self::assertSame(RenderReadiness::VERSION_MISMATCH, $readiness->state);
+            self::assertStringContainsString($why, $readiness->fix);
+            self::assertStringContainsString('render:check --url=', $readiness->fix);
+            self::assertCount(1, $this->requests, 'the secret was sent to a refused renderer');
+        }
+    }
+
+    public function testTwoAppsOfDifferentContractsDoNotShareACachedAnswer(): void
+    {
+        $answers = ['/health' => self::health('0.9.9', [2, 4]), '/auth-check' => [204, '']];
+        self::assertTrue($this->client($answers, contract: 3)->readiness()->isReady());
+        self::assertFalse($this->client($answers, contract: 5)->readiness()->isReady());
+    }
+
+    public function testOnlyNothingConfiguredCountsAsNotSetUp(): void
+    {
+        self::assertFalse($this->client([], '')->readiness()->isSetUp());
+        self::assertFalse($this->client([], secret: '')->readiness()->isSetUp());
+        // A secret someone set, but too short: printing is meant to work and doesn't.
+        self::assertTrue($this->client([], secret: 'short')->readiness()->isSetUp());
+        self::assertTrue($this->client([])->readiness()->isSetUp());
+    }
+
+    /**
+     * A renderer swapped after readiness said yes: the answer itself is held to
+     * the same rule, over a real connection.
+     *
+     * @param list<string> $headers
+     */
+    #[DataProvider('answers')]
+    public function testAPdfIsOnlyTakenFromARendererThatServesTheApp(array $headers, bool $taken): void
+    {
+        $answer = "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nConnection: close\r\n"
+            . implode('', array_map(static fn (string $h): string => $h . "\r\n", $headers)) . "\r\n%PDF-1.4";
+        $serveOnce = '$s = stream_socket_server("tcp://127.0.0.1:0"); echo stream_socket_get_name($s, false), "\n";'
+            . '$c = stream_socket_accept($s, 10); fread($c, 65536); fwrite($c, base64_decode("' . base64_encode($answer) . '"));';
+        $process = proc_open([PHP_BINARY, '-r', $serveOnce], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+
+        try {
+            $url = 'http://' . trim((string) fgets($pipes[1]));
+            $pdf = (new RenderServiceClient($url, self::SECRET, 10, 1024, null, self::APP, 3))->renderFlow([])->bytes;
+            self::assertTrue($taken);
+            self::assertSame('%PDF-1.4', $pdf);
+        } catch (RenderServiceUnavailableException) {
+            self::assertFalse($taken);
+        } finally {
+            fclose($pipes[1]);
+            proc_close($process);
+        }
+    }
+
+    /** @return array<string, array{0: list<string>, 1: bool}> */
+    public static function answers(): array
+    {
+        return [
+            'another release that serves it' => [['X-Render-Core-Version: 0.9.9', 'X-Render-Contract: 2-4'], true],
+            'another release that does not' => [['X-Render-Core-Version: 0.9.9', 'X-Render-Contract: 4-4'], false],
+            'another release from before contracts' => [['X-Render-Core-Version: 0.9.9'], false],
+            'the same release from before contracts' => [['X-Render-Core-Version: ' . self::APP], true],
+        ];
     }
 
     public function testARefusedSecretIsASecretMismatch(): void

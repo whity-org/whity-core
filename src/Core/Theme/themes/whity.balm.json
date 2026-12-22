@@ -1,0 +1,22 @@
+{
+  "$schema": "https://whity.dev/schema/theme/v1.json",
+  "schemaVersion": 1,
+  "id": "whity.balm",
+  "version": "1.0.0",
+  "name": { "en": "Balm", "ar": "بلسم" },
+  "description": { "en": "Mint green on pale mint, pebble shapes and unhurried motion. For clinics, care and wellbeing.", "ar": "أخضر نعناعي على خلفية نعناعية فاتحة، وأشكال ناعمة وحركة هادئة. للعيادات والرعاية والعافية." },
+  "author": { "name": "Whity" },
+  "colour": {
+    "seeds": { "primary": "#0b7a55", "secondary": "#4f8f7b", "tertiary": "#c2566b" },
+    "scheme": "tonal",
+    "overrides": {
+      "light": { "background": "#e6f4ed", "card": "#ffffff", "popover": "#ffffff", "border": "#cfe5da", "divider": "#cfe5da", "secondary": "#eef7f2", "muted": "#eef7f2", "accent": "#eef7f2", "table-header": "#eef7f2", "sidebar": "#f3faf6", "sidebar-border": "#cfe5da", "sidebar-accent": "#e2f1e9", "input": "#87948e", "muted-foreground": "#5f6b65", "chart-2": "#044b55", "chart-3": "#fe949d", "chart-4": "#c4a4fe", "chart-5": "#407bc5" },
+      "dark": { "background": "#0c1a15", "card": "#13251e", "popover": "#13251e", "border": "#29453a", "divider": "#29453a", "secondary": "#1d362c", "muted": "#1d362c", "accent": "#1d362c", "table-header": "#182e25", "sidebar": "#0f1f19", "input": "#63736c", "muted-foreground": "#92a39c", "chart-2": "#49e4fc", "chart-3": "#b04d59", "chart-4": "#627ace", "chart-5": "#ffda74" }
+    }
+  },
+  "type": { "family": "readex" },
+  "shape": { "preset": "pebble", "morph": "on" },
+  "density": "comfortable",
+  "elevation": { "style": "soft", "float": "light" },
+  "motion": { "preset": "calm" }
+}

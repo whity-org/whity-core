@@ -91,7 +91,7 @@ export function MySettingsHeader({
   return (
     <header className="grid gap-2" data-testid="my-settings-header">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="text-2xl font-semibold">{title}</h1>
+        <h1 className="font-heading text-2xl font-semibold">{title}</h1>
         <ScopeChip scope={scope} />
       </div>
       <p className="text-sm text-muted-foreground">
