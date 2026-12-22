@@ -6,6 +6,7 @@ namespace Tests\Unit\Core\Settings;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Branding\BrandingService;
 use Whity\Core\Navigation\HiddenNavIds;
 use Whity\Core\Navigation\HomeLinks;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -121,6 +122,48 @@ final class ProductFileTest extends TestCase
         self::assertSame('', $global[SettingsRegistry::BRANDING_LOGO_WIDE]);
         self::assertSame('simple', $global['learnco:mode']);
         self::assertSame('en', $global[SettingsRegistry::LOCALE]);
+    }
+
+    /**
+     * Every installation that isn't a product: no file and no WHITY_PRODUCT_FILE.
+     * Each reader the product file touches must answer as it did before the file
+     * existed, so what is expected here comes from Whity's own table of defaults.
+     */
+    public function testAnInstallationWithoutTheFileIsUnchanged(): void
+    {
+        unset($_ENV[ProductFile::ENV]);
+        ProductFile::forget();
+        self::assertFileDoesNotExist(dirname(__DIR__, 4) . '/product.json', 'Whity itself must not ship one');
+        $log = (string) tempnam(sys_get_temp_dir(), 'log');
+        $before = (string) ini_set('error_log', $log);
+
+        try {
+            /** @var array<string, string> $own */
+            $own = (new \ReflectionClassConstant(SettingsRegistry::class, 'DEFAULTS'))->getValue();
+            self::assertSame($own, SettingsRegistry::defaults(), 'every setting, in the same order');
+            foreach ($own as $key => $value) {
+                self::assertSame($value, SettingsRegistry::defaultFor($key), $key);
+            }
+            self::assertEquals($own + ['learnco:mode' => 'simple'], $this->settings->getGlobal());
+
+            // What reads a setting, then an environment variable: '' when neither is set.
+            foreach (['NAVIGATION_HOME_PATH', 'NAVIGATION_BACK_TO_PRODUCT_URL', 'NAVIGATION_BACK_TO_PRODUCT_LABEL', 'BRANDING_CREDIT_LABEL', 'BRANDING_CREDIT_URL'] as $name) {
+                $key = constant(SettingsRegistry::class . '::' . $name);
+                self::assertSame('', HomeLinks::pick($this->settings, $key, 'WHITY_TEST_UNSET'), $key);
+                self::assertSame('', HomeLinks::pick(null, $key, 'WHITY_TEST_UNSET'), $key);
+            }
+            self::assertSame(HomeLinks::DEFAULT_HOME, HomeLinks::homePath($this->settings));
+            self::assertSame([], HiddenNavIds::all($this->settings));
+
+            self::assertSame('Whity', (new BrandingService($this->settings))->productName());
+            $this->settings->setGlobal(SettingsRegistry::SITE_NAME, 'Example Academy');
+            self::assertSame('Example Academy', (new BrandingService($this->settings))->productName());
+            self::assertSame('Example Academy', $this->siteName());
+            self::assertSame('', file_get_contents($log), 'nothing is logged');
+        } finally {
+            ini_set('error_log', $before);
+            unlink($log);
+        }
     }
 
     public function testABrokenOrMissingFileLeavesWhitysDefaults(): void
