@@ -135,12 +135,12 @@ final class ChannelRepository
     {
         $sql = "SELECT h.conversation_id, c.subject, h.topic, h.visibility, h.is_general, h.is_default, h.archived_at,
                        (SELECT COUNT(*) FROM chat_members n WHERE n.tenant_id = h.tenant_id AND n.conversation_id = h.conversation_id
-                           AND n.removed_at IS NULL AND n.profile_id IS NOT NULL) AS people,
+                           AND n.removed_at IS NULL AND n.profile_id IS NOT NULL" . ChatAudience::memberStays('n') . ") AS people,
                        CASE WHEN me.id IS NULL THEN 0 ELSE 1 END AS joined
                   FROM chats h
                   JOIN conversations c ON c.id = h.conversation_id AND c.tenant_id = h.tenant_id
                   LEFT JOIN chat_members me ON me.tenant_id = h.tenant_id AND me.conversation_id = h.conversation_id
-                       AND me.profile_id = :pid AND me.removed_at IS NULL
+                       AND me.profile_id = :pid AND me.removed_at IS NULL" . ChatAudience::memberStays('me') . "
                  WHERE h.tenant_id = :tid AND h.type = 'channel' AND h.archived_at IS " . ($archived ? 'NOT NULL' : 'NULL') . "
                    AND (h.visibility = 'public' OR me.id IS NOT NULL)";
         $params = [];
@@ -197,7 +197,7 @@ final class ChannelRepository
              SELECT DISTINCT h.tenant_id, h.conversation_id, ms.profile_id, 'all',
                     (SELECT COALESCE(MAX(x.id), 0) FROM messages x WHERE x.tenant_id = h.tenant_id AND x.conversation_id = h.conversation_id), NOW()
                FROM chats h
-               JOIN memberships ms ON ms.tenant_id = h.tenant_id AND ms.kind = 'member' AND ms.status = 'active'
+               JOIN memberships ms ON ms.tenant_id = h.tenant_id AND ms.kind = 'member' AND ms.status = 'active' AND " . ChatAudience::allows('ms.profile_id', 'ms.tenant_id') . "
               WHERE h.tenant_id = :tid AND h.type = 'channel' AND h.archived_at IS NULL AND (h.is_general = TRUE OR h.is_default = TRUE)
                 AND NOT EXISTS (SELECT 1 FROM chat_members m
                                  WHERE m.tenant_id = h.tenant_id AND m.conversation_id = h.conversation_id AND m.profile_id = ms.profile_id
@@ -206,7 +206,7 @@ final class ChannelRepository
         )->execute([':tid' => $tenantId]);
     }
 
-    /** People who no longer work here leave every channel. Nobody took them out, so coming back brings them back. */
+    /** People who no longer work here, or became private people ({@see ChatAudience}), leave every channel. Nobody took them out, so coming back brings them back. */
     public function dropFormerStaff(int $tenantId): void
     {
         $this->db->prepare(
@@ -214,7 +214,7 @@ final class ChannelRepository
               WHERE tenant_id = :tid AND removed_at IS NULL AND profile_id IS NOT NULL
                 AND conversation_id IN (SELECT h.conversation_id FROM chats h WHERE h.tenant_id = :tid2 AND h.type = 'channel')
                 AND NOT EXISTS (SELECT 1 FROM memberships ms WHERE ms.tenant_id = chat_members.tenant_id
-                                   AND ms.profile_id = chat_members.profile_id AND ms.kind = 'member' AND ms.status = 'active')"
+                                   AND ms.profile_id = chat_members.profile_id AND ms.kind = 'member' AND ms.status = 'active'" . ChatAudience::memberStays('chat_members') . ')'
         )->execute([':tid' => $tenantId, ':tid2' => $tenantId]);
     }
 
