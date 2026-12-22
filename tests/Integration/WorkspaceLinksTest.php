@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Tenant\CoreTables;
@@ -29,7 +30,8 @@ final class WorkspaceLinksTest extends TestCase
 
     public function testEveryKeyThatCouldReachAnotherWorkspaceIsListed(): void
     {
-        $tables = new PurgeTables(SchemaFromMigrations::make());
+        $db = SchemaFromMigrations::make();
+        $tables = new PurgeTables($db);
         $real = [];
         foreach ($tables->linksBetweenWorkspaces() as $key => $link) {
             // SQLite keeps two tables that migration 165 drops on PostgreSQL.
@@ -37,10 +39,17 @@ final class WorkspaceLinksTest extends TestCase
                 $real[] = "{$key} -> {$link['parent']} {$link['rule']}";
             }
         }
-        $listed = array_values(array_filter(explode("\n", str_replace("\r", '', (string) file_get_contents(self::LIST))), static fn (string $l): bool => $l !== '' && $l[0] !== '#'));
+        $isPostgres = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        $listed = [];
+        foreach (explode("\n", str_replace("\r", '', (string) file_get_contents(self::LIST))) as $line) {
+            $key = str_replace(' (PostgreSQL)', '', $line);
+            if ($line !== '' && $line[0] !== '#' && ($isPostgres || $key === $line)) {
+                $listed[] = $key;
+            }
+        }
 
-        self::assertSame([], array_values(array_diff($real, $listed)), 'New: can a row of one workspace point at another\'s by these? See the top of this test.');
-        self::assertSame([], array_values(array_diff($listed, $real)), 'These are gone; take them off the list.');
+        // New: can a row of one workspace point at another's by these? See the top of this test. Gone: take them off the list.
+        self::assertSame(['new' => [], 'gone' => []], ['new' => array_values(array_diff($real, $listed)), 'gone' => array_values(array_diff($listed, $real))]);
         self::assertSame([], array_diff_key(WorkspacePurge::linksFromOthers(), $tables->linksBetweenWorkspaces()));
     }
 

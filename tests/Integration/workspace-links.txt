@@ -13,7 +13,7 @@ remote_pairings.session_id -> sessions CASCADE
 # Both rows are meant to be of one workspace. A guest's rows in a chat carry the
 # workspace of the chat, and a role that all workspaces share has none. Nobody
 # has proved that no such row exists, so a deletion asks the database first and
-# waits when there is one.
+# waits when there is one. Migrations add those marked (PostgreSQL) only there.
 acc_accounts.ou_id -> organizational_units SET NULL
 acc_accounts.parent_id -> acc_accounts SET NULL
 acc_balances.account_id -> acc_accounts CASCADE
@@ -115,6 +115,7 @@ conversation_contacts.conversation_id -> conversations CASCADE
 crm_activities.booking_id -> calendar_bookings SET NULL
 crm_activities.contact_id -> contacts CASCADE
 crm_activities.deal_id -> crm_deals CASCADE
+crm_activities.lead_id -> crm_leads CASCADE (PostgreSQL)
 crm_deal_contacts.contact_id -> contacts CASCADE
 crm_deal_contacts.deal_id -> crm_deals CASCADE
 crm_deal_moves.deal_id -> crm_deals CASCADE
@@ -123,6 +124,7 @@ crm_deal_moves.from_stage_id -> crm_stages SET NULL
 crm_deal_moves.lost_reason_id -> crm_lost_reasons SET NULL
 crm_deal_moves.to_pipeline_id -> crm_pipelines SET NULL
 crm_deal_moves.to_stage_id -> crm_stages SET NULL
+crm_deals.lead_id -> crm_leads SET NULL (PostgreSQL)
 crm_deals.lost_reason_id -> crm_lost_reasons SET NULL
 crm_leads.contact_id -> contacts SET NULL
 crm_leads.deal_id -> crm_deals SET NULL
@@ -258,16 +260,17 @@ pay_events.intent_id -> pay_intents CASCADE
 pay_intents.contact_id -> contacts SET NULL
 pay_refunds.intent_id -> pay_intents CASCADE
 payment_transactions.payment_method_id -> payment_methods SET NULL
+permission_delegations.ou_id -> organizational_units CASCADE (PostgreSQL)
 platform_applications.platform_vendor_id -> platform_vendors CASCADE
 plugin_actors.role_id -> roles CASCADE
 plugin_automation_runs.root_run_id -> plugin_automation_runs CASCADE
 plugin_core_grants.role_id -> roles CASCADE
 plugin_document_links.document_id -> documents CASCADE
-promo_redemptions.contact_id -> contacts SET NULL
-promo_redemptions.rule_id -> promo_rules CASCADE
 private_chat_people.conversation_id -> conversations CASCADE
 private_chats.chat_list_id -> chat_lists CASCADE
 private_chats.conversation_id -> conversations CASCADE
+promo_redemptions.contact_id -> contacts SET NULL
+promo_redemptions.rule_id -> promo_rules CASCADE
 prop_credit_uses.item_id -> prop_proposal_items CASCADE
 prop_groups.catalog_id -> prop_catalogs CASCADE
 prop_hour_suggestions.from_version_id -> prop_option_versions CASCADE
@@ -277,6 +280,7 @@ prop_option_links.option_id -> prop_options CASCADE
 prop_option_links.version_id -> prop_option_versions CASCADE
 prop_option_versions.option_id -> prop_options CASCADE
 prop_options.catalog_id -> prop_catalogs CASCADE
+prop_options.current_version_id -> prop_option_versions SET NULL (PostgreSQL)
 prop_phase_quotes.annex_document_id -> documents SET NULL
 prop_phase_quotes.group_id -> prop_groups SET NULL
 prop_phase_quotes.paper_file_id -> stored_files SET NULL
@@ -348,6 +352,7 @@ saved_block_versions.saved_block_id -> saved_blocks CASCADE
 tags.group_id -> tag_groups CASCADE
 tenant_email_domains.default_role_id -> roles CASCADE
 time_codes.contact_id -> contacts SET NULL
+time_codes.proposal_item_id -> prop_proposal_items SET NULL (PostgreSQL)
 time_window_state_events.cascaded_from_window_id -> time_windows SET NULL
 time_window_state_events.time_window_id -> time_windows CASCADE
 time_window_types.parent_type_id -> time_window_types SET NULL
