@@ -42,7 +42,7 @@ export default function StopRemindersPage({
     <PublicShell brand={null}>
       {state === 'ask' ? (
         <Outcome
-          icon="bell"
+          icon="notification"
           tone="muted"
           title={t('reminders.ask.title', 'Stop reminders about this form?')}
           body={t('reminders.ask.body', 'Your answers stay saved either way.')}
