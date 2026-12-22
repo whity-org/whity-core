@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { CliError } from './errors.js';
 import { m } from './messages.js';
 
-const REPO = 'https://github.com/whity-org/whity-core';
+export const REPO = 'https://github.com/whity-org/whity-core';
 const TIMEOUT_MS = 30_000;
 
 export const IMAGES = [

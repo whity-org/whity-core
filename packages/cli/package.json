@@ -1,7 +1,7 @@
 {
   "name": "@whity/cli",
   "version": "0.2.0",
-  "description": "The whity command: install and update a self-hosted Whity on Docker.",
+  "description": "The whity command: install and update a self-hosted Whity on Docker, and build a product on it.",
   "license": "MIT",
   "repository": {
     "type": "git",
