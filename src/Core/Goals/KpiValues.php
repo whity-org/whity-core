@@ -90,13 +90,13 @@ final class KpiValues
             return [];
         }
         $out = [];
-        foreach ($this->db->all(
+        foreach (\Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $this->db->all(
             'SELECT v.*, p.display_name AS author_name FROM kpi_values v LEFT JOIN profiles p ON p.id = v.author_profile_id
               WHERE v.tenant_id = :tenant_id AND v.replaced_at IS NULL AND v.period_from >= :since
                 AND v.kpi_id IN (' . implode(', ', array_map('intval', $kpiIds)) . ')
               ORDER BY v.period_from DESC',
             [':tenant_id' => $tenantId, ':since' => $since]
-        ) as $row) {
+        ), $tenantId, ['author_name' => 'author_profile_id']) as $row) {
             $out[(int) $row['kpi_id']][] = $row;
         }
 
@@ -106,12 +106,12 @@ final class KpiValues
     /** @return list<array<string, mixed>> every value ever kept, replaced ones included, newest first */
     public function history(int $tenantId, int $kpiId, int $limit = 200): array
     {
-        return $this->db->all(
+        return \Whity\Core\Privacy\PrivatePeople::onRecords($this->db->pdo, $this->db->all(
             'SELECT v.*, p.display_name AS author_name FROM kpi_values v LEFT JOIN profiles p ON p.id = v.author_profile_id
               WHERE v.tenant_id = :tenant_id AND v.kpi_id = :kpi_id
               ORDER BY v.period_from DESC, v.id DESC LIMIT ' . max(1, min(500, $limit)),
             [':tenant_id' => $tenantId, ':kpi_id' => $kpiId]
-        );
+        ), $tenantId, ['author_name' => 'author_profile_id']);
     }
 
     /** @return array<string, mixed>|null */

@@ -258,6 +258,7 @@ final class AuditLogApiHandler
             $facets = $this->presenter->facets(
                 array_map('intval', $actorIds),
                 array_map('strval', $principalIds),
+                $tenantId,
             );
 
             $areas = [];
@@ -494,7 +495,7 @@ final class AuditLogApiHandler
             $stmt->execute();
 
             /** @var list<array<string, mixed>> $rows */
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $this->presenter->shown(array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
             $presented = $this->presenter->present($rows);
             $workspaces = $isSystem ? $this->workspaceNames($rows) : [];
 
@@ -818,6 +819,7 @@ final class AuditLogApiHandler
      */
     private function toPublicEntries(array $rows): array
     {
+        $rows = $this->presenter->shown($rows);
         $presented = $this->presenter->present($rows);
 
         return array_map(

@@ -595,6 +595,14 @@ final class RouteRecipientRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+        $rows = \Whity\Core\Privacy\PrivatePeople::onRecords(
+            $this->db,
+            $rows,
+            $tenantId,
+            ['sender_display_name' => 'sender_profile_id'],
+            ['sender_email' => 'sender_profile_id'],
+        );
+
         return array_map(self::normalizeInboxRow(...), $rows);
     }
 
@@ -740,7 +748,7 @@ final class RouteRecipientRepository
         $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
         $name = $stmt->fetchColumn();
 
-        return is_string($name) ? $name : '';
+        return is_string($name) ? \Whity\Core\Privacy\PrivatePeople::names($this->db, [$profileId => $name], $tenantId)[$profileId] : '';
     }
 
     /**
