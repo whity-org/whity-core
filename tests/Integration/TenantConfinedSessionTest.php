@@ -147,6 +147,10 @@ final class TenantConfinedSessionTest extends TestCase
             ['POST', '/api/v1/me/emails'],
             ['GET', '/api/v1/me/identities'],
             ['POST', '/api/v1/me/ownership-offers/4/accept'],
+            // WHIT-1365: My workspaces reaches every workspace of the person.
+            ['GET', '/api/v1/me/workspaces'],
+            ['PATCH', '/api/v1/me/workspaces/2'],
+            ['POST', '/api/v1/me/workspaces/invitations/4/accept'],
             ['GET', '/api/v1/me/sessions'],
             ['POST', '/api/v1/devices'],
             ['POST', '/api/v1/mcp/tokens'],

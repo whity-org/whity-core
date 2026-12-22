@@ -31,14 +31,15 @@ import { TenantSwitcher as WorkspaceSwitcher } from '@whity/ui/tenant-switcher';
 import { AppSidebar, useForcedRail } from '@whity/ui/app-sidebar';
 import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
 import { useCurrentLanguage, useLanguageCode, useI18nEnabled, useTranslation } from '@whity/features/i18n';
-import { roleLabel } from '@whity/features/roles/role-label';
 import { RoleSummary } from '@whity/ui/role-summary';
-import { roleLabels } from '@/lib/workspace-memberships';
+import { useMembershipRoles, useRoleWords } from '@/hooks/useRoleWords';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
+import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { NOTIFICATIONS_HREF } from '@/lib/pwa/push';
 import {
   IconArrowLeft,
+  IconBuildingCommunity,
   IconLogout,
   IconUserCog,
   IconBell,
@@ -72,20 +73,18 @@ interface TenantSwitcherProps {
   collapsed: boolean;
 }
 
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 export function TenantSwitcher({ memberships, activeTenantId, collapsed }: TenantSwitcherProps) {
   const { switchTenant } = useAuth();
   const router = useRouter();
   const canCreate = useCanOfferWorkspaceCreate();
+  const canManage = useCanManageWorkspaces();
   const { refresh: refreshNav } = useNavigation();
   const { addToast } = useToast();
   const t = useTranslation('common');
   const refusalMessage = useSwitchRefusalMessage();
   const currentLanguage = useLanguageCode();
   const [isSwitching, setIsSwitching] = useState(false);
+  const membershipRoles = useMembershipRoles();
   const roleSummaryLabels = useRoleSummaryLabels();
 
   const workspaces = useMemo(
@@ -97,9 +96,9 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
         // "Owner" first when they own it (WHIT-1169), then the first role and
         // "+N more" on one line (WHIT-1175).
         roleBefore: m.is_owner ? t('sidebar.tenantSwitcher.owner', 'Owner') : undefined,
-        roles: roleLabels(m).map(capitalise),
+        roles: membershipRoles(m),
       })),
-    [memberships, currentLanguage, t],
+    [memberships, currentLanguage, t, membershipRoles],
   );
 
   const handleSwitch = useCallback(
@@ -139,8 +138,10 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
       collapsed={collapsed}
       disabled={isSwitching}
       onCreate={canCreate ? () => router.push('/workspaces/new') : undefined}
+      onManage={canManage ? () => router.push(MY_WORKSPACES_HREF) : undefined}
       labels={{
         create: t('sidebar.tenantSwitcher.create', 'Create workspace'),
+        manage: t('sidebar.tenantSwitcher.manage', 'Manage workspaces'),
         trigger: t('sidebar.tenantSwitcher.trigger', 'Switch workspace, current: {name}'),
         find: t('sidebar.tenantSwitcher.find', 'Find a workspace'),
         noResults: t('sidebar.tenantSwitcher.noResults', 'No workspace matches'),
@@ -173,6 +174,10 @@ export function AccountMenu({
   // #2386: links the operator hid leave the account menu too.
   const { isHidden = NEVER_HIDDEN } = useNavigation();
   const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
+  const canManageWorkspaces = useCanManageWorkspaces();
+  const roleWords = useRoleWords();
+  const membershipRoles = useMembershipRoles();
+
   const handleLogout = () => {
     logout();
     router.push('/login');
@@ -187,8 +192,8 @@ export function AccountMenu({
   const activeMembership = memberships.find((membership) => membership.tenant_id === user?.tenant_id);
   // Every role held here, in words; the row shows the first and "+N more"
   // (WHIT-1175) and the menu it opens lists them all.
-  const activeRoles = activeMembership ? roleLabels(activeMembership) : [];
-  if (activeRoles.length === 0 && user?.role) activeRoles.push(roleLabel(user.role));
+  const activeRoles = activeMembership ? membershipRoles(activeMembership) : [];
+  if (activeRoles.length === 0 && user?.role) activeRoles.push(roleWords(user.role));
   const roleSummaryLabels = useRoleSummaryLabels();
   return (
     <DropdownMenu>
@@ -243,6 +248,15 @@ export function AccountMenu({
             <Link href="/settings" onClick={() => onNavigate?.()}>
               <IconUserCog />
               {t('sidebar.accountSettings', 'My settings')}
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {/* WHIT-1365: about the person, so it's here as well as in the switcher. */}
+        {canManageWorkspaces && (
+          <DropdownMenuItem asChild>
+            <Link href={MY_WORKSPACES_HREF} onClick={() => onNavigate?.()} data-testid="account-menu-workspaces">
+              <IconBuildingCommunity />
+              {t('myWorkspaces.title', 'My workspaces')}
             </Link>
           </DropdownMenuItem>
         )}

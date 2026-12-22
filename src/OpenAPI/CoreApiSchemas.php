@@ -6059,6 +6059,7 @@ final class CoreApiSchemas
                 'id' => self::int(),
                 'tenant_id' => self::int(),
                 'workspace_name' => self::str(),
+                'workspace_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'In My workspaces: the name in the other languages it has.'],
                 'kind' => ['type' => 'string', 'enum' => ['transfer', 'co_owner']],
                 'from' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
                 'to' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
@@ -6069,6 +6070,71 @@ final class CoreApiSchemas
             ], ['id', 'tenant_id', 'workspace_name', 'kind', 'from', 'to', 'leave_after', 'status', 'expires_at', 'created_at']),
             'OwnershipOfferResponse' => self::dataEnvelope(SchemaBuilder::ref('OwnershipOffer')),
             'OwnershipOfferListResponse' => self::listEnvelope('OwnershipOffer'),
+            // My workspaces (WHIT-1365).
+            'MyWorkspace' => self::object([
+                'id' => self::int(),
+                'name' => self::str() + ['description' => 'The original name.'],
+                'name_language' => self::str(),
+                'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name in every language it has.'],
+                'handle' => self::str(true),
+                'handle_generated' => self::bool() + ['description' => 'Whity made the handle (`ws-…`); nobody has chosen one yet.'],
+                'logo_url' => self::str(true),
+                'logo_dark_url' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
+                'role' => self::str(),
+                'roles' => ['type' => 'array', 'items' => self::str()],
+                'is_owner' => self::bool(),
+                'owners' => ['type' => 'array', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name'])],
+                'plan' => ['type' => 'object', 'nullable' => true, 'description' => 'Null when nothing is billed here, and for a customer or a private person.', 'properties' => [
+                    'name' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'read_only']],
+                    'trial_ends_at' => self::str(true),
+                ], 'required' => ['name', 'state', 'trial_ends_at']],
+                'staff_count' => self::int(true) + ['description' => 'Null for a customer or a private person.'],
+                'can_invite' => self::bool(),
+                'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
+                'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
+            ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite']),
+            'MyWorkspaceResponse' => self::dataEnvelope(SchemaBuilder::ref('MyWorkspace')),
+            'WaitingInvitation' => self::object([
+                'id' => self::int(),
+                'tenant_id' => self::int(),
+                'workspace_name' => self::str(),
+                'workspace_names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'In My workspaces: the name in the other languages it has.'],
+                'email' => self::str() + ['description' => 'The confirmed address of yours it was sent to.'],
+                'role_name' => self::str(true),
+                'inviter_name' => self::str(true),
+                'kind' => ['type' => 'string', 'enum' => ['member', 'customer']],
+                'expires_at' => self::str(),
+                'created_at' => self::str(),
+            ], ['id', 'tenant_id', 'workspace_name', 'email', 'role_name', 'inviter_name', 'kind', 'expires_at', 'created_at']),
+            'MyWorkspacesResponse' => self::dataEnvelope(self::object([
+                'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('MyWorkspace')],
+                'offers' => ['type' => 'array', 'items' => SchemaBuilder::ref('OwnershipOffer')],
+                'invitations' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingInvitation')],
+            ], ['workspaces', 'offers', 'invitations'])),
+            'MyWorkspaceUpdateRequest' => self::object([
+                'name' => self::str(),
+                'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Every language at once; replaces them all.'],
+                'nameLanguage' => self::str() + ['description' => 'The language of the original name.'],
+                'handle' => self::str(),
+            ], []),
+            // Leaving a workspace (WHIT-1366).
+            'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
+                'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
+                'blocked' => ['type' => 'string', 'nullable' => true, 'enum' => ['last_owner', 'last_admin', null], 'description' => 'Why you may not leave; null when you may.'],
+                'conversations' => self::int() + ['description' => 'Open conversations assigned to you. They become unassigned.'],
+                'bookings' => self::int() + ['description' => 'Your bookings still to come. They stay under your name until an admin gives them to someone else.'],
+                'agents' => self::int() + ['description' => 'Agents working for you there. They are switched off for you.'],
+            ], ['is_owner', 'blocked', 'conversations', 'bookings', 'agents'])),
+            'WorkspaceLeaveRequest' => self::object([
+                'code' => self::str() + ['description' => 'For an owner: the code from their authenticator, or the one emailed by the identity check.'],
+            ], []),
+            'WorkspaceLeaveResponse' => self::dataEnvelope(self::object([
+                'moved_to' => self::int(true) + ['description' => 'The workspace your session is in now, when it was in the one you left.'],
+                'signed_out' => self::bool() + ['description' => 'Your session ended: it was in the workspace you left, and there is no other to go to.'],
+                'welcome' => self::bool() + ['description' => 'The "no workspace yet" page is open to you without signing in again.'],
+            ], ['moved_to', 'signed_out', 'welcome'])),
             'WorkspaceOwnersResponse' => self::dataEnvelope(self::object([
                 'owners' => ['type' => 'array', 'items' => self::object([
                     'profile_id' => self::int(),
@@ -14735,7 +14801,7 @@ final class CoreApiSchemas
                 'ou_id' => self::int(true),
                 'status' => [
                     'type' => 'string',
-                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'expired'],
+                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'declined', 'expired'],
                 ],
                 'expires_at' => self::str(),
                 'created_at' => self::str(),
@@ -14752,7 +14818,7 @@ final class CoreApiSchemas
                 'ou_id' => self::int(true),
                 'status' => [
                     'type' => 'string',
-                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'expired'],
+                    'enum' => ['pending', 'accepted', 'revoked', 'superseded', 'declined', 'expired'],
                 ],
                 'expires_at' => self::str(),
                 'created_at' => self::str(),
@@ -15786,6 +15852,104 @@ final class CoreApiSchemas
             ]),
         ];
 
+        // WHIT-1365: My workspaces. The owner routes are the ones above in the
+        // workspace the path names, so they are declared from them: the same
+        // body and answers, plus 404 for a workspace the caller is not in.
+        $workspaceId = ['name' => 'workspaceId', 'in' => 'path', 'required' => true, 'description' => 'One of your workspaces.', 'schema' => ['type' => 'integer']];
+        $notYours = [404 => self::errorResponse('No such workspace of yours')];
+        $paused = [402 => self::errorResponse('That workspace is paused until it is paid')];
+        $myWorkspaceRoutes = [
+            $ownerRoute('GET', '/api/me/workspaces', [
+                'summary' => 'My workspaces, and the ownership offers and invitations waiting for me',
+                'responses' => [200 => self::jsonResponse('My workspaces', 'MyWorkspacesResponse')] + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/invitations/{id:\d+}/accept', [
+                'summary' => 'Accept an invitation sent to an address my account has confirmed',
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the invitation.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    200 => self::jsonResponse('Joined', 'InvitationAcceptResponse'),
+                    404 => self::errorResponse('No such invitation waiting for you'),
+                    409 => self::errorResponse('Suspended there, or the workspace has no staff place left'),
+                    429 => self::errorResponse('Too many tries'),
+                ] + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/invitations/{id:\d+}/decline', [
+                'summary' => 'Decline an invitation sent to an address my account has confirmed',
+                'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the invitation.', 'schema' => ['type' => 'integer']]],
+                'responses' => [
+                    204 => ['description' => 'Declined'],
+                    404 => self::errorResponse('No such invitation waiting for you'),
+                    429 => self::errorResponse('Too many tries'),
+                ] + self::authErrors(),
+            ]),
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}', [
+                'summary' => 'One of my workspaces',
+                'parameters' => [$workspaceId],
+                'responses' => [200 => self::jsonResponse('The workspace', 'MyWorkspaceResponse')] + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('PATCH', '/api/me/workspaces/{workspaceId:\d+}', [
+                'summary' => 'Rename a workspace I own, or change its handle',
+                'parameters' => [$workspaceId],
+                'request' => 'MyWorkspaceUpdateRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The workspace as it is now', 'MyWorkspaceResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    409 => self::errorResponse('The name or the handle is taken, or the handle changed less than 30 days ago'),
+                    422 => self::errorResponse('A name or a handle that cannot be used'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/invitations', [
+                'summary' => 'Invite somebody into one of my workspaces, as POST /api/invitations does in the current one',
+                'parameters' => [$workspaceId],
+                'request' => 'InvitationCreateRequest',
+                'responses' => [
+                    201 => self::jsonResponse('The invitation, identical whether or not the address has an account', 'InvitationItemResponse'),
+                    409 => self::errorResponse('Already an active member there, or no staff place left'),
+                    422 => self::errorResponse('Invalid email address, role, or organizational unit'),
+                    429 => self::errorResponse('Too many invitations sent'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+        ];
+        // WHIT-1366: leaving, from inside or outside. No payment wall and no
+        // two-step rule: neither can hold a person in a workspace.
+        $mayNotLeave = [409 => self::errorResponse('The last owner, or the only admin where nobody owns it, cannot leave (`last_owner`, `last_admin`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/leave', [
+                'summary' => 'What I still hold in a workspace, and whether I may leave it',
+                'parameters' => [$workspaceId],
+                'responses' => [200 => self::jsonResponse('What leaving would let go of', 'WorkspaceLeavePreviewResponse')] + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/leave/identity-check', [
+                'summary' => 'Start "confirm it is you" before an owner leaves',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner needs it'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotLeave + $notYours + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/leave', [
+                'summary' => 'Leave a workspace; an owner steps down first and sends the code',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceLeaveRequest',
+                'responses' => [
+                    200 => self::jsonResponse('Left', 'WorkspaceLeaveResponse'),
+                    403 => self::errorResponse('An owner, and the identity check failed'),
+                    409 => self::errorResponse('The last owner or only admin cannot leave, or an app that holds its own tokens must switch to another workspace first (`switch_first`)'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $notYours + self::authErrors(),
+            ]),
+        );
+        foreach (array_slice($ownershipRoutes, 0, 6) as $route) {
+            $route['path'] = str_replace('/api/workspace/owners', '/api/me/workspaces/{workspaceId:\d+}/owners', $route['path']);
+            $route['schema']['parameters'] = [$workspaceId, ...($route['schema']['parameters'] ?? [])];
+            $route['schema']['responses'] += $notYours + $paused;
+            $myWorkspaceRoutes[] = $route;
+        }
+
         // WHIT-1406: Whity Desktop's sign-in return. The browser signed the
         // person in through `/start?mode=native`; core sent a one-time code to
         // the app's loopback listener; the app exchanges it here, token mode
@@ -15816,6 +15980,7 @@ final class CoreApiSchemas
             $workspaceCreateState,
             $workspaceCreate,
             ...$ownershipRoutes,
+            ...$myWorkspaceRoutes,
             self::permissionRoute('GET', '/api/identity-providers', 'auth_providers:manage', [
                 'summary' => 'List the tenant\'s configured identity providers',
                 'tags' => ['sso'],
