@@ -132,7 +132,7 @@ final class PluginManifest
      * The {@see \Whity\Sdk\PluginRolesInterface::getRoles()} shape. The role's
      * English label is its description, as an operator reads it.
      *
-     * @return array<string, array{description?: string, parent?: string}>
+     * @return array<string, array{description?: string, parent?: string, private?: bool}>
      */
     public function roles(): array
     {

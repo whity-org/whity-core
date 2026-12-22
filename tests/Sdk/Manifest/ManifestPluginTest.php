@@ -107,7 +107,7 @@ final class ManifestPluginTest extends TestCase
 
         $roles = PluginManifest::fromArray($manifest)->roles();
 
-        self::assertTrue($roles['baker']['private']);
+        self::assertTrue($roles['baker']['private'] ?? null);
         self::assertArrayNotHasKey('private', $roles['shop_manager']);
 
         $manifest['roles']['baker']['private'] = 'yes';

@@ -315,7 +315,7 @@ final class PrivatePeopleRealEngineTest extends TestCase
     {
         $seeder = new PluginRoleSeeder($this->pdo);
         $seeder->seed($this->plugin(['student' => []]), self::SCHOOL);
-        $id = (string) $this->pdo->query("SELECT id FROM roles WHERE name = 'student'")->fetchColumn();
+        $id = (string) $this->value("SELECT id FROM roles WHERE name = 'student'");
         self::assertFalse($this->role($id)['private']);
 
         $seeder->seed($this->plugin(['student' => ['private' => true]]), self::SCHOOL);
@@ -339,7 +339,7 @@ final class PrivatePeopleRealEngineTest extends TestCase
     {
         $seeder = new PluginRoleSeeder($this->pdo);
         $seeder->seed($this->plugin(['student' => []]), self::SCHOOL);
-        $id = (string) $this->pdo->query("SELECT id FROM roles WHERE name = 'student'")->fetchColumn();
+        $id = (string) $this->value("SELECT id FROM roles WHERE name = 'student'");
         self::assertSame(200, $this->patch($id, ['private' => true]));
 
         $seeder->seed($this->plugin(['student' => []]), self::SCHOOL);
@@ -355,9 +355,17 @@ final class PrivatePeopleRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, ou_id, status, is_primary) VALUES ({$profile}, 1, {$role}, " . self::UNIT . ", 'active', " . ($primary ? 'TRUE' : 'FALSE') . ')');
     }
 
+    private function value(string $sql): int
+    {
+        $found = $this->pdo->query($sql);
+        self::assertNotFalse($found);
+
+        return (int) $found->fetchColumn();
+    }
+
     private function relate(): void
     {
-        $type = (int) $this->pdo->query('SELECT MIN(id) FROM relationship_types')->fetchColumn();
+        $type = $this->value('SELECT MIN(id) FROM relationship_types');
         $this->pdo->exec("INSERT INTO relations (tenant_id, from_person_id, to_person_id, relationship_type_id) VALUES (1, 10, 11, {$type})");
     }
 
@@ -443,6 +451,7 @@ final class PrivatePeopleRealEngineTest extends TestCase
         $plugin->method('getPermissions')->willReturn([]);
         $plugin->method('getRoles')->willReturn($roles);
         $plugin->method('getRolePermissions')->willReturn([]);
+        self::assertInstanceOf(PluginInterface::class, $plugin);
 
         return $plugin;
     }
