@@ -137,7 +137,10 @@ final class FormSubmissionFieldProvider implements DocumentFieldProvider
         $values[self::VERSION] = null;
         $values[self::CONTENT_HASH] = null;
 
-        return ['label' => $this->name($submission), 'values' => $values];
+        $shown = \Whity\Core\Privacy\PrivatePeople::onRecords($this->db, [$submission], $tenantId, ['submitted_by_name' => 'submitted_by_profile_id'])[0];
+        $values[self::SENT_BY] = $shown['submitted_by_name'] ?? null;
+
+        return ['label' => $this->name($shown), 'values' => $values];
     }
 
     public function records(int $tenantId, int $callerId, callable $hasPermission, string $query, int $limit): array
@@ -145,7 +148,8 @@ final class FormSubmissionFieldProvider implements DocumentFieldProvider
         if (!$hasPermission(CorePermissions::FORMS_READ)) {
             return [];
         }
-        $rows = (new FormSubmissionRepository($this->db))->listForTenant($tenantId, (int) $this->form['id'], null, self::SEARCH_WINDOW, 0);
+        $submissions = new FormSubmissionRepository($this->db);
+        $rows = $submissions->shown($tenantId, $submissions->listForTenant($tenantId, (int) $this->form['id'], null, self::SEARCH_WINDOW, 0));
         $q = mb_strtolower(trim($query));
         $out = [];
         foreach ($rows as $row) {

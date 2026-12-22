@@ -25,12 +25,19 @@ use Whity\Mcp\Auth\McpCallerScope;
  * administrator creates them on purpose. A list that must leave private people
  * out for everybody uses {@see self::condition()} directly.
  *
+ * NAMES ON A RECORD. A document's route, a form's answers or the audit log can
+ * name a private person. The record stays, and the name reads as {@see self::NAME}:
+ * {@see self::names()} and {@see self::onRecords()}.
+ *
  * NUMBERS STAY. How many people hold a role or work in a unit is not about one
  * person, so those counts still include them. A list's own total counts what
  * the list shows.
  */
 final class PrivatePeople
 {
+    /** What a private person is called on a record the caller can open. */
+    public const NAME = 'A private person';
+
     /** Whether the caller of this request gets lists without private people. */
     public static function areLeftOut(): bool
     {
@@ -87,6 +94,67 @@ final class PrivatePeople
     public static function hides(PDO $db, int $profileId, int $tenantId): bool
     {
         return self::hiddenAmong($db, [$profileId], $tenantId) !== [];
+    }
+
+    /**
+     * People's names for the caller, by profile id: a private person reads as
+     * {@see self::NAME}. For what is shown only. A name that is stored, sent to
+     * somebody or printed on a document stays the person's own.
+     *
+     * @template TKey of int|string
+     * @param array<TKey, string> $names
+     * @param int $tenantId 0, the system workspace, asks about any workspace
+     * @return array<TKey, string>
+     */
+    public static function names(PDO $db, array $names, int $tenantId): array
+    {
+        $hidden = self::hiddenAmong($db, array_map(intval(...), array_keys($names)), $tenantId);
+        foreach ($names as $id => $name) {
+            $names[$id] = in_array((int) $id, $hidden, true) ? self::NAME : $name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * The same for rows that carry a name next to the person's id.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param array<string, string>      $names   name column => profile id column
+     * @param array<string, string>      $details column emptied for a private person, such as an address => profile id column
+     * @return list<array<string, mixed>>
+     */
+    public static function onRecords(PDO $db, array $rows, int $tenantId, array $names, array $details = []): array
+    {
+        if ($rows === [] || !self::areLeftOut()) {
+            return $rows;
+        }
+        $ids = [];
+        foreach (array_unique([...array_values($names), ...array_values($details)]) as $column) {
+            foreach ($rows as $row) {
+                if (is_numeric($row[$column] ?? null)) {
+                    $ids[(int) $row[$column]] = true;
+                }
+            }
+        }
+        $hidden = array_flip(self::hiddenAmong($db, array_keys($ids), $tenantId));
+        if ($hidden === []) {
+            return $rows;
+        }
+        foreach ($rows as $i => $row) {
+            foreach ($names as $name => $id) {
+                if (isset($row[$name], $row[$id]) && isset($hidden[(int) $row[$id]])) {
+                    $rows[$i][$name] = self::NAME;
+                }
+            }
+            foreach ($details as $detail => $id) {
+                if (isset($row[$detail], $row[$id]) && isset($hidden[(int) $row[$id]])) {
+                    $rows[$i][$detail] = null;
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /**

@@ -16,29 +16,21 @@ use PHPUnit\Framework\TestCase;
  */
 final class PrivatePeopleListsTest extends TestCase
 {
-    /** Names one person on a record that is already open: next, "a private person" instead of the name. */
-    private const NAMES_ON_A_RECORD = [
-        'Api/RoutesApiHandler.php',
-        'Core/Accounting/Expenses.php',
-        'Core/Audit/AuditPresenter.php',
+    /** Names the member of staff who did the work or whom it belongs to; the work needs a permission. */
+    private const STAFF_AT_WORK = [
         'Core/Calendar/CalendarRepository.php',
-        'Core/Catalogue/IssuedCoupons.php',
         'Core/Crm/Activities.php',
         'Core/Crm/Leads.php',
         'Core/Crm/PipelineReports.php',
-        'Core/Delegation/AwayService.php',
-        'Core/Delegation/DelegationRepository.php',
-        'Core/Document/DocumentPeople.php',
-        'Core/Document/Routing/DocumentRouter.php',
-        'Core/Document/Routing/RouteRecipientRepository.php',
-        'Core/Document/Signing/CompanyStampRepository.php',
-        'Core/Document/Signing/SigningService.php',
+    ];
+
+    /** The name is stored, printed on a document or sent to another service, where it stays the person's own. */
+    private const KEPT_AS_IT_IS = [
+        'Core/Accounting/Expenses.php',
         'Core/Form/FormSubmissionRouteSubject.php',
-        'Core/Form/SubmissionProgress.php',
         'Core/Messaging/MessagingService.php',
         'Core/Plugin/Tenant/TenantRecordRepository.php',
         'Core/Taskaat/TaskPeople.php',
-        'Core/TimeLog/TimeLog.php',
     ];
 
     /** Reads the caller's own memberships or details, or looks one address up. */
@@ -51,7 +43,6 @@ final class PrivatePeopleListsTest extends TestCase
         'Core/Form/PrefillResolver.php',
         'Core/Identity/OperatorSignIn.php',
         'Core/Loyalty/LoyaltyAccounts.php',
-        'Core/Messaging/ConversationRepository.php',
         'Core/Signup/CustomerSignupService.php',
         'Core/Tenant/FederatedWorkspaceProvisioner.php',
     ];
@@ -88,14 +79,14 @@ final class PrivatePeopleListsTest extends TestCase
             }
         }
         sort($undecided);
-        $decided = [...self::NAMES_ON_A_RECORD, ...self::ABOUT_THE_CALLER, ...self::NEVER_PRIVATE, ...self::NOT_FOR_AI_APPS];
+        $decided = [...self::STAFF_AT_WORK, ...self::KEPT_AS_IT_IS, ...self::ABOUT_THE_CALLER, ...self::NEVER_PRIVATE, ...self::NOT_FOR_AI_APPS];
         sort($decided);
 
         self::assertSame(
             $decided,
             $undecided,
             'A file reads people together with their memberships. If it lists people, add PrivatePeople::leaveOut() and a case to '
-            . 'PrivatePeopleRealEngineTest; if not, write it down here with the reason. A file that is gone, or asks now, leaves the list.'
+            . 'PrivatePeopleRealEngineTest; if it names them on a record, PrivatePeople::names() or onRecords(); if neither, write it down here with the reason. A file that is gone, or asks now, leaves the list.'
         );
     }
 }
