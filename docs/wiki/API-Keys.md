@@ -47,7 +47,7 @@ A `POST` with an `Idempotency-Key` header (1 to 255 letters, digits or symbols, 
 | Answer | Why |
 | --- | --- |
 | `409 idempotency_key_running` | the first call is still running; try again after `Retry-After` |
-| `409 idempotency_answer_not_kept` | it ran, and its answer was over 1 MB |
+| `409 idempotency_answer_not_kept` | it ran, and its answer was over 1 MB or private (`Cache-Control: no-store`), so no copy was kept |
 | `422 idempotency_key_reused` | the header was already used for another address or body |
 
 A call refused with a 4xx, or with 503, frees its header value, so it can be tried again. A 500 does not, because what the call did is not known.
