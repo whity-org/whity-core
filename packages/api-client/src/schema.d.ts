@@ -2782,7 +2782,7 @@ export interface paths {
         };
         /**
          * Whether this workspace is paused because its plan lapsed, and who its owners are
-         * @description For every member: when the subscription of this workspace expired or was canceled and changes are refused, its status, whether reads are refused too, and the names of its owners, so people who cannot pay are told who can. `data` is null when the workspace is not paused. Not behind the payment wall.
+         * @description For every member: when the subscription of this workspace expired or was canceled and changes are refused, its status, whether reads are refused too, and the names of its owners, so people who cannot pay are told who can. `data` is null when the workspace is not paused. `owners` is empty for a private person (one who holds only private roles). Not behind the payment wall.
          */
         get: operations["get_api_v1_billing_pause"];
         put?: never;
@@ -2942,7 +2942,7 @@ export interface paths {
         };
         /**
          * Where this workspace stands with the trial and payment of its plan
-         * @description For every member (WHIT-1207): the plan, when its free trial ends, whether the workspace is read-only because the trial ended unpaid, whether a card is on file, the monthly price, and whether a card can be added now and charged when the trial ends (`card_step`). `data` is null for a workspace with no billed plan. Not behind the payment wall, so a read-only workspace can find out how to pay.
+         * @description For every member (WHIT-1207): the plan, when its free trial ends, whether the workspace is read-only because the trial ended unpaid, whether a card is on file, the monthly price, and whether a card can be added now and charged when the trial ends (`card_step`). `data` is null for a workspace with no billed plan, and for a private person (one who holds only private roles). Not behind the payment wall, so a read-only workspace can find out how to pay.
          */
         get: operations["get_api_v1_billing_trial"];
         put?: never;
@@ -68174,7 +68174,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not staff, extra hours without calendar:write, or another person's calendar without calendar:write and calendar:manage */
+            /** @description Not staff, a private person (one who holds only private roles), extra hours without calendar:write, or another person's calendar without calendar:write and calendar:manage */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -169631,7 +169631,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a staff member of this workspace */
+            /** @description Not a staff member of this workspace, or a private person (one who holds only private roles) */
             403: {
                 headers: {
                     [name: string]: unknown;

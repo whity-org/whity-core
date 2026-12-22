@@ -69,6 +69,17 @@ final class PrivatePeople
     }
 
     /**
+     * Whether this person is private here, whoever asks. For a route every
+     * member may use that is not for private people (WHIT-1751).
+     */
+    public static function includes(PDO $db, int $profileId, int $tenantId): bool
+    {
+        $stmt = $db->query('SELECT CASE WHEN ' . self::condition((string) $profileId, (string) $tenantId) . ' THEN 1 ELSE 0 END');
+
+        return $stmt !== false && (int) $stmt->fetchColumn() === 1;
+    }
+
+    /**
      * Whether this one person must read as absent to the caller.
      *
      * @param int $tenantId 0, the system workspace, asks about any workspace
