@@ -1,6 +1,6 @@
 # Export and deletion: the plan for M3 and M4
 
-**Status: proposed on 22 December 2026, for review. Nothing here is built.** The design is section 36, 4.5 and 4.6 (MW.5, MW.6, "Accept all" on 22 November 2026). This plan says how to build it safely, and where the code has shown that the design needs a change. Tickets: WHIT-1367 (M3) and WHIT-1368 (M4).
+**Status: decided on 22 December 2026 ("Accept all", section 8). Nothing here is built yet.** The design is section 36, 4.5 and 4.6 (MW.5, MW.6, "Accept all" on 22 November 2026). This plan says how to build it safely, and where the code has shown that the design needs a change. Tickets: WHIT-1367 (M3) and WHIT-1368 (M4).
 
 ## 1. In short
 
@@ -225,9 +225,9 @@ A plugin with no export part doesn't stop an export. The README names the plugin
 
 **First changes needed:** Whity Pay declares the two tables above correctly, listens to `tenant.deleted`, and can cancel a subscription.
 
-## 6. Migrations, SDK and pull requests (proposals only)
+## 6. Migrations, SDK and pull requests
 
-Numbers come from the maintainers. 469 and SDK 1.243 are being considered by another design.
+Numbers, from the maintainers: M3 has migration 473 and SDK 1.244; M4 has migration 474 and SDK 1.245.
 
 | | Migration | SDK |
 | --- | --- | --- |
@@ -256,10 +256,12 @@ Numbers come from the maintainers. 469 and SDK 1.243 are being considered by ano
 
 Until then a person who wants out can hand the workspace over and leave, or ask us.
 
-## 8. Questions for the owner
+## 8. Decided by the owner
 
-1. **Direct messages and reviewers' private notes in the export.** *Recommended: left out, with the number given.* An owner can't read them in Whity today, and an export should not become a way to. (Alternative: include them and tell all members beforehand.)
-2. **When customers with bookings are told.** *Recommended: at the end of the 14 days, with bookings inside the 14 days listed for the owner at the start.* (Alternative: at the start, and again if the workspace is kept.)
-3. **The customer's own bucket.** *Recommended: we leave its files there and say so; the bucket is theirs.* (Alternative: a tick to delete them too.)
-4. **Where owners may delete.** *Recommended: on by default only where people can create workspaces.* The design had it on everywhere, which on a single-workspace site would let one person delete the site.
-5. **A deleted workspace's audit log.** It keeps names and addresses of people. *Recommended: keep it, as decided, and set how long under the retention question that is still open (CO-6).*
+All five as recommended ("Accept all", 22 December 2026). In the register as MW.10 to MW.14.
+
+1. **Direct messages and reviewers' private notes in the export.** **Left out, with the number given.** An owner can't read them in Whity today, and an export should not become a way to. (Alternative: include them and tell all members beforehand.)
+2. **When customers with bookings are told.** **At the end of the 14 days, with bookings inside the 14 days listed for the owner at the start.** (Alternative: at the start, and again if the workspace is kept.)
+3. **The customer's own bucket.** **We leave its files there and say so; the bucket is theirs.** (Alternative: a tick to delete them too.)
+4. **Where owners may delete.** **On by default only where people can create workspaces.** The design had it on everywhere, which on a single-workspace site would let one person delete the site.
+5. **A deleted workspace's audit log.** It keeps names and addresses of people. **Kept, as decided; how long is set under the retention question that is still open (CO-6).**
