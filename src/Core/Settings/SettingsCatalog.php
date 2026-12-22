@@ -170,7 +170,7 @@ final class SettingsCatalog implements HostWiredService
     }
 
     /**
-     * The hardcoded fallback default for a known key.
+     * The default for a known key: the product file's, else the declared one.
      *
      * @throws \InvalidArgumentException When the key is unknown to both halves.
      */
@@ -185,7 +185,7 @@ final class SettingsCatalog implements HostWiredService
             throw new \InvalidArgumentException("Unknown setting key: {$key}");
         }
 
-        return $definition->defaultValue();
+        return ProductFile::valid($key, $definition->defaultValue(), $definition->validate(...));
     }
 
     /**
@@ -196,8 +196,8 @@ final class SettingsCatalog implements HostWiredService
     public function defaults(): array
     {
         $defaults = SettingsRegistry::defaults();
-        foreach ($this->plugins?->all() ?? [] as $key => $definition) {
-            $defaults[$key] = $definition->defaultValue();
+        foreach (array_keys($this->plugins?->all() ?? []) as $key) {
+            $defaults[$key] = $this->defaultFor($key);
         }
 
         return $defaults;

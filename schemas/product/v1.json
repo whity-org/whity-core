@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://whity.dev/schema/product/v1.json",
+  "title": "Whity product file",
+  "description": "product.json: what a product built on Whity sets for the installation (docs/wiki/Product-File.md). Every value is a default: a setting an administrator saved and an environment variable both win.",
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "The product's name, instead of Whity, in the menu, page titles, sign-in and emails."
+    },
+    "home": {
+      "type": "string",
+      "pattern": "^/(?![/\\\\])\\S*$",
+      "maxLength": 200,
+      "description": "The page people land on after signing in, such as /admin/x/learnco-courses."
+    },
+    "hide": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string", "pattern": "^(settings\\.)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+      "description": "Menu ids, plugin-<feature id> and settings.<id> to take out of the menus (docs/wiki/Hiding-Pages.md)."
+    },
+    "theme": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*\\.[a-z0-9][a-z0-9-]*$",
+      "description": "The id of the theme the product's plugin ships, such as learnco.brand."
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "integer", "boolean", "array"] },
+      "description": "Any other instance setting, by its key."
+    },
+    "plugin": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9]*$",
+      "description": "The plugin's folder and namespace. Read by the whity command, not by the server."
+    },
+    "whity": {
+      "type": "string",
+      "pattern": "^v\\d+\\.\\d+\\.\\d+$",
+      "description": "The Whity release the product runs on. Read by the whity command, not by the server."
+    }
+  }
+}
