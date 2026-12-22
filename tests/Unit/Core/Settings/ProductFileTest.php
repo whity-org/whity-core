@@ -57,6 +57,12 @@ final class ProductFileTest extends TestCase
         ProductFile::forget();
     }
 
+    /** @phpstan-impure the file changes between calls */
+    private function siteName(): string
+    {
+        return $this->settings->getGlobal()[SettingsRegistry::SITE_NAME];
+    }
+
     public function testItsValuesAreTheInstallationsDefaults(): void
     {
         $this->product([
@@ -121,23 +127,23 @@ final class ProductFileTest extends TestCase
     {
         file_put_contents($this->path, '{ not json');
         ProductFile::forget();
-        self::assertSame('Whity', $this->settings->getGlobal()[SettingsRegistry::SITE_NAME]);
+        self::assertSame('Whity', $this->siteName());
 
         unlink($this->path);
         ProductFile::forget();
-        self::assertSame('Whity', $this->settings->getGlobal()[SettingsRegistry::SITE_NAME]);
+        self::assertSame('Whity', $this->siteName());
     }
 
     public function testARunningAppReadsTheFileAgainOnlyInDevelopment(): void
     {
         $this->product(['name' => 'Learnco']);
-        self::assertSame('Learnco', SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME));
+        self::assertSame('Learnco', $this->siteName());
 
         file_put_contents($this->path, '{"name": "Learnco Two"}');
-        self::assertSame('Learnco', SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME));
+        self::assertSame('Learnco', $this->siteName());
 
         $_ENV['APP_ENV'] = 'development';
         sleep(1);
-        self::assertSame('Learnco Two', SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME));
+        self::assertSame('Learnco Two', $this->siteName());
     }
 }
