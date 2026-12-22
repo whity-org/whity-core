@@ -113,7 +113,7 @@ final class DeletionNotifier
             "SELECT MIN(id) AS id, LOWER(customer_email) AS email, MIN(starts_at) AS starts_at
                FROM calendar_bookings
               WHERE tenant_id = :t AND starts_at > :now AND status IN ({$live}) AND customer_email <> ''
-              GROUP BY LOWER(customer_email) HAVING MIN(id) > :after ORDER BY 1 LIMIT 1"
+              GROUP BY LOWER(customer_email) HAVING MIN(id) > CAST(:after AS INTEGER) ORDER BY 1 LIMIT 1"
         );
         $stmt->execute([':t' => $tenantId, ':now' => gmdate('Y-m-d H:i:s'), ':after' => $after]);
         $next = $stmt->fetch(PDO::FETCH_ASSOC);

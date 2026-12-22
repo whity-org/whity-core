@@ -262,7 +262,12 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         $this->pdo->exec(sprintf($add, $this->orbit, 'due', '2026-01-01 03:00:00'));
         $this->start();
         $this->keep($this->sara);
-        $next = fn (int $t): array => $this->pdo->query("SELECT next_run_at FROM scheduled_jobs WHERE tenant_id = {$t} ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+        $next = function (int $t): array {
+            $stmt = $this->pdo->prepare('SELECT next_run_at FROM scheduled_jobs WHERE tenant_id = ? ORDER BY id');
+            $stmt->execute([$t]);
+
+            return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        };
         self::assertGreaterThan(gmdate('Y-m-d H:i:s'), $next($this->northwind)[0]);
         self::assertSame('2099-01-01 03:00:00', $next($this->northwind)[1]);
         self::assertSame(['2026-01-01 03:00:00'], $next($this->orbit));
@@ -327,7 +332,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         $this->keep($this->nour);
         $this->tellThem();
         self::assertSame(['huda@northwind.example', 'nour@northwind.example', 'sara@northwind.example'], $this->toldTo());
-        self::assertStringContainsString('is open again', $this->sent[0]['subject']);
+        self::assertStringContainsString('is open again', $this->sent[0]['subject'] ?? '');
     }
 
     public function testANoticeThatCameTooLateIsNotSent(): void
@@ -395,10 +400,11 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertSame('active', $this->lifecycle());
     }
 
-    /** @return \PHPUnit\Framework\MockObject\Stub&BillingPortal&RenewalControl */
-    private function portal(bool $renews): object
+    private function portal(bool $renews): \PHPUnit\Framework\MockObject\Stub&BillingPortal&RenewalControl
     {
         $portal = $this->createStubForIntersectionOfInterfaces([BillingPortal::class, RenewalControl::class]);
+        self::assertInstanceOf(BillingPortal::class, $portal);
+        self::assertInstanceOf(RenewalControl::class, $portal);
         $portal->method('isConfigured')->willReturn(true);
         $portal->method('accessFor')->willReturn(new AccessSnapshot('tenant-1', true, 'team', 'active', cancelAtPeriodEnd: !$renews, subscriptionRef: 'sub_1'));
 
@@ -467,7 +473,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
 
     private function booking(int $service, string $name, string $email, string $at, string $status): void
     {
-        $this->pdo->prepare('INSERT INTO calendar_bookings (tenant_id, service_id, profile_id, customer_name, customer_email, starts_at, ends_at, blocks_from, blocks_until, source, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'page', ?)')
+        $this->pdo->prepare('INSERT INTO calendar_bookings (tenant_id, service_id, profile_id, customer_name, customer_email, starts_at, ends_at, blocks_from, blocks_until, source, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, \'page\', ?)')
             ->execute([$this->northwind, $service, $this->huda, $name, $email, $at, $at, $at, $at, $status]);
     }
 
