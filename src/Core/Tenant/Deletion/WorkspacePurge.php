@@ -254,8 +254,12 @@ final class WorkspacePurge
     public function heldBy(int $tenantId): array
     {
         $held = [];
-        foreach ($this->tables->undescribed($tenantId, ($this->described)()) as $table) {
+        $described = ($this->described)();
+        foreach ($this->tables->undescribed($tenantId, $described) as $table) {
             $held[] = "The table {$table} has data of this workspace, and no installed plugin has described it.";
+        }
+        foreach ($this->tables->unknown($described) as $table) {
+            $held[] = "The table {$table} doesn't say which workspace its rows belong to, and no installed plugin has described it.";
         }
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
             if (self::answerFor($table, $column) === self::WAIT && ($count = $this->tables->countOfOthers($table, $column, $tenantId)) > 0) {

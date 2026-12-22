@@ -17,6 +17,8 @@ use Whity\Core\Tenant\Deletion\WorkspacePurge;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceData;
 use Whity\Sdk\Hooks\HookVetoException;
+use Whity\Sdk\PluginInterface;
+use Whity\Sdk\Tenant\PluginTablesInterface;
 use Whity\Storage\LocalStorageDriver;
 
 /**
@@ -327,6 +329,68 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         $this->described = ['acme_orders'];
         self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
         self::assertSame(['id' => 2], array_map('intval', $this->row('SELECT id FROM acme_orders')));
+    }
+
+    /** With plugins as the worker has them, not a list handed to it. */
+    public function testAPluginsTablesGoForOneWorkspaceOnlyAndAPluginThatDoesNotSayWaits(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_orders (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL)');
+        $this->pdo->exec('CREATE TABLE acme_order_lines (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES acme_orders(id) ON DELETE CASCADE, words TEXT NOT NULL)');
+        $this->pdo->exec('CREATE TABLE acme_notes (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, words TEXT NOT NULL)');
+        foreach ([self::GONE => 1, self::STAYS => 3] as $workspace => $first) {
+            foreach ([$first, $first + 1] as $id) {
+                $this->pdo->exec("INSERT INTO acme_orders (id, tenant_id) VALUES ({$id}, {$workspace})");
+                $this->pdo->exec("INSERT INTO acme_order_lines (id, order_id, words) VALUES ({$id}, {$id}, 'line {$id}')");
+                $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, words) VALUES ({$id}, {$workspace}, 'note {$id}')");
+            }
+        }
+        $this->fillBoth();
+        $silent = $this->createStub(PluginInterface::class);
+        $silent->method('getName')->willReturn('Acme');
+        $purge = function (object $plugin): PurgeResult {
+            self::assertInstanceOf(PluginInterface::class, $plugin);
+            putenv('STORAGE_ROOT=' . $this->root);
+            try {
+                return WorkspacePurge::forInstallation($this->pdo, $this->hooks, static fn (): array => [$plugin], lookAgain: 0)->run(self::GONE);
+            } finally {
+                putenv('STORAGE_ROOT');
+            }
+        };
+
+        $waits = $purge($silent);
+        self::assertSame(PurgeResult::HELD, $waits->state);
+        foreach (['acme_orders has data of this workspace', 'acme_notes has data of this workspace', "acme_order_lines doesn't say which workspace"] as $why) {
+            self::assertStringContainsString($why, implode(' ', $waits->reasons));
+        }
+        foreach (['acme_orders', 'acme_order_lines', 'acme_notes', 'contacts'] as $table) {
+            self::assertSame($table === 'contacts' ? 2 : 4, $this->scalar("SELECT COUNT(*) FROM {$table}"), $table);
+        }
+
+        $says = $this->createStubForIntersectionOfInterfaces([PluginInterface::class, PluginTablesInterface::class]);
+        $says->method('getName')->willReturn('Acme');
+        $says->method('getOwnedTables')->willReturn(['acme_orders' => 'tenant', 'acme_order_lines' => 'global', 'acme_notes' => 'tenant']);
+        $done = $purge($says);
+        self::assertSame(PurgeResult::DELETED, $done->state, implode(' ', $done->reasons));
+        $rows = function (string $sql): array {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute();
+
+            return $stmt->fetchAll(PDO::FETCH_NUM);
+        };
+        self::assertEquals([[3, self::STAYS], [4, self::STAYS]], $rows('SELECT id, tenant_id FROM acme_orders ORDER BY id'));
+        self::assertEquals([[3, 3, 'line 3'], [4, 4, 'line 4']], $rows('SELECT id, order_id, words FROM acme_order_lines ORDER BY id'));
+        self::assertEquals([[3, self::STAYS, 'note 3'], [4, self::STAYS, 'note 4']], $rows('SELECT id, tenant_id, words FROM acme_notes ORDER BY id'));
+    }
+
+    /** An entry of the error list is the installation's; that this workspace met it is not kept (WHIT-1761). */
+    public function testAnErrorStaysAndWhichWorkspaceMetItDoesNot(): void
+    {
+        $this->pdo->exec("INSERT INTO error_groups (id, fingerprint, level, type, message, stack, context) VALUES (7, 'f7', 'error', 'RuntimeException', 'It broke.', '#0', '{}')");
+        $this->fillBoth(['error_references' => ['error_group_id' => 7]], ['error_references' => ['error_group_id' => 7]]);
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
+        self::assertSame(1, $this->scalar("SELECT COUNT(*) FROM error_groups WHERE id = 7 AND message = 'It broke.'"));
+        self::assertSame(0, $this->scalar('SELECT COUNT(*) FROM error_references WHERE tenant_id = ' . self::GONE));
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM error_references WHERE tenant_id = ' . self::STAYS));
     }
 
     public function testTheOperatorIsToldOnceAndNotEveryHour(): void

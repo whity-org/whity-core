@@ -16,6 +16,7 @@ use Whity\Sdk\Http\Response;
 use Whity\Sdk\PluginCustomerPermissionsInterface;
 use Whity\Sdk\PluginInterface;
 use Whity\Sdk\PluginRequirementsInterface;
+use Whity\Sdk\Tenant\PluginTablesInterface;
 
 /**
  * The reference plugin for the customer area (SDK 1.174, WHIT-1426; design
@@ -35,7 +36,7 @@ use Whity\Sdk\PluginRequirementsInterface;
  * Enrol a customer from the staff side with POST /api/mycourses/enrolments
  * {contact_id, course}; they see it at /@handle/x/my-courses.
  */
-final class MyCoursesPlugin implements PluginInterface, PluginRequirementsInterface, PluginCustomerPermissionsInterface, PluginCustomerScreensInterface
+final class MyCoursesPlugin implements PluginInterface, PluginRequirementsInterface, PluginCustomerPermissionsInterface, PluginCustomerScreensInterface, PluginTablesInterface
 {
     private const READ = 'mycourses_enrolment:read';
     private const LEARN = 'mycourses_enrolment:update';
@@ -64,6 +65,15 @@ final class MyCoursesPlugin implements PluginInterface, PluginRequirementsInterf
     public function getCoreConstraint(): string
     {
         return '';
+    }
+
+    /**
+     * What Whity may empty when a workspace is deleted. A plugin that doesn't
+     * say makes the deletion wait.
+     */
+    public function getOwnedTables(): array
+    {
+        return ['mycourses_enrolments' => self::SCOPE_TENANT];
     }
 
     public function getPluginDependencies(): array

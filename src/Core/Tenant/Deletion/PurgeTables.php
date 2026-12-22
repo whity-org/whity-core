@@ -83,6 +83,29 @@ final class PurgeTables
         return $out;
     }
 
+    /**
+     * Tables of no known owner that hold rows and no `tenant_id`: they may
+     * well have data of this workspace, and nobody has said so or not.
+     *
+     * @param list<string> $described Tables a plugin has described, in lower case.
+     * @return list<string>
+     */
+    public function unknown(array $described): array
+    {
+        $out = [];
+        foreach (array_diff($this->all(), $this->withTenantId()) as $table) {
+            if (CoreTables::isCoreTable($table) || in_array(strtolower($table), $described, true)) {
+                continue;
+            }
+            $stmt = $this->db->query('SELECT 1 FROM ' . self::name($table) . ' LIMIT 1');
+            if ($stmt === false || $stmt->fetchColumn() !== false) {
+                $out[] = $table;
+            }
+        }
+
+        return $out;
+    }
+
     public function count(string $table, string $column, int $tenantId): int
     {
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM ' . self::name($table) . ' WHERE ' . self::name($column) . ' = :t');
@@ -265,6 +288,16 @@ final class PurgeTables
         }
 
         return $this->keys;
+    }
+
+    /** @return list<string> */
+    private function all(): array
+    {
+        $stmt = $this->db->query($this->isPostgres()
+            ? "SELECT table_name::text FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY 1"
+            : "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY 1");
+
+        return array_values(array_map('strval', $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /** @return list<string> table names, or `table.column` */
