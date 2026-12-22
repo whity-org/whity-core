@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.239
+
+WHICH APP IS CALLING (WHIT-1729): `Mcp\CallingApp` tells a plugin which connected AI app made the current MCP call, so a screen that asks a person to confirm something can name the app that asked. A route handler reads it with `CallingApp::of($request)`; an authored tool or a resource reads `McpToolContext::$app`. It has the app's `id`, the same as in `McpConnections::apps()`, its `name` and its `kind`. It is null when no app made the call or the host can't tell which. The name is what the app calls itself, so it is not proof of who the app is. No token, token id or client id is in it.
+
+Purely additive: a new class and one new optional constructor argument, last; nothing is deprecated.
+
 ## 1.233
 
 WHITY ID ACCOUNTS (WHIT-1635): two hook events, `Events::IDENTITY_ACCOUNT_CLOSED` (`identity.account_closed`) when a person closes their Whity ID and `Events::IDENTITY_ACCOUNT_DELETED` (`identity.account_deleted`) when it is deleted 30 days later, both with `profile_id` and `tenant_ids` (the workspaces they are a member of) and fired with no workspace. On deletion the profile is already "Deleted person" with no email or phone and its memberships stay; a plugin stops what would still reach or charge that person, such as their own subscriptions renewing. `workspace.owner_added` now also fires when the only owner's Whity ID is deleted and the longest-serving admin becomes the owner (`added_by` and `offer_id` null), and `workspace.owner_removed` has a fourth `via`, `account_deleted` (`removed_by` null).

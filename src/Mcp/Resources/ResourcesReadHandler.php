@@ -57,6 +57,9 @@ final class ResourcesReadHandler implements MethodHandler
         private readonly ?\Closure $pluginGranted = null,
         // WHIT-1015: the language a plugin's route handler reads on its Request.
         private readonly ?RequestLanguageResolver $languages = null,
+        // WHIT-1729: which connected app is calling, for a plugin's handler.
+        // Null: handlers are told no app.
+        private readonly ?\Whity\Mcp\Auth\ConnectedApps $connectedApps = null,
     ) {}
 
     /**
@@ -263,6 +266,7 @@ final class ResourcesReadHandler implements MethodHandler
             'principal_kind'     => $principal->principalKind,
             'scope'              => $principal->scope,
             'agent_principal_id' => $principal->isAgent() ? $principal->agentPrincipalId() : null,
+            \Whity\Sdk\Mcp\CallingApp::CLAIM => $this->connectedApps?->callingApp($principal),
         ];
 
         $request = new Request('GET', $path, ['content-type' => 'application/json'], '');
@@ -321,6 +325,7 @@ final class ResourcesReadHandler implements MethodHandler
             $principal->isAgent() ? $principal->agentPrincipalId() : null,
             $principal->isAgent() ? $principal->agentName : null,
             $principal->subject,
+            $this->connectedApps?->callingApp($principal),
         );
         try {
             $text = ($resource['read'])($context);
