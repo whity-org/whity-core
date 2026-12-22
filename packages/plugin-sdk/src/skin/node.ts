@@ -8,12 +8,25 @@
  * A skin's folder holds `skin.json`, `assets/`, and usually the `skin.ts` it
  * is written in.
  */
+import * as nodeModule from 'node:module';
 import { createServer, type ServerResponse } from 'node:http';
 import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { skinJson, validateSkin, type Skin, type SkinIssue, type SkinReport } from '#skin/index';
 import { previewPage } from '#skin/preview';
+
+/** skin.css of @whity/ui, put here when the `whity` command is built (packages/cli/scripts/build-skin-tools.mjs). */
+declare const BUNDLED_KIT_CSS: string | undefined;
+const bundledCss = typeof BUNDLED_KIT_CSS === 'string' ? BUNDLED_KIT_CSS : null;
+
+/** Inside the `whity` command, a skin.ts gets `defineSkin` from the command itself: the product doesn't install this package. */
+function answerForThisPackage(): void {
+  type Next = (name: string, context: unknown) => unknown;
+  const { registerHooks } = nodeModule as unknown as { registerHooks?: (hooks: { resolve: (name: string, context: unknown, next: Next) => unknown }) => void };
+  registerHooks?.({ resolve: (name, context, next) => (name === '@whity/plugin-sdk/skin' ? { url: import.meta.url, shortCircuit: true } : next(name, context)) });
+}
+if (bundledCss !== null) answerForThisPackage();
 
 /** Reads `skin.ts` (or `.mjs`, `.js`) when there is one, else `skin.json`. Always fresh, so a watcher sees each save. */
 export async function loadSkin(folder: string): Promise<Skin> {
@@ -30,13 +43,15 @@ export async function loadSkin(folder: string): Promise<Skin> {
 export interface FolderOptions {
   /** The folder of the skin named by `extends`. */
   baseFolder?: string;
+  /** Whity's texts by key, to check the keys in `words` (SDK 1.242). */
+  texts?: Readonly<Record<string, string>>;
 }
 
 export async function validateSkinFolder(folder: string, options: FolderOptions = {}): Promise<SkinReport> {
   try {
     const skin = await loadSkin(folder);
     const base = options.baseFolder ? await loadSkin(options.baseFolder) : undefined;
-    const report = validateSkin(skin, { hasAsset: (path) => existsSync(join(folder, path)), base });
+    const report = validateSkin(skin, { hasAsset: (path) => existsSync(join(folder, path)), base, texts: options.texts });
     const json = join(folder, 'skin.json');
     if (report.ok && existsSync(json) && readFileSync(json, 'utf8').replaceAll('\r\n', '\n') !== skinJson(skin)) {
       report.issues.push({ level: 'warning', code: 'stale-build', path: 'skin.json', message: 'skin.json is older than skin.ts.', fix: 'Run whity-skin build.' });
@@ -74,7 +89,7 @@ const TYPES: Record<string, string> = { '.svg': 'image/svg+xml', '.png': 'image/
 export async function previewSkin({ folder, port = 4400, ...options }: PreviewOptions): Promise<Preview> {
   const root = resolve(folder);
   const open = new Set<ServerResponse>();
-  const variants = readFileSync(kitCss(), 'utf8');
+  const variants = bundledCss ?? readFileSync(kitCss(), 'utf8');
   const server = createServer((request, response) => {
     void (async () => {
       const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);

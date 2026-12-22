@@ -1317,6 +1317,10 @@
                     "since": "1.238"
                 },
                 {
+                    "what": "Check that the menu entries and texts a skin names exist, with MENU_IDS and validateSkin's texts option, or with whity skin check",
+                    "since": "1.242"
+                },
+                {
                     "what": "Ship theme files a workspace can choose (Contribute\\PluginThemesInterface)",
                     "since": "1.125"
                 },

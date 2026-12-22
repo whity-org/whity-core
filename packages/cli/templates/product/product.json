@@ -3,7 +3,7 @@
   "name": "{{name}}",
   "home": "/admin/x/{{slug}}-{{recordsSlug}}",
   "hide": ["boards", "inventory", "catalogue", "sales", "money", "goals"],
-  "theme": "{{slug}}.brand",
+  "{{#skins}}skin{{/skins}}{{^skins}}theme{{/skins}}": "{{slug}}.brand",
   "settings": {},
   "plugin": "{{plugin}}",
   "whity": "{{whity}}"
