@@ -17,6 +17,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Http\CredentialRefusal;
 
 /**
  * Federated sign-in ("Sign in with Google") over OIDC (WC-ae16).
@@ -1613,7 +1614,7 @@ final class SsoAuthHandler
             'metadata'    => ['reason' => $reason],
         ]);
 
-        return Response::error('Invalid or expired code', 401);
+        return CredentialRefusal::error('Invalid or expired code');
     }
 
     /**

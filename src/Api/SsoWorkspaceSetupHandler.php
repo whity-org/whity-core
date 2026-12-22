@@ -14,6 +14,7 @@ use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\FederatedWorkspaceProvisioner;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 
 /**
@@ -257,6 +258,6 @@ final class SsoWorkspaceSetupHandler
 
     private static function expired(): Response
     {
-        return Response::error('This sign-in has expired. Sign in again.', 401, ['code' => 'expired']);
+        return CredentialRefusal::error('This sign-in has expired. Sign in again.', ['code' => 'expired']);
     }
 }

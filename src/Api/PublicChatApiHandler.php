@@ -21,6 +21,7 @@ use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Store\SharedStoreInterface;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
@@ -240,7 +241,7 @@ final class PublicChatApiHandler
         }
         $visitor = $this->visitor($request, $workspace['id']);
         if ($visitor === null) {
-            return Response::error('This chat has ended. Start a new one.', 401);
+            return CredentialRefusal::error('This chat has ended. Start a new one.');
         }
         if (($limited = $this->limit('chat:send:', (string) $visitor['id'], RateLimits::publicChatSendPerVisitor())) !== null) {
             return $limited;
@@ -257,7 +258,7 @@ final class PublicChatApiHandler
         try {
             $conversation = $this->messaging->conversations()->find($workspace['id'], (int) $visitor['conversation_id']);
             if ($conversation === null) {
-                return Response::error('This chat has ended. Start a new one.', 401);
+                return CredentialRefusal::error('This chat has ended. Start a new one.');
             }
             $message = $this->messaging->ingest(
                 $workspace['id'],
@@ -289,7 +290,7 @@ final class PublicChatApiHandler
         }
         $visitor = $this->visitor($request, $workspace['id']);
         if ($visitor === null) {
-            return Response::error('This chat has ended. Start a new one.', 401);
+            return CredentialRefusal::error('This chat has ended. Start a new one.');
         }
         if (($limited = $this->limit('chat:poll:', (string) $visitor['id'], RateLimits::publicChatPollPerVisitor())) !== null) {
             return $limited;
