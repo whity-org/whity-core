@@ -152,9 +152,18 @@ export default function PrivateChatsSettingsPage() {
             <Switch checked={current.enabled} disabled={!data.enabled && missing} onCheckedChange={(enabled) => update({ enabled })} data-testid="private-chats-enabled" />
             <span>{current.enabled ? t('settings.privateChats.on', 'On') : t('settings.privateChats.off', 'Off')}</span>
           </label>
+          {data.enabled && missing && (
+            <Alert variant="warning" data-testid="private-chats-few-handlers">
+              <AlertDescription>
+                {data.moderators === 0
+                  ? t('settings.privateChats.noHandlers', 'Nobody handles reported messages now. Private chats stay on, and reports wait. Choose two people in Roles.')
+                  : t('settings.privateChats.oneHandler', 'Only one person handles reported messages now. Private chats stay on, but nobody can read a report about that person. Choose one more in Roles.')}
+              </AlertDescription>
+            </Alert>
+          )}
           <div className="flex flex-wrap items-center gap-3" data-testid="private-chats-moderators">
             <p className="min-w-60 flex-1 text-sm">
-              {missing
+              {missing && !data.enabled
                 ? t('settings.privateChats.moderatorsMissing', 'People who handle reported messages: {count}. You need two before you turn this on: when a report is about one of them, the other handles it.', {
                     count: String(data.moderators),
                   })
@@ -165,6 +174,18 @@ export default function PrivateChatsSettingsPage() {
             </Button>
           </div>
           <p className="text-sm text-muted-foreground">{t('settings.privateChats.moderatorsHint', 'They read a reported message with up to five before it, and nothing else of the chat.')}</p>
+          <div className="max-w-lg">
+            <Input
+              label={t('settings.privateChats.outside', 'Who to turn to outside this workspace (optional)')}
+              dir="auto"
+              maxLength={200}
+              value={current.outside_contact ?? ''}
+              onChange={(e) => update({ outside_contact: e.target.value === '' ? null : e.target.value })}
+            />
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {t('settings.privateChats.outsideHint', 'An email address, a phone number or a sentence. People see it when nobody here can read their report, for example because it is about the only person who handles them.')}
+            </p>
+          </div>
         </CardContent>
       </Card>
 

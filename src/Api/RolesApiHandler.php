@@ -190,6 +190,14 @@ class RolesApiHandler
         $this->sectionResolver = $sectionResolver;
     }
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /**
      * The REGIONS of a role record, and what each of them needs (#910).
      *
@@ -906,6 +914,14 @@ class RolesApiHandler
      */
     public function update(Request $request, array $params): Response
     {
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
+    {
         try {
             $id = $params['id'] ?? null;
             if (!$id) {
@@ -1515,6 +1531,17 @@ class RolesApiHandler
      * @return Response The JSON response.
      */
     private function changePermissions(Request $request, array $params, bool $grant): Response
+    {
+        if ($grant) {
+            return $this->changePermissionsNow($request, $params, true);
+        }
+        $change = fn (): Response => $this->changePermissionsNow($request, $params, $grant);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function changePermissionsNow(Request $request, array $params, bool $grant): Response
     {
         $action = $grant ? 'grant' : 'revoke';
 

@@ -7,6 +7,8 @@ namespace Whity\Core\Chat\PrivateChats;
 use PDO;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
 
 /**
  * The workspace's switch for private chats and its limits (WHIT-1742, design
@@ -39,8 +41,32 @@ final class PrivateChatSettings
         'file_max_mb' => self::FILE_MAX_MB,
     ];
 
-    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators)
+    /** @param SettingsService|null $workspace where the outside contact is kept; without it there is none */
+    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators, private readonly ?SettingsService $workspace = null)
     {
+    }
+
+    /**
+     * Who outside the workspace somebody can turn to when nobody inside can
+     * handle their report: an address, a phone number or a sentence.
+     */
+    public function outsideContact(int $tenantId): ?string
+    {
+        $contact = trim((string) ($this->workspace?->effective($tenantId)[SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT] ?? ''));
+
+        return $contact === '' ? null : $contact;
+    }
+
+    public function setOutsideContact(int $tenantId, mixed $contact): void
+    {
+        $contact = is_string($contact) || $contact === null ? trim((string) $contact) : throw new ChatException('The outside contact is text.');
+        if (mb_strlen($contact) > SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX) {
+            throw new ChatException('The outside contact is too long (' . SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters at most).');
+        }
+        if ($this->workspace === null) {
+            throw new ChatException('That is not available here.', 503);
+        }
+        $this->workspace->setTenant($tenantId, SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT, $contact === '' ? null : $contact);
     }
 
     /** How many people handle reports here. Turning private chats on asks for {@see PrivateChatModerators::NEEDED}. */

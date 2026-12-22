@@ -150,10 +150,12 @@ test('a report that isn’t the reader’s says so', async () => {
 test('the Inbox leads to the report, or to Roles when nobody can handle it', () => {
   expect(privateReportInboxHref({ resource_type: 'private_chat_report', resource_id: '3' })).toBe('/private-chats/reports?r=3');
   expect(privateReportInboxHref({ resource_type: 'private_chat_report_for_nobody', resource_id: null })).toBe('/admin/roles');
+  expect(privateReportInboxHref({ resource_type: 'private_chat_few_handlers', resource_id: 'roles' })).toBe('/admin/roles');
+  expect(privateReportInboxHref({ resource_type: 'private_chat_few_handlers', resource_id: null })).toBe('/private-chats/reports');
   expect(privateReportInboxHref({ resource_type: 'chat', resource_id: '3' })).toBeNull();
 });
 
-const settings = { enabled: false, groups_by: 'managers', everyone_may_write: true, may_reply_privately: true, may_show_names: false, may_send_files: true, private_messages: true, file_max_mb: 10, moderators: 2 };
+const settings = { enabled: false, groups_by: 'managers', everyone_may_write: true, may_reply_privately: true, may_show_names: false, may_send_files: true, private_messages: true, file_max_mb: 10, outside_contact: null, moderators: 2 };
 const ok = (data: unknown) => Promise.resolve({ data: { data }, response: { ok: true, status: 200 } });
 
 test('private chats can’t be turned on before two people handle reports', async () => {
@@ -189,4 +191,15 @@ test('where no plugin supplies a list there is nothing to set', async () => {
   mockGet.mockImplementation(() => Promise.resolve({ error: {}, response: { ok: false, status: 404 } }));
   render(<PrivateChatsSettingsPage />);
   expect(await screen.findByText('No plugin here uses private chats')).toBeInTheDocument();
+});
+
+test('chats that are on stay on with one handler, and the page warns', async () => {
+  mockGet.mockImplementation(() => ok({ ...settings, enabled: true, moderators: 1 }));
+  mockPatch.mockImplementation(() => ok(settings));
+  render(<PrivateChatsSettingsPage />);
+  expect(await screen.findByTestId('private-chats-few-handlers')).toHaveTextContent('Only one person handles reported messages now');
+  expect(screen.getByTestId('private-chats-enabled')).toBeEnabled();
+  await userEvent.type(screen.getByRole('textbox', { name: /outside this workspace/ }), 'help@example.com');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(mockPatch.mock.calls[0][1].body).toEqual({ outside_contact: 'help@example.com' }));
 });

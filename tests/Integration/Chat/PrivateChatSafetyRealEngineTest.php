@@ -9,6 +9,8 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PrivateChatSafetyApiHandler;
+use Whity\Api\RolesApiHandler;
+use Whity\Api\UsersApiHandler;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatAttachments;
@@ -17,6 +19,7 @@ use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
+use Whity\Core\Chat\PrivateChats\LastReportHandler;
 use Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob;
 use Whity\Core\Chat\PrivateChats\PrivateChatLines;
 use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
@@ -27,7 +30,12 @@ use Whity\Core\Chat\PrivateChats\PrivateDirects;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
 use Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Database\Database;
@@ -85,7 +93,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         $files = new ChatAttachments($this->pdo, new LocalStorageDriver($this->root));
         $audit = new AuditLogger($this->pdo);
         $moderators = new PrivateChatModerators($rule, fn (int $tenantId, int $who): bool => $tenantId === self::LEARNCO && in_array($who, $this->moderators, true));
-        $this->settings = new PrivateChatSettings($this->pdo, $moderators);
+        $this->settings = new PrivateChatSettings($this->pdo, $moderators, new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)));
         $this->groups = new PrivateGroups($this->pdo, $repo, $rule, $this->settings, $registry, new ChatListCopy($this->pdo, $registry), $audit, $files);
         $staff = new PrivateChatStaff($this->pdo, static fn (): \DateTimeZone => new \DateTimeZone('UTC'));
         $this->directs = new PrivateDirects($this->pdo, $repo, $rule, $this->settings, $staff, $this->groups, $audit, $files);
@@ -97,6 +105,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
             new PrivateChatLines($this->pdo, $repo, $files),
             $moderators,
             new WorkspaceOwners($this->pdo),
+            $this->settings,
             $audit
         );
         $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true]);
@@ -605,12 +614,107 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         }
         $this->refused(404, fn () => $this->reports->show(self::LEARNCO, self::MONA, $id), 'told of it, not let into it');
         self::assertSame([$inGroup], array_column($this->reports->toDecide(self::LEARNCO, self::OMAR), 'id'));
-        self::assertSame(2, $inbox->count(self::LEARNCO, self::OMAR, true), 'one to handle, one that needs somebody');
+        self::assertSame(3, $inbox->count(self::LEARNCO, self::OMAR, true), 'one to handle, one that needs somebody, and too few who handle them');
 
         $this->pdo->exec('INSERT INTO workspace_owners (tenant_id, profile_id, created_at) VALUES (1, ' . self::CARLA . ', CURRENT_TIMESTAMP)');
         self::assertSame([], $this->reports->needsSomebodyElse(self::LEARNCO, self::CARLA), 'the one it is about is not told, owner or not');
         $this->moderators = [self::CARLA, self::ADAM];
         self::assertSame([], $this->reports->needsSomebodyElse(self::LEARNCO, self::MONA), 'somebody was found');
+    }
+
+    /** Told before they send it, and it waits for whoever is given the task later. */
+    public function testWhoeverReportsIsToldWhenNobodyHereCanReadIt(): void
+    {
+        $chat = $this->direct();
+        $bad = $this->directs->post(self::LEARNCO, self::CARLA, $chat, 'Kumquat')['id'];
+        self::assertSame(['somebody' => true, 'outside_contact' => null], $this->reports->whoHandles(self::LEARNCO, self::LINA, $chat, $bad));
+
+        $this->moderators = [self::CARLA];
+        self::assertSame(['somebody' => false, 'outside_contact' => null], $this->reports->whoHandles(self::LEARNCO, self::LINA, $chat, $bad));
+        $this->settings->setOutsideContact(self::LEARNCO, ' help@example.com ');
+        self::assertSame(['somebody' => false, 'outside_contact' => 'help@example.com'], $this->reports->whoHandles(self::LEARNCO, self::LINA, $chat, $bad));
+        $this->refused(422, fn () => $this->settings->setOutsideContact(self::LEARNCO, str_repeat('x', 201)));
+        // In the group its other managers can, but not when it is about a manager.
+        $rude = $this->say(self::NOUR, 'Rude');
+        self::assertTrue($this->reports->whoHandles(self::LEARNCO, self::LINA, $this->group, $rude)['somebody']);
+        self::assertFalse($this->reports->whoHandles(self::LEARNCO, self::LINA, $this->group, $this->say(self::CARLA, 'Unfair'))['somebody']);
+        foreach ([self::ADAM, self::NOUR] as $who) {
+            $this->refused(404, fn () => $this->reports->whoHandles(self::LEARNCO, $who, $chat, $bad), 'not in the chat');
+        }
+
+        $id = $this->reports->report(self::LEARNCO, self::LINA, $chat, $bad, 'threat', null)['id'];
+        $this->refused(404, fn () => $this->reports->show(self::LEARNCO, self::CARLA, $id));
+        $inbox = new PrivateReportsInboxSource(fn (): PrivateChatReports => $this->reports);
+        self::assertNotContains((string) $id, array_map(static fn ($item): ?string => $item->resourceId, $inbox->list(self::LEARNCO, self::CARLA, true, 10, 0)), 'never the one it is about');
+        $this->moderators = [self::CARLA, self::MONA];
+        self::assertSame([(string) $id], array_map(static fn ($item): ?string => $item->resourceId, $inbox->list(self::LEARNCO, self::MONA, true, 10, 0)), 'it waits for her');
+        self::assertSame('Kumquat', array_column($this->reports->show(self::LEARNCO, self::MONA, $id)['messages'], 'body')[1]);
+    }
+
+    public function testFewerThanTwoHandlersIsAWarningForThemAndTheOwners(): void
+    {
+        $this->pdo->exec('INSERT INTO workspace_owners (tenant_id, profile_id, created_at) VALUES (1, ' . self::MONA . ', CURRENT_TIMESTAMP)');
+        $inbox = new PrivateReportsInboxSource(fn (): PrivateChatReports => $this->reports);
+        $rows = fn (int $who): array => array_map(static fn ($item): array => [$item->resourceType, $item->resourceId, $item->meta['handlers'] ?? null], $inbox->list(self::LEARNCO, $who, true, 10, 0));
+        self::assertSame([], $rows(self::MONA));
+
+        $this->moderators = [self::ADAM];
+        self::assertSame([['private_chat_few_handlers', 'roles', 1]], $rows(self::MONA));
+        self::assertSame([['private_chat_few_handlers', null, 1]], $rows(self::ADAM));
+        foreach ([self::CARLA, self::LINA] as $who) {
+            self::assertSame([], $rows($who));
+        }
+        $this->moderators = [];
+        self::assertSame([['private_chat_few_handlers', 'roles', 0]], $rows(self::MONA));
+        self::assertTrue($this->groups->on(self::LEARNCO), 'the chats stay on');
+        $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => false]);
+        self::assertSame([], $rows(self::MONA));
+    }
+
+    /** From two to one goes; from one to none, while the chats are on, is taken back whole. */
+    public function testTheLastHandlerKeepsThePermissionWhileChatsAreOn(): void
+    {
+        $guard = new LastReportHandler($this->pdo, new PrivateChatModerators(
+            new PrivateChatRule($this->pdo, new ChatListRegistry()),
+            fn (int $tenantId, int $who): bool => $tenantId === self::LEARNCO && $this->rows("SELECT COUNT(*) FROM role_permissions rp JOIN memberships m ON m.role_id = rp.role_id JOIN permissions p ON p.id = rp.permission_id AND p.name = 'chat:moderate' WHERE m.tenant_id = 1 AND m.profile_id = {$who}") > 0
+        ), $this->groups->on(...));
+        $permission = $this->rows("SELECT id FROM permissions WHERE name = 'chat:moderate'");
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (102, 'one', '', 1, CURRENT_TIMESTAMP), (103, 'two', '', 1, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("DELETE FROM role_permissions WHERE permission_id = {$permission}");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id, created_at) VALUES (102, {$permission}, CURRENT_TIMESTAMP), (103, {$permission}, CURRENT_TIMESTAMP)");
+        $this->pdo->exec('UPDATE memberships SET role_id = 102 WHERE profile_id = ' . self::ADAM);
+        $this->pdo->exec('UPDATE memberships SET role_id = 103 WHERE profile_id = ' . self::MONA);
+        $take = fn (int $role, int $tenant = self::LEARNCO): Response => $guard->around($tenant, function () use ($role): Response {
+            $this->pdo->exec("DELETE FROM role_permissions WHERE role_id = {$role}");
+
+            return Response::json(['data' => []]);
+        });
+
+        self::assertSame(200, $take(102)->getStatusCode());
+        foreach ([self::LEARNCO, 0] as $tenant) {
+            $answer = $take(103, $tenant);
+            self::assertSame([409, 1], [$answer->getStatusCode(), $this->rows("SELECT COUNT(*) FROM role_permissions WHERE role_id = 103 AND permission_id = {$permission}")]);
+            self::assertStringContainsString('last_report_handler', $answer->getBody());
+        }
+        // A connected app that changes roles is counted for too.
+        self::assertSame(409, McpCallerScope::runAs((object) ['profile_id' => self::ADAM, 'type' => 'mcp', 'scope' => ['roles:manage']], fn (): Response => $take(103))->getStatusCode());
+        self::assertFalse($this->pdo->inTransaction());
+
+        // The ways it is taken away in the app.
+        TenantContext::setTenantId(self::LEARNCO);
+        $roles = new RolesApiHandler($this->pdo, new HookManager());
+        $users = new UsersApiHandler($this->pdo, new HookManager());
+        $roles->keepAReportHandler($guard);
+        $users->keepAReportHandler($guard);
+        $ask = static fn (string $method, string $path, array $body): Request => new Request($method, $path, ['Content-Type' => 'application/json'], json_encode($body, JSON_THROW_ON_ERROR));
+        self::assertSame(409, $roles->revokePermissions($ask('DELETE', '/api/roles/103/permissions', ['permissions' => ['chat:moderate']]), ['id' => '103'])->getStatusCode());
+        self::assertSame(409, $roles->update($ask('PATCH', '/api/roles/103', ['permissions' => []]), ['id' => '103'])->getStatusCode());
+        self::assertSame(409, $users->update($ask('PATCH', '/api/users/' . self::MONA, ['role_id' => 102]), ['id' => (string) self::MONA])->getStatusCode());
+        self::assertSame(200, $roles->update($ask('PATCH', '/api/roles/103', ['description' => 'Two']), ['id' => '103'])->getStatusCode());
+        self::assertSame(1, $this->rows("SELECT COUNT(*) FROM role_permissions WHERE role_id = 103 AND permission_id = {$permission}"));
+
+        $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => false]);
+        self::assertSame(200, $take(103)->getStatusCode());
     }
 
     /** `chat:moderate` reads reported messages with the few around them, and nothing else. */

@@ -138,6 +138,17 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             title: t('inbox.item.privateReportNobody', 'A report needs someone else to handle it'),
             subtitle: t('inbox.item.privateReportNobodyHint', 'Let one more person handle reported messages, in Roles'),
           };
+        case 'private_chat_few_handlers':
+          return {
+            title:
+              meta.handlers === 0
+                ? t('inbox.item.privateNoHandlers', 'Nobody handles reported messages')
+                : t('inbox.item.privateOneHandler', 'Only one person handles reported messages'),
+            subtitle:
+              meta.owner === true
+                ? t('inbox.item.privateFewOwner', 'Private chats need two. Choose one more in Roles.')
+                : t('inbox.item.privateFewHandler', 'Private chats need two. Ask an owner to choose one more.'),
+          };
         case 'stock_no_cost':
           return {
             title: item.title,

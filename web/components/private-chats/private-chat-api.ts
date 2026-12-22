@@ -33,12 +33,16 @@ export type PrivateMessage = Omit<Schemas['PrivateChatMessage'], 'kind' | 'event
     author: { profile_id?: number | null; name?: string; role?: string } | null;
     quote?: { id?: number; chat_id?: number; body?: string } | null;
   };
+/** Whether anybody here could read a report, and who outside to turn to if not. */
+export type WhoHandles = Schemas['PrivateChatWhoHandlesResponse']['data'];
 export type PrivateRow = PrivateGroup | PrivateDirect;
 export type PrivateDetail = PrivateGroupDetail | PrivateDirectDetail;
 
 /** Where a row of the Inbox about a report leads; null for any other row. */
 export function privateReportInboxHref(item: { resource_type: string | null; resource_id: string | null }): string | null {
   if (item.resource_type === 'private_chat_report' && item.resource_id) return `/private-chats/reports?r=${encodeURIComponent(item.resource_id)}`;
+  // Too few people handle reports: an owner chooses one more; the one who is left sees what waits.
+  if (item.resource_type === 'private_chat_few_handlers') return item.resource_id === 'roles' ? '/admin/roles' : '/private-chats/reports';
   // Nobody can handle it: the answer is one more person who may, given in Roles.
   return item.resource_type === 'private_chat_report_for_nobody' ? '/admin/roles' : null;
 }
@@ -93,6 +97,7 @@ export function privateChatApi(base: string) {
     remove: (type: Kind, id: number, messageId: number) => call<unknown>(`${at(type, id)}/messages/${messageId}`, 'DELETE'),
     report: (type: Kind, id: number, messageId: number, reason: ReportReason, note: string) =>
       call<unknown>(`${at(type, id)}/messages/${messageId}/report`, 'POST', { reason, ...(note === '' ? {} : { note }) }),
+    whoHandles: (type: Kind, id: number, messageId: number) => call<WhoHandles>(`${at(type, id)}/messages/${messageId}/report`),
     myReports: () => call<{ message_id: number; chat_id: number; handled: boolean }[]>('/reports'),
     reports: (handledToo: boolean) => call<PrivateReport[]>(`/reports/to-decide${handledToo ? '?decided=1' : ''}`),
     reportDetail: (id: number) => call<PrivateReportDetail>(`/reports/${id}`),

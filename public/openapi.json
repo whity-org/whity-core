@@ -104738,6 +104738,93 @@
             }
         },
         "/api/v1/me/private-chats/direct/{id}/messages/{message}/report": {
+            "get": {
+                "operationId": "get_api_v1_me_private_chats_direct_id_messages_message_report",
+                "summary": "Whether anybody here could handle a report of this message",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether somebody could, and who outside to turn to if not",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatWhoHandlesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "operationId": "post_api_v1_me_private_chats_direct_id_messages_message_report",
                 "summary": "Report a message",
@@ -106473,6 +106560,93 @@
             }
         },
         "/api/v1/me/private-chats/{id}/messages/{message}/report": {
+            "get": {
+                "operationId": "get_api_v1_me_private_chats_id_messages_message_report",
+                "summary": "Whether anybody here could handle a report of this message",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether somebody could, and who outside to turn to if not",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatWhoHandlesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "operationId": "post_api_v1_me_private_chats_id_messages_message_report",
                 "summary": "Report a message",
@@ -222796,6 +222970,11 @@
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
                     },
+                    "outside_contact": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who outside the workspace to turn to when nobody inside can handle a report"
+                    },
                     "moderators": {
                         "type": "integer",
                         "description": "How many people handle reported messages. Turning private chats on needs two"
@@ -222810,6 +222989,7 @@
                     "may_send_files",
                     "private_messages",
                     "file_max_mb",
+                    "outside_contact",
                     "moderators"
                 ]
             },
@@ -222844,6 +223024,11 @@
                     "file_max_mb": {
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
+                    },
+                    "outside_contact": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 200
                     }
                 }
             },
@@ -222876,6 +223061,32 @@
                 "required": [
                     "profile_id",
                     "for"
+                ]
+            },
+            "PrivateChatWhoHandlesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "somebody": {
+                                "type": "boolean",
+                                "description": "Somebody here who is not named in the report can read it"
+                            },
+                            "outside_contact": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When nobody can: who outside the workspace to turn to, if it says"
+                            }
+                        },
+                        "required": [
+                            "somebody",
+                            "outside_contact"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             },
             "PrivateDirect": {
