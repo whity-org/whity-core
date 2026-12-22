@@ -21,6 +21,7 @@ const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
 
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   useTranslation:
     () =>
     (_key: string, fallback: string, values?: Record<string, string | number>) =>

@@ -29,6 +29,7 @@ jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn()
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ has: () => true, loading: false }) }));
 jest.mock('@/lib/commands/new-intent', () => ({ useNewIntent: () => undefined }));
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   useTranslation:
     () =>
     (_key: string, fallback: string, values?: Record<string, string | number>) =>
