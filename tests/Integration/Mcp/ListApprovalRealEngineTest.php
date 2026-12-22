@@ -301,7 +301,8 @@ final class ListApprovalRealEngineTest extends TestCase
             ['label' => 'Right answer', 'after' => 'Because of the yeast', 'peopleOnly' => true],
         ]);
         $read = $this->call('get_proposal', ['id' => $single])['proposal'];
-        self::assertSame([['label' => 'Question', 'after' => 'Question 1']], $read['diff']);
+        // PostgreSQL gives a JSON object's keys back in its own order.
+        self::assertEquals([['label' => 'Question', 'after' => 'Question 1']], $read['diff']);
         self::assertTrue($read['shownToPersonOnly']);
     }
 
