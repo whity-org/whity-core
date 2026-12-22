@@ -694,6 +694,77 @@
         }
       }
     },
+    "menuId": {
+      "description": "A menu entry of Whity's, or plugin-<feature id> for a plugin's screen.",
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        {
+          "enum": [
+            "ai-principals",
+            "approval-gating",
+            "approvals",
+            "audit-logs",
+            "billing",
+            "boards",
+            "calendar",
+            "calendar-commission",
+            "calendar-printables",
+            "calendar-walkins",
+            "catalogue",
+            "chat",
+            "contacts",
+            "convening-meetings",
+            "dashboard",
+            "delegations",
+            "document-library",
+            "document-route-templates",
+            "document-sources",
+            "document-templates",
+            "errors",
+            "forms-builder",
+            "forms-catalog",
+            "goals",
+            "inbox",
+            "inventory",
+            "languages",
+            "mcp-tools",
+            "member-forms",
+            "money",
+            "my-agents",
+            "my-form-submissions",
+            "my-messages",
+            "notifications",
+            "ous",
+            "platform",
+            "platform-email",
+            "platform-feature-flags",
+            "platform-storage",
+            "plugins",
+            "promotions",
+            "relations",
+            "roles",
+            "sales",
+            "saved-blocks",
+            "settings",
+            "system",
+            "tag-groups",
+            "tags",
+            "tasks",
+            "tenant-billing",
+            "tenants",
+            "time",
+            "translations",
+            "user-groups",
+            "users",
+            "website-settings"
+          ]
+        }
+      ]
+    },
     "menu": {
       "type": "object",
       "additionalProperties": false,
@@ -723,8 +794,7 @@
             ],
             "properties": {
               "id": {
-                "type": "string",
-                "maxLength": 80
+                "$ref": "#/$defs/menuId"
               },
               "label": {
                 "$ref": "#/$defs/bilingual"
