@@ -20,7 +20,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useBranding } from '@/lib/branding-context';
-import { useTranslation, type TranslateFn } from '@whity/features/i18n';
+import { inLanguage } from '@/lib/skin';
+import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import type { DateDisplay } from '@whity/features/datetime';
 import { apiFetch } from '@/lib/api/client';
@@ -103,6 +104,8 @@ function componentName(t: TranslateFn, key: string, serverName: string): string 
       return t('component.scheduler', 'Scheduled tasks');
     case 'render':
       return t('component.render', 'Document rendering');
+    case 'calendars':
+      return t('component.calendars', 'External calendars');
     case 'web':
       return t('component.web', 'Web application');
     default:
@@ -132,9 +135,8 @@ const LABEL: Record<ComponentStatus, { key: string; text: string }> = {
  * an absolute timestamp is — hence the `null`, which every caller renders as no
  * line at all.
  */
-function formatWhen(t: TranslateFn, dates: DateDisplay, iso: string | null): string | null {
+function formatWhen(t: TranslateFn, dates: DateDisplay, iso: string): string | null {
   if (dates.hidden) return null;
-  if (!iso) return t('when.never', 'never');
 
   return dates.relative(iso, {
     seconds: (n) => t('when.seconds', '{n}s ago', { n }),
@@ -181,6 +183,7 @@ export default function StatusPage() {
   }, [load]);
 
   const { skin, siteName } = useBranding();
+  const language = useLanguageCode();
   const overall: ComponentStatus = unreachable ? 'unknown' : (data?.status ?? 'unknown');
   const tone = TONE[overall];
 
@@ -189,7 +192,7 @@ export default function StatusPage() {
       <div className="mx-auto w-full max-w-3xl px-6 py-16">
         <header className="mb-10">
           <p className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
-            {skin ? siteName : 'Whity'}
+            {skin ? inLanguage(skin.brand.name, language) ?? siteName : 'Whity'}
           </p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">
             {t('title', 'Service status')}
@@ -262,12 +265,12 @@ export default function StatusPage() {
                         who cannot sign in opens this page to see.
                       */}
                       {(() => {
-                        const checked = formatWhen(t, dates, component.checked_at);
-                        if (checked === null) return null;
+                        if (dates.hidden) return null;
+                        const checked = component.checked_at ? formatWhen(t, dates, component.checked_at) : null;
 
                         return (
                           <p className="text-xs text-muted-foreground">
-                            {t('components.checked', 'checked {when}', { when: checked })}
+                            {checked === null ? t('components.notChecked', 'Not checked yet') : t('components.checked', 'checked {when}', { when: checked })}
                           </p>
                         );
                       })()}
