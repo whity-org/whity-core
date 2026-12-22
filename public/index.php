@@ -5295,7 +5295,8 @@ $formsHandler = new \Whity\Api\FormsApiHandler(
     $formRenderer,
     $formSubmissionRepository,
     $publicFormLink,
-    $storageDriver
+    $storageDriver,
+    $db->getPdo()
 );
 $router->register('GET', '/api/forms', [$formsHandler, 'list'], null, null, CorePermissions::FORMS_READ);
 $router->register('POST', '/api/forms', [$formsHandler, 'create'], null, null, CorePermissions::FORMS_MANAGE);
@@ -5505,9 +5506,13 @@ $formResponsesHandler = new \Whity\Api\FormResponsesApiHandler(
     $formRepository,
     $formFieldRepository,
     $formSubmissionRepository,
-    $auditLogger
+    $auditLogger,
+    new \Whity\Core\Form\UnfinishedForms($db->getPdo(), $formFieldRepository)
 );
 $router->register('GET', '/api/forms/{id:\d+}/responses/summary', [$formResponsesHandler, 'summary'], null, null, CorePermissions::FORMS_READ);
+// WHIT-1762: who started and has not sent it, as numbers; and the reminder email's stop link.
+$router->register('GET', '/api/forms/{id:\d+}/unfinished', [$formResponsesHandler, 'unfinished'], null, null, CorePermissions::FORMS_READ);
+$router->register('POST', '/api/public/form-reminders/{token:[a-f0-9]{64}}/stop', [new \Whity\Api\FormRemindersApiHandler($db->getPdo(), new DatabaseSharedStore($db->getPdo())), 'stop'], null);
 $router->register('GET', '/api/forms/{id:\d+}/responses/export', [$formResponsesHandler, 'export'], null, null, CorePermissions::FORMS_READ);
 // Only ever the caller's own rows — the ROUTE decides whose, not a query param,
 // so no client can widen it. No permission: the rows already name exactly one

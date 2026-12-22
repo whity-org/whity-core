@@ -126,6 +126,7 @@ export function GuidedFill({
   onExit,
   onPlaceChange,
   footer,
+  comeBack,
 }: {
   fields: FillableField[];
   sections: FormSectionSpec[];
@@ -158,6 +159,8 @@ export function GuidedFill({
   /** The section the current question is in, or the last screen, so a draft reopens there. */
   onPlaceChange?: (sectionKey: string | null, review: boolean) => void;
   footer?: React.ReactNode;
+  /** That they can stop here and come back (WHIT-1762). */
+  comeBack?: React.ReactNode;
 }) {
   const t = useTranslation('forms');
   const refusalMessage = useRefusalMessage();
@@ -637,6 +640,11 @@ export function GuidedFill({
             </h2>
           )}
           {intro !== '' && <p className="text-sm text-muted-foreground">{intro}</p>}
+          {comeBack !== undefined && (long || here.some((field) => field.field_type === 'file')) && (
+            <p className="rounded-control bg-muted px-3 py-2 text-sm" data-testid="come-back">
+              {comeBack}
+            </p>
+          )}
           {long && here.some((field) => notApplicableValue(field) !== null) && notApplicableTools}
           <div className={single ? 'space-y-6' : 'space-y-8'}>{here.map((field, at) => question(field, single && at === 0))}</div>
         </div>
