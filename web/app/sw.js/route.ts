@@ -38,8 +38,9 @@ export async function GET(): Promise<Response> {
   const source = serviceWorkerSource({
     version: workerVersion(build.web_content ?? build.commit, install.version),
     cacheStatic: process.env.NODE_ENV === 'production',
-    name: { en: installName(install.siteName, 'en'), ar: installName(install.siteName, 'ar') },
+    name: { en: installName(install.siteName, 'en'), ar: installName(install.siteName, 'ar', install.arabicName) },
     themeColor: install.themeColor,
+    skin: install.skin,
     ownPaths: ownTopLevelPaths(),
   });
 
