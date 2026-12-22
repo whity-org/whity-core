@@ -25,7 +25,7 @@
 
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { IconCheck, IconChevronDown, IconDownload, IconFileImport, IconPalette, IconTrash, IconUpload } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconDots, IconDownload, IconFileImport, IconPalette, IconTrash, IconUpload } from '@tabler/icons-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -903,42 +903,39 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
                   )}
                 </div>
                 {canWrite && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex items-center gap-2 self-end">
                     {!item.current && (
                       <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void apply(item.id)}>
                         {t('theme.use', 'Use this theme')}
                       </Button>
                     )}
-                    {scope === 'tenant' && (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link href={`/admin/settings/branding/theme?from=${encodeURIComponent(item.id)}`}>
-                          {OWN.includes(item.source)
-                            ? t('theme.edit', 'Edit')
-                            : t('theme.copy', 'Make a copy')}
-                        </Link>
-                      </Button>
-                    )}
-                    {OWN.includes(item.source) && scope === 'tenant' && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setHistoryFor({ id: item.id, name })}
-                        aria-label={t('theme.history.title', 'Versions of {name}', { name })}
-                      >
-                        {t('theme.history.open', 'Versions')}
-                      </Button>
-                    )}
-                    {OWN.includes(item.source) && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy !== null}
-                        onClick={() => void remove(item.id)}
-                        aria-label={t('theme.remove.label', 'Remove {name}', { name })}
-                      >
-                        <IconTrash aria-hidden="true" />
-                        {t('theme.remove', 'Remove')}
-                      </Button>
+                    {/* One button and a menu, so a card stays one row of actions short. */}
+                    {(scope === 'tenant' || OWN.includes(item.source)) && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="icon-sm" variant="ghost" className="ms-auto" aria-label={t('theme.more', 'More for {name}', { name })}>
+                            <IconDots aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {scope === 'tenant' && (
+                            <DropdownMenuItem asChild>
+                              <Link href={`/admin/settings/branding/theme?from=${encodeURIComponent(item.id)}`}>
+                                {OWN.includes(item.source) ? t('theme.edit', 'Edit') : t('theme.copy', 'Make a copy')}
+                              </Link>
+                            </DropdownMenuItem>
+                          )}
+                          {OWN.includes(item.source) && scope === 'tenant' && (
+                            <DropdownMenuItem onSelect={() => setHistoryFor({ id: item.id, name })}>{t('theme.history.open', 'Versions')}</DropdownMenuItem>
+                          )}
+                          {OWN.includes(item.source) && (
+                            <DropdownMenuItem variant="destructive" disabled={busy !== null} onSelect={() => void remove(item.id)}>
+                              <IconTrash aria-hidden="true" />
+                              {t('theme.remove', 'Remove')}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     )}
                   </div>
                 )}

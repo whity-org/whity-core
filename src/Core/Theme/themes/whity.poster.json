@@ -10,12 +10,12 @@
     "seeds": { "primary": "#2436c9", "secondary": "#ff5a3c", "tertiary": "#0c8a6a" },
     "scheme": "tonal",
     "overrides": {
-      "light": { "background": "#ffd9e2", "card": "#fff7f9", "popover": "#fff7f9", "border": "#2436c9", "divider": "#2436c9", "secondary": "#ffe9ee", "muted": "#ffe9ee", "accent": "#ffe9ee", "table-header": "#ffc6d4", "sidebar": "#ffc6d4", "sidebar-border": "#2436c9", "sidebar-accent": "#ffb3c6", "sidebar-primary": "#2436c9", "sidebar-primary-foreground": "#ffffff", "heading": "#1a279b", "highlight": "#c7321a", "input": "#9e868c", "muted-foreground": "#705a5f", "chart-2": "#c84b3b", "chart-3": "#08c58f", "chart-4": "#0b8a9a", "chart-5": "#5a3b03" },
+      "light": { "background": "#ffd9e2", "card": "#fff7f9", "popover": "#fff7f9", "border": "#2436c9", "divider": "#2436c9", "secondary": "#ffe9ee", "muted": "#ffe9ee", "accent": "#ffe9ee", "table-header": "#ffc6d4", "sidebar": "#ffc6d4", "sidebar-border": "#2436c9", "sidebar-accent": "#ffb3c6", "sidebar-primary": "#2436c9", "sidebar-primary-foreground": "#ffffff", "heading": "#1a279b", "highlight": "#c7321a", "input": "#9e868c", "muted-foreground": "#5c454b", "chart-2": "#c84b3b", "chart-3": "#08c58f", "chart-4": "#0b8a9a", "chart-5": "#5a3b03" },
       "dark": { "background": "#0f1550", "card": "#182069", "popover": "#182069", "border": "#ff9db5", "divider": "#ff9db5", "secondary": "#28328a", "muted": "#28328a", "accent": "#28328a", "table-header": "#222b7c", "sidebar": "#0b1040", "sidebar-border": "#ff9db5", "sidebar-primary": "#ff9db5", "sidebar-primary-foreground": "#0f1550", "heading": "#ffc6d4", "highlight": "#ff9db5", "input": "#6f7588", "muted-foreground": "#a0a7bb", "chart-2": "#fed2ca", "chart-3": "#05ba87", "chart-4": "#f7c82f", "chart-5": "#038090" }
     }
   },
   "type": { "family": "readex", "headingFamily": "rubik", "emphasis": "expressive" },
-  "shape": { "preset": "square", "components": { "buttons": "round", "chips": "round" } },
+  "shape": { "preset": "square" },
   "elevation": { "style": "plane", "float": "strong" },
   "motion": { "preset": "brisk" }
 }

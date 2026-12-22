@@ -10,7 +10,7 @@
     "seeds": { "primary": "#5a6a1c", "secondary": "#8a7443", "tertiary": "#a3552a" },
     "scheme": "tonal",
     "overrides": {
-      "light": { "background": "#eceadb", "card": "#fbfaf3", "popover": "#fbfaf3", "border": "#d6d3ba", "divider": "#d6d3ba", "secondary": "#f2f0e3", "muted": "#f2f0e3", "accent": "#f2f0e3", "table-header": "#f2f0e3", "sidebar": "#dde2c4", "sidebar-border": "#c8cfa6", "sidebar-accent": "#cfd6af", "sidebar-primary": "#5a6a1c", "sidebar-primary-foreground": "#ffffff", "input": "#908e80", "muted-foreground": "#666457", "chart-2": "#c78b28", "chart-3": "#ff9786", "chart-4": "#046a77", "chart-5": "#014182" },
+      "light": { "background": "#eceadb", "card": "#fbfaf3", "popover": "#fbfaf3", "border": "#d6d3ba", "divider": "#d6d3ba", "secondary": "#f2f0e3", "muted": "#f2f0e3", "accent": "#f2f0e3", "table-header": "#f2f0e3", "sidebar": "#dde2c4", "sidebar-border": "#c8cfa6", "sidebar-accent": "#cfd6af", "sidebar-primary": "#5a6a1c", "sidebar-primary-foreground": "#ffffff", "input": "#908e80", "muted-foreground": "#56543f", "chart-2": "#c78b28", "chart-3": "#ff9786", "chart-4": "#046a77", "chart-5": "#014182" },
       "dark": { "background": "#15180c", "card": "#1f2314", "popover": "#1f2314", "border": "#3a4126", "divider": "#3a4126", "secondary": "#2d331d", "muted": "#2d331d", "accent": "#2d331d", "table-header": "#282d19", "sidebar": "#1a1f0f", "sidebar-primary": "#3d4a18", "sidebar-primary-foreground": "#eef3d6", "input": "#6d7162", "muted-foreground": "#9ca191", "chart-2": "#986600", "chart-3": "#ffbaae", "chart-4": "#bd84d6", "chart-5": "#0a8282" }
     }
   },

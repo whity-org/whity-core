@@ -73,7 +73,14 @@ it('the installation picks a theme through the global setting and can add its ow
 it('only offers Remove on imported themes, and nothing without write access', async () => {
   const { unmount } = render(<ThemePicker scope="tenant" canWrite />);
   await screen.findByText('Sea');
-  expect(screen.getAllByRole('button', { name: /Remove/ })).toHaveLength(1);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'More for Sea' }));
+  expect(screen.getByRole('menuitem', { name: 'Remove' })).toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  await user.click(screen.getByRole('button', { name: 'More for Harbour' }));
+  expect(screen.getByRole('menuitem', { name: 'Make a copy' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Remove' })).not.toBeInTheDocument();
+  await user.keyboard('{Escape}');
   unmount();
   render(<ThemePicker scope="tenant" canWrite={false} />);
   await screen.findByText('Sea');
@@ -306,7 +313,8 @@ it('lists a theme’s versions and restores one as the next version', async () =
   POST.mockResolvedValue({ data: { data: { id: 'workspace.sea', version: '1.1.1', restored_from: '1.0.0' } }, error: undefined });
   render(<ThemePicker scope="tenant" canWrite />);
   await screen.findByText('Shore');
-  fireEvent.click(screen.getByRole('button', { name: 'Versions of Shore' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for Shore' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Versions' }));
   const history = await screen.findByTestId('theme-history-list');
   expect(history).toHaveTextContent('1.1.0');
   expect(history).toHaveTextContent('In use');

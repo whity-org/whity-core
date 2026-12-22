@@ -515,13 +515,13 @@ All are schema v1 files in `src/Core/Theme/themes/`, free, and in every workspac
 | Workshop | trades and industry | steel with safety-yellow marks, Plex, cut corners, compact |
 | Arena | sport and youth | violet menu with a lime marker, Alexandria, expressive |
 | Town Hall | public services | navy and white, Source Sans, square, roomier text |
-| Poster | studios and events | cobalt on pink, square blocks, hard shadows |
+| Poster | studios and events | cobalt on pink, square blocks and buttons, hard shadows |
 | Grove | farms, gardens, charities | moss on oat, rounded cards, soft shadows |
 | Majlis | Arabic first | coffee on sand, Naskh with Kufi headings, comfortable |
 | Velvet | boutiques and fine services | black and champagne, serif headings, thin lines |
 | Beacon | anyone who needs clearer screens | highest contrast, large text, yellow on black at night |
 
-Rules for a theme of ours, held by `ThemeEngineTest`: the guard rails change nothing, and its five chart colours stay 0.08 apart in OKLab for colour-blind readers. The main colour comes from the seed, never from an override in light mode, so a workspace's own main colour still replaces it.
+Rules for a theme of ours, held by `ThemeEngineTest`: the guard rails change nothing, and its five chart colours stay 0.08 apart in OKLab for colour-blind readers. Quiet text on the menu (group headings, Collapse) reaches 4.5:1, at rest and pointed at; the guard rails do not check that pair. The main colour comes from the seed, never from an override in light mode, so a workspace's own main colour still replaces it.
 
 **A dark menu beside light pages.** A theme may set `sidebar` dark in light mode. The web app then draws what sits in the menu in the menu's colours, uses the workspace's dark logo, and puts a logo with no dark version on a white plate (`brandThemeCss`).
 

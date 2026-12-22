@@ -81,6 +81,14 @@ final class ThemeEngineTest extends TestCase
             $out = ThemeCompiler::compile(ThemeLibrary::builtIn()['whity.' . $name]);
             self::assertSame([], $out['adjustments'], $name);
             foreach (['light', 'dark'] as $mode) {
+                // Group headings and Collapse are quiet text on the menu, which the guard
+                // rails do not check. A dark menu by day has its own rule in brandThemeCss.
+                $role = static fn (string $r): string => $out[$mode][$r] ?? ThemeCompiler::base($mode)[$r];
+                if ($mode === 'dark' || TenantTheme::contrast($role('sidebar'), '#ffffff') < 4.5) {
+                    foreach (['sidebar', 'sidebar-accent'] as $ground) {
+                        self::assertGreaterThanOrEqual(4.5, TenantTheme::contrast($role($ground), $role('muted-foreground')), "{$name} {$mode} {$ground}");
+                    }
+                }
                 $charts = [];
                 foreach (range(1, 5) as $i) {
                     $charts[] = $out[$mode]['chart-' . $i] ?? ThemeCompiler::base($mode)['chart-' . $i];
@@ -519,5 +527,12 @@ final class ThemeEngineTest extends TestCase
         self::assertStringContainsString('--font-noto-kufi-arabic', $vars['font-heading']);
         self::assertStringContainsString('--font-ibm-plex-sans)', $vars['font-heading']);
         self::assertStringContainsString('--font-noto-naskh-arabic', ThemeFonts::stack('naskh'));
+    }
+
+    public function testAThemeWithItsOwnFacesIsNamedByThem(): void
+    {
+        self::assertSame('Noto Serif and Noto Naskh Arabic', ThemeFonts::name('naskh'));
+        self::assertSame('Source Sans 3 and Noto Naskh Arabic', ThemeFonts::name('naskh', false, ['latin' => 'source-sans-3']));
+        self::assertSame('Source Sans 3 and Noto Kufi Arabic', ThemeFonts::name('kufi', true, ['latin' => 'source-sans-3']));
     }
 }

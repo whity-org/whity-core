@@ -88,11 +88,12 @@ function luminance(hex: string): number {
 const DARK_MENU_CSS =
   ':root:not(.dark) [data-slot="app-sidebar"]{' +
   '--foreground:var(--sidebar-foreground);' +
-  '--muted-foreground:color-mix(in oklab,var(--sidebar-foreground) 74%,var(--sidebar));' +
+  '--muted-foreground:color-mix(in oklab,var(--sidebar-foreground) 82%,var(--sidebar));' +
   '--card:var(--sidebar-accent);--card-foreground:var(--sidebar-foreground);--background:var(--sidebar-accent);' +
   '--muted:var(--sidebar-accent);--accent:var(--sidebar-border);--accent-foreground:var(--sidebar-foreground);' +
   '--border:var(--sidebar-border);--input:color-mix(in oklab,var(--sidebar-foreground) 55%,var(--sidebar));' +
   '--ring:var(--sidebar-foreground);color:var(--sidebar-foreground);}' +
+  ':root:not(.dark)[data-contrast="high"] [data-slot="app-sidebar"]{--muted-foreground:var(--sidebar-foreground);}' +
   ':root:not(.dark) [data-sidebar-logo="light"]{display:none;}' +
   ':root:not(.dark) [data-sidebar-logo="dark"]{display:block;}' +
   ':root:not(.dark) [data-sidebar-logo="only"]{background:#ffffff;border-radius:6px;padding:3px 6px;}';
