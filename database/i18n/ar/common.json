@@ -200,7 +200,7 @@
         "myWorkspaces.delete.block.payment": "لا تزال دفعة أحد العملاء جارية. انتظر حتى تنتهي.",
         "myWorkspaces.delete.block.platform": "تبيع مساحات عمل أخرى على المنصة التي تديرها. أزلها منها.",
         "myWorkspaces.delete.block.refund": "لا يزال استرداد مبلغ جاريًا. انتظر حتى ينتهي.",
-        "myWorkspaces.delete.block.renewal": "يتجدد اشتراكها تلقائيًا. ألغِه من صفحة الفوترة.",
+        "myWorkspaces.delete.block.renewal": "لها اشتراك مدفوع لا يستطيع Whity إنهاءه نيابةً عنك. ألغِه أولًا من صفحة الفوترة. أما الإضافات فيجب أن تنتهي مدتها المدفوعة.",
         "myWorkspaces.delete.block.taxInvoice": "توجد فاتورة في طريقها إلى دائرة الضريبة. انتظر الرد.",
         "myWorkspaces.delete.blocked": "يمكنك حذفها بعد إتمام ما يلي:",
         "myWorkspaces.delete.bookings": "الحجوزات خلال الأيام القادمة ({days}): {count}. عليك إلغاؤها أولًا.",

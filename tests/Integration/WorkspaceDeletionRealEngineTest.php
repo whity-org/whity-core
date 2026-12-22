@@ -45,6 +45,7 @@ use Whity\Sdk\Billing\AccessSnapshot;
 use Whity\Sdk\Billing\BillingPortal;
 use Whity\Sdk\Billing\BillingPortalException;
 use Whity\Sdk\Billing\RenewalControl;
+use Whity\Sdk\Billing\SubscriptionLine;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Http\Response;
 use Whity\Storage\LocalStorageDriver;
@@ -346,6 +347,25 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         $refused = $this->start();
         $this->assertRefused(409, DeletionRefused::BLOCKED, $refused);
         self::assertSame([DeletionBlocks::RENEWAL], json_decode($refused->getBody(), true)['details']['blocks']);
+        self::assertSame('active', $this->lifecycle());
+    }
+
+    /** The plan is cancelled, and an add-on may still be charged: nobody pays for a workspace that is gone. */
+    public function testAnAddOnThatPluginCanNotStopIsInTheWayToo(): void
+    {
+        $lines = [new SubscriptionLine('sub_1', 'price_team', 'active', true), new SubscriptionLine('sub_old', 'price_x', 'canceled', false)];
+        $portal = $this->createStub(BillingPortal::class);
+        $portal->method('isConfigured')->willReturn(true);
+        $portal->method('accessFor')->willReturn(new AccessSnapshot('tenant-1', true, 'team', 'active', cancelAtPeriodEnd: true, subscriptionRef: 'sub_1'));
+        $portal->method('subscriptionsFor')->willReturnCallback(static function () use (&$lines): array {
+            return $lines;
+        });
+        $this->portals->offer('Payments', $portal);
+        self::assertSame([], $this->state()['blocks']);
+
+        $lines[] = new SubscriptionLine('sub_2', 'price_addon', 'active', true);
+        self::assertSame([DeletionBlocks::RENEWAL], $this->state()['blocks']);
+        $this->assertRefused(409, DeletionRefused::BLOCKED, $this->start());
         self::assertSame('active', $this->lifecycle());
     }
 

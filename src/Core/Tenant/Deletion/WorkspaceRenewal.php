@@ -29,6 +29,30 @@ final class WorkspaceRenewal
         return $access->hasAccess && $access->subscriptionRef !== null && !$access->cancelAtPeriodEnd;
     }
 
+    /**
+     * Whether the owner has to end a subscription first, because the payment
+     * plugin can't stop renewals. It doesn't say whether an add-on renews, only
+     * that it is paid, so an add-on has to be over: better late than charged
+     * for a workspace that is gone.
+     */
+    public function isTheOwnersToEnd(int $tenantId): bool
+    {
+        if ($this->canStop() || !$this->portal->isConfigured()) {
+            return false;
+        }
+        $plan = $this->portal->accessFor(BillingSubject::forTenant($tenantId));
+        if ($plan->hasAccess && $plan->subscriptionRef !== null && !$plan->cancelAtPeriodEnd) {
+            return true;
+        }
+        foreach ($this->portal->subscriptionsFor(BillingSubject::forTenant($tenantId)) as $line) {
+            if ($line->grantsAccess && $line->id !== $plan->subscriptionRef) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function canStop(): bool
     {
         return $this->control() !== null;

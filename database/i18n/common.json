@@ -199,7 +199,7 @@
         "myWorkspaces.delete.block.payment": "A customer’s payment is still in progress. Wait until it ends.",
         "myWorkspaces.delete.block.platform": "Other workspaces sell on the platform it runs. Remove them from it.",
         "myWorkspaces.delete.block.refund": "A refund is still in progress. Wait until it ends.",
-        "myWorkspaces.delete.block.renewal": "Its subscription renews by itself. Cancel it in billing.",
+        "myWorkspaces.delete.block.renewal": "It has a paid subscription that Whity can’t end for you. Cancel it in billing first. An add-on has to reach the end of its paid period.",
         "myWorkspaces.delete.block.taxInvoice": "An invoice is on its way to the tax authority. Wait for the answer.",
         "myWorkspaces.delete.blocked": "You can delete it once this is done:",
         "myWorkspaces.delete.bookings": "Bookings in the next {days} days: {count}. They are yours to call off first.",

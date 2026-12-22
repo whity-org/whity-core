@@ -78,7 +78,7 @@ final class WorkspaceDeletion
     {
         $blocks = array_keys((new DeletionBlocks($this->db))->of($tenantId));
         try {
-            if ($this->renewal !== null && $this->renewal->renews($tenantId) && !$this->renewal->canStop()) {
+            if ($this->renewal?->isTheOwnersToEnd($tenantId) === true) {
                 $blocks[] = DeletionBlocks::RENEWAL;
             }
         } catch (\Throwable $e) {
@@ -256,7 +256,7 @@ final class WorkspaceDeletion
 
                 return true;
             }
-            if (!$this->renewal->renews($tenantId)) {
+            if (!$this->renewal->isTheOwnersToEnd($tenantId)) {
                 return false;
             }
             throw new \RuntimeException('It renews, and the payment plugin can not stop that.');

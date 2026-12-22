@@ -206,7 +206,7 @@ function Blocks({ blocks }: { blocks: Deletion['blocks'] }) {
     payment: t('myWorkspaces.delete.block.payment', 'A customer’s payment is still in progress. Wait until it ends.'),
     refund: t('myWorkspaces.delete.block.refund', 'A refund is still in progress. Wait until it ends.'),
     tax_invoice: t('myWorkspaces.delete.block.taxInvoice', 'An invoice is on its way to the tax authority. Wait for the answer.'),
-    renewal: t('myWorkspaces.delete.block.renewal', 'Its subscription renews by itself. Cancel it in billing.'),
+    renewal: t('myWorkspaces.delete.block.renewal', 'It has a paid subscription that Whity can’t end for you. Cancel it in billing first. An add-on has to reach the end of its paid period.'),
   };
   return (
     <>
