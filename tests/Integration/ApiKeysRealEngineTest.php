@@ -258,6 +258,22 @@ final class ApiKeysRealEngineTest extends TestCase
         self::assertSame(1, $this->ran);
     }
 
+    public function testAPrivateAnswerIsNotReplayed(): void
+    {
+        $secret = $this->personal(self::AWSS, ['contacts' => 'write']);
+        $answer = new Response(200, '{"private":"only-for-the-caller"}', ['Cache-Control' => 'private, no-store', 'Location' => '/x']);
+        $this->call($secret, 'POST', '/api/v1/contacts', null, ['Idempotency-Key' => 'p'], '{}', answer: $answer);
+        $again = $this->call($secret, 'POST', '/api/v1/contacts', null, ['Idempotency-Key' => 'p'], '{}');
+
+        self::assertSame(1, $this->ran);
+        self::assertSame(409, $again->getStatusCode());
+        self::assertStringContainsString('idempotency_answer_not_kept', $again->getBody());
+        self::assertStringContainsString('private', $again->getBody());
+        $kept = $this->pdo->query("SELECT result FROM mcp_call_keys WHERE idempotency_key = 'p'");
+        self::assertNotFalse($kept);
+        self::assertStringNotContainsString('only-for-the-caller', (string) $kept->fetchColumn());
+    }
+
     public function testASecondCallWhileTheFirstRunsWaits(): void
     {
         $secret = $this->personal(self::AWSS, ['contacts' => 'write']);
