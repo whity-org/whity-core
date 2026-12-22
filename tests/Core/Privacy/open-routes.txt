@@ -115,6 +115,7 @@ POST /api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{pat
 POST /api/register
 GET /api/signing-keys
 GET /api/status
+GET /api/skins/{skin}/{file}
 GET /api/theme
 GET /api/translations/{language_code}/{domain}
 GET /api/version
