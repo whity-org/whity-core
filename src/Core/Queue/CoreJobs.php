@@ -295,6 +295,11 @@ final class CoreJobs
             $registry->register(\Whity\Core\Chat\ChatLinkJob::NAME, new \Whity\Core\Chat\ChatLinkJob(
                 static fn (): array => [$chatLinks(), new \Whity\Core\Chat\LinkPage(), new \Whity\Core\Chat\ChatRepository($pdo)]
             ), false);
+            // WHIT-1741: core's copy of the lists plugins supply for private chats. Internal: a plugin's
+            // ChatLists::changed() queues the first, the scheduler the second once a night.
+            $chatListCopy = static fn (): \Whity\Core\Chat\Lists\ChatListCopy => new \Whity\Core\Chat\Lists\ChatListCopy($pdo, \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class));
+            $registry->register(\Whity\Core\Chat\Lists\ChatListRefreshJob::NAME, new \Whity\Core\Chat\Lists\ChatListRefreshJob($chatListCopy), false);
+            $registry->register(\Whity\Core\Chat\Lists\ChatListsCheckJob::NAME, new \Whity\Core\Chat\Lists\ChatListsCheckJob($chatListCopy, $calendarQueue), false);
             // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
             $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
                 static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings, $chatLinks): \Whity\Core\Chat\ChatLater {

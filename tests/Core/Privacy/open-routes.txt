@@ -270,6 +270,10 @@ DELETE /api/me/signature
 GET /api/me/signature
 PUT /api/me/signature
 GET /api/me/waiting
+GET /api/me/workspaces
+POST /api/me/workspaces/invitations/{id:\d+}/accept
+POST /api/me/workspaces/invitations/{id:\d+}/decline
+GET /api/me/workspaces/{workspaceId:\d+}
 GET /api/navigation
 GET /api/oauth/workspaces
 POST /api/remote/desktop/codes
@@ -325,6 +329,14 @@ GET /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|
 POST /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/undo
 GET /api/imports/kinds
 POST /api/labels/resolve
+PATCH /api/me/workspaces/{workspaceId:\d+}
+POST /api/me/workspaces/{workspaceId:\d+}/invitations
+GET /api/me/workspaces/{workspaceId:\d+}/owners
+POST /api/me/workspaces/{workspaceId:\d+}/owners/offers
+POST /api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check
+DELETE /api/me/workspaces/{workspaceId:\d+}/owners/offers/{id:\d+}
+DELETE /api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}
+POST /api/me/workspaces/{workspaceId:\d+}/owners/{profileId:\d+}/identity-check
 POST /api/meetings/{id:\d+}/invitations/respond
 POST /api/plugin-frames/{feature}/token
 DELETE /api/plugin-secrets/{plugin}/{key}

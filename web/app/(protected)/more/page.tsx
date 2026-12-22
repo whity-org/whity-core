@@ -21,19 +21,19 @@ import { useRouter } from 'next/navigation';
 import { Avatar } from '@whity/ui/avatar';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { useCurrentLanguage, useI18nEnabled, useTranslation } from '@whity/features/i18n';
-import { roleLabel } from '@whity/features/roles/role-label';
 import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { TenantSwitcher } from '@/components/sidebar';
 import { InstallOffer } from '@/components/pwa/install-offer';
-import { roleLabels } from '@/lib/workspace-memberships';
+import { useMembershipRoles, useRoleWords } from '@/hooks/useRoleWords';
 import { RoleSummary } from '@whity/ui/role-summary';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { SETTINGS_AREA_NAV_IDS, WORKSPACE_PAGE_NAV_IDS } from '@/components/settings/settings-area';
 import { MY_SETTINGS_HREF, WORKSPACE_SETTINGS_MENU_HREF } from '@/lib/settings/my-settings';
 import { NOTIFICATIONS_HREF } from '@/lib/pwa/push';
+import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { localizedText } from '@whity/ui/localized-text';
 import { useBranding } from '@/lib/branding-context';
 
@@ -94,6 +94,9 @@ export default function MorePage() {
   const isI18nEnabled = useI18nEnabled();
   const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
 
+  const roleWords = useRoleWords();
+  const membershipRoles = useMembershipRoles();
+
   const displayName = user?.display_name || user?.email || '';
   const membership = memberships.find((m) => m.tenant_id === user?.tenant_id);
   const workspace = membership
@@ -101,9 +104,10 @@ export default function MorePage() {
     : '';
   // Every role held here (WHIT-1079), already in words; the row shows the first
   // and "+N more" so a long list never wraps it (WHIT-1175).
-  const roles = membership ? roleLabels(membership) : [];
-  if (roles.length === 0 && user?.role) roles.push(roleLabel(user.role));
+  const roles = membership ? membershipRoles(membership) : [];
+  if (roles.length === 0 && user?.role) roles.push(roleWords(user.role));
   const roleSummaryLabels = useRoleSummaryLabels();
+  const canManageWorkspaces = useCanManageWorkspaces();
 
   // Workspace settings only for someone the server shows at least one of them to.
   const workspaceIds = [...SETTINGS_AREA_NAV_IDS, ...Object.keys(WORKSPACE_PAGE_NAV_IDS)] as string[];
@@ -150,6 +154,14 @@ export default function MorePage() {
               <Icon name="chevron-right" size={18} className="text-muted-foreground" />
             </Link>
           </li>
+          )}
+          {canManageWorkspaces && (
+            <RowLink
+              href={MY_WORKSPACES_HREF}
+              icon="tenant"
+              label={t('myWorkspaces.title', 'My workspaces')}
+              testId="more-workspaces"
+            />
           )}
           {/* WHIT-1078: push on this phone and which kinds, one tap away. */}
           <RowLink
