@@ -14,6 +14,7 @@ use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
+use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Chat\PrivateChats\PrivateChatStaff;
 use Whity\Core\Chat\PrivateChats\PrivateDirects;
@@ -64,7 +65,7 @@ final class PrivateDirectsRealEngineTest extends TestCase
         $rule = new PrivateChatRule($this->pdo, $registry);
         $repo = new ChatRepository($this->pdo);
         $this->copy = new ChatListCopy($this->pdo, $registry);
-        $this->settings = new PrivateChatSettings($this->pdo);
+        $this->settings = new PrivateChatSettings($this->pdo, new PrivateChatModerators($rule, static fn (): bool => true));
         $this->staff = new PrivateChatStaff($this->pdo, static fn (): \DateTimeZone => new \DateTimeZone('Asia/Amman'));
         $this->groups = new PrivateGroups($this->pdo, $repo, $rule, $this->settings, $registry, $this->copy);
         $this->directs = new PrivateDirects($this->pdo, $repo, $rule, $this->settings, $this->staff, $this->groups);

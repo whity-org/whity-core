@@ -8,6 +8,7 @@ use Whity\Auth\TokenValidator;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Core\Inbox\InboxAggregate;
 use Whity\Core\Inbox\InboxSourceRegistry;
+use Whity\Core\Inbox\ShownToSome;
 use Whity\Sdk\Inbox\InboxCursor;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -103,7 +104,7 @@ final class MeInboxApiHandler
                 continue;
             }
             $source = $this->sources->get($entry['key']);
-            if ($source === null) {
+            if ($source === null || ($source instanceof ShownToSome && !$source->isShownTo($tenantId, $profileId))) {
                 continue;
             }
             $data[] = $entry + ['open_count' => $source->count($tenantId, $profileId, true)];

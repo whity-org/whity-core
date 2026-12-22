@@ -23,6 +23,9 @@ final class PrivateChatSettings
         'files' => 'may_send_files',
     ];
 
+    /** A workspace can make it smaller, not larger. */
+    public const FILE_MAX_MB = 10;
+
     private const DEFAULTS = [
         'enabled' => false,
         'groups_by' => 'managers',
@@ -32,17 +35,25 @@ final class PrivateChatSettings
         'may_send_files' => true,
         // Whether staff may be written to one to one. Each of them can still say no.
         'private_messages' => true,
+        // The largest file a private person sends.
+        'file_max_mb' => self::FILE_MAX_MB,
     ];
 
-    public function __construct(private readonly PDO $db)
+    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators)
     {
     }
 
-    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool} */
+    /** How many people handle reports here. Turning private chats on asks for {@see PrivateChatModerators::NEEDED}. */
+    public function moderators(int $tenantId): int
+    {
+        return count($this->moderators->all($tenantId));
+    }
+
+    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int} */
     public function get(int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages
+            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb
                FROM private_chat_settings WHERE tenant_id = :tid'
         );
         $stmt->execute([':tid' => $tenantId]);
@@ -59,24 +70,31 @@ final class PrivateChatSettings
             'may_show_names' => DbBool::of($row['may_show_names']),
             'may_send_files' => DbBool::of($row['may_send_files']),
             'private_messages' => DbBool::of($row['private_messages']),
+            'file_max_mb' => (int) $row['file_max_mb'],
         ];
     }
 
     /**
      * @param array<mixed> $changes any of the settings; the others stay
-     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool}
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int}
      */
     public function change(int $tenantId, int $byProfileId, array $changes): array
     {
         $now = $this->get($tenantId);
         $groupsBy = $now['groups_by'];
-        $on = array_diff_key($now, ['groups_by' => true]);
+        $fileMaxMb = $now['file_max_mb'];
+        $on = array_diff_key($now, ['groups_by' => true, 'file_max_mb' => true]);
         foreach ($changes as $key => $value) {
             if ($key === 'groups_by') {
                 if (!in_array($value, ['managers', 'admins'], true)) {
                     throw new ChatException('Groups are made by "managers" or by "admins".');
                 }
                 $groupsBy = $value;
+            } elseif ($key === 'file_max_mb') {
+                if (!is_int($value) || $value < 1 || $value > self::FILE_MAX_MB) {
+                    throw new ChatException('The largest file is a number of MB from 1 to ' . self::FILE_MAX_MB . '.');
+                }
+                $fileMaxMb = $value;
             } elseif (array_key_exists($key, $on)) {
                 if (!is_bool($value)) {
                     throw new ChatException("{$key} is true or false.");
@@ -86,16 +104,20 @@ final class PrivateChatSettings
                 throw new ChatException('That is not a setting of private chats.');
             }
         }
+        if ($on['enabled'] && !$now['enabled'] && $this->moderators($tenantId) < PrivateChatModerators::NEEDED) {
+            throw new ChatException('First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.', 409);
+        }
         $stmt = $this->db->prepare(
-            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, changed_by_profile_id, changed_at)
-             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :by, NOW())
+            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, changed_by_profile_id, changed_at)
+             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :file_max_mb, :by, NOW())
              ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, groups_by = excluded.groups_by, everyone_may_write = excluded.everyone_may_write,
-                    may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files, private_messages = excluded.private_messages,
+                    may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files, private_messages = excluded.private_messages, file_max_mb = excluded.file_max_mb,
                     changed_by_profile_id = excluded.changed_by_profile_id, changed_at = excluded.changed_at'
         );
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
         $stmt->bindValue(':by', $byProfileId, PDO::PARAM_INT);
         $stmt->bindValue(':groups_by', $groupsBy);
+        $stmt->bindValue(':file_max_mb', $fileMaxMb, PDO::PARAM_INT);
         foreach ($on as $key => $value) {
             $stmt->bindValue(':' . $key, $value, PDO::PARAM_BOOL);
         }

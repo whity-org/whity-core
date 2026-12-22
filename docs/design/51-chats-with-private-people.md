@@ -153,11 +153,16 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 ## 8. Edits, deletion, reports and blocking
 
-- **Edit and delete** follow UC.12: "edited" shows; delete for everyone within 2 days. Managers can remove any message in their group at any time, and the group sees "Removed by the managers".
-- **Report** is on every message. It asks for a reason from a short list and an optional sentence. It keeps a copy of that message and the five before it, so deleting afterwards doesn't hide it.
-- **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox. The reported person isn't told who reported.
+- **Edit and delete** follow UC.12: "edited" shows; both within 2 days of sending. Managers can remove any message in their group at any time, and the group sees "Removed by the managers".
+- **What a message said before is kept apart for 30 days** (`private_chat_kept_words`), with its files, whether its author changed it, took it back, or the managers removed it. Otherwise somebody could send a threat, let it be read, and take it back or change it before it is reported. Nothing but a report's copy reads it: not the chat, search, export, AI apps, lists of reports or the audit log. A daily job deletes it, unless an open report holds the message. A message can be changed 20 times at most.
+- **Whoever deletes or edits is told so:** "It disappears for everyone here. If somebody reports it, those who handle reports can still see it for 30 days."
+- **Report** is on every message, and on the trace of a deleted one for those 30 days, for whoever can read the chat. It asks for a reason from a short list and an optional sentence. It keeps a copy of that message and the five before it, so deleting afterwards doesn't hide it. The message is there in every wording it had in the last 30 days, each with its time and marked "before it was changed" or "taken back"; the five before it only as they are now, because nobody reported those. A decided report can be made again once the words have changed.
+- **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox, which says that a report waits and nothing of the chat. The reported person isn't told, and nobody named in a report handles it: not the one it is about, nor the one who made it.
+- **`chat:moderate` is for reports alone.** It shows the reported message with the five before it, until the report is decided. It opens no other chat, closed or not. It starts with the roles that hold `settings:write`, and no private role is given it.
+- **Two people at least:** private chats can't be turned on until two of the staff hold `chat:moderate`, so that when a report names one of them the other handles it.
+- **When nobody is left** who may handle a report, the workspace's owners get an Inbox item, "A report needs someone else to handle it", with nothing of the report. An owner the report is about isn't told, like anybody else.
 - **What they can do:** remove the message, stop someone writing, close a one-to-one chat, or dismiss it. The reporter is told it was handled.
-- **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person; the person sees "This chat is closed", and `chat:moderate` sees a list of closed chats, so nobody is cut off unseen.
+- **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person and open it again; the person sees "This chat is closed" and can report the messages in it. A chat closed after a report is opened again only by somebody who may handle that report; the undoing is in the audit log and shows them nothing of the chat. *(22 December 2026: the list of closed chats for `chat:moderate` was left out, so that the permission is for reports alone.)*
 - **Speed limits** for private people: 20 messages in 10 minutes in one chat, and 10 new files an hour.
 
 ## 9. Notifications without flooding
@@ -176,11 +181,11 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 ## 10. What administrators see, the record and keeping
 
-- **They see that chats exist, not what is in them:** groups, their managers, number of people, settings, last activity, closed chats and reports. A one-to-one chat shows as a number only.
+- **They see that chats exist, not what is in them:** groups, their managers, number of people, settings, last activity and reports. A one-to-one chat shows as a number only.
 - **Content reaches them in two ways:** a report, limited to what it kept; or **Read with a reason**, off by default, which owners switch on. It needs a written reason, opens one chat for 24 hours, is written to the audit log, and tells the chat's staff. This is WC.5's rule for private chats, and needs the same lawyer's check before it is built.
 - **The screen says so to everyone**, on first use: who can see this chat, and that a report can bring it to the workspace.
-- **Audit log:** group made, settings changed, limits changed, a person stopped, a message removed by a manager, reports and their outcome, and every reading with a reason. Never the words.
-- **Keeping:** 14 days after a list ends its chats are read-only. They can be read for 12 months, then the messages and files are deleted by a nightly job. An open report holds its copy until it is decided. This differs from team chat, which is kept for good (WC.6), because these are private people's words.
+- **Audit log:** group made, settings changed, limits changed, a person stopped, a message removed by a manager, reports and their outcome, and every reading with a reason. Never the words. The two rows about a report name the report and not the chat: in a one-to-one chat only one person can have reported the other. The row for a new report names nobody at all; who decided it is named.
+- **Keeping:** 14 days after a list ends its chats are read-only. They can be read for 12 months, then the messages and files are deleted by a nightly job. An open report holds its copy until it is decided. Words changed or taken away go after 30 days (§8). This differs from team chat, which is kept for good (WC.6), because these are private people's words.
 - **A person's own copy:** `/api/me/export` includes what they wrote, not what others wrote to them.
 
 ## 11. AI apps, keys and other doors
@@ -228,7 +233,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 2 Lists (WHIT-1741) | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule` | 1.243 | 469 |
 | 3 Groups (WHIT-1742) | `private_chats`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
 | 4 One to one (WHIT-1743) | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
-| 5 Safety | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
+| 5 Safety (WHIT-1744) | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |

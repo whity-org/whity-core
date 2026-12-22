@@ -9979,8 +9979,13 @@ $pluginLoader->setChatLists($chatListRegistry);
 // Groups made from those lists (WHIT-1742, design section 51). The routes name
 // no permission: being on the list is the whole check, and connected AI apps
 // are never offered a route without one.
-$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo());
 $privateChatRule = new \Whity\Core\Chat\Lists\PrivateChatRule($db->getPdo(), $chatListRegistry);
+$privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators(
+    $privateChatRule,
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_MODERATE),
+);
+$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators);
+$privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
 $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $db->getPdo(),
     $chatRepository,
@@ -9989,6 +9994,7 @@ $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $chatListRegistry,
     new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
     $auditLogger,
+    $privateChatFiles,
 );
 $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
     $privateGroups,
@@ -10007,7 +10013,7 @@ $router->register('POST',  '/api/me/private-chats/{id:\d+}/read',     [$privateC
 $router->register('GET',   '/api/private-chats/settings',             [$privateChatsHandler, 'settings'],       null);
 $router->register('PATCH', '/api/private-chats/settings',             [$privateChatsHandler, 'changeSettings'], null);
 // One to one, for two people who are on a list together (WHIT-1743).
-$privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler(new \Whity\Core\Chat\PrivateChats\PrivateDirects(
+$privateDirects = new \Whity\Core\Chat\PrivateChats\PrivateDirects(
     $db->getPdo(),
     $chatRepository,
     $privateChatRule,
@@ -10017,7 +10023,10 @@ $privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler(new \Whity\Core
         static fn (int $tenantId): \DateTimeZone => new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC')),
     ),
     $privateGroups,
-));
+    $auditLogger,
+    $privateChatFiles,
+);
+$privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler($privateDirects);
 $router->register('GET',   '/api/me/private-chats/contacts',                 [$privateDirectsHandler, 'contacts'],          null);
 $router->register('GET',   '/api/me/private-chats/contacts/{id:\d+}',        [$privateDirectsHandler, 'people'],            null);
 $router->register('GET',   '/api/me/private-chats/preferences',              [$privateDirectsHandler, 'preferences'],       null);
@@ -10028,6 +10037,42 @@ $router->register('GET',   '/api/me/private-chats/direct/{id:\d+}',          [$p
 $router->register('GET',   '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'messages'],          null);
 $router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'post'],              null);
 $router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/read',     [$privateDirectsHandler, 'read'],              null);
+// Files, taking back, stopping, closing and reports, in both kinds (WHIT-1744).
+$privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
+    $db->getPdo(),
+    $privateChatRule,
+    $privateGroups,
+    $privateDirects,
+    new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles),
+    $privateChatModerators,
+    new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
+    $auditLogger,
+);
+$inboxSourceRegistry->registerCoreSource(
+    \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource::KEY,
+    new \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource(static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatReports => $privateChatReports)
+);
+$privateChatSafetyHandler = new \Whity\Api\PrivateChatSafetyApiHandler($privateGroups, $privateDirects, $privateChatReports);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/files',                                    [$privateChatSafetyHandler, 'upload'],          null);
+$router->register('GET',    '/api/me/private-chats/{id:\d+}/files/{file:\d+}',                         [$privateChatSafetyHandler, 'file'],            null);
+$router->register('PATCH',  '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',                   [$privateChatSafetyHandler, 'edit'],            null);
+$router->register('DELETE', '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',                   [$privateChatSafetyHandler, 'remove'],          null);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',            [$privateChatSafetyHandler, 'report'],          null);
+$router->register('POST',   '/api/me/private-chats/direct/{id:\d+}/files',                             [$privateChatSafetyHandler, 'upload'],          null);
+$router->register('GET',    '/api/me/private-chats/direct/{id:\d+}/files/{file:\d+}',                  [$privateChatSafetyHandler, 'file'],            null);
+$router->register('PATCH',  '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',            [$privateChatSafetyHandler, 'edit'],            null);
+$router->register('DELETE', '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}',            [$privateChatSafetyHandler, 'remove'],          null);
+$router->register('POST',   '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',     [$privateChatSafetyHandler, 'report'],          null);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/stopped',                                  [$privateChatSafetyHandler, 'stop'],            null);
+$router->register('DELETE', '/api/me/private-chats/{id:\d+}/stopped/{person:\d+}',                     [$privateChatSafetyHandler, 'letWrite'],        null);
+$router->register('PUT',    '/api/me/private-chats/direct/{id:\d+}/closed',                            [$privateChatSafetyHandler, 'close'],           null);
+$router->register('DELETE', '/api/me/private-chats/direct/{id:\d+}/closed',                            [$privateChatSafetyHandler, 'openAgain'],       null);
+$router->register('GET',    '/api/me/private-chats/reports',                                           [$privateChatSafetyHandler, 'myReports'],       null);
+$router->register('GET',    '/api/me/private-chats/reports/to-decide',                                 [$privateChatSafetyHandler, 'toDecide'],        null);
+$router->register('GET',    '/api/me/private-chats/reports/{id:\d+}',                                  [$privateChatSafetyHandler, 'showReport'],      null);
+$router->register('GET',    '/api/me/private-chats/reports/{id:\d+}/files/{file:\d+}',                 [$privateChatSafetyHandler, 'reportFile'],      null);
+$router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/decide',                           [$privateChatSafetyHandler, 'decide'],          null);
+$router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',                       [$privateChatSafetyHandler, 'openAfterReport'], null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).

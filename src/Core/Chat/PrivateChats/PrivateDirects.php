@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Core\Chat\PrivateChats;
 
 use PDO;
+use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Chat\ChatAttachments;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\Lists\PrivateChatRule;
@@ -21,11 +23,18 @@ use Whity\Core\Chat\Lists\PrivateChatRule;
  * A member of staff who doesn't take private messages now can still write
  * first. The private person then reads and can't answer. The workspace's limit
  * stops both.
+ *
+ * A member of staff can close one chat with one person (WHIT-1744, §8) and open
+ * it again. A chat closed after a report stays closed.
  */
 final class PrivateDirects
 {
     /** What a member of staff is in one of these chats. The other one is {@see PrivateChatRule::PERSON}. */
     public const STAFF = 'staff';
+
+    /** Who closed a chat: its member of staff, or the workspace after a report. */
+    public const BY_STAFF = 'staff';
+    public const BY_MODERATORS = 'moderators';
 
     private readonly PrivateChatLines $lines;
 
@@ -36,8 +45,10 @@ final class PrivateDirects
         private readonly PrivateChatSettings $settings,
         private readonly PrivateChatStaff $staff,
         private readonly PrivateGroups $groups,
+        private readonly ?AuditLogger $audit = null,
+        ?ChatAttachments $attachments = null,
     ) {
-        $this->lines = new PrivateChatLines($db, $repo);
+        $this->lines = new PrivateChatLines($db, $repo, $attachments);
     }
 
     /**
@@ -153,23 +164,131 @@ final class PrivateDirects
     }
 
     /**
-     * @param int|null $quotes "Reply privately": an announcement by the other one, in a group `$me` can read
+     * @param int|null  $quotes "Reply privately": an announcement by the other one, in a group `$me` can read
+     * @param list<int> $files  {@see upload()}
      * @return array<string, mixed> the message
      */
-    public function post(int $tenantId, int $me, int $id, string $body, ?string $clientId = null, ?int $quotes = null): array
+    public function post(int $tenantId, int $me, int $id, string $body, ?string $clientId = null, ?int $quotes = null, array $files = []): array
     {
-        $row = $this->reach($tenantId, $me, $id);
-        $other = (int) $row['other'];
-        $why = $this->whyNot($tenantId, $me, $other);
-        if ($why !== null) {
-            throw new ChatException(self::sentence($why), 403);
+        [$other, $role] = $this->mustWrite($tenantId, $me, $id);
+        if ($files !== []) {
+            $this->mustSendFiles($tenantId, $role);
         }
         if ($quotes !== null && !$this->groups->mayReplyPrivately($tenantId, $me, $quotes, $other)) {
             throw new ChatException('You can\'t reply privately to this message.', 409);
         }
-        $line = $this->lines->write($tenantId, $id, $me, $this->roleOf($tenantId, $me, $other), $body, $clientId, $quotes);
+        $line = $this->lines->write($tenantId, $id, $me, $role, $body, $clientId, $quotes, $files);
 
         return $this->present($tenantId, $me, [$line])[0];
+    }
+
+    /**
+     * Store a file for this chat, not yet on a message.
+     *
+     * @return array<string, mixed>
+     */
+    public function upload(int $tenantId, int $me, int $id, string $bytes, ?string $type, ?string $filename): array
+    {
+        [, $role] = $this->mustWrite($tenantId, $me, $id);
+        $this->mustSendFiles($tenantId, $role);
+
+        return $this->lines->upload($tenantId, $id, $me, $role === PrivateChatRule::PERSON ? $this->settings->get($tenantId)['file_max_mb'] : null, $bytes, $type, $filename);
+    }
+
+    /** @return array{bytes: string, content_type: string, filename: string, inline: bool} */
+    public function file(int $tenantId, int $me, int $id, int $fileId): array
+    {
+        $this->reach($tenantId, $me, $id);
+
+        return $this->lines->download($tenantId, $id, $me, $fileId);
+    }
+
+    /** @return array<string, mixed> the message, which says "edited" from now on */
+    public function edit(int $tenantId, int $me, int $id, int $messageId, string $body): array
+    {
+        $this->mustWrite($tenantId, $me, $id);
+
+        return $this->present($tenantId, $me, [$this->lines->edit($tenantId, $id, $me, $messageId, $body)])[0];
+    }
+
+    /** Take back one's own message for everyone, within 2 days. Works in a chat that is read-only. */
+    public function remove(int $tenantId, int $me, int $id, int $messageId): void
+    {
+        $this->reach($tenantId, $me, $id);
+        $line = $this->lines->written($tenantId, $id, $messageId);
+        if (!PrivateChatLines::canChange($me, $line)) {
+            throw new ChatException((int) ($line['author_profile_id'] ?? 0) === $me
+                ? 'A message can be deleted for everyone up to 2 days after it was sent.'
+                : 'You can only delete your own messages. You can report this one.', 403);
+        }
+        $this->lines->remove($tenantId, $line, PrivateChatLines::BY_AUTHOR);
+    }
+
+    /**
+     * The member of staff closes the chat, or opens it again. Nobody writes in
+     * a closed chat.
+     *
+     * @return array<string, mixed> {@see show()}
+     */
+    public function setClosed(int $tenantId, int $me, int $id, bool $closed): array
+    {
+        $row = $this->reach($tenantId, $me, $id);
+        if ($this->roleOf($tenantId, $me, (int) $row['other']) !== self::STAFF) {
+            throw new ChatException('Only the member of staff can close this chat or open it again.', 403);
+        }
+        if ($closed) {
+            $this->closeAs($tenantId, $me, $id, self::BY_STAFF);
+        } elseif ($row['closed_as'] === self::BY_MODERATORS) {
+            throw new ChatException('This chat was closed after a report. It can\'t be opened again here.', 403);
+        } else {
+            $this->openAgain($tenantId, $me, $id, self::BY_STAFF);
+        }
+
+        return $this->show($tenantId, $me, $id);
+    }
+
+    /**
+     * Close a chat: the caller has found that `$by` may. Closed after a report,
+     * a chat its member of staff had closed is no longer theirs to open.
+     *
+     * @param self::BY_* $as
+     */
+    public function closeAs(int $tenantId, int $by, int $id, string $as): void
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE private_chats SET closed_at = NOW(), closed_as = :as, closed_by_profile_id = :by
+              WHERE tenant_id = :tid AND conversation_id = :id AND type = 'direct' AND (closed_at IS NULL" . ($as === self::BY_MODERATORS ? " OR closed_as = 'staff'" : '') . ')'
+        );
+        $stmt->execute([':as' => $as, ':by' => $by, ':tid' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() > 0) {
+            $this->audit($tenantId, $by, 'private_chat.closed', $id);
+        }
+    }
+
+    /**
+     * Open a chat that was closed as `$as`: the caller has found that `$by` may.
+     *
+     * @param self::BY_* $as
+     */
+    public function openAgain(int $tenantId, int $by, int $id, string $as): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE private_chats SET closed_at = NULL, closed_as = NULL, closed_by_profile_id = NULL
+              WHERE tenant_id = :tid AND conversation_id = :id AND type = 'direct' AND closed_as = :as"
+        );
+        $stmt->execute([':as' => $as, ':tid' => $tenantId, ':id' => $id]);
+        $opened = $stmt->rowCount() > 0;
+        if ($opened) {
+            $this->audit($tenantId, $by, 'private_chat.opened_again', $id);
+        }
+
+        return $opened;
+    }
+
+    /** Throws "not found" unless this is their one to one chat. */
+    public function mustRead(int $tenantId, int $me, int $id): void
+    {
+        $this->reach($tenantId, $me, $id);
     }
 
     public function read(int $tenantId, int $me, int $id, int $messageId): void
@@ -199,6 +318,31 @@ final class PrivateDirects
 
     // ── Inside ───────────────────────────────────────────────────────────────
 
+    /** @return array{0: int, 1: string} the other one and what `$me` is, when they can write there now */
+    private function mustWrite(int $tenantId, int $me, int $id): array
+    {
+        $row = $this->reach($tenantId, $me, $id);
+        $other = (int) $row['other'];
+        $why = $this->whyNot($tenantId, $me, $other, $row['closed_as'] !== null);
+        if ($why !== null) {
+            throw new ChatException(self::sentence($why), 403);
+        }
+
+        return [$other, $this->roleOf($tenantId, $me, $other)];
+    }
+
+    private function mustSendFiles(int $tenantId, string $role): void
+    {
+        if ($role === PrivateChatRule::PERSON && !$this->settings->get($tenantId)['may_send_files']) {
+            throw new ChatException('Files can\'t be sent here.', 403);
+        }
+    }
+
+    private function audit(int $tenantId, int $by, string $action, int $id): void
+    {
+        $this->audit?->record($action, ['tenant_id' => $tenantId, 'actor_user_id' => $by, 'target_type' => 'private_chat', 'target_id' => $id]);
+    }
+
     private function allowed(int $tenantId): bool
     {
         return $this->groups->on($tenantId) && $this->settings->get($tenantId)['private_messages'];
@@ -214,13 +358,16 @@ final class PrivateDirects
     /**
      * Why `$me` can't write to `$other` now, or null when they can.
      *
-     * @return 'ended'|'off_here'|'not_taking'|null
+     * @return 'ended'|'closed'|'off_here'|'not_taking'|null
      */
-    private function whyNot(int $tenantId, int $me, int $other): ?string
+    private function whyNot(int $tenantId, int $me, int $other, bool $closed = false): ?string
     {
         $shared = $this->rule->shared($tenantId, $me, $other);
         if ($shared === []) {
             return 'ended';
+        }
+        if ($closed) {
+            return 'closed';
         }
         if (!$this->settings->get($tenantId)['private_messages']) {
             return 'off_here';
@@ -235,6 +382,7 @@ final class PrivateDirects
     private static function sentence(string $why): string
     {
         return match ($why) {
+            'closed' => 'This chat is closed.',
             'off_here' => 'Private messages are off in this workspace.',
             'not_taking' => 'This person doesn\'t take private messages now.',
             default => 'This chat is read-only now.',
@@ -273,7 +421,7 @@ final class PrivateDirects
             ? 'EXISTS (SELECT 1 FROM messages m WHERE m.tenant_id = g.tenant_id AND m.conversation_id = g.conversation_id)'
             : 'g.conversation_id = :id';
         $stmt = $this->db->prepare(
-            "SELECT g.conversation_id, c.last_message_at, o.id AS other, o.display_name AS other_name
+            "SELECT g.conversation_id, g.closed_as, c.last_message_at, o.id AS other, o.display_name AS other_name
                FROM private_chats g
                JOIN conversations c ON c.id = g.conversation_id AND c.tenant_id = g.tenant_id AND c.kind = 'private'
                JOIN profiles o ON o.id = CASE WHEN g.low_profile_id = :me THEN g.high_profile_id ELSE g.low_profile_id END
@@ -293,7 +441,7 @@ final class PrivateDirects
     {
         $id = (int) $row['conversation_id'];
         $other = (int) $row['other'];
-        $why = $this->whyNot($tenantId, $me, $other);
+        $why = $this->whyNot($tenantId, $me, $other, $row['closed_as'] !== null);
 
         return [
             'id' => $id,
@@ -302,6 +450,7 @@ final class PrivateDirects
             'my_role' => $this->roleOf($tenantId, $me, $other),
             'can_write' => $why === null,
             'why_not' => $why,
+            'closed_as' => $row['closed_as'] === null ? null : (string) $row['closed_as'],
             'unread' => $this->lines->unread($tenantId, $id, $me),
             'last_message_at' => PrivateChatLines::iso((string) $row['last_message_at']),
         ];
@@ -316,14 +465,15 @@ final class PrivateDirects
         $quoted = $this->repo->messagesByIds($tenantId, array_values(array_unique(array_filter(
             array_map(static fn (array $l): int => (int) ($l['reply_to_message_id'] ?? 0), $lines)
         ))));
+        $details = $this->lines->details($tenantId, $lines);
         $out = [];
         foreach ($lines as $line) {
-            if ($line['deleted_at'] !== null || $line['source'] !== PrivateChatLines::WRITTEN) {
+            if ($line['source'] !== PrivateChatLines::WRITTEN) {
                 continue;
             }
             $quote = $quoted[(int) ($line['reply_to_message_id'] ?? 0)] ?? null;
             $author = (int) ($line['author_profile_id'] ?? 0);
-            $meta = is_array($line['chat_meta'] ?? null) ? $line['chat_meta'] : [];
+            $meta = PrivateChatLines::meta($line);
             $out[] = [
                 'id' => (int) $line['id'],
                 'body' => (string) $line['body_text'],
@@ -333,14 +483,16 @@ final class PrivateDirects
                     'role' => (string) ($meta['role'] ?? PrivateChatRule::PERSON),
                 ],
                 'mine' => $author === $me,
+                'can_edit' => $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
                 // A deleted announcement is no longer quoted.
-                'quote' => $quote === null || $quote['deleted_at'] !== null ? null : [
+                'can_delete' => $line['deleted_at'] === null && PrivateChatLines::canChange($me, $line),
+                'quote' => $line['deleted_at'] !== null || $quote === null || $quote['deleted_at'] !== null ? null : [
                     'id' => (int) $quote['id'],
                     'chat_id' => (int) $quote['conversation_id'],
                     'body' => (string) $quote['body_text'],
                 ],
                 'created_at' => PrivateChatLines::iso((string) $line['created_at']),
-            ];
+            ] + $details[(int) $line['id']];
         }
 
         return $out;
