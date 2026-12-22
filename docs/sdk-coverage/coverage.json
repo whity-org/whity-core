@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.232.0",
+    "sdk_version": "1.238.0",
     "core_version": "0.2.40",
     "updated": "2026-12-22",
     "ratings": {
@@ -1299,6 +1299,18 @@
                 {
                     "what": "Theme token override from a plugin route",
                     "since": "1.12"
+                },
+                {
+                    "what": "Ship a skin: one folder that brands the web app, built with Skin or defineSkin and checked before it is installed (a proposal behind WHITY_SKINS_PREVIEW)",
+                    "since": "1.238"
+                },
+                {
+                    "what": "Read the live skin in a screen (useWhitySkin) and on the server (PluginScope::skin): colours, readable labels, chart colours, fonts, words",
+                    "since": "1.238"
+                },
+                {
+                    "what": "Fill two named places, sign-in.aside and home.hero, while the plugin's own skin is in use",
+                    "since": "1.238"
                 },
                 {
                     "what": "Ship theme files a workspace can choose (Contribute\\PluginThemesInterface)",

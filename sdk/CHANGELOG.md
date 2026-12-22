@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.238
+
+SKINS (WHIT-1722, a proposal behind `WHITY_SKINS_PREVIEW`): one folder, `skin.json` and its files, that brands the web app. `Skin\Skin` builds it in PHP and `defineSkin` (`@whity/plugin-sdk/skin`) in TypeScript, and both write the same file; `resources/skin.schema.json` is its schema. `Skin\SkinValidator::folder($dir)` lists what is wrong, where, and how to fix it. A plugin ships skins with `Contribute\PluginSkinsInterface::getSkins()`. `PluginScope::skin()` (`Skin\WorkspaceSkin`; `Context\Service::SKIN`) gives server code the live colours, a readable label for any colour, and the skin's words. In the browser, `useWhityHost().skin` (or `useWhitySkin()`) gives screens the same, with the chart colours, real font families and the brand's name, and a web extension may fill two named places, `sign-in.aside` and `home.hero`, while its own skin is in use. A skin's `theme` is a theme v1 body, unchanged.
+
+Purely additive: new classes, one optional contribution interface, one new host service, one new key on the host object and one new optional key on a web extension. Themes and `getThemes()` work as before.
+
 ## 1.232
 
 PRINT A BLOCKS SCREEN (#2864): every `screen: 'blocks'` screen gets "Print or save as PDF", a dated snapshot of what the person has on screen with the values its selectors hold, made through Whity Render with the person's own session, so it never shows more than they can see. The header says who made it and when. Two optional descriptor keys: `printable` (`false` takes the button off and the host refuses to print the screen) and `printOrientation` (`'portrait'`, the default, or `'landscape'`). Charts print as the register says a chart prints on paper: grey, the one bar that matters in ink, values on the bars, no legend.

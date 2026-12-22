@@ -36,7 +36,7 @@ final class HostPluginServices
      *        entry point has a loader; without it plugins read Whity's own and
      *        imported themes only.
      */
-    public static function register(PDO $pdo, AuditLoggerInterface $audit, ?LoggerInterface $logger = null, ?\Closure $pluginThemes = null): void
+    public static function register(PDO $pdo, AuditLoggerInterface $audit, ?LoggerInterface $logger = null, ?\Closure $pluginThemes = null, ?\Whity\Core\Skin\SkinLibrary $skins = null): void
     {
         // SDK 1.125 (WHIT-1225): the workspace's theme, read-only, for plugin
         // code everywhere it runs. The workspace comes from the context (D2).
@@ -49,8 +49,14 @@ final class HostPluginServices
                 new \Whity\Core\Settings\TenantSettingsRepository($pdo),
             );
             $themes = new \Whity\Core\Theme\ThemeRepository($pdo);
+            $branding = new \Whity\Core\Branding\BrandingService($settings, themes: $themes, pluginThemes: $pluginThemes);
+            // SDK 1.238 (WHIT-1722): the same look with every colour filled in.
+            \Whity\register_service(\Whity\Sdk\Skin\WorkspaceSkin::class, new \Whity\Core\Skin\HostWorkspaceSkin(
+                $branding,
+                $skins ?? new \Whity\Core\Skin\SkinLibrary(),
+            ));
             \Whity\register_service(\Whity\Sdk\Theme\WorkspaceTheme::class, new \Whity\Core\Theme\HostWorkspaceTheme(
-                new \Whity\Core\Branding\BrandingService($settings, themes: $themes, pluginThemes: $pluginThemes),
+                $branding,
                 $settings,
                 new \Whity\Core\Theme\ThemeLibrary($themes, $pluginThemes),
             ));

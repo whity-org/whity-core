@@ -13,7 +13,7 @@ import { useNavigation } from '@/lib/navigation-context';
 import { namedIcon } from '@/lib/named-icon';
 import type { AppSidebarNavGroup } from '@whity/ui/app-sidebar';
 import { navGroupsFromServerItems } from '@whity/features/nav';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { IconDashboard, IconSettings } from '@tabler/icons-react';
 import type { Icon } from '@tabler/icons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,9 @@ import {
   WORKSPACE_PAGE_PREFIXES,
 } from '@/components/settings/settings-area';
 import { SETTINGS_HOME_HREF } from '@/lib/settings/my-settings';
+import { useBranding } from '@/lib/branding-context';
+import { inLanguage, menuForRoles } from '@/lib/skin';
+import type { SkinMenu } from '@whity/plugin-sdk/skin';
 
 const NEVER_HIDDEN = (): boolean => false;
 
@@ -229,6 +232,29 @@ export function useWaitingCounts(pathname: string | null): Record<string, number
 }
 
 
+/**
+ * A skin's menu (WHIT-1722): its entries first, in its order and words, then
+ * the rest. `rest: 'more'` folds the rest into one group. An entry the person
+ * has no permission for was never in `groups`, so a menu can't reveal one.
+ */
+export function applySkinMenu(groups: AppSidebarNavGroup[], menu: SkinMenu | null, language: string | null, more: string): AppSidebarNavGroup[] {
+  if (menu === null) return groups;
+  const all = new Map(groups.flatMap((group) => group.items.map((item) => [item.id, item] as const)));
+  const first = menu.items.flatMap(({ id, label }) => {
+    const item = all.get(id);
+    return item ? [{ ...item, label: inLanguage(label, language) ?? item.label }] : [];
+  });
+  const taken = new Set(first.map((item) => item.id));
+  const rest = groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => !taken.has(item.id)) }))
+    .filter((group) => group.items.length > 0);
+  // Settings stays at the foot whatever the menu does with the rest.
+  const foot = rest.filter((group) => group.id === 'settings');
+  const others = rest.filter((group) => group.id !== 'settings');
+  const folded = menu.rest === 'more' && others.length > 0 ? [{ id: 'more', label: more, items: others.flatMap((group) => group.items) }] : others;
+  return [{ id: 'skin', items: first }, ...folded, ...foot];
+}
+
 export interface ShellNav {
   groups: AppSidebarNavGroup[];
   /** Waiting counts by nav item id (`inbox`, `approvals`, `chat`). */
@@ -240,7 +266,9 @@ export interface ShellNav {
 /** The nav groups and counts the shell renders, from the server's items. */
 export function useShellNav(): ShellNav {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, memberships } = useAuth();
+  const { skin } = useBranding();
+  const language = useLanguageCode();
   const { items: navItems, isHidden = NEVER_HIDDEN } = useNavigation();
   // #2386: the operator may hide the Settings area itself (the `settings` id).
   const settingsHidden = isHidden(SETTINGS_HOME_HREF);
@@ -287,7 +315,7 @@ export function useShellNav(): ShellNav {
   // every plugin-contributed entry, whose name is a plugin's to give.
   const itemLabels = useNavItemLabels();
 
-  const groups = useMemo(() => {
+  const built = useMemo(() => {
     // The Settings area (WHIT-806, owner decision D1): every settings page,
     // the data pages it holds and the server's `settings` group become ONE
     // entry at the foot, opening the area's own sub-nav. Since WHIT-1081 your
@@ -359,6 +387,11 @@ export function useShellNav(): ShellNav {
       },
     ];
   }, [navItems, pathname, groupLabels, itemLabels, counts, t, isSystemTenant, settingsHidden]);
+
+  const groups = useMemo(() => {
+    const roles = memberships?.find((membership) => membership.tenant_id === user?.tenant_id)?.roles ?? [];
+    return applySkinMenu(built, menuForRoles(skin, [...roles.map(String), user?.role ?? '']), language, t('sidebar.group.more', 'More'));
+  }, [built, skin, memberships, user, language, t]);
 
   const hrefOf = useMemo(() => {
     const byId = new Map(navItems.map((item) => [item.id, item.href]));

@@ -1,0 +1,369 @@
+/*
+ * What a skin's choices look like (WHIT-1722, docs/design/50-skins.md 5).
+ *
+ * Every rule hangs on a `data-skin-*` attribute of the root element, so an
+ * app without a skin is untouched, and on a component's `data-slot`, which is
+ * the kit's own contract, never on a class name. The variants are drawn here,
+ * by us, once: a skin only names one. That is why a core update can't break a
+ * skin, and why a fix to a variant reaches every brand.
+ *
+ * Rules that hold in every variant: focus is always visible, a control is as
+ * tall as before, and nothing here sets a colour that isn't a token.
+ */
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
+
+/* tonal: a soft fill and no plane. Quiet, for calm brands. */
+[data-skin-button="tonal"] [data-slot="button"][data-variant="default"] {
+  background: var(--primary);
+  box-shadow: none;
+  margin: 0;
+  padding-inline: 1.25rem;
+}
+[data-skin-button="tonal"] [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]) {
+  background: var(--primary-tint);
+  border-color: transparent;
+  color: var(--primary-tint-foreground);
+}
+[data-skin-button="tonal"] [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]):hover {
+  background: color-mix(in oklab, var(--primary) 14%, var(--primary-tint));
+}
+
+/* poster: tall, heavy and flat, with a hard edge that closes when pressed. */
+[data-skin-button="poster"] [data-slot="button"]:is([data-variant="default"], [data-variant="outline"], [data-variant="secondary"]) {
+  border: 2px solid var(--foreground);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+[data-skin-button="poster"] [data-slot="button"][data-variant="default"] {
+  margin: 0 4px 4px 0;
+  box-shadow: 4px 4px 0 0 var(--foreground);
+  font-size: 1.0625rem;
+}
+[data-skin-button="poster"] [data-slot="button"][data-variant="default"]:active {
+  box-shadow: none;
+  translate: 4px 4px;
+}
+
+/* ruled: an outline with a double foot, like a rule on letter paper. */
+[data-skin-button="ruled"] [data-slot="button"][data-variant="default"] {
+  margin: 0;
+  box-shadow: none;
+  outline-offset: 5px;
+  position: relative;
+}
+[data-skin-button="ruled"] [data-slot="button"][data-variant="default"]::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in oklab, var(--primary-foreground) 55%, transparent);
+  pointer-events: none;
+}
+[data-skin-button="ruled"] [data-slot="button"]:is([data-variant="outline"], [data-variant="secondary"]) {
+  background: transparent;
+  border-color: var(--foreground);
+}
+
+/* ── Cards ───────────────────────────────────────────────────────────── */
+
+[data-skin-card="raised"] :is([data-slot="card"], [data-slot="data-table"]) {
+  border-color: transparent;
+  box-shadow: 0 1px 2px #0000000d, 0 8px 28px -12px color-mix(in oklab, var(--brand) 32%, transparent);
+}
+.dark[data-skin-card="raised"] :is([data-slot="card"], [data-slot="data-table"]) {
+  border-color: var(--border);
+  box-shadow: none;
+}
+[data-skin-card="tinted"] [data-slot="card"] {
+  border: 0;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+[data-skin-card="tinted"] [data-slot="card"] :is([data-slot="card-title"], .text-muted-foreground, .text-foreground, .text-link, .text-heading) {
+  color: inherit;
+}
+[data-skin-card="ruled"] [data-slot="card"] {
+  border: 0;
+  border-top: 3px double var(--foreground);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+[data-skin-card="ruled"] [data-slot="card"] :is([data-slot="card-header"], [data-slot="card-content"], [data-slot="card-footer"]) {
+  padding-inline: 0;
+}
+[data-skin-card="ruled"] [data-slot="card-title"] {
+  font-size: var(--text-lg);
+}
+
+/* ── Tables ──────────────────────────────────────────────────────────── */
+
+[data-skin-table="striped"] [data-slot="table-body"] {
+  --tw-divide-y-reverse: 0;
+}
+[data-skin-table="striped"] [data-slot="table-row"] { border: 0; }
+[data-skin-table="striped"] [data-slot="table-body"] [data-slot="table-row"]:nth-child(odd):not([data-state="selected"]) {
+  background: var(--primary-tint);
+}
+[data-skin-table="striped"] [data-slot="data-table"] {
+  border: 2px solid var(--foreground);
+}
+[data-skin-table="striped"] [data-slot="table-head"],
+[data-skin-table="striped"] [data-slot="table-head"] :is(button, svg) {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+/* cards: every row is its own card, with room between. */
+[data-skin-table="cards"] [data-slot="data-table"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+[data-skin-table="cards"] [data-slot="table"] {
+  border-collapse: separate;
+  border-spacing: 0 0.5rem;
+}
+[data-skin-table="cards"] :is([data-slot="table-head"], [data-slot="table-header"]) {
+  background: transparent;
+  border: 0;
+  height: 2rem;
+}
+[data-skin-table="cards"] [data-slot="table-body"] [data-slot="table-row"] {
+  border: 0;
+  background: transparent;
+}
+[data-skin-table="cards"] [data-slot="table-body"] [data-slot="table-cell"] {
+  background: var(--card);
+  border-block: 1px solid var(--border);
+}
+[data-skin-table="cards"] [data-slot="table-body"] [data-slot="table-row"]:hover [data-slot="table-cell"] {
+  background: var(--primary-tint);
+}
+[data-skin-table="cards"] [data-slot="table-body"] [data-slot="table-cell"]:first-child {
+  border-inline-start: 1px solid var(--border);
+  border-start-start-radius: var(--radius-card);
+  border-end-start-radius: var(--radius-card);
+  padding-inline-start: 1rem;
+}
+[data-skin-table="cards"] [data-slot="table-body"] [data-slot="table-cell"]:last-child {
+  border-inline-end: 1px solid var(--border);
+  border-start-end-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+}
+
+/* ledger: rules and no box, as in a printed register. */
+[data-skin-table="ledger"] [data-slot="data-table"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  border-top: 2px solid var(--foreground);
+  border-bottom: 2px solid var(--foreground);
+}
+[data-skin-table="ledger"] :is([data-slot="table-head"], [data-slot="table-header"]) {
+  background: transparent;
+}
+[data-skin-table="ledger"] [data-slot="table-head"] {
+  border-bottom: 1px solid var(--foreground);
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-style: italic;
+  font-size: var(--text-sm);
+}
+[data-skin-table="ledger"] :is([data-slot="table-head"], [data-slot="table-cell"]):first-child {
+  padding-inline-start: 0;
+}
+
+/* ── Fields ──────────────────────────────────────────────────────────── */
+
+[data-skin-field="filled"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+  background: var(--primary-tint);
+  border-color: transparent;
+  border-bottom-color: var(--input);
+}
+[data-skin-field="underlined"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--foreground);
+  border-radius: 0;
+  padding-inline-start: 0.25rem;
+}
+:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):is(:focus-visible, [aria-invalid="true"]) {
+  border-color: var(--ring);
+}
+:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+
+/* ── Headings ────────────────────────────────────────────────────────── */
+
+/* The kit's page titles name no font, so a theme's heading font never reached them. */
+[data-skin] :is(h1, h2, h3) { font-family: var(--font-heading); }
+
+/*
+ * Text in the main colour. A colour that can carry a dark label (an orange, a
+ * yellow) is a good button and an unreadable link, so text takes `--link`,
+ * which the compiler makes readable. PROTOTYPE: this hangs on a class name;
+ * milestone 1 gives the kit a `primary-text` role instead.
+ */
+[data-skin] .text-primary:not([data-slot="app-sidebar"] *, [data-slot="brand-bar"] *) { color: var(--link, var(--primary)); }
+
+[data-skin-heading-scale="loud"] [data-shell-content] h1 {
+  font-size: clamp(2.25rem, 1.6rem + 2.4vw, 3.75rem);
+  line-height: 1.02;
+}
+[data-skin-heading-scale="loud"] [data-shell-content] [data-slot="card-title"] { font-size: var(--text-xl); }
+/* Capitals are a Latin idea: Arabic has none, so an Arabic page is left alone. */
+[data-skin-heading-case="upper"]:lang(en) :is(h1, h2, [data-slot="card-title"], [data-slot="brand-bar-link"], [data-slot="skin-sign-in-headline"], [data-slot="skin-wordmark"]) {
+  text-transform: uppercase;
+}
+
+/* ── Shell: tones, and how the open page is marked ───────────────────── */
+
+[data-skin-tone="brand"] :is([data-slot="app-sidebar"], [data-slot="brand-bar"]) {
+  --shell-ground: var(--brand-surface);
+  --shell-ink: var(--brand-foreground);
+}
+[data-skin-tone="ink"] :is([data-slot="app-sidebar"], [data-slot="brand-bar"]) {
+  --shell-ground: #171717;
+  --shell-ink: #ffffff;
+}
+[data-skin-tone="page"] [data-slot="brand-bar"] {
+  --shell-ground: var(--card);
+  --shell-ink: var(--foreground);
+  border-bottom: 1px solid var(--border);
+}
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"],
+[data-slot="brand-bar"] {
+  --sidebar: var(--shell-ground);
+  --sidebar-foreground: var(--shell-ink);
+  --sidebar-border: color-mix(in oklab, var(--shell-ink) 22%, var(--shell-ground));
+  --sidebar-accent: color-mix(in oklab, var(--shell-ink) 10%, var(--shell-ground));
+  --sidebar-accent-foreground: var(--shell-ink);
+  --muted: var(--sidebar-accent);
+  --card: var(--sidebar-accent);
+  --background: var(--sidebar-accent);
+  --border: var(--sidebar-border);
+  --input: color-mix(in oklab, var(--shell-ink) 55%, var(--shell-ground));
+  --foreground: var(--shell-ink);
+  --muted-foreground: var(--shell-ink);
+  --ring: var(--shell-ink);
+  background: var(--shell-ground);
+  color: var(--shell-ink);
+}
+/* The open page is the menu's two colours swapped, so it reads whenever they do. */
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"] [data-slot="app-sidebar-link"][aria-current="page"] {
+  background: var(--shell-ink);
+  color: var(--shell-ground);
+}
+[data-skin-navigation="pill"] [data-slot="app-sidebar-link"] {
+  border-radius: 999px;
+  padding-inline: 0.875rem;
+}
+[data-skin-navigation="bar"] [data-slot="app-sidebar-link"] {
+  border-radius: 0;
+}
+[data-skin-navigation="bar"] [data-slot="app-sidebar-link"][aria-current="page"] {
+  background: transparent;
+  color: var(--sidebar-foreground);
+  box-shadow: inset 3px 0 0 0 var(--highlight, var(--primary));
+  font-weight: 600;
+}
+[data-skin-navigation="bar"] [data-slot="app-sidebar-link"][aria-current="page"]:dir(rtl) {
+  box-shadow: inset -3px 0 0 0 var(--highlight, var(--primary));
+}
+/* The two forms above, on a toned menu, keep its colours. */
+:is([data-skin-tone="brand"], [data-skin-tone="ink"])[data-skin-navigation="bar"] [data-slot="app-sidebar"] [data-slot="app-sidebar-link"][aria-current="page"] {
+  background: transparent;
+  color: var(--shell-ink);
+}
+[data-skin-navigation="underline"] [data-slot="app-sidebar-link"][aria-current="page"] {
+  background: transparent;
+  color: inherit;
+  text-decoration: underline 3px;
+  text-underline-offset: 6px;
+}
+
+/* The page sits under the bar's own centred column. */
+[data-shell-layout="topbar"] [data-shell-content] { margin-inline: auto; }
+[data-slot="brand-bar-nav"] { border-top: 1px solid var(--sidebar-border); }
+[data-slot="brand-bar-link"]:hover,
+[data-slot="brand-bar-button"]:hover { background: var(--sidebar-accent); }
+[data-slot="brand-bar-link"]:is([aria-current="page"], [data-current]) {
+  background: var(--shell-ink);
+  color: var(--shell-ground);
+}
+[data-slot="brand-bar-count"] { background: var(--shell-ink); color: var(--shell-ground); }
+[data-slot="brand-bar-link"][aria-current="page"] [data-slot="brand-bar-count"] { background: var(--shell-ground); color: var(--shell-ink); }
+
+/* ── Sign-in layouts ─────────────────────────────────────────────────── */
+
+[data-slot="skin-sign-in"] { position: relative; display: grid; }
+[data-slot="skin-sign-in-language"] { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; z-index: 3; }
+[data-slot="skin-sign-in-form"] {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5rem 1.25rem 2.5rem;
+}
+[data-slot="skin-sign-in-panel"] {
+  position: relative;
+  overflow: hidden;
+  background: var(--brand);
+  color: var(--brand-foreground);
+}
+[data-slot="skin-sign-in-art"],
+[data-skin-slot="sign-in.aside"] { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-slot="skin-sign-in-words"] { position: relative; display: grid; gap: 0.75rem; max-width: 32rem; }
+[data-slot="skin-sign-in-headline"] { font-size: clamp(1.75rem, 1.2rem + 2.2vw, 3rem); line-height: 1.12; }
+
+[data-layout="split"] [data-slot="skin-sign-in-panel"] { min-height: 11rem; }
+[data-layout="split"] [data-slot="skin-sign-in-words"] { display: none; }
+[data-layout="split"] [data-slot="skin-sign-in-form"] { padding-top: 2rem; }
+@media (min-width: 1024px) {
+  [data-layout="split"] { grid-template-columns: 1.15fr 1fr; }
+  [data-layout="split"] [data-slot="skin-sign-in-form"] { padding-top: 5rem; }
+  [data-layout="split"] [data-slot="skin-sign-in-words"] { display: grid; padding: 4rem; }
+}
+
+[data-layout="cover"] [data-slot="skin-sign-in-panel"] { position: absolute; inset: 0; }
+[data-layout="cover"] [data-slot="skin-sign-in-form"] { align-items: end; padding: 11rem 0 0; }
+[data-layout="cover"] [data-slot="skin-sign-in-form"] > div { max-width: none; background: var(--card); padding: 1.75rem 1.25rem 2.5rem; }
+/* No room for words beside artwork on a phone. */
+[data-layout="cover"] [data-slot="skin-sign-in-words"] { display: none; }
+@media (min-width: 1024px) {
+  [data-layout="cover"] [data-slot="skin-sign-in-form"] { align-items: center; justify-content: end; padding: 3rem max(3rem, 7vw); }
+  [data-layout="cover"] [data-slot="skin-sign-in-form"] > div { max-width: 27rem; padding: 2.25rem; border-radius: var(--radius-dialog); }
+  [data-layout="cover"] [data-slot="skin-sign-in-words"] { display: grid; position: absolute; inset-block-end: 4rem; inset-inline-start: max(3rem, 7vw); max-width: 40vw; padding: 0; }
+  [data-layout="cover"] [data-slot="skin-sign-in-headline"] { font-size: clamp(3rem, 6.2vw, 6rem); line-height: 0.98; }
+}
+
+[data-layout="centred"] [data-slot="skin-sign-in-form"] > div { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-dialog); padding: 2rem; }
+
+[data-layout="letterhead"] [data-slot="skin-sign-in-form"] { align-items: start; padding-top: clamp(5rem, 12vh, 9rem); }
+[data-layout="letterhead"] [data-slot="skin-sign-in-form"] > div { max-width: 30rem; }
+[data-layout="letterhead"] [data-slot="skin-sign-in-brand"] {
+  text-align: center;
+  padding-block: 1.5rem;
+  border-block: 3px double var(--foreground);
+  margin-bottom: 2.5rem;
+}
+[data-layout="letterhead"] h1 { font-family: var(--font-heading); }
+
+/* Dark mode: the panel is a dark ground, so the words over it are light. */
+.dark [data-slot="skin-sign-in-panel"] { background: var(--background); color: var(--foreground); }
+
+/* ── Empty lists ─────────────────────────────────────────────────────── */
+
+[data-skin-empty-art] [data-slot="empty-state"][role="status"] > :first-child { display: none; }
+[data-skin-empty-art] [data-slot="empty-state"][role="status"]::before {
+  content: "";
+  display: block;
+  width: 180px;
+  height: 120px;
+  background: var(--skin-empty-art) center / contain no-repeat;
+}

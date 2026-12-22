@@ -29,6 +29,7 @@ import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
 import { parseProductName } from '@/lib/product-name';
+import { parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -51,6 +52,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
   const r = d as Record<string, unknown>;
   if (typeof r.siteName !== 'string') return null;
   const url = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  const skin = parseSkin(r.skin);
   return {
     branding: {
       siteName: r.siteName,
@@ -67,8 +69,10 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       logoSquareDarkUrl: url(r.logoSquareDarkUrl),
       logoWideSize: parseLogoWideSize(r.logoWideSize),
       productName: parseProductName(r.productName),
+      skin,
+      tokens: parseTokens(r.theme),
     },
-    themeCss: brandThemeCss(r.theme, r.themeHigh),
+    themeCss: skinStyleCss(skin) + brandThemeCss(r.theme, r.themeHigh),
   };
 }
 
@@ -89,6 +93,14 @@ export function BrandingProvider({
   useEffect(() => {
     document.documentElement.dataset.logoSize = logoSize;
   }, [logoSize]);
+  // WHIT-1722: the skin's component variants and shell tone, for skin.css.
+  const { skin } = branding;
+  useEffect(() => {
+    const root = document.documentElement;
+    const attributes = skinAttributes(skin);
+    for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
+    return () => Object.keys(attributes).forEach((name) => root.removeAttribute(name));
+  }, [skin]);
   // Only the latest refresh may land: a slow answer for the previous tenant
   // must not overwrite the current one's.
   const latest = useRef(0);

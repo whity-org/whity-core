@@ -1147,6 +1147,53 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * Each plugin's checked skin folders (SDK 1.238, WHIT-1722), by plugin key.
+     *
+     * @var array<string, list<string>>
+     */
+    private array $skins = [];
+
+    /** @return list<string> The skin folders of the plugins on in the current workspace. */
+    public function getPluginSkins(): array
+    {
+        $out = [];
+        foreach ($this->skins as $pluginKey => $folders) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && !$this->isOffForWorkspace($pluginKey)) {
+                array_push($out, ...$folders);
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<string> */
+    private function collectSkins(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginSkinsInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getSkins();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getSkins');
+
+            return [];
+        }
+        $out = [];
+        foreach ($declared as $i => $folder) {
+            $problems = \Whity\Sdk\Skin\SkinValidator::folder($folder);
+            if ($problems !== []) {
+                $this->logWarning("[Plugin:{$pluginKey}] getSkins(): skin {$i} dropped: " . implode(' ', array_map(static fn (array $p): string => $p['message'] . ' ' . $p['fix'], array_slice($problems, 0, 5))));
+                continue;
+            }
+            $out[] = $folder;
+        }
+
+        return $out;
+    }
+
+    /**
      * Each plugin's checked contact fields (SDK 1.119), by plugin key.
      *
      * @var array<string, list<array{key: string, label: array{en: string, ar: string}, kind: string, options: list<string>, required: bool, in_list: bool, edit_permission: ?string}>>
@@ -6127,6 +6174,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
         // 4d'. Themes (SDK 1.125, WHIT-1225): data only, each checked alone.
         $this->themes[$pluginKey] = $this->collectThemes($plugin, $pluginKey);
+        $this->skins[$pluginKey] = $this->collectSkins($plugin, $pluginKey);
 
         // 4e. Fields on contacts (SDK 1.119, WHIT-1209): data only, each
         //     checked alone and named under the plugin.

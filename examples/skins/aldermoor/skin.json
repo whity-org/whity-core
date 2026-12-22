@@ -1,0 +1,117 @@
+{
+  "$schema": "https://whity.dev/schema/skin/v1.json",
+  "schemaVersion": 1,
+  "id": "sample.aldermoor",
+  "version": "1.0.0",
+  "name": {
+    "en": "Aldermoor Advocates",
+    "ar": "ألدرمور للمحاماة"
+  },
+  "brand": {
+    "colour": "#5b1a2a",
+    "name": {
+      "en": "Aldermoor Advocates",
+      "ar": "ألدرمور للمحاماة"
+    }
+  },
+  "theme": {
+    "colour": {
+      "scheme": "calm",
+      "neutral": "warm",
+      "seeds": {
+        "highlight": "#a77f35"
+      }
+    },
+    "type": {
+      "family": "naskh"
+    },
+    "shape": {
+      "preset": "square"
+    },
+    "density": "standard",
+    "elevation": {
+      "style": "outline"
+    }
+  },
+  "typography": {
+    "body": {
+      "latin": "source-sans-3",
+      "arabic": "noto-naskh-arabic"
+    },
+    "heading": {
+      "latin": "noto-serif",
+      "arabic": "noto-naskh-arabic"
+    }
+  },
+  "components": {
+    "button": "ruled",
+    "card": "ruled",
+    "table": "ledger",
+    "field": "underlined",
+    "navigation": "bar"
+  },
+  "shell": {
+    "layout": "sidebar",
+    "tone": "ink",
+    "menus": [
+      {
+        "roles": [
+          "*"
+        ],
+        "items": [
+          {
+            "id": "dashboard",
+            "label": {
+              "en": "Chambers",
+              "ar": "المكتب"
+            }
+          },
+          {
+            "id": "contacts",
+            "label": {
+              "en": "Clients",
+              "ar": "الموكلون"
+            }
+          },
+          {
+            "id": "document-library",
+            "label": {
+              "en": "Deeds and papers",
+              "ar": "العقود والأوراق"
+            }
+          },
+          {
+            "id": "calendar",
+            "label": {
+              "en": "Hearings",
+              "ar": "الجلسات"
+            }
+          }
+        ],
+        "rest": "after"
+      }
+    ]
+  },
+  "signIn": {
+    "layout": "letterhead"
+  },
+  "art": {
+    "empty": "assets/empty.svg"
+  },
+  "words": {
+    "strings": {
+      "admin:contacts.title": {
+        "en": "Clients",
+        "ar": "الموكلون"
+      },
+      "admin:contacts.new": {
+        "en": "New client",
+        "ar": "موكل جديد"
+      },
+      "admin:contacts.empty.title": {
+        "en": "No clients yet",
+        "ar": "لا يوجد موكلون بعد"
+      }
+    }
+  }
+}

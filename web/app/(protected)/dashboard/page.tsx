@@ -27,6 +27,7 @@ import { partOfDay } from './relative-time';
 import { useDashboard, type DashboardSetup } from './use-dashboard';
 import { WaitingForYou } from './waiting-for-you';
 import { localizedText } from '@whity/ui/localized-text';
+import { SkinSlot } from '@/lib/plugin-web-extensions';
 
 /** No app setup points yet: one array, so the card doesn't refetch every render. */
 const NO_SETUP: DashboardSetup[] = [];
@@ -72,6 +73,9 @@ export default function DashboardPage() {
         <h1 className="text-3xl font-semibold text-heading">{greeting}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{[date, workspace].filter((part) => part).join(' · ')}</p>
       </header>
+
+      {/* WHIT-1722: a product's own welcome, with its skin. */}
+      <SkinSlot name="home.hero" className="empty:hidden" />
 
       {capabilities.has('settings:write') && <TemplateUpdateNotices />}
       {capabilities.has('settings:write') && <TemplateExamples />}

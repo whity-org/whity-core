@@ -151,6 +151,172 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
 
 // ---------------------------------------------------------------------------
 /**
+ * The person: avatar, name and role in one row that opens the account menu.
+ * The sidebar's foot, and the end of the top-bar shell (WHIT-1722).
+ */
+export function AccountMenu({
+  collapsed,
+  side = 'top',
+  onNavigate,
+}: {
+  collapsed: boolean;
+  side?: 'top' | 'bottom';
+  onNavigate?: () => void;
+}) {
+  const router = useRouter();
+  const { logout, user, memberships } = useAuth();
+  const { resolved: resolvedTheme, setPreference } = useThemeMode();
+  const t = useTranslation('common');
+  // Whether this instance offers a language choice at all (`i18n.enabled`).
+  const isI18nEnabled = useI18nEnabled();
+  // #2386: links the operator hid leave the account menu too.
+  const { isHidden = NEVER_HIDDEN } = useNavigation();
+  const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
+  const handleLogout = () => {
+    logout();
+    router.push('/login');
+  };
+
+  // The foot is the person, as on every 3.3 card: avatar, name and role in one
+  // row that opens the account menu (account settings, language, light or
+  // dark, sign out). The user menu has no card of its own yet (WHIT-827), so
+  // it is built to the nearest one: the row is the cards', and the menu holds
+  // what the old foot showed as four stacked controls.
+  const displayName = user?.display_name || user?.email || '';
+  const activeMembership = memberships.find((membership) => membership.tenant_id === user?.tenant_id);
+  // Every role held here, in words; the row shows the first and "+N more"
+  // (WHIT-1175) and the menu it opens lists them all.
+  const activeRoles = activeMembership ? roleLabels(activeMembership) : [];
+  if (activeRoles.length === 0 && user?.role) activeRoles.push(roleLabel(user.role));
+  const roleSummaryLabels = useRoleSummaryLabels();
+  return (
+    <DropdownMenu>
+      {/* In the rail: a 40px square on the icons' column, like the workspace
+          chip above, named by a tooltip (AppShellCollapsed). */}
+      <RailTooltip label={displayName} show={collapsed}>
+      <DropdownMenuTrigger
+        className={
+          collapsed
+            ? 'flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
+            : 'flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-start transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
+        }
+        aria-label={t('sidebar.accountMenu', 'Account menu')}
+        data-testid="account-menu"
+      >
+        <Avatar name={displayName} size={32} />
+        {!collapsed && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium" data-testid="account-name">
+                {displayName}
+              </span>
+              <RoleSummary
+                roles={activeRoles}
+                labels={roleSummaryLabels}
+                className="text-xs text-muted-foreground"
+              />
+            </span>
+            <IconSelector size={16} className="shrink-0 text-muted-foreground" aria-hidden />
+          </>
+        )}
+      </DropdownMenuTrigger>
+      </RailTooltip>
+      <DropdownMenuContent side={side} align={side === 'top' ? 'start' : 'end'} className="w-72">
+        <DropdownMenuLabel className="font-normal">
+          <span className="block truncate text-sm font-medium text-foreground">{displayName}</span>
+          {user?.email && user.email !== displayName && (
+            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+          )}
+          {activeRoles.length > 1 && (
+            // The row shows the first role and "+N more"; the menu names them all,
+            // wrapping, so keyboard users reach the list too (WHIT-1175).
+            <span className="mt-1 block text-xs text-muted-foreground" data-testid="account-roles">
+              {activeRoles.join(roleSummaryLabels.separator ?? ', ')}
+            </span>
+          )}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {/* #2386: the operator may hide your own settings pages. */}
+        {!isHidden('/settings') && (
+          <DropdownMenuItem asChild>
+            <Link href="/settings" onClick={() => onNavigate?.()}>
+              <IconUserCog />
+              {t('sidebar.accountSettings', 'My settings')}
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {/* WHIT-1078: notifications on this device, straight to the card. */}
+        {!isHidden(NOTIFICATIONS_HREF) && (
+          <DropdownMenuItem asChild>
+            <Link href={NOTIFICATIONS_HREF} onClick={() => onNavigate?.()} data-testid="account-menu-notifications">
+              <IconBell />
+              {t('sidebar.notifications', 'Notifications')}
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {isI18nEnabled && availableLanguages.length > 1 && (
+          // The language is also the direction (lib/direction-context.tsx):
+          // choosing Arabic mirrors the interface. Stored on the profile, so it
+          // follows the person across devices.
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger data-testid="language-switcher">
+              <IconLanguage />
+              <span className="flex-1">{t('sidebar.language', 'Language')}</span>
+              <span className="text-xs text-muted-foreground">
+                {availableLanguages.find((language) => language.code === (currentLanguage || 'en'))?.name}
+              </span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup
+                value={currentLanguage || 'en'}
+                onValueChange={(code) => void setLanguage(code)}
+              >
+                {availableLanguages.map((language) => (
+                  <DropdownMenuRadioItem key={language.code} value={language.code} lang={language.code}>
+                    {language.name}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+        {/* Appearance as two choices, as on PwShortSidebar: Light or Dark. */}
+        <div
+          role="group"
+          aria-label={t('sidebar.appearance', 'Appearance')}
+          data-testid="theme-toggle"
+          className="flex min-h-9 items-center gap-2 px-2 py-1 text-sm"
+        >
+          <IconSun className="size-4 text-muted-foreground" aria-hidden />
+          <span className="flex-1">{t('sidebar.appearance', 'Appearance')}</span>
+          <span className="flex rounded-md bg-muted p-0.5">
+            {(['light', 'dark'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={resolvedTheme === mode}
+                onClick={() => setPreference(mode)}
+                className={`flex min-h-7 items-center gap-1 rounded px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  resolvedTheme === mode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'
+                }`}
+              >
+                {mode === 'light' ? <IconSun className="size-3.5" aria-hidden /> : <IconMoon className="size-3.5" aria-hidden />}
+                {mode === 'light' ? t('sidebar.theme.lightShort', 'Light') : t('sidebar.theme.darkShort', 'Dark')}
+              </button>
+            ))}
+          </span>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={handleLogout}>
+          <IconLogout className="rtl:-scale-x-100" />
+          {t('sidebar.logout', 'Sign out')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
  * The app's composed sidebar: it owns the DATA (nav items from
  * `/api/navigation`, branding, tenant memberships, theme/language controls)
  * and hands the CHROME to `AppSidebar` from the UI kit — the split that
@@ -159,18 +325,11 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
  * Tauri desktop client gets the same behaviour from the same code.
  */
 export function Sidebar() {
-  const router = useRouter();
-  const { logout, user, memberships } = useAuth();
+  const { user, memberships } = useAuth();
   const branding = useBranding();
   const homePath = useHomePath();
-  const { resolved: resolvedTheme, setPreference } = useThemeMode();
   const t = useTranslation('common');
-  // Whether this instance offers a language choice at all (`i18n.enabled`).
-  const isI18nEnabled = useI18nEnabled();
   const { groups } = useShellNav();
-  // #2386: links the operator hid leave the account menu too.
-  const { isHidden = NEVER_HIDDEN } = useNavigation();
-  const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -192,12 +351,6 @@ export function Sidebar() {
     (next: boolean) => (onCalendar ? setCalendarOpen(!next) : setIsCollapsed(next)),
     [onCalendar, setCalendarOpen]
   );
-
-
-  const handleLogout = () => {
-    logout();
-    router.push('/login');
-  };
 
   const brand = collapsed ? (
     branding.logoSquareUrl ? (
@@ -284,143 +437,7 @@ export function Sidebar() {
     </div>
   );
 
-  // The foot is the person, as on every 3.3 card: avatar, name and role in one
-  // row that opens the account menu (account settings, language, light or
-  // dark, sign out). The user menu has no card of its own yet (WHIT-827), so
-  // it is built to the nearest one: the row is the cards', and the menu holds
-  // what the old foot showed as four stacked controls.
-  const displayName = user?.display_name || user?.email || '';
-  const activeMembership = memberships.find((membership) => membership.tenant_id === user?.tenant_id);
-  // Every role held here, in words; the row shows the first and "+N more"
-  // (WHIT-1175) and the menu it opens lists them all.
-  const activeRoles = activeMembership ? roleLabels(activeMembership) : [];
-  if (activeRoles.length === 0 && user?.role) activeRoles.push(roleLabel(user.role));
-  const roleSummaryLabels = useRoleSummaryLabels();
-  const footer = (
-    <DropdownMenu>
-      {/* In the rail: a 40px square on the icons' column, like the workspace
-          chip above, named by a tooltip (AppShellCollapsed). */}
-      <RailTooltip label={displayName} show={collapsed}>
-      <DropdownMenuTrigger
-        className={
-          collapsed
-            ? 'flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
-            : 'flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-start transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'
-        }
-        aria-label={t('sidebar.accountMenu', 'Account menu')}
-        data-testid="account-menu"
-      >
-        <Avatar name={displayName} size={32} />
-        {!collapsed && (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium" data-testid="account-name">
-                {displayName}
-              </span>
-              <RoleSummary
-                roles={activeRoles}
-                labels={roleSummaryLabels}
-                className="text-xs text-muted-foreground"
-              />
-            </span>
-            <IconSelector size={16} className="shrink-0 text-muted-foreground" aria-hidden />
-          </>
-        )}
-      </DropdownMenuTrigger>
-      </RailTooltip>
-      <DropdownMenuContent side="top" align="start" className="w-72">
-        <DropdownMenuLabel className="font-normal">
-          <span className="block truncate text-sm font-medium text-foreground">{displayName}</span>
-          {user?.email && user.email !== displayName && (
-            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
-          )}
-          {activeRoles.length > 1 && (
-            // The row shows the first role and "+N more"; the menu names them all,
-            // wrapping, so keyboard users reach the list too (WHIT-1175).
-            <span className="mt-1 block text-xs text-muted-foreground" data-testid="account-roles">
-              {activeRoles.join(roleSummaryLabels.separator ?? ', ')}
-            </span>
-          )}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {/* #2386: the operator may hide your own settings pages. */}
-        {!isHidden('/settings') && (
-          <DropdownMenuItem asChild>
-            <Link href="/settings" onClick={() => setIsMobileOpen(false)}>
-              <IconUserCog />
-              {t('sidebar.accountSettings', 'My settings')}
-            </Link>
-          </DropdownMenuItem>
-        )}
-        {/* WHIT-1078: notifications on this device, straight to the card. */}
-        {!isHidden(NOTIFICATIONS_HREF) && (
-          <DropdownMenuItem asChild>
-            <Link href={NOTIFICATIONS_HREF} onClick={() => setIsMobileOpen(false)} data-testid="account-menu-notifications">
-              <IconBell />
-              {t('sidebar.notifications', 'Notifications')}
-            </Link>
-          </DropdownMenuItem>
-        )}
-        {isI18nEnabled && availableLanguages.length > 1 && (
-          // The language is also the direction (lib/direction-context.tsx):
-          // choosing Arabic mirrors the interface. Stored on the profile, so it
-          // follows the person across devices.
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger data-testid="language-switcher">
-              <IconLanguage />
-              <span className="flex-1">{t('sidebar.language', 'Language')}</span>
-              <span className="text-xs text-muted-foreground">
-                {availableLanguages.find((language) => language.code === (currentLanguage || 'en'))?.name}
-              </span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              <DropdownMenuRadioGroup
-                value={currentLanguage || 'en'}
-                onValueChange={(code) => void setLanguage(code)}
-              >
-                {availableLanguages.map((language) => (
-                  <DropdownMenuRadioItem key={language.code} value={language.code} lang={language.code}>
-                    {language.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        )}
-        {/* Appearance as two choices, as on PwShortSidebar: Light or Dark. */}
-        <div
-          role="group"
-          aria-label={t('sidebar.appearance', 'Appearance')}
-          data-testid="theme-toggle"
-          className="flex min-h-9 items-center gap-2 px-2 py-1 text-sm"
-        >
-          <IconSun className="size-4 text-muted-foreground" aria-hidden />
-          <span className="flex-1">{t('sidebar.appearance', 'Appearance')}</span>
-          <span className="flex rounded-md bg-muted p-0.5">
-            {(['light', 'dark'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={resolvedTheme === mode}
-                onClick={() => setPreference(mode)}
-                className={`flex min-h-7 items-center gap-1 rounded px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  resolvedTheme === mode ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'
-                }`}
-              >
-                {mode === 'light' ? <IconSun className="size-3.5" aria-hidden /> : <IconMoon className="size-3.5" aria-hidden />}
-                {mode === 'light' ? t('sidebar.theme.lightShort', 'Light') : t('sidebar.theme.darkShort', 'Dark')}
-              </button>
-            ))}
-          </span>
-        </div>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={handleLogout}>
-          <IconLogout className="rtl:-scale-x-100" />
-          {t('sidebar.logout', 'Sign out')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const footer = <AccountMenu collapsed={collapsed} onNavigate={() => setIsMobileOpen(false)} />;
 
   return (
     <AppSidebar

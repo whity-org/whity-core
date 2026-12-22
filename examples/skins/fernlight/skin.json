@@ -1,0 +1,160 @@
+{
+  "$schema": "https://whity.dev/schema/skin/v1.json",
+  "schemaVersion": 1,
+  "id": "sample.fernlight",
+  "version": "1.0.0",
+  "name": {
+    "en": "Fernlight Clinic",
+    "ar": "عيادة فيرنلايت"
+  },
+  "brand": {
+    "name": {
+      "en": "Fernlight Clinic",
+      "ar": "عيادة فيرنلايت"
+    },
+    "colour": "#2f6f62"
+  },
+  "theme": {
+    "colour": {
+      "scheme": "tonal",
+      "neutral": "warm",
+      "seeds": {
+        "tertiary": "#b98a2e"
+      },
+      "overrides": {
+        "light": {
+          "primary-tint": "#e3efe8",
+          "sidebar-primary": "#e3efe8"
+        }
+      }
+    },
+    "shape": {
+      "preset": "soft"
+    },
+    "density": "comfortable",
+    "elevation": {
+      "style": "soft",
+      "float": "light"
+    },
+    "motion": {
+      "preset": "calm"
+    },
+    "type": {
+      "family": "plex",
+      "scale": "roomy"
+    }
+  },
+  "fonts": [
+    {
+      "id": "baloo",
+      "family": "Baloo Bhaijaan 2",
+      "scripts": [
+        "latin",
+        "arabic"
+      ],
+      "files": [
+        {
+          "path": "assets/baloo-latin-400.woff2",
+          "weight": 400,
+          "script": "latin"
+        },
+        {
+          "path": "assets/baloo-latin-600.woff2",
+          "weight": 600,
+          "script": "latin"
+        },
+        {
+          "path": "assets/baloo-arabic-400.woff2",
+          "weight": 400,
+          "script": "arabic"
+        },
+        {
+          "path": "assets/baloo-arabic-600.woff2",
+          "weight": 600,
+          "script": "arabic"
+        }
+      ],
+      "licence": {
+        "id": "OFL-1.1",
+        "file": "assets/baloo-ofl.txt"
+      }
+    }
+  ],
+  "typography": {
+    "heading": {
+      "latin": "skin:baloo",
+      "arabic": "skin:baloo"
+    }
+  },
+  "components": {
+    "button": "tonal",
+    "card": "raised",
+    "table": "cards",
+    "field": "filled",
+    "navigation": "pill"
+  },
+  "shell": {
+    "layout": "sidebar",
+    "tone": "page",
+    "menus": [
+      {
+        "roles": [
+          "*"
+        ],
+        "items": [
+          {
+            "id": "dashboard",
+            "label": {
+              "en": "Today",
+              "ar": "اليوم"
+            }
+          },
+          {
+            "id": "calendar",
+            "label": {
+              "en": "Appointments",
+              "ar": "المواعيد"
+            }
+          },
+          {
+            "id": "contacts",
+            "label": {
+              "en": "Patients",
+              "ar": "المرضى"
+            }
+          },
+          {
+            "id": "inbox"
+          }
+        ],
+        "rest": "more"
+      }
+    ]
+  },
+  "signIn": {
+    "layout": "split",
+    "artwork": {
+      "light": "assets/sign-in.svg",
+      "dark": "assets/sign-in-dark.svg"
+    }
+  },
+  "art": {
+    "empty": "assets/empty.svg"
+  },
+  "words": {
+    "strings": {
+      "admin:contacts.title": {
+        "en": "Patients",
+        "ar": "المرضى"
+      },
+      "admin:contacts.new": {
+        "en": "New patient",
+        "ar": "مريض جديد"
+      },
+      "admin:contacts.empty.title": {
+        "en": "No patients yet",
+        "ar": "لا يوجد مرضى بعد"
+      }
+    }
+  }
+}

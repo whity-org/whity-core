@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Skin;
+
+use Whity\Core\Branding\TenantTheme;
+use Whity\Core\Theme\ThemeCompiler;
+
+/**
+ * A checked skin to what the app reads (WHIT-1722, docs/design/50-skins.md).
+ * The theme half is {@see ThemeCompiler}, unchanged. The TypeScript side is
+ * packages/plugin-sdk/src/skin/compile.ts; tests/fixtures/skin holds the one
+ * answer both must give.
+ */
+final class SkinCompiler
+{
+    /** The variants of each family; the first is Whity's own. */
+    private const COMPONENTS = ['button' => 'filled', 'card' => 'bordered', 'table' => 'lines', 'field' => 'boxed', 'navigation' => 'tint'];
+
+    /**
+     * @param array<string, mixed> $skin A skin that passed SkinValidator.
+     * @param \Closure(string): string $url A path in the skin to an address.
+     * @param array<string, mixed>|null $base The skin named by `extends`.
+     * @return array{payload: array<string, mixed>, theme: array<string, mixed>, adjustments: list<array<string, mixed>>}
+     */
+    public static function compile(array $skin, \Closure $url, ?array $base = null): array
+    {
+        if ($base !== null) {
+            $skin = self::resolve($skin, $base);
+        }
+        $art = static fn (mixed $a): ?array => is_array($a) ? ['light' => $url($a['light']), 'dark' => isset($a['dark']) ? $url($a['dark']) : null] : null;
+        $theme = $skin['theme'] ?? [];
+        $brand = isset($skin['brand']['colour']) ? strtolower((string) $skin['brand']['colour']) : null;
+        if ($brand !== null && !isset($theme['colour']['seeds']['primary'])) {
+            $theme['colour']['seeds']['primary'] = $brand;
+        }
+        $compiled = ThemeCompiler::compile($theme);
+        if ($brand !== null) {
+            // The brand colour is a surface in both modes and is never changed.
+            $label = TenantTheme::contrast('#ffffff', $brand) >= TenantTheme::contrast('#171717', $brand) ? '#ffffff' : '#171717';
+            // For small text on the brand: the nearest shade that reaches 4.5:1.
+            $surface = self::moveAway($brand, $label, 4.5);
+            foreach (['light', 'dark'] as $mode) {
+                $compiled[$mode] = [...$compiled[$mode], 'brand' => $brand, 'brand-foreground' => $label, 'brand-surface' => $surface];
+            }
+        }
+
+        // Text in the main colour: readable on the page, on cards and on the soft tint.
+        foreach (['light', 'dark'] as $mode) {
+            if (isset($compiled[$mode]['link'])) {
+                continue;
+            }
+            $all = [...ThemeCompiler::base($mode), ...$compiled[$mode]];
+            $link = $all['primary'];
+            foreach (['background', 'card', 'primary-tint'] as $ground) {
+                $link = self::moveAway($link, $all[$ground], 4.5);
+            }
+            // Always written: dark would otherwise inherit light's value through `:root`.
+            $compiled[$mode]['link'] = $link;
+            if ($link !== $all['primary']) {
+                $compiled['adjustments'][] = ['mode' => $mode, 'role' => 'link', 'change' => 'darkened'];
+            }
+        }
+
+        $type = $skin['typography'] ?? [];
+        $vars = $compiled['vars'];
+        $stack = static function (string $var, array $faces) use (&$vars, $theme): void {
+            $pair = self::faces($theme, $var === 'font-heading');
+            $own = [];
+            foreach (['latin', 'arabic'] as $script) {
+                $face = $faces[$script] ?? null;
+                $own[] = $face === null ? $pair[$script] : (str_starts_with($face, 'skin:') ? 'skin-' . substr($face, 5) : $face);
+            }
+            $vars[$var] = implode(', ', array_map(static fn (string $f): string => "var(--font-{$f})", array_unique($own))) . ', ui-sans-serif, system-ui, sans-serif';
+        };
+        if (isset($type['body'])) {
+            $stack('font-sans', $type['body']);
+        }
+        if (isset($type['body']) || isset($type['heading'])) {
+            $stack('font-heading', [...($type['body'] ?? []), ...($type['heading'] ?? [])]);
+        }
+
+        $shell = ['layout' => $skin['shell']['layout'] ?? 'sidebar', 'tone' => $skin['shell']['tone'] ?? 'page', 'menus' => $skin['shell']['menus'] ?? []];
+        $signIn = $skin['signIn'] ?? [];
+
+        return [
+            'payload' => [
+                'id' => $skin['id'],
+                'version' => $skin['version'],
+                'name' => $skin['name'],
+                'attributes' => [
+                    ...self::COMPONENTS,
+                    ...($skin['components'] ?? []),
+                    'tone' => $shell['tone'],
+                    'heading-case' => $type['headingCase'] ?? 'normal',
+                    'heading-scale' => $type['headingScale'] ?? 'standard',
+                ],
+                'fonts' => array_map(static fn (array $font): array => [
+                    'variable' => 'font-skin-' . $font['id'],
+                    'family' => $font['family'],
+                    'faces' => array_map(static fn (array $f): array => ['url' => $url($f['path']), 'weight' => $f['weight'], 'script' => $f['script'] ?? null], $font['files']),
+                ], $skin['fonts'] ?? []),
+                'brand' => ['name' => $skin['brand']['name'] ?? null, 'logo' => $art($skin['brand']['logo'] ?? null), 'mark' => $art($skin['brand']['mark'] ?? null)],
+                'shell' => $shell,
+                'signIn' => ['layout' => $signIn['layout'] ?? 'split', 'artwork' => $art($signIn['artwork'] ?? null), 'headline' => $signIn['headline'] ?? null, 'message' => $signIn['message'] ?? null],
+                'art' => ['empty' => isset($skin['art']['empty']) ? $url($skin['art']['empty']) : null],
+                'words' => ['strings' => $skin['words']['strings'] ?? []],
+            ],
+            'theme' => ['id' => $skin['id'], 'version' => $skin['version'], 'light' => $compiled['light'], 'dark' => $compiled['dark'], 'vars' => $vars, 'fonts' => $compiled['fonts']],
+            'adjustments' => $compiled['adjustments'],
+        ];
+    }
+
+    /** A colour's lightness stepped away from another until the pair reaches `$min`, keeping hue and chroma. */
+    private static function moveAway(string $hex, string $from, float $min): string
+    {
+        [$l, $c, $h] = TenantTheme::toOklch($hex);
+        $down = TenantTheme::toOklch($from)[0] > 0.6;
+        while (TenantTheme::contrast($hex, $from) < $min && ($down ? $l > 0 : $l < 1)) {
+            $l = $down ? max(0.0, $l - 0.01) : min(1.0, $l + 0.01);
+            $hex = TenantTheme::oklchHex($l, $c, $h);
+        }
+
+        return $hex;
+    }
+
+    /**
+     * One step of inheritance: objects merge key by key, lists and values
+     * replace, and the two lists of fonts join.
+     *
+     * @param array<string, mixed> $skin
+     * @param array<string, mixed> $base
+     * @return array<string, mixed>
+     */
+    public static function resolve(array $skin, array $base): array
+    {
+        $merge = static function (mixed $low, mixed $high) use (&$merge): mixed {
+            if (!is_array($low) || !is_array($high) || array_is_list($low) || array_is_list($high)) {
+                return $high;
+            }
+            foreach ($high as $key => $value) {
+                $low[$key] = array_key_exists($key, $low) ? $merge($low[$key], $value) : $value;
+            }
+
+            return $low;
+        };
+        $own = array_column($skin['fonts'] ?? [], 'id');
+        $fonts = [...array_filter($base['fonts'] ?? [], static fn (array $f): bool => !in_array($f['id'], $own, true)), ...($skin['fonts'] ?? [])];
+        unset($base['extends'], $base['description'], $base['author']);
+        $out = $merge($base, $skin);
+
+        return $fonts === [] ? $out : [...$out, 'fonts' => array_values($fonts)];
+    }
+
+    /**
+     * @param array<string, mixed> $theme
+     * @return array{latin: string, arabic: string}
+     */
+    private static function faces(array $theme, bool $heading): array
+    {
+        // The compiler answers for a theme with only its type; Noto is its silent default.
+        $vars = ThemeCompiler::compile(['type' => $theme['type'] ?? []])['vars'];
+        $stack = $vars[$heading ? 'font-heading' : 'font-sans'] ?? 'var(--font-noto-sans), var(--font-noto-sans-arabic)';
+        preg_match_all('/var\(--font-([a-z0-9-]+)\)/', $stack, $m);
+
+        return ['latin' => $m[1][0], 'arabic' => $m[1][1] ?? $m[1][0]];
+    }
+}
