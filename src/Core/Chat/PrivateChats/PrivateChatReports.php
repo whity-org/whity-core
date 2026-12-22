@@ -1,0 +1,402 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Chat\PrivateChats;
+
+use PDO;
+use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Chat\ChatException;
+use Whity\Core\Chat\Lists\PrivateChatRule;
+use Whity\Core\Db\DbBool;
+
+/**
+ * Reported messages (WHIT-1744, design section 51 §8).
+ *
+ * WHO GETS ONE. In a group its managers, and those with `chat:moderate`. When
+ * it is about a manager, or in a one to one chat, only `chat:moderate`. Never
+ * the person it is about, nor the one who reported it, whatever they may do.
+ * The person it is about is not told, and can't find out who reported them.
+ *
+ * `chat:moderate` is for reports alone. It opens no chat, closed or not, and
+ * nobody reads what was not reported: reading with a reason (§10) isn't built.
+ *
+ * WHAT IT KEEPS: a copy of the message and the five before it, so deleting it
+ * afterwards doesn't hide it. This is the only way words of a private chat
+ * reach somebody who isn't in it. The copy goes when the report is decided.
+ */
+final class PrivateChatReports
+{
+    public const REASONS = ['unkind', 'threat', 'sexual', 'spam', 'private_details', 'other'];
+    public const ACTIONS = ['remove', 'stop', 'close'];
+
+    private const LINES_BEFORE = 5;
+
+    /** Reports one person has waiting at once, so nobody can bury the others. */
+    private const MAX_OPEN = 10;
+
+    /** @param \Closure(int, int): bool $mayModerate (workspace, person) => whether they hold `chat:moderate` */
+    public function __construct(
+        private readonly PDO $db,
+        private readonly PrivateChatRule $rule,
+        private readonly PrivateGroups $groups,
+        private readonly PrivateDirects $directs,
+        private readonly PrivateChatLines $lines,
+        private readonly \Closure $mayModerate,
+        private readonly ?AuditLogger $audit = null,
+    ) {
+    }
+
+    /** Whether they handle what is reported anywhere in the workspace. */
+    private function moderates(int $tenantId, int $me): bool
+    {
+        return $this->rule->isStaff($tenantId, $me) && ($this->mayModerate)($tenantId, $me);
+    }
+
+    /**
+     * Report a message in a chat this person can read. Again is the same report.
+     *
+     * @return array{id: int}
+     */
+    public function report(int $tenantId, int $me, int $id, int $messageId, mixed $reason, mixed $note): array
+    {
+        $listId = $this->groups->listOf($tenantId, $me, $id);
+        if ($listId === null) {
+            $this->directs->mustRead($tenantId, $me, $id);
+        }
+        if (!is_string($reason) || !in_array($reason, self::REASONS, true)) {
+            throw new ChatException('Say why: ' . implode(', ', self::REASONS) . '.');
+        }
+        $note = is_string($note) ? trim($note) : '';
+        if (mb_strlen($note) > 500) {
+            throw new ChatException('What you wrote is too long (500 characters at most).');
+        }
+        $had = $this->reportOf($tenantId, $me, $messageId, $id);
+        if ($had !== null) {
+            return ['id' => $had];
+        }
+        $line = $this->lines->written($tenantId, $id, $messageId);
+        $about = (int) ($line['author_profile_id'] ?? 0);
+        if ($about === $me) {
+            throw new ChatException('This message is yours. You can delete it instead.');
+        }
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM private_chat_reports WHERE tenant_id = :tid AND reporter_profile_id = :me AND decided_at IS NULL');
+        $stmt->execute([':tid' => $tenantId, ':me' => $me]);
+        if ((int) $stmt->fetchColumn() >= self::MAX_OPEN) {
+            throw new ChatException('Your other reports are waiting for an answer. Please try again when some are handled.', 429);
+        }
+        $manager = PrivateChatRule::MANAGER;
+        $forModerators = $listId === null || (PrivateChatLines::meta($line)['role'] ?? null) === $manager || ($this->rule->readable($tenantId, $about, $listId)[$listId] ?? null) === $manager;
+
+        $report = $this->inOneGo(function () use ($tenantId, $id, $messageId, $about, $me, $reason, $note, $forModerators, $line): ?int {
+            $stmt = $this->db->prepare(
+                'INSERT INTO private_chat_reports (tenant_id, conversation_id, message_id, reported_profile_id, reporter_profile_id, reason, note, for_moderators)
+                 VALUES (:tid, :id, :mid, :about, :me, :reason, :note, :mods) ON CONFLICT DO NOTHING RETURNING id'
+            );
+            foreach ([':tid' => $tenantId, ':id' => $id, ':mid' => $messageId, ':me' => $me] as $key => $value) {
+                $stmt->bindValue($key, $value, PDO::PARAM_INT);
+            }
+            $stmt->bindValue(':about', $about > 0 ? $about : null, $about > 0 ? PDO::PARAM_INT : PDO::PARAM_NULL);
+            $stmt->bindValue(':reason', $reason);
+            $stmt->bindValue(':note', $note === '' ? null : $note, $note === '' ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $stmt->bindValue(':mods', $forModerators, PDO::PARAM_BOOL);
+            $stmt->execute();
+            $report = $stmt->fetchColumn();
+            if ($report === false) {
+                return null;
+            }
+            $kept = array_filter(
+                $this->lines->page($tenantId, $id, null, $messageId, self::LINES_BEFORE),
+                static fn (array $l): bool => $l['source'] === PrivateChatLines::WRITTEN && $l['deleted_at'] === null
+            );
+            $copy = $this->db->prepare(
+                'INSERT INTO private_chat_report_lines (report_id, message_id, tenant_id, author_profile_id, author_name, body, sent_at)
+                 VALUES (:report, :mid, :tid, :author, :name, :body, :sent)'
+            );
+            foreach ([...$kept, $line] as $one) {
+                $copy->execute([
+                    ':report' => $report, ':mid' => (int) $one['id'], ':tid' => $tenantId, ':author' => $one['author_profile_id'],
+                    ':name' => mb_substr((string) ($one['author_name'] ?? ''), 0, 255), ':body' => (string) $one['body_text'], ':sent' => (string) $one['created_at'],
+                ]);
+            }
+
+            return (int) $report;
+        });
+        if ($report !== null) {
+            // The record says that something was reported, and not by whom.
+            $this->audit?->record('private_chat.reported', ['tenant_id' => $tenantId, 'target_type' => 'private_chat', 'target_id' => $id, 'metadata' => ['report' => $report, 'reason' => $reason]]);
+        }
+
+        return ['id' => $report ?? (int) $this->reportOf($tenantId, $me, $messageId, $id)];
+    }
+
+    /**
+     * What this person reported: whether it was handled, and no more than that.
+     *
+     * @return list<array{id: int, chat_id: int, message_id: int, reason: string, handled: bool, created_at: string}>
+     */
+    public function mine(int $tenantId, int $me): array
+    {
+        $this->mustBeHere($tenantId, $me);
+        $stmt = $this->db->prepare('SELECT * FROM private_chat_reports WHERE tenant_id = :tid AND reporter_profile_id = :me ORDER BY id DESC LIMIT 100');
+        $stmt->execute([':tid' => $tenantId, ':me' => $me]);
+
+        return array_values(array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'chat_id' => (int) $row['conversation_id'],
+            'message_id' => (int) $row['message_id'],
+            'reason' => (string) $row['reason'],
+            'handled' => $row['decided_at'] !== null,
+            'created_at' => PrivateChatLines::iso((string) $row['created_at']),
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * The reports this person decides, the newest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function toDecide(int $tenantId, int $me, bool $openOnly = true): array
+    {
+        if (!$this->groups->on($tenantId) || !$this->rule->isStaff($tenantId, $me)) {
+            return [];
+        }
+        $managed = array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
+        $moderates = $this->moderates($tenantId, $me);
+        if (!$moderates && $managed === []) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->rows($tenantId, $openOnly) as $row) {
+            if ($this->isFor($row, $me, $moderates, $managed)) {
+                $out[] = $this->summary($row);
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, mixed> with the copy, while it is open */
+    public function show(int $tenantId, int $me, int $reportId): array
+    {
+        return $this->withLines($tenantId, $this->reach($tenantId, $me, $reportId));
+    }
+
+    /** @return array{bytes: string, content_type: string, filename: string, inline: bool} a file on one of the kept lines */
+    public function file(int $tenantId, int $me, int $reportId, int $fileId): array
+    {
+        $report = $this->reach($tenantId, $me, $reportId);
+        $row = $this->lines->fileRow($tenantId, $fileId);
+        if ($row === null || !in_array((int) ($row['message_id'] ?? 0), array_column($this->kept($tenantId, (int) $report['id']), 'message_id'), true)) {
+            throw new ChatException('File not found', 404);
+        }
+
+        return $this->lines->open($row);
+    }
+
+    /**
+     * Decide a report: take the message away, stop the person writing in the
+     * group, close the one to one chat, or none of these, which dismisses it.
+     *
+     * @param array<mixed> $actions any of {@see self::ACTIONS}
+     * @param mixed        $stopFor {@see PrivateChatStops::check()}, with `stop`
+     * @return array<string, mixed>
+     */
+    public function decide(int $tenantId, int $me, int $reportId, array $actions, mixed $stopFor): array
+    {
+        $report = $this->reach($tenantId, $me, $reportId);
+        if ($report['decided_at'] !== null) {
+            throw new ChatException('This report has been decided.', 409);
+        }
+        foreach ($actions as $action) {
+            if (!in_array($action, self::ACTIONS, true)) {
+                throw new ChatException('What can be done: ' . implode(', ', self::ACTIONS) . '. None of them dismisses the report.');
+            }
+        }
+        $id = (int) $report['conversation_id'];
+        $group = $report['type'] === 'group';
+        if (in_array($group ? 'close' : 'stop', $actions, true)) {
+            throw new ChatException($group ? 'A group can\'t be closed here. Stop the person writing instead.' : 'One to one, close the chat instead.');
+        }
+        if (in_array('stop', $actions, true)) {
+            $stopFor = PrivateChatStops::check($stopFor);
+            $about = (int) ($report['reported_profile_id'] ?? 0);
+            if (($this->rule->readable($tenantId, $about, (int) $report['chat_list_id'])[(int) $report['chat_list_id']] ?? null) === PrivateChatRule::MANAGER) {
+                throw new ChatException('A manager can\'t be stopped. Take them off the list instead.', 409);
+            }
+        }
+        $actions = array_values(array_intersect(self::ACTIONS, $actions));
+        $outcome = $actions === [] ? 'dismissed' : implode(',', $actions);
+        $listId = (int) ($report['chat_list_id'] ?? 0);
+        $manages = !DbBool::of($report['for_moderators']) && ($this->rule->readable($tenantId, $me, $listId)[$listId] ?? null) === PrivateChatRule::MANAGER;
+        $by = $manages ? PrivateChatLines::BY_MANAGERS : PrivateChatLines::BY_MODERATORS;
+
+        $kept = array_column($this->kept($tenantId, $reportId), 'message_id');
+        $this->inOneGo(function () use ($tenantId, $me, $reportId, $report, $id, $actions, $stopFor, $outcome, $by): void {
+            $stmt = $this->db->prepare(
+                'UPDATE private_chat_reports SET outcome = :outcome, decided_by_profile_id = :me, decided_at = NOW() WHERE tenant_id = :tid AND id = :rid AND decided_at IS NULL'
+            );
+            $stmt->execute([':outcome' => $outcome, ':me' => $me, ':tid' => $tenantId, ':rid' => $reportId]);
+            if ($stmt->rowCount() !== 1) {
+                throw new ChatException('This report has been decided.', 409);
+            }
+            $this->db->prepare('DELETE FROM private_chat_report_lines WHERE tenant_id = :tid AND report_id = :rid')->execute([':tid' => $tenantId, ':rid' => $reportId]);
+            if (in_array('remove', $actions, true)) {
+                try {
+                    $this->lines->remove($tenantId, $this->lines->written($tenantId, $id, (int) $report['message_id']), $by, false);
+                } catch (ChatException) {
+                    // Its author has taken it back since.
+                }
+            }
+            if (in_array('stop', $actions, true) && $report['reported_profile_id'] !== null) {
+                $this->groups->stopFor($tenantId, $me, $id, (int) $report['reported_profile_id'], (string) $stopFor);
+            }
+            if (in_array('close', $actions, true)) {
+                $this->directs->closeAs($tenantId, $me, $id, PrivateDirects::BY_MODERATORS);
+            }
+            $this->audit?->record('private_chat.report_decided', ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'private_chat', 'target_id' => $id, 'metadata' => ['report' => $reportId, 'outcome' => $outcome]]);
+        });
+        // Files this report kept of lines that are gone. After the rest is saved: bytes can't be rolled back.
+        foreach ($kept as $messageId) {
+            $this->lines->forgetFiles($tenantId, $messageId);
+        }
+
+        return $this->show($tenantId, $me, $reportId);
+    }
+
+    // ── Inside ───────────────────────────────────────────────────────────────
+
+    private function mustBeHere(int $tenantId, int $me): void
+    {
+        if (!$this->groups->on($tenantId) || !$this->rule->isHere($tenantId, $me)) {
+            throw ChatException::notFound();
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @param list<int>            $managed the lists they manage
+     */
+    private function isFor(array $row, int $me, bool $moderates, array $managed): bool
+    {
+        // Nobody named in a report handles it.
+        if (in_array($me, [(int) ($row['reported_profile_id'] ?? 0), (int) ($row['reporter_profile_id'] ?? 0)], true)) {
+            return false;
+        }
+
+        return $moderates || (!DbBool::of($row['for_moderators']) && in_array((int) $row['chat_list_id'], $managed, true));
+    }
+
+    /** @return array<string, mixed> the report, when it is theirs to decide */
+    private function reach(int $tenantId, int $me, int $reportId): array
+    {
+        if ($this->groups->on($tenantId) && $this->rule->isStaff($tenantId, $me)) {
+            $managed = array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
+            $row = $this->rows($tenantId, false, $reportId)[0] ?? null;
+            if ($row !== null && $this->isFor($row, $me, $this->moderates($tenantId, $me), $managed)) {
+                return $row;
+            }
+        }
+
+        throw new ChatException('Report not found', 404);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function rows(int $tenantId, bool $openOnly, ?int $reportId = null): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT r.*, g.type, g.chat_list_id, l.name_en, l.name_ar, about.display_name AS about_name, teller.display_name AS reporter_name, judge.display_name AS decided_by
+               FROM private_chat_reports r
+               JOIN private_chats g ON g.conversation_id = r.conversation_id AND g.tenant_id = r.tenant_id
+               LEFT JOIN chat_lists l ON l.id = g.chat_list_id AND l.tenant_id = g.tenant_id
+               LEFT JOIN profiles about ON about.id = r.reported_profile_id
+               LEFT JOIN profiles teller ON teller.id = r.reporter_profile_id
+               LEFT JOIN profiles judge ON judge.id = r.decided_by_profile_id
+              WHERE r.tenant_id = :tid' . ($openOnly ? ' AND r.decided_at IS NULL' : '') . ($reportId === null ? '' : ' AND r.id = :rid') . '
+              ORDER BY r.id DESC LIMIT 500'
+        );
+        $stmt->execute([':tid' => $tenantId] + ($reportId === null ? [] : [':rid' => $reportId]));
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function summary(array $row): array
+    {
+        return [
+            'id' => (int) $row['id'],
+            'chat_id' => (int) $row['conversation_id'],
+            'type' => (string) $row['type'],
+            'group' => $row['name_en'] === null ? null : ['en' => (string) $row['name_en'], 'ar' => $row['name_ar'] === null ? null : (string) $row['name_ar']],
+            'message_id' => (int) $row['message_id'],
+            'about' => $row['reported_profile_id'] === null ? null : ['profile_id' => (int) $row['reported_profile_id'], 'name' => (string) $row['about_name']],
+            'reported_by' => $row['reporter_profile_id'] === null ? null : ['profile_id' => (int) $row['reporter_profile_id'], 'name' => (string) $row['reporter_name']],
+            'reason' => (string) $row['reason'],
+            'note' => $row['note'] === null ? null : (string) $row['note'],
+            'outcome' => $row['outcome'] === null ? null : explode(',', (string) $row['outcome']),
+            'decided_by' => $row['decided_by'] === null ? null : (string) $row['decided_by'],
+            'decided_at' => $row['decided_at'] === null ? null : PrivateChatLines::iso((string) $row['decided_at']),
+            'created_at' => PrivateChatLines::iso((string) $row['created_at']),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function withLines(int $tenantId, array $row): array
+    {
+        return $this->summary($row) + ['messages' => $this->kept($tenantId, (int) $row['id'])];
+    }
+
+    /** @return list<array{message_id: int, author: array{profile_id: int|null, name: string}, body: string, files: list<array<string, mixed>>, sent_at: string}> */
+    private function kept(int $tenantId, int $reportId): array
+    {
+        $stmt = $this->db->prepare('SELECT * FROM private_chat_report_lines WHERE tenant_id = :tid AND report_id = :rid ORDER BY message_id');
+        $stmt->execute([':tid' => $tenantId, ':rid' => $reportId]);
+        $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+        $files = $this->lines->filesOf($tenantId, array_map(static fn (array $row): int => (int) $row['message_id'], $rows));
+
+        return array_map(static fn (array $row): array => [
+            'message_id' => (int) $row['message_id'],
+            'author' => ['profile_id' => $row['author_profile_id'] === null ? null : (int) $row['author_profile_id'], 'name' => (string) $row['author_name']],
+            'body' => (string) $row['body'],
+            'files' => $files[(int) $row['message_id']] ?? [],
+            'sent_at' => PrivateChatLines::iso((string) $row['sent_at']),
+        ], $rows);
+    }
+
+    private function reportOf(int $tenantId, int $me, int $messageId, int $id): ?int
+    {
+        $stmt = $this->db->prepare('SELECT id FROM private_chat_reports WHERE tenant_id = :tid AND reporter_profile_id = :me AND message_id = :mid AND conversation_id = :id');
+        $stmt->execute([':tid' => $tenantId, ':me' => $me, ':mid' => $messageId, ':id' => $id]);
+        $report = $stmt->fetchColumn();
+
+        return $report === false ? null : (int) $report;
+    }
+
+    /**
+     * @template T
+     * @param \Closure(): T $do
+     * @return T
+     */
+    private function inOneGo(\Closure $do): mixed
+    {
+        if ($this->db->inTransaction()) {
+            return $do();
+        }
+        $this->db->beginTransaction();
+        try {
+            $out = $do();
+            $this->db->commit();
+
+            return $out;
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+}

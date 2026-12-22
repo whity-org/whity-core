@@ -155,9 +155,10 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 - **Edit and delete** follow UC.12: "edited" shows; delete for everyone within 2 days. Managers can remove any message in their group at any time, and the group sees "Removed by the managers".
 - **Report** is on every message. It asks for a reason from a short list and an optional sentence. It keeps a copy of that message and the five before it, so deleting afterwards doesn't hide it.
-- **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox. The reported person isn't told who reported.
+- **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox, which says that a report waits and nothing of the chat. The reported person isn't told, and nobody named in a report handles it: not the one it is about, nor the one who made it.
+- **`chat:moderate` is for reports alone.** It shows the reported message with the five before it, until the report is decided. It opens no other chat, closed or not. It starts with the roles that hold `settings:write`, and no private role is given it.
 - **What they can do:** remove the message, stop someone writing, close a one-to-one chat, or dismiss it. The reporter is told it was handled.
-- **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person; the person sees "This chat is closed", and `chat:moderate` sees a list of closed chats, so nobody is cut off unseen.
+- **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person and open it again; the person sees "This chat is closed" and can report the messages in it. A chat closed after a report stays closed. *(22 December 2026: the list of closed chats for `chat:moderate` was left out, so that the permission is for reports alone.)*
 - **Speed limits** for private people: 20 messages in 10 minutes in one chat, and 10 new files an hour.
 
 ## 9. Notifications without flooding
@@ -176,7 +177,7 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 ## 10. What administrators see, the record and keeping
 
-- **They see that chats exist, not what is in them:** groups, their managers, number of people, settings, last activity, closed chats and reports. A one-to-one chat shows as a number only.
+- **They see that chats exist, not what is in them:** groups, their managers, number of people, settings, last activity and reports. A one-to-one chat shows as a number only.
 - **Content reaches them in two ways:** a report, limited to what it kept; or **Read with a reason**, off by default, which owners switch on. It needs a written reason, opens one chat for 24 hours, is written to the audit log, and tells the chat's staff. This is WC.5's rule for private chats, and needs the same lawyer's check before it is built.
 - **The screen says so to everyone**, on first use: who can see this chat, and that a report can bring it to the workspace.
 - **Audit log:** group made, settings changed, limits changed, a person stopped, a message removed by a manager, reports and their outcome, and every reading with a reason. Never the words.
@@ -228,7 +229,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 2 Lists (WHIT-1741) | `PluginChatListsInterface`, `ChatLists`, `FakeChatLists`; the copy, the job, the nightly check; `PrivateChatRule` | 1.243 | 469 |
 | 3 Groups (WHIT-1742) | `private_chats`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
 | 4 One to one (WHIT-1743) | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
-| 5 Safety | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
+| 5 Safety (WHIT-1744) | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |

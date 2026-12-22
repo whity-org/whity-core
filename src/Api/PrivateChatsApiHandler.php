@@ -107,6 +107,7 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
                 self::id($params),
                 is_string($body['body'] ?? null) ? $body['body'] : '',
                 is_string($clientId) ? $clientId : null,
+                self::files($body),
             )], 201);
         });
     }

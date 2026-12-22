@@ -21,9 +21,23 @@ use Whity\Mcp\Auth\McpPrincipal;
 abstract class PrivateChatsHandler
 {
     /** @param array<string, string> $params */
-    final protected static function id(array $params): int
+    final protected static function id(array $params, string $name = 'id'): int
     {
-        return (int) ($params['id'] ?? 0);
+        return (int) ($params[$name] ?? 0);
+    }
+
+    /**
+     * @param array<mixed> $body
+     * @return list<int> `files`: the uploads to send with a message
+     */
+    final protected static function files(array $body): array
+    {
+        $files = $body['files'] ?? [];
+        if (!is_array($files) || array_filter($files, static fn (mixed $id): bool => !is_int($id)) !== []) {
+            throw new ChatException('files are the ids of files you uploaded here.');
+        }
+
+        return array_values(array_unique($files));
     }
 
     /** @param \Closure(int, int): Response $fn given the workspace and the person */

@@ -73,7 +73,8 @@ final class ConversationReadersTest extends TestCase
         // Reads the kind itself, and answers "not found" for one it doesn't know.
         'ChatInbox::kindOf' => 1,
         'ChatInbox::readCustomer' => 1,
-        // Files of team chat, by a message or chat ChatService has found. A private chat has no files before WHIT-1744, which decides these again.
+        // By a message or chat that ChatService, or PrivateGroups, PrivateDirects or PrivateChatReports, has found by its kind. FROM is read by the
+        // file's id too: ChatService then finds its chat, which names team, and PrivateChatLines compares it with the chat the person can read.
         'ChatAttachments::FROM' => 1,
         'ChatAttachments::attach' => 1,
         'ChatAttachments::deleteForMessage' => 1,
@@ -109,7 +110,8 @@ final class ConversationReadersTest extends TestCase
         'MessageRepository::cancel' => 1,
         'MessageRepository::conversationForExternalIds' => 1,
         'MessageRepository::hasExternalIdInTenant' => 1,
-        // Counts for one person in one private chat, which PrivateGroups or PrivateDirects found by its kind.
+        // Count for one person in one private chat, which PrivateGroups or PrivateDirects found by its kind.
+        'PrivateChatLines::writtenLately' => 1,
         'PrivateChatLines::unread' => 1,
         // Half of a query: the other half, in the same method, names the kind.
         'PrivateDirects::rows' => 1,

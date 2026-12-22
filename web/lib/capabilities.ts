@@ -90,6 +90,8 @@ export const CONNECTIONS_MANAGE = 'connections:manage';
 export const MESSAGES_READ = 'messages:read';
 export const MESSAGES_REPLY = 'messages:reply';
 export const MESSAGES_MANAGE = 'messages:manage';
+// Handle reported messages of private people, and nothing else of their chats (WHIT-1744).
+export const CHAT_MODERATE = 'chat:moderate';
 
 export const LICENSING_VIEW = 'licensing:view';
 export const LICENSING_MANAGE = 'licensing:manage';
