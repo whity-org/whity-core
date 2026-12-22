@@ -18,6 +18,7 @@ use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
 use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Http\JsonBody;
+use Whity\Core\i18n\LocalizedTexts;
 
 /**
  * My workspaces (WHIT-1365, design section 36, MW.1 to MW.3, MW.8 and MW.9):
@@ -62,8 +63,8 @@ final class MeWorkspacesApiHandler
 
         return Response::json(['data' => [
             'workspaces'  => $this->describe($profileId, $this->mine($profileId)),
-            'offers'      => array_map([WorkspaceOwnersApiHandler::class, 'offerOut'], $this->ownership->openForPerson($profileId)),
-            'invitations' => $this->invitations->waitingFor($profileId),
+            'offers'      => $this->named(array_map([WorkspaceOwnersApiHandler::class, 'offerOut'], $this->ownership->openForPerson($profileId))),
+            'invitations' => $this->named($this->invitations->waitingFor($profileId)),
         ]])->withHeaders(['Cache-Control' => 'no-store']);
     }
 
@@ -120,6 +121,20 @@ final class MeWorkspacesApiHandler
         $workspace['invite_roles'] = $workspace['can_invite'] ? $this->inviting->rolesToOffer($profileId, $tenantId) : [];
 
         return Response::json(['data' => $workspace])->withHeaders(['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * Each with its workspace's name in the other languages it has, so what
+     * waits reads in the person's language like the list under it.
+     *
+     * @param list<array<string, mixed>> $waiting
+     * @return list<array<string, mixed>>
+     */
+    private function named(array $waiting): array
+    {
+        $names = (new LocalizedTexts($this->db))->forTenants(array_map(static fn (array $w): int => (int) $w['tenant_id'], $waiting));
+
+        return array_map(static fn (array $w): array => $w + ['workspace_names' => (object) ($names[(int) $w['tenant_id']] ?? [])], $waiting);
     }
 
     /**

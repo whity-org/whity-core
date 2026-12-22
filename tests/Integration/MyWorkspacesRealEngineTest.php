@@ -296,6 +296,7 @@ final class MyWorkspacesRealEngineTest extends TestCase
         $waiting = $this->data($this->api->list($this->as($this->omar)))['invitations'];
         self::assertSame([$id], array_column($waiting, 'id'));
         self::assertSame('Northwind', $waiting[0]['workspace_name']);
+        self::assertArrayHasKey('workspace_names', $waiting[0]);
         self::assertArrayNotHasKey('token', $waiting[0]);
         self::assertStringNotContainsString('token', (string) json_encode($waiting));
 
