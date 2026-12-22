@@ -183,7 +183,7 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 
 ### 4.6 Backups
 
-- The page's sentence uses a number the operator sets, and shows it only when it is set. Otherwise it says "Copies stay in backups until those are replaced". For our own sites the remote bucket's rule must be checked before we promise 30 days.
+- The page's sentence uses a number the operator sets, and shows it only when it is set. Otherwise it says that backups keep a copy for a limited time, and names no number. There is no default: 30 days is only true where the operator has set it.
 - **After a restore** the deleted workspace is back. The purge therefore also writes each deleted id and date to a small file in the installation's storage, outside the database. The restore guide gets a step, `whity-cli workspace:purge --again`, that deletes them again before the site opens. It works from the list, and only for ids on it.
 
 ### 4.7 How we know it is complete and touched nothing else
