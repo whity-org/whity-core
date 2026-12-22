@@ -14,4 +14,6 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-    uses: whity-org/whity-core/.github/workflows/product-update.yml@main
+    # product-v1 moves only when Whity is released. To choose each change
+    # yourself, put a commit of whity-core here instead.
+    uses: whity-org/whity-core/.github/workflows/product-update.yml@product-v1

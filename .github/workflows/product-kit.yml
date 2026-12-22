@@ -35,6 +35,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # How the reusable workflows get the `whity` command that matches them.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha || 'no-workflow-sha' }}
+          path: .whity-tool
+          sparse-checkout: packages/cli
+          persist-credentials: false
+      - run: test -f .whity-tool/packages/cli/src/commands/check.js && rm -r .whity-tool
+
       - name: Make a product
         run: node packages/cli/bin/whity.js new Learnco --record Course --dir "$RUNNER_TEMP/learnco"
 

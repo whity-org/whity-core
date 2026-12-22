@@ -126,6 +126,20 @@ product passes the check and its tests there, it opens a pull request that moves
 to it; when it doesn't, the run fails and says why. Turn on **Settings › Actions
 › General › Allow GitHub Actions to create and approve pull requests** for it.
 
+Both files call workflows kept in Whity, at the tag `product-v1`. They work from
+the first Whity release after 0.2.40, which is the first to contain them. Only a
+Whity release moves that tag, so a fix reaches you without an edit. To decide
+about each change yourself, put a full commit of whity-core in place of
+`product-v1`; the `whity` command they run always comes from that same commit:
+
+```yaml
+uses: whity-org/whity-core/.github/workflows/product-images.yml@<40-character commit>
+```
+
+What they may do in your repository: the check only reads. The push job can
+write packages. The job that opens the update pull request can write to the
+repository, and runs none of your code.
+
 A screen library from a private npm registry needs a token: set
 `PLUGIN_NPM_TOKEN` for `whity check`, and pass it to both workflows as the
 secret `plugin_npm_token`.

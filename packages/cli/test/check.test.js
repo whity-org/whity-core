@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli.js';
 import { fakeDeps, indexOfCall } from './support.js';
 
@@ -83,6 +84,20 @@ test('--core builds from the checkout, fetched again each time', async (t) => {
     assert.match(fake.calls[indexOfCall(fake.calls, 'clone')], /file:\/\/\//);
     assert.ok(indexOfCall(fake.calls, '--target release --tag learnco-whity') < indexOfCall(fake.calls, 'WHITY=learnco-whity'));
   }
+});
+
+test('the workflows products run are pinned, and called at a tag only a release moves', async (t) => {
+  const dir = await product(t);
+  const root = fileURLToPath(new URL('../../../.github/workflows/', import.meta.url));
+  for (const [caller, called] of [['images.yml', 'product-images.yml'], ['whity-update.yml', 'product-update.yml']]) {
+    assert.ok(text(dir, `.github/workflows/${caller}`).includes(`whity-core/.github/workflows/${called}@product-v1`), caller);
+    const workflow = readFileSync(join(root, called), 'utf8');
+    const uses = [...workflow.matchAll(/^\s*(?:- )?uses: (.*)$/gm)].map((match) => match[1]);
+    assert.ok(uses.length > 1);
+    for (const action of uses) assert.match(action, /@[0-9a-f]{40} # v/, `${called}: ${action}`);
+    assert.match(workflow, /^permissions: \{\}$/m);
+  }
+  assert.match(readFileSync(join(root, 'release.yml'), 'utf8'), /HEAD:refs\/tags\/product-v1/);
 });
 
 test('the token for private screen libraries is passed by name, never by value', async (t) => {
