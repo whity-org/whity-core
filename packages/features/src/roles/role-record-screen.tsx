@@ -32,6 +32,7 @@
  *   roles.record.loading = Loading role…
  *   roles.record.name.label = Role name
  *   roles.record.name.placeholder = e.g., Editor
+ *   roles.record.lastReportHandler = This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.
  *   roles.record.notManageable = This role can't be modified by your tenant — global base roles are managed by the system tenant.
  *   roles.record.permissions.intro = Each person with this role can do what is ticked.
  *   roles.record.permissions.heading = What this role can do
@@ -450,6 +451,16 @@ export function RoleRecordScreen({
           t(
             'roles.record.notManageable',
             "This role can't be modified by your tenant — global base roles are managed by the system tenant."
+          ),
+          'error'
+        );
+        return;
+      }
+      if (result === 'last-report-handler') {
+        onNotify?.(
+          t(
+            'roles.record.lastReportHandler',
+            'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.'
           ),
           'error'
         );

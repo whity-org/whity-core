@@ -313,13 +313,14 @@ export interface RolesAdapter {
    */
   createRole(input: RoleCreateInput): Promise<void>;
   /**
-   * PATCH /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222).
+   * PATCH /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222), and a
+   * refusal to take away the last person who handles reports to 'last-report-handler'.
    *
    * Takes a PARTIAL body since #910 — see {@link RoleUpdateInput}. A 403 still
    * throws, and should: it means the caller sent a region they may not write,
    * which is a client bug the page should surface rather than absorb.
    */
-  updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable'>;
+  updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable' | 'last-report-handler'>;
   /** DELETE /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222). */
   deleteRole(id: number): Promise<'ok' | 'not-manageable'>;
   /** GET /me/capabilities — the caller's effective permission slugs, for building `can`. */
