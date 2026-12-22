@@ -68,6 +68,29 @@ final class WorkspacePurge
         'two_factor_recovery_requests.first_approver_tenant_id' => 'clear',
     ];
 
+    /** A column nobody has answered for: its rows aren't touched, and the deletion waits. */
+    private const WAIT = 'wait';
+
+    /**
+     * The one way a delete reaches a row it doesn't name: a foreign key that
+     * deletes or clears a row of ANOTHER workspace along with its parent here.
+     * These are the ones that can happen and are meant to. A row that points at
+     * this workspace by any other key stops the deletion before it begins.
+     */
+    public const LINKS_FROM_OTHERS = [
+        // Still on the platform, and DeletionBlocks waits. Only invitations, refusals and those who left get here.
+        'platform_vendors.platform_id' => 'A place on this workspace\'s platform goes with the platform.',
+        'platform_vendors.plan_id+platform_id' => 'As above: the plan is the platform\'s.',
+        'platform_vendors.commission_rule_id+platform_id' => 'As above: the rule is the platform\'s.',
+        'platform_applications.platform_id' => 'An application to the platform goes with it.',
+        'platform_applications.form_submission_id' => 'The answers are in the platform\'s workspace and go with it.',
+        'platform_subscriptions.platform_id' => 'What it paid the platform for ended with its place there.',
+        'platform_subscriptions.plan_id+platform_id' => 'As above: the plan is the platform\'s.',
+        // A session follows the person from workspace to workspace. One that is in this workspace ends.
+        'push_subscriptions.session_id' => 'The browser is signed out, so it gets no more notifications until the next sign-in.',
+        'remote_pairings.session_id' => 'The phone is signed out, so it is paired again after the next sign-in.',
+    ];
+
     private readonly PurgeTables $tables;
     private readonly DeletedWorkspaces $deleted;
     private ?float $until = null;
@@ -228,6 +251,14 @@ final class WorkspacePurge
         foreach ($this->tables->undescribed($tenantId, ($this->described)()) as $table) {
             $held[] = "The table {$table} has data of this workspace, and no installed plugin has described it.";
         }
+        foreach ($this->tables->namedElsewhere() as [$table, $column]) {
+            if (self::answerFor($table, $column) === self::WAIT && ($count = $this->tables->countOfOthers($table, $column, $tenantId)) > 0) {
+                $held[] = "{$count} rows in {$table} name this workspace in {$column}, and nobody has said what happens to them.";
+            }
+        }
+        foreach (array_diff_key($this->tables->pointingAt($tenantId), self::LINKS_FROM_OTHERS) as $key => $count) {
+            $held[] = "{$count} rows of another workspace belong to rows of this one ({$key}), and would go or change with it.";
+        }
         $counts = [
             // @tenant-guard-ignore: the vendors of the platforms this one workspace owns, bound as its owner.
             'It runs a platform that other workspaces sell on.' => "SELECT COUNT(*) FROM platform_vendors v JOIN platforms p ON p.id = v.platform_id
@@ -274,7 +305,7 @@ final class WorkspacePurge
             $count = $this->tables->count($table, $column, $tenantId);
             if ($count > 0) {
                 $what = "{$table}.{$column}";
-                (self::NAMED_ELSEWHERE[$what] ?? 'delete') === 'keep' ? $kept[$what] = $count : $rows[$what] = $count;
+                in_array(self::answerFor($table, $column), ['delete', 'clear'], true) ? $rows[$what] = $count : $kept[$what] = $count;
             }
         }
 
@@ -369,7 +400,7 @@ final class WorkspacePurge
 
         $steps = [];
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
-            $steps[] = [$table, $column, self::NAMED_ELSEWHERE["{$table}.{$column}"] ?? 'keep'];
+            $steps[] = [$table, $column, self::answerFor($table, $column)];
         }
         foreach ($this->tables->toEmpty() as $table) {
             $steps[] = [$table, 'tenant_id', 'delete'];
@@ -377,7 +408,7 @@ final class WorkspacePurge
         foreach ($steps as [$table, $column, $do]) {
             try {
                 $gone = match ($do) {
-                    'keep' => 0,
+                    'keep', self::WAIT => 0,
                     'clear' => $this->clear($table, $column, $tenantId),
                     default => $this->remove($table, $column, $tenantId),
                 };
@@ -412,7 +443,12 @@ final class WorkspacePurge
             }
         }
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
-            if ((self::NAMED_ELSEWHERE["{$table}.{$column}"] ?? null) !== 'keep' && ($count = $this->tables->count($table, $column, $tenantId)) > 0) {
+            $count = match (self::answerFor($table, $column)) {
+                'keep' => 0,
+                self::WAIT => $this->tables->countOfOthers($table, $column, $tenantId),
+                default => $this->tables->count($table, $column, $tenantId),
+            };
+            if ($count > 0) {
                 $left[] = "{$count} rows in {$table} ({$column})";
             }
         }
@@ -432,6 +468,12 @@ final class WorkspacePurge
         }
 
         return $left;
+    }
+
+    /** The one place that says what happens to a column that names a workspace: delete, clear, keep or wait. */
+    private static function answerFor(string $table, string $column): string
+    {
+        return self::NAMED_ELSEWHERE["{$table}.{$column}"] ?? self::WAIT;
     }
 
     /**

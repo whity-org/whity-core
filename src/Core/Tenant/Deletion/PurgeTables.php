@@ -6,6 +6,7 @@ namespace Whity\Core\Tenant\Deletion;
 
 use PDO;
 use Whity\Core\Tenant\CoreTables;
+use Whity\Core\Tenant\IndirectlyScopedTables;
 use Whity\Core\Tenant\TableOwnershipRegistry;
 use Whity\Core\Tenant\WorkspaceData;
 
@@ -106,6 +107,93 @@ final class PurgeTables
     }
 
     /**
+     * Rows of another workspace that name this one under a name nobody has said
+     * what to do with. A row that is this workspace's own goes with its table.
+     */
+    public function countOfOthers(string $table, string $column, int $tenantId): int
+    {
+        $others = in_array($table, $this->withTenantId(), true) ? ' AND (tenant_id IS NULL OR tenant_id <> :own)' : '';
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM ' . self::name($table) . ' WHERE ' . self::name($column) . " = :t{$others}");
+        $stmt->execute([':t' => $tenantId] + ($others === '' ? [] : [':own' => $tenantId]));
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * The foreign keys by which a row of one workspace could point at a row of
+     * another: both have a workspace, and the key doesn't make it the same one.
+     * Deleting the parent then deletes or changes a row the delete never named.
+     *
+     * @return array<string, array{child: string, parent: string, pairs: array<string, string>, rule: string}> `child.column`, with a + between several
+     */
+    public function linksBetweenWorkspaces(): array
+    {
+        $out = [];
+        foreach ($this->foreignKeys() as [$child, $parent, , $rule, $pairs]) {
+            // What is kept takes nothing with it.
+            if (isset(WorkspaceData::kept()[$parent]) || $this->ownerSql($child, 'c') === null || $this->ownerSql($parent, 'p') === null) {
+                continue;
+            }
+            $column = in_array($child, $this->withTenantId(), true) ? 'tenant_id' : IndirectlyScopedTables::through()[$child]['column'];
+            // The workspace is part of the key, or the child belongs to its parent's.
+            if (!isset($pairs[$column])) {
+                $out[$child . '.' . implode('+', array_keys($pairs))] = ['child' => $child, 'parent' => $parent, 'pairs' => $pairs, 'rule' => $rule];
+            }
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /**
+     * Rows of other workspaces that point at a row of this one.
+     *
+     * @return array<string, int> the key as in {@see self::linksBetweenWorkspaces()} => how many
+     */
+    public function pointingAt(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->linksBetweenWorkspaces() as $key => $link) {
+            $on = [];
+            foreach ($link['pairs'] as $from => $to) {
+                $on[] = 'c.' . self::name($from) . ' = p.' . self::name($to);
+            }
+            $whose = $this->ownerSql($link['child'], 'c');
+            $stmt = $this->db->prepare('SELECT COUNT(*) FROM ' . self::name($link['child']) . ' c JOIN ' . self::name($link['parent']) . ' p ON ' . implode(' AND ', $on)
+                . ' WHERE ' . $this->ownerSql($link['parent'], 'p') . " = :t AND ({$whose} IS NULL OR {$whose} <> :own)");
+            $stmt->execute([':t' => $tenantId, ':own' => $tenantId]);
+            if (($count = (int) $stmt->fetchColumn()) > 0) {
+                $out[$key] = $count;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Keys from a table that no workspace owns to one that a workspace does.
+     *
+     * @return array<string, string> `child.column` => rule
+     */
+    public function linksFromNobodys(): array
+    {
+        $out = [];
+        foreach ($this->foreignKeys() as [$child, $parent, , $rule, $pairs]) {
+            if ($this->ownerSql($child, 'c') === null && $this->ownerSql($parent, 'p') !== null && !isset(WorkspaceData::kept()[$parent])) {
+                $out[$child . '.' . implode('+', array_keys($pairs))] = $rule;
+            }
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    private function ownerSql(string $table, string $alias): ?string
+    {
+        return in_array($table, $this->withTenantId(), true) ? "{$alias}.tenant_id" : IndirectlyScopedTables::ownerSql($table, $alias);
+    }
+
+    /**
      * @param list<string> $tables
      * @return list<string>
      */
@@ -141,26 +229,39 @@ final class PurgeTables
         return $order;
     }
 
-    /** @var list<array{0: string, 1: string, 2: bool}>|null */
+    /** @var list<array{0: string, 1: string, 2: bool, 3: string, 4: array<string, string>}>|null */
     private ?array $keys = null;
 
-    /** @return list<array{0: string, 1: string, 2: bool}> child, parent, and whether it refuses the parent's delete */
+    /** @return list<array{0: string, 1: string, 2: bool, 3: string, 4: array<string, string>}> child, parent, whether it refuses the parent's delete, the rule, and column => the parent's column */
     private function foreignKeys(): array
     {
         if ($this->keys !== null) {
             return $this->keys;
         }
         $stmt = $this->db->query($this->isPostgres()
-            ? "SELECT c.relname AS child, p.relname AS parent, k.confdeltype AS rule
+            ? "SELECT c.relname AS child, p.relname AS parent, k.confdeltype AS rule,
+                      (SELECT string_agg(a.attname::text || '=' || b.attname::text, ',' ORDER BY u.n)
+                         FROM unnest(k.conkey, k.confkey) WITH ORDINALITY AS u(f, t, n)
+                         JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.f
+                         JOIN pg_attribute b ON b.attrelid = k.confrelid AND b.attnum = u.t) AS pairs
                  FROM pg_constraint k
                  JOIN pg_class c ON c.oid = k.conrelid
                  JOIN pg_class p ON p.oid = k.confrelid
                 WHERE k.contype = 'f' AND k.connamespace = (SELECT oid FROM pg_namespace WHERE nspname = current_schema())"
-            : "SELECT m.name AS child, k.\"table\" AS parent, k.on_delete AS rule
-                 FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) k WHERE m.type = 'table'");
+            : "SELECT m.name AS child, k.\"table\" AS parent, k.on_delete AS rule,
+                      group_concat(k.\"from\" || '=' || COALESCE(k.\"to\", 'id'), ',') AS pairs
+                 FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) k WHERE m.type = 'table' GROUP BY m.name, k.id, k.\"table\", k.on_delete");
         $this->keys = [];
         foreach ($stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $this->keys[] = [(string) $row['child'], (string) $row['parent'], in_array(strtoupper((string) $row['rule']), ['A', 'R', 'NO ACTION', 'RESTRICT'], true)];
+            $rule = strtoupper((string) $row['rule']);
+            $rule = ['A' => 'NO ACTION', 'R' => 'RESTRICT', 'C' => 'CASCADE', 'N' => 'SET NULL', 'D' => 'SET DEFAULT'][$rule] ?? $rule;
+            $pairs = [];
+            foreach (explode(',', (string) $row['pairs']) as $pair) {
+                [$from, $to] = explode('=', $pair, 2);
+                $pairs[$from] = $to;
+            }
+            ksort($pairs);
+            $this->keys[] = [(string) $row['child'], (string) $row['parent'], in_array($rule, ['NO ACTION', 'RESTRICT'], true), $rule, $pairs];
         }
 
         return $this->keys;

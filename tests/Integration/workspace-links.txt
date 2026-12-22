@@ -1,0 +1,358 @@
+# Foreign keys that delete or clear a row together with a row of a workspace,
+# without the workspace being part of the key. See WorkspaceLinksTest.
+
+# A row of another workspace can be on the left; what happens is in
+# WorkspacePurge::LINKS_FROM_OTHERS.
+platform_applications.form_submission_id -> form_submissions SET NULL
+platform_applications.platform_id -> platforms CASCADE
+platform_subscriptions.platform_id -> platforms CASCADE
+platform_vendors.platform_id -> platforms CASCADE
+push_subscriptions.session_id -> sessions CASCADE
+remote_pairings.session_id -> sessions CASCADE
+
+# Both rows are meant to be of one workspace. A guest's rows in a chat carry the
+# workspace of the chat, and a role that all workspaces share has none. Nobody
+# has proved that no such row exists, so a deletion asks the database first and
+# waits when there is one.
+acc_accounts.ou_id -> organizational_units SET NULL
+acc_accounts.parent_id -> acc_accounts SET NULL
+acc_balances.account_id -> acc_accounts CASCADE
+acc_balances.period_id -> acc_periods CASCADE
+acc_invoice_lines.invoice_id -> acc_invoices CASCADE
+acc_invoice_sends.document_id -> documents SET NULL
+acc_invoice_sends.invoice_id -> acc_invoices CASCADE
+acc_invoices.deal_id -> crm_deals SET NULL
+acc_invoices.receipt_stored_file_id -> stored_files SET NULL
+acc_invoices.sales_order_id -> sales_orders SET NULL
+acc_journals.default_account_id -> acc_accounts SET NULL
+acc_lines.entry_id -> acc_entries CASCADE
+acc_manual_entry_lines.contact_id -> contacts SET NULL
+acc_manual_entry_lines.manual_entry_id -> acc_manual_entries CASCADE
+acc_manual_entry_lines.ou_id -> organizational_units SET NULL
+acc_periods.fiscal_year_id -> acc_fiscal_years CASCADE
+acc_tax_codes.account_id -> acc_accounts SET NULL
+agent_actions.proposal_id -> agent_proposals SET NULL
+agent_assignments.agent_id -> agents CASCADE
+api_key_usage_daily.api_key_id -> api_keys CASCADE
+calendar_booking_reminders.booking_id -> calendar_bookings CASCADE
+calendar_booking_resources.booking_id -> calendar_bookings CASCADE
+calendar_booking_resources.resource_id -> calendar_resources CASCADE
+calendar_booking_services.booking_id -> calendar_bookings CASCADE
+calendar_booking_services.room_id -> calendar_resources SET NULL
+calendar_bookings.contact_id -> contacts SET NULL
+calendar_bookings.payment_intent_id -> pay_intents SET NULL
+calendar_bookings.room_id -> calendar_resources SET NULL
+calendar_commission_close_lines.close_id -> calendar_commission_closes CASCADE
+calendar_event_people.event_id -> calendar_events CASCADE
+calendar_events.meeting_id -> meetings SET NULL
+calendar_events.room_id -> calendar_resources SET NULL
+calendar_holds.booking_id -> calendar_bookings CASCADE
+calendar_intake_links.booking_id -> calendar_bookings CASCADE
+calendar_intake_links.form_id -> forms CASCADE
+calendar_plan_steps.booking_id -> calendar_bookings SET NULL
+calendar_plan_steps.plan_id -> calendar_plans CASCADE
+calendar_plan_steps.service_id -> calendar_services CASCADE
+calendar_plan_templates.service_id -> calendar_services CASCADE
+calendar_plans.contact_id -> contacts CASCADE
+calendar_resources.unit_id -> organizational_units SET NULL
+calendar_service_forms.form_id -> forms CASCADE
+calendar_service_forms.service_id -> calendar_services CASCADE
+calendar_service_resources.resource_id -> calendar_resources CASCADE
+calendar_service_resources.service_id -> calendar_services CASCADE
+calendar_service_staff.service_id -> calendar_services CASCADE
+calendar_services.item_id -> inv_items SET NULL
+calendar_services.room_id -> calendar_resources SET NULL
+calendar_shared_events.ou_id -> organizational_units CASCADE
+calendar_staff.unit_id -> organizational_units SET NULL
+calendar_visit_corrections.visit_id -> calendar_visit_notes CASCADE
+calendar_visit_files.booking_id -> calendar_bookings CASCADE
+calendar_visit_files.stored_file_id -> stored_files CASCADE
+calendar_visit_notes.booking_id -> calendar_bookings CASCADE
+calendar_waitlist.booking_id -> calendar_bookings SET NULL
+calendar_waitlist.contact_id -> contacts SET NULL
+calendar_waitlist.service_id -> calendar_services CASCADE
+calendar_waitlist_offers.booking_id -> calendar_bookings SET NULL
+calendar_waitlist_offers.service_id -> calendar_services CASCADE
+calendar_waitlist_offers.waitlist_id -> calendar_waitlist CASCADE
+calendar_walkins.booking_id -> calendar_bookings SET NULL
+calendar_walkins.contact_id -> contacts SET NULL
+cat_addons.group_id -> cat_addon_groups CASCADE
+cat_addons.variant_id -> inv_variants SET NULL
+cat_listing_groups.group_id -> cat_addon_groups CASCADE
+cat_listing_groups.listing_id -> cat_listings CASCADE
+cat_listings.category_id -> cat_categories SET NULL
+cat_media.listing_id -> cat_listings CASCADE
+cat_media.stored_file_id -> stored_files CASCADE
+chat_attachments.conversation_id -> conversations CASCADE
+chat_attachments.message_id -> messages CASCADE
+chat_attachments.stored_file_id -> stored_files SET NULL
+chat_channel_events.conversation_id -> conversations CASCADE
+chat_drafts.conversation_id -> conversations CASCADE
+chat_link_previews.picture_file_id -> stored_files SET NULL
+chat_list_people.chat_list_id -> chat_lists CASCADE
+chat_members.agent_id -> agents CASCADE
+chat_members.conversation_id -> conversations CASCADE
+chat_message_reactions.message_id -> messages CASCADE
+chat_participants.conversation_id -> conversations CASCADE
+chat_person_state.conversation_id -> conversations CASCADE
+chat_poll_votes.message_id -> messages CASCADE
+chat_reminders.conversation_id -> conversations SET NULL
+chat_saved.message_id -> messages CASCADE
+chat_scheduled.conversation_id -> conversations CASCADE
+chat_scheduled.thread_root_id -> messages CASCADE
+chat_thread_follows.root_message_id -> messages CASCADE
+chat_webhooks.conversation_id -> conversations CASCADE
+chats.conversation_id -> conversations CASCADE
+company_stamp_holders.role_id -> roles CASCADE
+company_stamp_holders.stamp_id -> company_stamps CASCADE
+connection_sync_jobs.connection_id -> connections CASCADE
+connection_sync_log.connection_id -> connections CASCADE
+contacts.company_id -> contacts SET NULL
+convening_bodies.ou_id -> organizational_units SET NULL
+convening_body_members.body_id -> convening_bodies CASCADE
+conversation_contacts.contact_id -> contacts SET NULL
+conversation_contacts.conversation_id -> conversations CASCADE
+crm_activities.booking_id -> calendar_bookings SET NULL
+crm_activities.contact_id -> contacts CASCADE
+crm_activities.deal_id -> crm_deals CASCADE
+crm_deal_contacts.contact_id -> contacts CASCADE
+crm_deal_contacts.deal_id -> crm_deals CASCADE
+crm_deal_moves.deal_id -> crm_deals CASCADE
+crm_deal_moves.from_pipeline_id -> crm_pipelines SET NULL
+crm_deal_moves.from_stage_id -> crm_stages SET NULL
+crm_deal_moves.lost_reason_id -> crm_lost_reasons SET NULL
+crm_deal_moves.to_pipeline_id -> crm_pipelines SET NULL
+crm_deal_moves.to_stage_id -> crm_stages SET NULL
+crm_deals.lost_reason_id -> crm_lost_reasons SET NULL
+crm_leads.contact_id -> contacts SET NULL
+crm_leads.deal_id -> crm_deals SET NULL
+crm_stages.pipeline_id -> crm_pipelines CASCADE
+custom_field_values.field_id -> custom_field_definitions CASCADE
+customer_signups.contact_id -> contacts SET NULL
+document_agent_requests.source_id -> document_sources CASCADE
+document_artifacts.document_id -> documents CASCADE
+document_artifacts.stored_file_id -> stored_files SET NULL
+document_collection_items.collection_id -> document_collections CASCADE
+document_collection_items.document_id -> documents CASCADE
+document_comment_threads.source_id -> document_sources CASCADE
+document_comments.thread_id -> document_comment_threads CASCADE
+document_issue_batch_items.batch_id -> document_issue_batches CASCADE
+document_issue_batch_items.document_id -> documents SET NULL
+document_qr_scans.document_id -> documents CASCADE
+document_qr_scans.qr_token_id -> document_qr_tokens CASCADE
+document_qr_tokens.document_id -> documents CASCADE
+document_route_edges.from_step_id -> document_route_steps CASCADE
+document_route_edges.route_id -> document_routes CASCADE
+document_route_edges.to_step_id -> document_route_steps CASCADE
+document_route_effect_attempts.document_id -> documents CASCADE
+document_route_effect_attempts.effect_id -> document_route_step_effects SET NULL
+document_route_effect_attempts.event_id -> document_route_events SET NULL
+document_route_events.document_id -> documents CASCADE
+document_route_events.from_ou_id -> organizational_units SET NULL
+document_route_events.route_id -> document_routes CASCADE
+document_route_events.step_id -> document_route_steps SET NULL
+document_route_events.to_ou_id -> organizational_units SET NULL
+document_route_recipients.closed_by_event_id -> document_route_events CASCADE
+document_route_recipients.created_by_event_id -> document_route_events CASCADE
+document_route_recipients.document_id -> documents CASCADE
+document_route_recipients.ou_id -> organizational_units SET NULL
+document_route_recipients.parent_recipient_id -> document_route_recipients CASCADE
+document_route_recipients.route_id -> document_routes CASCADE
+document_route_recipients.step_id -> document_route_steps CASCADE
+document_route_step_effects.step_id -> document_route_steps CASCADE
+document_route_steps.route_id -> document_routes CASCADE
+document_route_steps.stamp_id -> company_stamps SET NULL
+document_route_template_edges.from_step_id -> document_route_template_steps CASCADE
+document_route_template_edges.template_id -> document_route_templates CASCADE
+document_route_template_edges.to_step_id -> document_route_template_steps CASCADE
+document_route_template_steps.template_id -> document_route_templates CASCADE
+document_routes.document_id -> documents CASCADE
+document_routes.superseded_by_route_id -> document_routes SET NULL
+document_routes.template_id -> document_route_templates SET NULL
+document_source_files.source_id -> document_sources CASCADE
+document_source_files.stored_file_id -> stored_files SET NULL
+document_source_versions.source_id -> document_sources CASCADE
+document_suggestions.source_id -> document_sources CASCADE
+documents.origin_ou_id -> organizational_units SET NULL
+documents.supersedes_id -> documents SET NULL
+entity_tags.tag_id -> tags CASCADE
+event_outbox.event_id -> domain_events CASCADE
+external_links.connection_id -> connections CASCADE
+feed_usage_daily.feed_key_id -> feed_keys CASCADE
+form_drafts.form_id -> forms CASCADE
+form_fields.form_id -> forms CASCADE
+form_guided_runs.form_id -> forms CASCADE
+form_submissions.booking_id -> calendar_bookings SET NULL
+form_submissions.contact_id -> contacts SET NULL
+form_submissions.document_id -> documents SET NULL
+form_submissions.form_id -> forms CASCADE
+form_uploads.form_id -> forms CASCADE
+form_uploads.stored_file_id -> stored_files SET NULL
+form_uploads.submission_id -> form_submissions SET NULL
+forms.final_template_id -> document_sources SET NULL
+forms.route_template_id -> document_route_templates SET NULL
+goal_snapshots.goal_id -> goals CASCADE
+goal_updates.goal_id -> goals CASCADE
+goals.kpi_id -> kpis SET NULL
+goals.ou_id -> organizational_units SET NULL
+goals.parent_id -> goals SET NULL
+import_job_changes.job_id -> import_jobs CASCADE
+import_source_links.job_id -> import_jobs SET NULL
+inv_barcodes.variant_id -> inv_variants CASCADE
+inv_categories.parent_id -> inv_categories SET NULL
+inv_costs.variant_id -> inv_variants CASCADE
+inv_item_units.item_id -> inv_items CASCADE
+inv_items.category_id -> inv_categories SET NULL
+inv_levels.location_id -> inv_locations CASCADE
+inv_levels.variant_id -> inv_variants CASCADE
+inv_locations.ou_id -> organizational_units SET NULL
+inv_locations.parent_id -> inv_locations SET NULL
+inv_lots.supplier_contact_id -> contacts SET NULL
+inv_operation_lines.operation_id -> inv_operations CASCADE
+inv_operation_lines.order_line_id -> inv_order_lines SET NULL
+inv_operations.category_id -> inv_categories SET NULL
+inv_operations.order_id -> inv_orders SET NULL
+inv_operations.route_id -> document_routes SET NULL
+inv_order_lines.order_id -> inv_orders CASCADE
+inv_orders.document_id -> documents SET NULL
+inv_orders.route_id -> document_routes SET NULL
+inv_reorder_rules.location_id -> inv_locations CASCADE
+inv_reorder_rules.supplier_contact_id -> contacts SET NULL
+inv_reorder_rules.variant_id -> inv_variants CASCADE
+inv_supplier_items.contact_id -> contacts CASCADE
+inv_supplier_items.variant_id -> inv_variants CASCADE
+inv_variants.item_id -> inv_items CASCADE
+invitations.contact_id -> contacts SET NULL
+invitations.ou_id -> organizational_units SET NULL
+invitations.role_id -> roles CASCADE
+kpi_periods.calendar_id -> kpi_period_calendars CASCADE
+kpi_targets.kpi_id -> kpis CASCADE
+kpi_values.kpi_id -> kpis CASCADE
+kpi_values.replaces_id -> kpi_values SET NULL
+kpis.ou_id -> organizational_units SET NULL
+loy_accounts.program_id -> loy_programs CASCADE
+loy_entries.account_id -> loy_accounts CASCADE
+loy_entries.ou_id -> organizational_units SET NULL
+loy_rewards.program_id -> loy_programs CASCADE
+mcp_tokens.agent_assignment_id -> agent_assignments CASCADE
+meeting_agenda_items.document_id -> documents SET NULL
+meeting_agenda_items.meeting_id -> meetings CASCADE
+meeting_attendees.meeting_id -> meetings CASCADE
+meeting_decisions.agenda_item_id -> meeting_agenda_items CASCADE
+meeting_decisions.meeting_id -> meetings CASCADE
+meeting_decisions.route_event_id -> document_route_events SET NULL
+meeting_decisions.route_id -> document_routes SET NULL
+meeting_invitations.meeting_id -> meetings CASCADE
+meetings.body_id -> convening_bodies CASCADE
+memberships.ou_id -> organizational_units SET NULL
+memberships.role_id -> roles CASCADE
+messages.conversation_id -> conversations CASCADE
+messages.reply_to_message_id -> messages SET NULL
+messages.thread_root_id -> messages CASCADE
+notification_deliveries.notification_id -> notifications CASCADE
+organizational_units.ou_type_id -> ou_types SET NULL
+organizational_units.parent_id -> organizational_units SET NULL
+ou_role_assignments.ou_id -> organizational_units CASCADE
+ou_role_assignments.role_id -> roles CASCADE
+pay_events.intent_id -> pay_intents CASCADE
+pay_intents.contact_id -> contacts SET NULL
+pay_refunds.intent_id -> pay_intents CASCADE
+payment_transactions.payment_method_id -> payment_methods SET NULL
+platform_applications.platform_vendor_id -> platform_vendors CASCADE
+plugin_actors.role_id -> roles CASCADE
+plugin_automation_runs.root_run_id -> plugin_automation_runs CASCADE
+plugin_core_grants.role_id -> roles CASCADE
+plugin_document_links.document_id -> documents CASCADE
+promo_redemptions.contact_id -> contacts SET NULL
+promo_redemptions.rule_id -> promo_rules CASCADE
+prop_credit_uses.item_id -> prop_proposal_items CASCADE
+prop_groups.catalog_id -> prop_catalogs CASCADE
+prop_hour_suggestions.from_version_id -> prop_option_versions CASCADE
+prop_hour_suggestions.option_id -> prop_options CASCADE
+prop_option_costs.version_id -> prop_option_versions CASCADE
+prop_option_links.option_id -> prop_options CASCADE
+prop_option_links.version_id -> prop_option_versions CASCADE
+prop_option_versions.option_id -> prop_options CASCADE
+prop_options.catalog_id -> prop_catalogs CASCADE
+prop_phase_quotes.annex_document_id -> documents SET NULL
+prop_phase_quotes.group_id -> prop_groups SET NULL
+prop_phase_quotes.paper_file_id -> stored_files SET NULL
+prop_phase_quotes.proposal_id -> prop_proposals CASCADE
+prop_price_checks.entry_id -> prop_price_entries CASCADE
+prop_proposal_items.group_id -> prop_groups SET NULL
+prop_proposal_items.phase_quote_id -> prop_phase_quotes SET NULL
+prop_proposal_items.proposal_id -> prop_proposals CASCADE
+prop_proposal_items.reuse_of_item_id -> prop_proposal_items SET NULL
+prop_proposals.change_of_id -> prop_proposals SET NULL
+prop_proposals.cloned_from_id -> prop_proposals SET NULL
+prop_proposals.company_id -> contacts SET NULL
+prop_proposals.deal_id -> crm_deals SET NULL
+prop_proposals.document_id -> documents SET NULL
+prop_proposals.rate_id -> prop_rates SET NULL
+prop_proposals.template_id -> prop_templates SET NULL
+prop_rates.catalog_id -> prop_catalogs CASCADE
+prop_setup_links.contact_id -> contacts CASCADE
+prop_setup_links.deal_id -> crm_deals SET NULL
+prop_setup_links.proposal_id -> prop_proposals SET NULL
+prop_setup_links.template_id -> prop_templates CASCADE
+prop_templates.catalog_id -> prop_catalogs CASCADE
+referral_attributions.code_id -> referral_codes CASCADE
+referral_attributions.friend_contact_id -> contacts CASCADE
+referral_attributions.referrer_contact_id -> contacts CASCADE
+referral_codes.contact_id -> contacts CASCADE
+referral_events.attribution_id -> referral_attributions SET NULL
+referral_events.code_id -> referral_codes SET NULL
+relations.from_person_id -> persons CASCADE
+relations.to_person_id -> persons CASCADE
+remote_frames.pairing_id -> remote_pairings CASCADE
+remote_pair_codes.device_id -> devices CASCADE
+remote_pairings.device_id -> devices CASCADE
+resource_role_assignments.role_id -> roles CASCADE
+roles.parent_id -> roles SET NULL
+route_finalisations.artifact_id -> document_artifacts SET NULL
+route_finalisations.document_id -> documents SET NULL
+route_finalisations.route_id -> document_routes CASCADE
+route_finalisations.step_id -> document_route_steps CASCADE
+route_opinion_notes.opinion_id -> route_opinions CASCADE
+route_opinions.route_id -> document_routes CASCADE
+route_opinions.step_id -> document_route_steps CASCADE
+route_opinions.used_event_id -> document_route_events SET NULL
+route_signatures.document_id -> documents CASCADE
+route_signatures.route_id -> document_routes CASCADE
+route_step_values.event_id -> document_route_events CASCADE
+route_step_values.route_id -> document_routes CASCADE
+route_step_values.step_id -> document_route_steps CASCADE
+sales_deliveries.document_id -> documents SET NULL
+sales_deliveries.order_id -> sales_orders CASCADE
+sales_delivery_lines.delivery_id -> sales_deliveries CASCADE
+sales_delivery_lines.order_line_id -> sales_order_lines CASCADE
+sales_order_invoice_lines.invoice_id -> acc_invoices CASCADE
+sales_order_invoice_lines.order_id -> sales_orders CASCADE
+sales_order_invoice_lines.order_line_id -> sales_order_lines CASCADE
+sales_order_lines.order_id -> sales_orders CASCADE
+sales_orders.deal_id -> crm_deals SET NULL
+sales_orders.quote_id -> sales_quotes SET NULL
+sales_quote_conversions.quote_id -> sales_quotes CASCADE
+sales_quote_lines.quote_id -> sales_quotes CASCADE
+sales_quotes.deal_id -> crm_deals SET NULL
+sales_quotes.document_id -> documents SET NULL
+sales_quotes.proposal_id -> prop_proposals SET NULL
+sales_quotes.replaces_id -> sales_quotes SET NULL
+sales_quotes.route_id -> document_routes SET NULL
+saved_block_uses.saved_block_id -> saved_blocks CASCADE
+saved_block_uses.source_id -> document_sources CASCADE
+saved_block_versions.saved_block_id -> saved_blocks CASCADE
+tags.group_id -> tag_groups CASCADE
+tenant_email_domains.default_role_id -> roles CASCADE
+time_codes.contact_id -> contacts SET NULL
+time_window_state_events.cascaded_from_window_id -> time_windows SET NULL
+time_window_state_events.time_window_id -> time_windows CASCADE
+time_window_types.parent_type_id -> time_window_types SET NULL
+time_windows.parent_window_id -> time_windows SET NULL
+time_windows.window_type_id -> time_window_types CASCADE
+webchat_visitors.contact_id -> contacts SET NULL
+webchat_visitors.conversation_id -> conversations CASCADE
+webhook_deliveries.subscription_id -> webhook_subscriptions CASCADE
+workspace_signup_settings.role_id -> roles SET NULL
+workspace_template_items.run_id -> workspace_template_runs CASCADE
+workspace_template_parts.run_id -> workspace_template_runs CASCADE

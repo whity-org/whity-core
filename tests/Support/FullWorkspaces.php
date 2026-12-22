@@ -90,6 +90,20 @@ final class FullWorkspaces
     /** @param array<string, int|string|null> $values */
     public static function insert(PDO $pdo, string $table, int $id, array $values): void
     {
+        $row = self::rowFor($pdo, $table, $id, $values);
+        $columns = implode(', ', array_map(static fn (string $c): string => "\"{$c}\"", array_keys($row)));
+        $stmt = $pdo->prepare("INSERT INTO \"{$table}\" ({$columns}) VALUES (" . implode(', ', array_fill(0, count($row), '?')) . ')');
+        $stmt->execute(array_values($row));
+    }
+
+    /**
+     * What {@see self::insert()} writes.
+     *
+     * @param array<string, int|string|null> $values
+     * @return array<string, int|string|null>
+     */
+    public static function rowFor(PDO $pdo, string $table, int $id, array $values = []): array
+    {
         $withheld = WorkspaceExportColumns::withheld($table);
         $row = [];
         foreach (self::columns($pdo, $table) as [$name, $type, $length]) {
@@ -115,9 +129,8 @@ final class FullWorkspaces
                 default => substr($value, 0, $length),
             };
         }
-        $columns = implode(', ', array_map(static fn (string $c): string => "\"{$c}\"", array_keys($row)));
-        $stmt = $pdo->prepare("INSERT INTO \"{$table}\" ({$columns}) VALUES (" . implode(', ', array_fill(0, count($row), '?')) . ')');
-        $stmt->execute(array_values($row));
+
+        return $row;
     }
 
     /** @return list<array{0: string, 1: string, 2: ?int}> name, type, longest text */

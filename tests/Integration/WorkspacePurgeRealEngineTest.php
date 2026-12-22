@@ -138,6 +138,81 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertSame(['funded_by_tenant_id' => null], $this->row("SELECT funded_by_tenant_id FROM referral_attributions WHERE tenant_id = {$stays}"));
     }
 
+    /**
+     * A foreign key can delete a row the purge never names. Those of another
+     * workspace that point at this one, and are meant to go with it, go; and
+     * nothing else of theirs does.
+     */
+    public function testRowsOfOthersThatHangOnItGoWithItAndNothingElseDoes(): void
+    {
+        $gone = self::GONE;
+        $onItsPlatform = ['platform_id' => $gone, 'plan_id' => $gone];
+        $this->fillBoth(['platform_applications' => ['form_submission_id' => null]], [
+            'platform_vendors' => [...$onItsPlatform, 'commission_rule_id' => $gone, 'status' => 'left'],
+            'platform_applications' => ['platform_id' => $gone, 'form_submission_id' => $gone],
+            'platform_subscriptions' => $onItsPlatform,
+            'push_subscriptions' => ['session_id' => $gone],
+            'remote_pairings' => ['session_id' => $gone],
+        ]);
+        self::assertEqualsCanonicalizing(
+            array_keys(WorkspacePurge::LINKS_FROM_OTHERS),
+            array_keys((new PurgeTables($this->pdo))->pointingAt($gone)),
+            'Every link that is meant to be is here, or this proves nothing about it.'
+        );
+        $goes = ['platform_vendors', 'platform_applications', 'platform_subscriptions', 'push_subscriptions', 'remote_pairings'];
+        $before = array_diff_key($this->others(), array_flip($goes));
+
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run($gone)->state, $this->reasons());
+
+        self::assertSame($before, array_diff_key($this->others(), array_flip($goes)));
+        foreach ($goes as $table) {
+            self::assertSame(0, $this->rowsOf($table, self::STAYS), $table);
+        }
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM platforms WHERE owner_tenant_id = ' . self::STAYS), 'Its own platform is its own.');
+    }
+
+    /** By every other key: the row of another workspace is safe, because nothing begins. */
+    public function testARowOfAnotherWorkspaceThatPointsAtItByAnyOtherKeyStopsIt(): void
+    {
+        $values = [self::GONE => [], self::STAYS => []];
+        $keys = [];
+        foreach ((new PurgeTables($this->pdo))->linksBetweenWorkspaces() as $key => $link) {
+            if (isset(WorkspacePurge::LINKS_FROM_OTHERS[$key]) || !CoreTables::isCoreTable($link['parent']) || !CoreTables::isCoreTable($link['child'])) {
+                continue;
+            }
+            $keys[] = $key;
+            // Swapped, so a unique column stays unique.
+            foreach ([[self::GONE, self::STAYS], [self::STAYS, self::GONE]] as [$one, $other]) {
+                $parent = FullWorkspaces::rowFor($this->pdo, $link['parent'], $other);
+                foreach ($link['pairs'] as $from => $to) {
+                    $values[$one][$link['child']][$from] = $parent[$to];
+                }
+            }
+        }
+        self::assertGreaterThan(300, count($keys));
+        $this->fillBoth($values[self::GONE], $values[self::STAYS]);
+
+        self::assertSame([], array_diff($keys, array_keys((new PurgeTables($this->pdo))->pointingAt(self::GONE))));
+        $this->assertHeld('(contacts.company_id)');
+    }
+
+    public function testAColumnNobodyHasAnsweredForStopsItBeforeAnythingIsGone(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_transfers (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, to_tenant_id INTEGER)');
+        $this->pdo->exec('INSERT INTO acme_transfers (id, tenant_id, to_tenant_id) VALUES (1, ' . self::STAYS . ', ' . self::GONE . '), (2, ' . self::GONE . ', ' . self::GONE . ')');
+        $this->described = ['acme_transfers'];
+        $this->fillBoth();
+        $this->assertHeld('1 rows in acme_transfers name this workspace in to_tenant_id');
+        $what = $this->purge()->preview(self::GONE);
+        self::assertArrayHasKey('acme_transfers.to_tenant_id', $what['kept']);
+        self::assertArrayNotHasKey('acme_transfers.to_tenant_id', $what['rows']);
+
+        // Its own row goes with its table.
+        $this->pdo->exec('UPDATE acme_transfers SET to_tenant_id = NULL WHERE id = 1');
+        self::assertSame(PurgeResult::DELETED, $this->purge()->run(self::GONE)->state, $this->reasons());
+        self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM acme_transfers'));
+    }
+
     public function testEveryColumnThatNamesAWorkspaceHasAnAnswer(): void
     {
         $named = (new \ReflectionClass(WorkspacePurge::class))->getConstant('NAMED_ELSEWHERE');
