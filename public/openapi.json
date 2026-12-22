@@ -77712,6 +77712,93 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/unfinished": {
+            "get": {
+                "operationId": "get_api_v1_forms_id_unfinished",
+                "summary": "How many started a form and have not sent it",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Numbers only: how many people have answers saved and nothing sent, at which step they stopped, and how many of them can still be reminded (`can_remind`). No names and no answers.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The numbers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormUnfinishedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/uploads": {
             "post": {
                 "operationId": "post_api_v1_forms_id_uploads",
@@ -138550,6 +138637,78 @@
                     },
                     "503": {
                         "description": "The contact form is not set up",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/form-reminders/{token}/stop": {
+            "post": {
+                "operationId": "post_api_v1_public_form_reminders_token_stop",
+                "summary": "Stop reminders about one form, from the link in the email (PUBLIC, unauthenticated, rate-limited)",
+                "tags": [
+                    "forms"
+                ],
+                "description": "The token names one person and one form, and stopping those reminders is all it does. `language` is the one they read, or null.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Stopped",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormReminderStoppedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The link is not valid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts from this address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -200701,6 +200860,9 @@
                     "sent_back_email": {
                         "type": "boolean"
                     },
+                    "draft_reminders": {
+                        "type": "boolean"
+                    },
                     "approved_email": {
                         "type": "object",
                         "x-whity-localized-text": true,
@@ -202047,6 +202209,30 @@
                 },
                 "description": "A text or a date, with an optional short label."
             },
+            "FormReminderStoppedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "stopped": {
+                                "type": "boolean"
+                            },
+                            "language": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "stopped",
+                            "language"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "FormRenderResponse": {
                 "type": "object",
                 "properties": {
@@ -203038,6 +203224,68 @@
                     "data"
                 ]
             },
+            "FormUnfinishedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "steps": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "title": {
+                                            "type": "object",
+                                            "x-whity-localized-text": true,
+                                            "properties": {
+                                                "ar": {
+                                                    "type": "string"
+                                                },
+                                                "en": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "nullable": true
+                                        },
+                                        "count": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "key",
+                                        "title",
+                                        "count"
+                                    ]
+                                }
+                            },
+                            "review": {
+                                "type": "integer",
+                                "description": "Stopped at the last step, before sending."
+                            },
+                            "can_remind": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "total",
+                            "steps",
+                            "review",
+                            "can_remind"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "FormUpdateRequest": {
                 "type": "object",
                 "properties": {
@@ -203133,6 +203381,14 @@
                     "sent_back_email": {
                         "type": "boolean",
                         "description": "Email the person who sent the form the note and a link to change it when it is sent back. Off by default."
+                    },
+                    "draft_reminders": {
+                        "type": "boolean",
+                        "description": "Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default."
+                    },
+                    "remind_started": {
+                        "type": "boolean",
+                        "description": "With `draft_reminders` true: also remind, once, the people who already have an unfinished form."
                     },
                     "approved_email": {
                         "type": "object",

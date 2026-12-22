@@ -8,7 +8,9 @@ use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditContext;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Observability\ErrorReference;
+use Whity\Core\Observability\HandledServerError;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 
@@ -56,6 +58,14 @@ class HttpKernel
      * @var list<callable():void>
      */
     private array $requestScopedResetters;
+
+    /** The matched route's registered pattern, for the error list. */
+    private ?string $route = null;
+
+    private ?int $failedIn = null;
+
+    /** @var (\Closure(HandledServerError, string): void)|null */
+    private ?\Closure $errorRecorder = null;
 
     /**
      * Constructor
@@ -126,6 +136,8 @@ class HttpKernel
         //    audit logger is process-scoped and intentionally preserved.
         TenantContext::reset();
 
+        ScrubbedErrorLog::takeLastFailure();
+
         // 2. Execute namespaced shutdown functions
         self::executeShutdownFunctions();
 
@@ -177,6 +189,23 @@ class HttpKernel
     }
 
     /**
+     * Where a 5xx that a handler answered itself is recorded (WHIT-1761). The
+     * second argument is the reference the person was shown.
+     *
+     * @param \Closure(HandledServerError, string): void $recorder
+     */
+    public function recordServerErrors(\Closure $recorder): void
+    {
+        $this->errorRecorder = $recorder;
+    }
+
+    /** The workspace of the request that just threw; its context is gone by the time the caller catches it. */
+    public function failedInWorkspace(): ?int
+    {
+        return $this->failedIn;
+    }
+
+    /**
      * Handle incoming HTTP request
      *
      * Executes the complete request pipeline:
@@ -204,6 +233,9 @@ class HttpKernel
         }
 
         try {
+            $this->route = null;
+            $this->failedIn = null;
+
             // Build the middleware pipeline
             // Start with the core request handler that matches routes and applies RBAC
             $pipeline = $this->buildCorePipeline();
@@ -214,7 +246,24 @@ class HttpKernel
             }
 
             // Execute the complete pipeline
-            return ErrorReference::attach($pipeline($request), $request);
+            $response = $pipeline($request);
+
+            $record = $this->errorRecorder;
+            $route = $this->route;
+
+            return ErrorReference::attach(
+                $response,
+                $request,
+                $record === null ? null : static function (string $reference, ?string $said) use ($record, $route, $request, $response): void {
+                    $record(
+                        new HandledServerError($response->getStatusCode(), $request->getMethod(), $route, $said, ScrubbedErrorLog::takeLastFailure()),
+                        $reference
+                    );
+                }
+            );
+        } catch (\Throwable $e) {
+            $this->failedIn = TenantContext::getTenantId();
+            throw $e;
         } finally {
             // Clean up request state after request completes
             $this->resetRequestState();
@@ -281,6 +330,8 @@ class HttpKernel
 
                 return Response::error('Not Found', 404);
             }
+
+            $this->route = $matchedRoute['path'];
 
             // Extract handler, params, and the role/permission requirements.
             $handler = $matchedRoute['handler'];

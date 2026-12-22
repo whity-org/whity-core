@@ -1035,6 +1035,25 @@ final class RouteProbe
     }
 
     /**
+     * WHIT-1761: a route that fails is counted on the operator's error list, one entry
+     * for the same failure in every workspace. Nobody but the operator reads it. What
+     * the entry says, and whether it was dealt with, must not change.
+     *
+     * @param array<string, mixed> $was
+     * @param array<string, mixed> $now
+     */
+    private static function countedAgain(array $was, array $now): bool
+    {
+        foreach (['fingerprint', 'level', 'type', 'message', 'file', 'line', 'environment', 'status', 'notified_at', 'first_seen_at'] as $column) {
+            if ($was[$column] !== $now[$column]) {
+                return false;
+            }
+        }
+
+        return (int) $now['occurrences'] > (int) $was['occurrences'];
+    }
+
+    /**
      * @param array<string, array{string, array<string, mixed>}> $before
      * @param array<string, array{string, array<string, mixed>}> $after
      */
@@ -1042,6 +1061,9 @@ final class RouteProbe
     {
         foreach ($after as $key => [$hash, $row]) {
             if (($before[$key][0] ?? null) === $hash || $this->belongsToAttacker($table, $row)) {
+                continue;
+            }
+            if ($table === 'error_groups' && isset($before[$key]) && self::countedAgain($before[$key][1], $row)) {
                 continue;
             }
             $this->findings[] = ['kind' => 'write', 'route' => $route, 'table' => $table,
