@@ -149,7 +149,7 @@ CI holds the number to its word:
   (a machine-read sheet, labels, a document in English and Arabic, a form
   response, a certificate) in the built image and compares page counts and the
   position of every line and shape with `test/layout-expectations.json`. After
-  raising the contract, record the new layout with `--update`.
+  raising the contract, record the new layout with `--record`.
 
 Chromium in the image is not pinned, so a new browser can fail the layout check
 without a change of ours. That is a real layout change: raise the contract.

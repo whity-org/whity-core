@@ -7,7 +7,7 @@
  * test/layout-expectations.json.
  *
  * Changing a payload here changes what is checked, not what is promised: the
- * expectations are then recorded again with --update. Keep each small; the
+ * expectations are then recorded again with --record. Keep each small; the
  * large documents have their own checks.
  */
 

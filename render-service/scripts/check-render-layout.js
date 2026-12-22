@@ -8,8 +8,12 @@
  * drawn shape sits with test/layout-expectations.json.
  *
  *   RENDER_SHARED_SECRET=... node scripts/check-render-layout.js --url http://127.0.0.1:8130
- *   ... --update        record what this renderer prints as the expectation
- *   ... --out <dir>     also keep the PDFs, to look at
+ *   ... --record > test/layout-expectations.json
+ *                       print what this renderer prints as the new expectation
+ *   ... --pdf <name> > look.pdf
+ *                       print one payload's PDF, to look at
+ *
+ * It never writes a file itself: what a renderer answers is not trusted input.
  *
  * Use the built IMAGE, not a local browser: its fonts are part of the layout.
  *
@@ -22,7 +26,7 @@
  * WHEN IT FAILS the renderer would give an existing payload another layout,
  * and an app that trusts this contract would never know. Undo it, or raise the
  * contract (src/Core/Document/Render/RenderContract.php, CURRENT and
- * OLDEST_SERVED) and run --update. Chromium is not pinned, so a new browser can
+ * OLDEST_SERVED) and record again. Chromium is not pinned, so a new browser can
  * be the cause: the message says when it changed. It is still a layout change.
  */
 
@@ -145,11 +149,11 @@ function differences(expected, actual) {
 }
 
 function parseArgs(argv) {
-  const args = { url: 'http://127.0.0.1:8130', update: false, out: null };
+  const args = { url: 'http://127.0.0.1:8130', record: false, pdf: null };
   for (let i = 2; i < argv.length; i += 1) {
     if (argv[i] === '--url') args.url = argv[(i += 1)];
-    else if (argv[i] === '--out') args.out = argv[(i += 1)];
-    else if (argv[i] === '--update') args.update = true;
+    else if (argv[i] === '--pdf') args.pdf = argv[(i += 1)];
+    else if (argv[i] === '--record') args.record = true;
     else throw new Error(`Unknown argument ${argv[i]}`);
   }
   return args;
@@ -172,15 +176,26 @@ function serialise(record) {
 
 async function main() {
   const args = parseArgs(process.argv);
+  if (args.pdf !== null) {
+    if (!Object.hasOwn(PAYLOADS, args.pdf)) throw new Error(`No payload ${args.pdf}; there are ${Object.keys(PAYLOADS).join(', ')}`);
+    process.stdout.write(await print(args.url, PAYLOADS[args.pdf]));
+    return 0;
+  }
   const health = await (await fetch(`${args.url}/health`)).json();
   const contract = health.render_contract ?? null;
   const browser = health.browser?.version ?? null;
 
   const layouts = {};
   for (const [name, spec] of Object.entries(PAYLOADS)) {
-    const pdf = await print(args.url, spec);
-    if (args.out) fs.writeFileSync(path.join(args.out, `${name}.pdf`), pdf);
-    layouts[name] = await readLayout(pdf);
+    layouts[name] = await readLayout(await print(args.url, spec));
+  }
+
+  // Before reading the stored file: `> layout-expectations.json` has emptied it by now.
+  if (args.record) {
+    process.stdout.write(serialise({ contract, browser, layouts }));
+    console.error(`recorded ${Object.keys(layouts).length} layouts for contract ${contract}, Chromium ${browser}`);
+    console.error('If a payload that already existed prints differently (git diff), raise the contract (RenderContract).');
+    return 0;
   }
 
   const stored = JSON.parse(fs.readFileSync(EXPECTED, 'utf8'));
@@ -194,23 +209,14 @@ async function main() {
     }
   }
 
-  if (args.update) {
-    fs.writeFileSync(EXPECTED, serialise({ contract, browser, layouts }));
-    console.log(`recorded ${Object.keys(layouts).length} layouts for contract ${contract}, Chromium ${browser}`);
-    if (problems.length > 0 && stored.contract === contract) {
-      console.warn(`WARNING: the layout changed and the contract is still ${contract}. If a payload that already existed prints differently, raise it (RenderContract).`);
-    }
-    return 0;
-  }
-
   if (stored.contract !== contract) {
-    problems.unshift(`the renderer reports contract ${contract}, the expectations are for ${stored.contract}; run --update after raising it`);
+    problems.unshift(`the renderer reports contract ${contract}, the expectations are for ${stored.contract}; record again after raising it`);
   }
   if (problems.length > 0) {
     console.error('What this renderer prints is not what its contract promises:');
     for (const line of problems) console.error(`  ${line}`);
     if (stored.browser !== browser) console.error(`Chromium is ${browser}; the expectations were recorded with ${stored.browser}.`);
-    console.error('Undo the change, or raise RenderContract (CURRENT and OLDEST_SERVED) and record the new layout with --update.');
+    console.error('Undo the change, or raise RenderContract (CURRENT and OLDEST_SERVED) and record the new layout with --record.');
     return 1;
   }
   console.log(`${Object.keys(layouts).length} payloads print as contract ${contract} promises (Chromium ${browser})`);

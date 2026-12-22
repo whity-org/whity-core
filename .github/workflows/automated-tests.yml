@@ -1589,8 +1589,7 @@ jobs:
         env:
           RENDER_SHARED_SECRET: ci_render_second_app_secret_32_chars_zz
         run: |
-          mkdir -p /tmp/render-layout
-          node scripts/check-render-layout.js --url http://127.0.0.1:18130 --out /tmp/render-layout
+          node scripts/check-render-layout.js --url http://127.0.0.1:18130
 
       # The image installs `chromium` unpinned, so the browser can move without
       # this repository moving (#1134). Two things have to hold on every build:
