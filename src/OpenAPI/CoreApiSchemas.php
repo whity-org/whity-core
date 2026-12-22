@@ -1646,6 +1646,16 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Form not found'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/unfinished', 'forms:read', [
+                'summary' => 'How many started a form and have not sent it',
+                'description' => 'Numbers only: how many people have answers saved and nothing sent, at which step '
+                    . 'they stopped, and how many of them can still be reminded (`can_remind`). No names and no answers.',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The numbers', 'FormUnfinishedResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/forms/{id:\d+}/responses/export', 'forms:read', [
                 'summary' => 'Download a form\'s responses as a CSV file',
                 'description' => 'At most 20,000 rows, and `X-Whity-Rows-Truncated` says if it stopped there. '
@@ -2140,6 +2150,23 @@ final class CoreApiSchemas
                         404 => self::errorResponse('No publicly-open form is served at this address'),
                         429 => self::errorResponse('Too many attempts from this address'),
                         503 => self::errorResponse('Temporarily unavailable'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/public/form-reminders/{token:[a-f0-9]{64}}/stop',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Stop reminders about one form, from the link in the email (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'The token names one person and one form, and stopping those reminders is all it does. '
+                        . '`language` is the one they read, or null.',
+                    'tags' => ['forms'],
+                    'responses' => [
+                        200 => self::jsonResponse('Stopped', 'FormReminderStoppedResponse'),
+                        404 => self::errorResponse('The link is not valid'),
+                        429 => self::errorResponse('Too many attempts from this address'),
                     ],
                 ],
             ],
@@ -11178,6 +11205,7 @@ final class CoreApiSchemas
                 'final_document_to_applicant' => self::bool(),
                 // WHIT-1713: what the form writes to the person who sent it.
                 'sent_back_email' => self::bool(),
+                'draft_reminders' => self::bool(),
                 'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
                 // WHIT-1707: the guided way on this form; null follows the workspace.
@@ -11501,6 +11529,8 @@ final class CoreApiSchemas
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
+                'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
+                'remind_started' => self::bool() + ['description' => 'With `draft_reminders` true: also remind, once, the people who already have an unfinished form.'],
                 'approved_email' => self::localizedText() + ['nullable' => true, 'description' => 'The workspace\'s own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence.'],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Questions, by key, accepted as staying out of the final document. Emptied when the template changes.'],
                 'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES, 'description' => 'The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.'],
@@ -11730,6 +11760,20 @@ final class CoreApiSchemas
                     'ignored_keys' => ['type' => 'array', 'items' => ['type' => 'string']],
                 ], ['routed', 'ignored_keys']),
             ], ['data']),
+            'FormReminderStoppedResponse' => self::dataEnvelope(self::object([
+                'stopped' => self::bool(),
+                'language' => self::str(true),
+            ], ['stopped', 'language'])),
+            'FormUnfinishedResponse' => self::dataEnvelope(self::object([
+                'total' => self::int(),
+                'steps' => ['type' => 'array', 'items' => self::object([
+                    'key' => self::str(true),
+                    'title' => self::localizedText() + ['nullable' => true],
+                    'count' => self::int(),
+                ], ['key', 'title', 'count'])],
+                'review' => self::int() + ['description' => 'Stopped at the last step, before sending.'],
+                'can_remind' => self::int(),
+            ], ['total', 'steps', 'review', 'can_remind'])),
             'FormResponsesSummaryResponse' => self::dataEnvelope(self::object([
                 'total' => self::int(),
                 'truncated' => self::bool(),

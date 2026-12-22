@@ -440,6 +440,9 @@ class EnforceTenantIsolation
         '#^/api/v1/public/proposals/[^/]+/phases/[0-9]{1,18}/(accept|decline)$#',
         '#^/api/v1/public/proposal-scopes/[^/]+$#',
         '#^/api/v1/public/proposal-questions/[^/]+$#',
+        // WHIT-1762: "Stop reminders" in an email. The 256-bit token names one person's
+        // reminders about one form, and stopping them is all it does.
+        '#^/api/v1/public/form-reminders/[^/]+/stop$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
         // WHIT-1707: which version a visitor is given while the form tests the guided way.

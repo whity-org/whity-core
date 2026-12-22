@@ -51,6 +51,8 @@ export interface FormRow {
   final_document_to_applicant?: boolean
   /** WHIT-1713: email the person who sent it the note and a link when it is sent back. Absent from an older server. */
   sent_back_email?: boolean
+  /** WHIT-1762: reminders to people who started it and did not send it. Absent from an older server. */
+  draft_reminders?: boolean
   /** WHIT-1713: the workspace's own words in the approval email; null keeps the standard sentence. */
   approved_email?: LocalizedMap | null
   /** Questions a person chose to keep out of that document. */
@@ -358,6 +360,16 @@ export interface FormsScreenEnv {
 }
 
 /** `GET /api/v1/forms/{id}/responses/summary`: counts only, never free text. */
+/** WHIT-1762: who started a form and has not sent it, as numbers only. */
+export interface UnfinishedSummary {
+  total: number
+  steps: Array<{ key: string | null; title: LocalizedMap | null; count: number }>
+  /** Stopped at the last step, before sending. */
+  review: number
+  /** How many of them have had no reminder and can get one. */
+  can_remind: number
+}
+
 export interface ResponsesSummary {
   total: number
   per_week: Array<{ week: string; count: number }>

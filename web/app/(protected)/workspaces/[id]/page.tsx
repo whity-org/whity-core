@@ -19,6 +19,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { fetchMyWorkspace, MY_WORKSPACES_HREF, type MyWorkspace } from '@/lib/workspaces/my-workspaces';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { InviteLinkDialog, InviteModal, useReportDelivery } from '@/components/invitations/invite-dialogs';
+import { DownloadEverything } from '@/components/workspaces/download-everything';
 import { useLeaveWorkspace } from '@/components/workspaces/leave-workspace';
 import { WorkspaceNameCard } from '@/components/workspaces/workspace-name-card';
 import { WorkspaceOwners } from '@/components/workspaces/workspace-owners';
@@ -171,6 +172,7 @@ function WorkspacePage({
               </CardHeader>
             </Card>
           )}
+          <DownloadEverything key={`export-${workspace.id}`} workspaceId={workspace.id} />
         </>
       )}
 
