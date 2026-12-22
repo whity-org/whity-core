@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CliError } from './errors.js';
+import { readIfPresent } from './files.js';
 import { m } from './messages.js';
 
 export const REPO = 'https://github.com/whity-org/whity-core';
@@ -53,8 +55,9 @@ export async function latestVersion(deps) {
   return tag[1];
 }
 
-/** The plugin SDK a release ships. */
-export async function sdkOf(version, deps) {
+/** The plugin SDK a release ships, or the one in a checkout. */
+export async function sdkOf(version, deps, core = null) {
+  if (core) return JSON.parse(readFileSync(join(core, 'sdk', 'composer.json'), 'utf8')).version;
   const url = `https://raw.githubusercontent.com/whity-org/whity-core/${version}/sdk/composer.json`;
   let response;
   try {
@@ -64,6 +67,34 @@ export async function sdkOf(version, deps) {
   }
   if (!response.ok) throw new CliError(m.downloadFailed(url, `HTTP ${response.status}`));
   return (await response.json()).version;
+}
+
+/** The parts Whity's texts are kept in: `admin` holds `admin:contacts.title`. A release without one of them is fine. */
+export const textDomains = () => ['admin', 'auth', 'booking', 'calendar', 'chat', 'common', 'customer', 'documents', 'forms', 'meetings', 'onboarding', 'plugin', 'status', 'tasks'];
+
+/** Whity's texts by key in one language, from a release or from a checkout. */
+export async function releaseTexts({ version, core }, domains, language, deps) {
+  const texts = {};
+  await Promise.all(domains.map(async (domain) => {
+    const path = `database/i18n/${language === 'en' ? '' : `${language}/`}${domain}.json`;
+    let keys;
+    if (core) {
+      const text = readIfPresent(join(core, path));
+      keys = text === null ? {} : JSON.parse(text).keys;
+    } else {
+      const url = `https://raw.githubusercontent.com/whity-org/whity-core/${normalizeVersion(version)}/${path}`;
+      let response;
+      try {
+        response = await deps.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      } catch (error) {
+        throw new CliError(m.downloadFailed(url, error.message));
+      }
+      if (!response.ok && response.status !== 404) throw new CliError(m.downloadFailed(url, `HTTP ${response.status}`));
+      keys = response.ok ? (await response.json()).keys : {};
+    }
+    for (const [key, text] of Object.entries(keys ?? {})) texts[`${domain}:${key}`] = text;
+  }));
+  return texts;
 }
 
 /**

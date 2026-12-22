@@ -38,7 +38,7 @@
  *   roles.record.details.readOnly.permission = You don't have permission to change roles, so these details are read-only.
  *   roles.record.permissions.readOnly.permission = You may see what this role grants, but not change it.
  *   roles.record.readOnly.systemRole = This is a global base role. Only the system tenant can change it.
- *   roles.record.private.hint = Connected AI apps don't see people who hold only private roles in lists or searches. Numbers still count them.
+ *   roles.record.private.hint = Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.
  *   roles.record.private.label = Keep these people private
  *   roles.record.private.locked = The plugin that made this role keeps it private.
  *   roles.record.save = Save changes
@@ -530,7 +530,7 @@ export function RoleRecordScreen({
   // region and the ruling that governs it cannot drift apart.
   const privateHint = t(
     'roles.record.private.hint',
-    "Connected AI apps don't see people who hold only private roles in lists or searches. Numbers still count them."
+    "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them."
   );
   const detailsSection: RecordSectionSpec = {
     key: 'details',

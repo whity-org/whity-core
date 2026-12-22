@@ -63,6 +63,9 @@ final class HeldLinesInboxSource implements KeysetInboxSource
     /** @return list<InboxItem> newest first */
     private function items(int $tenantId, int $profileId, bool $openOnly): array
     {
+        if (!ChatAudience::mayBeIn($this->db, $tenantId, $profileId)) {
+            return [];
+        }
         // chat_meta is JSONB on Postgres and text elsewhere; read it as text and
         // decode here rather than use either engine's JSON operators.
         $markers = $openOnly ? "CAST(m.chat_meta AS TEXT) LIKE '%\"held\"%'" : "(CAST(m.chat_meta AS TEXT) LIKE '%\"held\"%' OR CAST(m.chat_meta AS TEXT) LIKE '%\"decided\"%')";

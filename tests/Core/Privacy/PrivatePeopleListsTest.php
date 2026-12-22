@@ -81,6 +81,7 @@ final class PrivatePeopleListsTest extends TestCase
                 && preg_match('/(FROM|JOIN)\s+memberships\b/', $code) === 1
                 && str_contains($code, 'display_name')
                 && !str_contains($code, 'PrivatePeople::')
+                && !str_contains($code, 'ChatAudience::')
             ) {
                 $undecided[] = str_replace('\\', '/', substr($file->getPathname(), strlen($src)));
             }

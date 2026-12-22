@@ -19,7 +19,7 @@ screen and menu entry, so there is nothing to rename later; without it the
 command asks. The Arabic menu name is a general word: put yours in
 `getFrontendFeatures()`.
 
-This writes a plugin with one table, three API routes and one screen, a theme,
+This writes a plugin with one table, three API routes and one screen, a skin,
 `product.json`, sample data, tests and a CI workflow. All of it is yours to
 change.
 
@@ -53,7 +53,7 @@ What you save shows at once, without restarting:
 | To change | Edit |
 |---|---|
 | The name, home page, hidden menu items, any setting | [`product.json`](Product-File.md) |
-| Colours, font and shape | `plugin/themes/brand.json` ([Themes](Theme-Customization.md)) |
+| Your brand: colours, fonts, logo, menu, sign-in, words | `plugin/skin/` ([Brand your product](Brand-Your-Product.md)) |
 | A screen | `plugin/web/screens/` ([Web screens](Plugin-Web-Extensions.md)) |
 | What the API does | `plugin/Api/` |
 | Routes, permissions, menu entries | `plugin/<Name>Plugin.php` ([Plugins](Plugin-Development.md)) |
@@ -90,7 +90,7 @@ This builds the two images your product ships as, on the release in
 `product.json`: the app image, with your plugin and `product.json` in it, and
 the web image, with your screens type-checked and compiled in. Then it loads
 the plugin in the app image and names everything that release would refuse or
-silently leave out: a menu entry, a theme, a setting, a missing migration. It
+silently leave out: a menu entry, a skin, a setting, a missing migration. It
 needs Git, and the web image takes several minutes.
 
 `whity check --whity v0.2.41` asks the same about another release, and `--save`
@@ -152,6 +152,9 @@ secret `plugin_npm_token`.
 - `"whity"` in `product.json` is the release you build on. To move to a newer
   one, run `whity check --whity <release> --save`, then `composer update` and
   `whity dev`.
+- A product made for Whity 0.2.40 or older gets a theme in
+  `plugin/themes/brand.json` instead of a skin, because those releases have no
+  skins. To move it, see [Brand your product](Brand-Your-Product.md).
 - Printing documents to PDF needs Whity's render service, which `whity dev`
   doesn't start.
 - `whity dev --core <path>` runs on a Whity checkout instead of a release, for

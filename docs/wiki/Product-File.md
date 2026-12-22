@@ -22,7 +22,7 @@ ships, not by clicking through Settings on every server.
 | `home` | The page people land on after signing in ([Home page](Home-Page-And-Back-Link.md)) | `navigation.home_path` |
 | `hide` | Menu ids to leave out ([Hiding pages](Hiding-Pages.md)) | `navigation.hidden_ids` |
 | `theme` | The id of a theme the product's plugin ships | `branding_theme` |
-| `skin` | The id of a skin the product's plugin ships: colours, fonts, logos, menu, sign-in and words in one ([Skins](../design/50-skins.md)). Use it instead of `theme` | `branding_skin` |
+| `skin` | The id of a skin the product's plugin ships: colours, fonts, logos, menu, sign-in and words in one ([Brand your product](Brand-Your-Product.md)). Use it instead of `theme` | `branding_skin` |
 | `settings` | Any other instance setting, by its key | its own key |
 
 `plugin` and `whity` in the same file are for the `whity` command, and the

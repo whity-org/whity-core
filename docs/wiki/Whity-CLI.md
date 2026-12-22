@@ -169,7 +169,9 @@ to carry on without restoring, add `--force`.
 
 `whity new <name>` makes a product's repository and `whity dev` runs it on a real Whity on your
 computer, reloading as you save. `whity check` builds the images it ships as and says what doesn't
-fit a Whity release. The guide is [Build your product on Whity](Build-Your-Product.md).
+fit a Whity release. `whity skin` makes, previews and checks its brand without starting Whity. The
+guides are [Build your product on Whity](Build-Your-Product.md) and
+[Brand your product](Brand-Your-Product.md).
 
 ## Language
 
