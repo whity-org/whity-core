@@ -9033,7 +9033,8 @@ final class CoreApiSchemas
                 'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
                 'can_invite' => ['type' => 'boolean', 'description' => 'Whether a plugin here says how to reach the people on its lists'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
-            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators', 'can_invite', 'invite_roles']),
+                'suggested_domain' => self::str(true) + ['description' => 'The domain of your own confirmed address, unless anybody can open an address there'],
+            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators', 'can_invite', 'invite_roles', 'suggested_domain']),
             'PrivateChatInviteRequest' => self::object([
                 'who' => ['type' => 'string', 'enum' => ['new', 'again'], 'description' => 'Those never invited, or those invited a week ago or more'],
                 'count' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The number the manager confirmed'],
@@ -26655,7 +26656,8 @@ final class CoreApiSchemas
             'file_max_mb' => ['type' => 'integer', 'description' => 'The largest file a private person sends, from 1 to 10'],
             'may_invite' => ['type' => 'boolean', 'description' => 'Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)'],
             'invite_role_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The private role invited people get, one of `invite_roles`'],
-            'invite_domains' => ['type' => 'string', 'description' => 'The only domains to invite at, with a space between them. Empty for all'],
+            'invite_domains' => ['type' => 'string', 'description' => 'The only domains to invite at, with a space between them'],
+            'invite_any_address' => ['type' => 'boolean', 'description' => 'Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two'],
         ];
     }
 

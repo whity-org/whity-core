@@ -37,11 +37,11 @@ final class ChatListInvitePeople
 
     /**
      * @param iterable<mixed> $invitees what the plugin answered
-     * @param list<string>    $domains  the only ones to invite at; none means all
+     * @param list<string>|null $domains the only ones to invite at; null for any address, and an empty list lets nobody in
      * @param bool            $sending  just before an email: what waits doesn't count, so that it can go
      * @return array<string, Person> by address, each address once
      */
-    public function on(int $tenantId, int $listId, iterable $invitees, array $domains, bool $sending = false): array
+    public function on(int $tenantId, int $listId, iterable $invitees, ?array $domains, bool $sending = false): array
     {
         /** @var array<string, ChatListInvitee> $all */
         $all = [];
@@ -64,10 +64,10 @@ final class ChatListInvitePeople
 
     /**
      * @param non-empty-array<string, ChatListInvitee> $some
-     * @param list<string>                             $domains
+     * @param list<string>|null                        $domains
      * @return array<string, Person>
      */
-    private function some(int $tenantId, int $listId, array $some, array $domains, bool $sending): array
+    private function some(int $tenantId, int $listId, array $some, ?array $domains, bool $sending): array
     {
         $emails = array_map(strval(...), array_keys($some));
         $here = $this->here($tenantId, $emails, array_values(array_filter(array_map(static fn (ChatListInvitee $i): ?int => $i->profileId, $some))));
@@ -102,10 +102,10 @@ final class ChatListInvitePeople
         return $out;
     }
 
-    /** @param list<string> $domains */
-    private static function inDomains(string $email, array $domains): bool
+    /** @param list<string>|null $domains */
+    private static function inDomains(string $email, ?array $domains): bool
     {
-        return $domains === [] || in_array(substr($email, (int) strrpos($email, '@') + 1), $domains, true);
+        return $domains === null || in_array(substr($email, (int) strrpos($email, '@') + 1), $domains, true);
     }
 
     /**

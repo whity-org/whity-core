@@ -218,7 +218,8 @@ final class ChatListInvites
         if ($list === null || !$source instanceof ChatListInviteSource) {
             return null;
         }
-        $domains = array_values(array_filter(explode(' ', $this->settings->get($tenantId)['invite_domains'])));
+        $settings = $this->settings->get($tenantId);
+        $domains = $settings['invite_any_address'] ? null : array_values(array_filter(explode(' ', $settings['invite_domains'])));
 
         return (new ChatListInvitePeople($this->db))->on($tenantId, $listId, $source->invitees($list['id']), $domains, $sending);
     }

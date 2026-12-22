@@ -224111,7 +224111,11 @@
                     },
                     "invite_domains": {
                         "type": "string",
-                        "description": "The only domains to invite at, with a space between them. Empty for all"
+                        "description": "The only domains to invite at, with a space between them"
+                    },
+                    "invite_any_address": {
+                        "type": "boolean",
+                        "description": "Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two"
                     },
                     "outside_contact": {
                         "type": "string",
@@ -224143,6 +224147,11 @@
                                 "name"
                             ]
                         }
+                    },
+                    "suggested_domain": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The domain of your own confirmed address, unless anybody can open an address there"
                     }
                 },
                 "required": [
@@ -224157,10 +224166,12 @@
                     "may_invite",
                     "invite_role_id",
                     "invite_domains",
+                    "invite_any_address",
                     "outside_contact",
                     "moderators",
                     "can_invite",
-                    "invite_roles"
+                    "invite_roles",
+                    "suggested_domain"
                 ]
             },
             "PrivateChatSettingsRequest": {
@@ -224206,7 +224217,11 @@
                     },
                     "invite_domains": {
                         "type": "string",
-                        "description": "The only domains to invite at, with a space between them. Empty for all"
+                        "description": "The only domains to invite at, with a space between them"
+                    },
+                    "invite_any_address": {
+                        "type": "boolean",
+                        "description": "Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two"
                     },
                     "outside_contact": {
                         "type": "string",

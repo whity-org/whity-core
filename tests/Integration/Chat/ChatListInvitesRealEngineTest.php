@@ -105,7 +105,7 @@ final class ChatListInvitesRealEngineTest extends TestCase
             $this->joined[] = $payload;
         });
         $this->invitations = new InvitationService($this->pdo, new ProfileProvisioner($this->pdo), $hooks);
-        $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true, 'may_invite' => true, 'invite_role_id' => self::LEARNER]);
+        $this->settings->change(self::LEARNCO, self::ADAM, ['enabled' => true, 'may_invite' => true, 'invite_role_id' => self::LEARNER, 'invite_any_address' => true]);
         $this->groups->make(self::LEARNCO, self::CARLA, false, self::CLASS_TYPE, '42');
         $this->list = $this->int('SELECT id FROM chat_lists');
     }
@@ -169,9 +169,50 @@ final class ChatListInvitesRealEngineTest extends TestCase
         self::assertSame(self::LEARNER, $this->settings->get(self::LEARNCO)['invite_role_id']);
     }
 
+    /** Any address is something somebody chooses, never what an empty box means. */
+    public function testInvitingNeedsADomainOrAnExplicitAnyAddress(): void
+    {
+        $change = fn (array $changes): array => $this->settings->change(self::LEARNCO, self::ADAM, $changes);
+        $this->refused(409, fn () => $change(['invite_any_address' => false]), 'on, and nothing left to say where');
+        $change(['may_invite' => false, 'invite_any_address' => false]);
+        $this->refused(409, fn () => $change(['may_invite' => true]), 'an empty box');
+        $this->refused(409, fn () => $change(['may_invite' => true, 'invite_domains' => ' , ']), 'nothing in the box');
+
+        $change(['may_invite' => true, 'invite_domains' => 'learn.test']);
+        $this->refused(409, fn () => $change(['invite_domains' => '']), 'emptied later');
+        self::assertSame('learn.test', $this->settings->get(self::LEARNCO)['invite_domains']);
+        self::assertSame(1, $this->invites->show(self::LEARNCO, self::CARLA, $this->list)['not_allowed']);
+
+        // However the row came to say so, nothing chosen lets nobody in.
+        $this->pdo->exec("UPDATE private_chat_settings SET invite_domains = '' WHERE tenant_id = " . self::LEARNCO);
+        $seen = $this->invites->show(self::LEARNCO, self::CARLA, $this->list);
+        self::assertSame([0, 3], [$seen['new'], $seen['not_allowed']]);
+
+        $change(['invite_any_address' => true]);
+        self::assertSame(3, $this->invites->show(self::LEARNCO, self::CARLA, $this->list)['new']);
+    }
+
+    public function testTheDomainOfferedIsTheAdministratorsOwnAndNeverAPublicMailService(): void
+    {
+        $emails = function (array $all): void {
+            $this->pdo->exec('DELETE FROM profile_emails WHERE profile_id = ' . self::ADAM);
+            foreach ($all as [$email, $verified, $primary]) {
+                $this->pdo->prepare('INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES (?, ?, ?, ?)')->execute([self::ADAM, $email, $verified, $primary]);
+            }
+        };
+        $emails([['adam@Learn.test', 1, 1]]);
+        self::assertSame('learn.test', $this->settings->suggestedDomain(self::ADAM));
+        $emails([['adam@gmail.com', 1, 1], ['adam@yahoo.co.uk', 1, 0]]);
+        self::assertNull($this->settings->suggestedDomain(self::ADAM));
+        $emails([['adam@learn.test', 0, 1]]);
+        self::assertNull($this->settings->suggestedDomain(self::ADAM), 'not confirmed');
+        $emails([['adam@gmail.com', 1, 1], ['adam@learn.test', 1, 0]]);
+        self::assertSame('learn.test', $this->settings->suggestedDomain(self::ADAM));
+    }
+
     public function testTheWorkspaceCanKeepToItsOwnDomains(): void
     {
-        self::assertSame('learn.test other.test', $this->settings->change(self::LEARNCO, self::ADAM, ['invite_domains' => 'Learn.test, other.test'])['invite_domains']);
+        self::assertSame('learn.test other.test', $this->settings->change(self::LEARNCO, self::ADAM, ['invite_domains' => 'Learn.test, other.test', 'invite_any_address' => false])['invite_domains']);
         $this->refused(422, fn () => $this->settings->change(self::LEARNCO, self::ADAM, ['invite_domains' => 'not a domain']));
         $this->refused(422, fn () => $this->settings->change(self::LEARNCO, self::ADAM, ['invite_domains' => '@learn.test']));
 

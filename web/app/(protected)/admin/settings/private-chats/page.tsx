@@ -120,6 +120,14 @@ export default function PrivateChatsSettingsPage() {
       setProblem(t('settings.privateChats.fileSizeBad', 'Write a whole number from 1 to 10 for the largest file.'));
       return;
     }
+    if (current.may_invite && current.invite_role_id === null) {
+      setProblem(t('settings.privateChats.needInviteRole', 'Choose the role that invited people get.'));
+      return;
+    }
+    if (current.may_invite && !current.invite_any_address && (current.invite_domains ?? '').trim() === '') {
+      setProblem(t('settings.privateChats.needInviteWhere', 'Write the domains to invite at, or choose any address.'));
+      return;
+    }
     setSaving(true);
     setProblem(null);
     const { error, response } = await api.PATCH('/api/v1/private-chats/settings', { body: Object.fromEntries(changed.map((key) => [key, draft[key]])) as Change });
@@ -262,38 +270,75 @@ export default function PrivateChatsSettingsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <label className="flex min-h-10 items-center gap-3 max-sm:min-h-12">
-              <Switch checked={current.may_invite} disabled={!data.may_invite && current.invite_role_id === null} onCheckedChange={(on) => update({ may_invite: on })} data-testid="private-chats-may_invite" />
+              <Switch checked={current.may_invite} onCheckedChange={(on) => update({ may_invite: on })} data-testid="private-chats-may_invite" />
               <span>{t('settings.privateChats.mayInvite', 'Managers may invite the people on their lists')}</span>
             </label>
             <p className="text-sm text-muted-foreground">{t('settings.privateChats.inviteWho', 'A manager also needs “Invite people on a list” in one of their roles. No role has it to begin with.')}</p>
-            {data.invite_roles.length === 0 ? (
-              <p className="text-sm">{t('settings.privateChats.noInviteRole', 'There is no private role that is safe for customers yet. The plugin adds one, or you make one in Roles.')}</p>
-            ) : (
-              <RadioGroup
-                value={current.invite_role_id === null ? '' : String(current.invite_role_id)}
-                onValueChange={(value) => update({ invite_role_id: Number(value) })}
-                aria-label={t('settings.privateChats.inviteRole', 'The role they get')}
-                className="grid gap-1"
-              >
-                <p className="font-medium">{t('settings.privateChats.inviteRole', 'The role they get')}</p>
-                {data.invite_roles.map((role) => (
-                  <label key={role.id} className="flex min-h-10 cursor-pointer items-center gap-3 max-sm:min-h-12">
-                    <RadioGroupItem value={String(role.id)} />
-                    <bdi>{role.name}</bdi>
-                  </label>
-                ))}
-              </RadioGroup>
+            {current.may_invite && (
+              <>
+                {data.invite_roles.length === 0 ? (
+                  <p className="text-sm">{t('settings.privateChats.noInviteRole', 'There is no private role that is safe for customers yet. The plugin adds one, or you make one in Roles.')}</p>
+                ) : (
+                  <section className="grid gap-1">
+                    <h3 className="font-medium">{t('settings.privateChats.inviteRole', 'The role they get')}</h3>
+                    <RadioGroup
+                      value={current.invite_role_id === null ? '' : String(current.invite_role_id)}
+                      onValueChange={(value) => update({ invite_role_id: Number(value) })}
+                      aria-label={t('settings.privateChats.inviteRole', 'The role they get')}
+                      className="grid gap-1"
+                    >
+                      {data.invite_roles.map((role) => (
+                        <label key={role.id} className="flex min-h-10 cursor-pointer items-center gap-3 max-sm:min-h-12">
+                          <RadioGroupItem value={String(role.id)} />
+                          <bdi>{role.name}</bdi>
+                        </label>
+                      ))}
+                    </RadioGroup>
+                  </section>
+                )}
+                <section className="grid gap-1">
+                  <h3 className="font-medium">{t('settings.privateChats.inviteWhere', 'The addresses that may be invited')}</h3>
+                  <RadioGroup
+                    value={current.invite_any_address ? 'any' : 'domains'}
+                    onValueChange={(value) => update({ invite_any_address: value === 'any' })}
+                    aria-label={t('settings.privateChats.inviteWhere', 'The addresses that may be invited')}
+                    className="grid gap-1"
+                  >
+                    <label className="flex min-h-10 cursor-pointer items-center gap-3 max-sm:min-h-12">
+                      <RadioGroupItem value="domains" />
+                      {t('settings.privateChats.inviteDomainsOnly', 'Only at the domains you write')}
+                    </label>
+                    {!current.invite_any_address && (
+                      <div className="max-w-lg ps-8">
+                        <Input
+                          aria-label={t('settings.privateChats.inviteDomains', 'Domains')}
+                          dir="ltr"
+                          placeholder="example.com"
+                          value={current.invite_domains ?? ''}
+                          onChange={(e) => update({ invite_domains: e.target.value })}
+                        />
+                        <p className="mt-1.5 text-sm text-muted-foreground">{t('settings.privateChats.inviteDomainsHint', 'What comes after the @ in their addresses. With a space between them if there are several.')}</p>
+                        {data.suggested_domain !== null && (current.invite_domains ?? '').trim() === '' && (
+                          <Button variant="outline" className="mt-2" onClick={() => update({ invite_domains: data.suggested_domain ?? '' })}>
+                            <span>{t('settings.privateChats.inviteDomainOwn', 'Use the domain of your own address:')}</span>
+                            <bdi dir="ltr">{data.suggested_domain}</bdi>
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    <label className="flex min-h-10 cursor-pointer items-start gap-3 py-2 max-sm:min-h-12">
+                      <RadioGroupItem value="any" className="mt-0.5" />
+                      <span className="grid gap-0.5">
+                        <span>{t('settings.privateChats.inviteAny', 'Any address')}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {t('settings.privateChats.inviteAnyHint', 'Also personal ones, such as at gmail.com. If an address on the list is wrong, a stranger can open the account and read the group.')}
+                        </span>
+                      </span>
+                    </label>
+                  </RadioGroup>
+                </section>
+              </>
             )}
-            <div className="max-w-lg">
-              <Input
-                label={t('settings.privateChats.inviteDomains', 'Only at these domains (optional)')}
-                dir="ltr"
-                placeholder="example.com"
-                value={current.invite_domains ?? ''}
-                onChange={(e) => update({ invite_domains: e.target.value })}
-              />
-              <p className="mt-1.5 text-sm text-muted-foreground">{t('settings.privateChats.inviteDomainsHint', 'With a space between them. Leave it empty to invite people at any address.')}</p>
-            </div>
             <WaitingInvites />
           </CardContent>
         </Card>

@@ -18,6 +18,7 @@ use Whity\Database\Database;
  * - `invitations.chat_list_id`: the list an invitation came from.
  * - `private_chat_settings.may_invite`, `invite_role_id` and `invite_domains`:
  *   the workspace's switch, the role they get, and its own domains.
+ *   `invite_any_address` is the choice to invite at any address instead.
  * - `chat:invite-list`, which no role has to begin with.
  *
  * Idempotent and reversible.
@@ -30,6 +31,7 @@ final class AddChatListInvites
         // migration-lint: allow constraint-not-valid (a new, all-NULL column: there is nothing to check)
         $db->exec('ALTER TABLE private_chat_settings ADD COLUMN IF NOT EXISTS invite_role_id INTEGER REFERENCES roles(id) ON DELETE SET NULL');
         $db->exec("ALTER TABLE private_chat_settings ADD COLUMN IF NOT EXISTS invite_domains TEXT NOT NULL DEFAULT ''");
+        $db->exec('ALTER TABLE private_chat_settings ADD COLUMN IF NOT EXISTS invite_any_address BOOLEAN NOT NULL DEFAULT FALSE');
         // migration-lint: allow constraint-not-valid (a new, all-NULL column: there is nothing to check)
         $db->exec('ALTER TABLE invitations ADD COLUMN IF NOT EXISTS chat_list_id BIGINT REFERENCES chat_lists(id) ON DELETE SET NULL');
 
@@ -65,6 +67,7 @@ final class AddChatListInvites
         $db->query('DELETE FROM permissions WHERE name = :name', [':name' => CorePermissions::CHAT_INVITE_LIST]);
         $db->exec('DROP TABLE IF EXISTS chat_list_invites');
         $db->exec('ALTER TABLE invitations DROP COLUMN IF EXISTS chat_list_id');
+        $db->exec('ALTER TABLE private_chat_settings DROP COLUMN IF EXISTS invite_any_address');
         $db->exec('ALTER TABLE private_chat_settings DROP COLUMN IF EXISTS invite_domains');
         $db->exec('ALTER TABLE private_chat_settings DROP COLUMN IF EXISTS invite_role_id');
         $db->exec('ALTER TABLE private_chat_settings DROP COLUMN IF EXISTS may_invite');

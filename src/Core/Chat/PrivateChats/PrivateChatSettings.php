@@ -6,6 +6,7 @@ namespace Whity\Core\Chat\PrivateChats;
 
 use PDO;
 use Whity\Core\Chat\ChatException;
+use Whity\Core\Identity\PublicMailDomains;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Core\Settings\SettingsRegistry;
@@ -41,15 +42,18 @@ final class PrivateChatSettings
         // The largest file a private person sends.
         'file_max_mb' => self::FILE_MAX_MB,
         // Inviting the people on a list (WHIT-1749): the switch, the private
-        // role they get, and the only domains to invite at, with a space between them.
+        // role they get, and the only domains to invite at, with a space between
+        // them. Any address is a choice of its own, never an empty box.
         'may_invite' => false,
         'invite_role_id' => null,
         'invite_domains' => '',
+        'invite_any_address' => false,
     ];
 
     /** The settings that aren't on or off. */
     private const OTHERS = ['groups_by', 'file_max_mb', 'invite_role_id', 'invite_domains'];
     private const DOMAINS_MAX = 20;
+    private const DOMAIN = '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/D';
 
     /** @param SettingsService|null $workspace where the outside contact is kept; without it there is none */
     public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators, private readonly ?SettingsService $workspace = null)
@@ -84,7 +88,7 @@ final class PrivateChatSettings
      *
      * @param array<string, mixed> $changes
      * @param list<mixed>          $contact the outside contact when it was sent, or none
-     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string}
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool}
      */
     public function changeAll(int $tenantId, int $byProfileId, array $changes, array $contact): array
     {
@@ -115,12 +119,12 @@ final class PrivateChatSettings
         return count($this->moderators->all($tenantId));
     }
 
-    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string} */
+    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool} */
     public function get(int $tenantId): array
     {
         $stmt = $this->db->prepare(
             'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb,
-                    may_invite, invite_role_id, invite_domains
+                    may_invite, invite_role_id, invite_domains, invite_any_address
                FROM private_chat_settings WHERE tenant_id = :tid'
         );
         $stmt->execute([':tid' => $tenantId]);
@@ -141,12 +145,13 @@ final class PrivateChatSettings
             'may_invite' => DbBool::of($row['may_invite']),
             'invite_role_id' => $row['invite_role_id'] === null ? null : (int) $row['invite_role_id'],
             'invite_domains' => (string) $row['invite_domains'],
+            'invite_any_address' => DbBool::of($row['invite_any_address']),
         ];
     }
 
     /**
      * @param array<mixed> $changes any of the settings; the others stay
-     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string}
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool}
      */
     public function change(int $tenantId, int $byProfileId, array $changes): array
     {
@@ -189,15 +194,18 @@ final class PrivateChatSettings
         if ($on['may_invite'] && $roleId === null) {
             throw new ChatException('First choose the role that invited people get.', 409);
         }
+        if ($on['may_invite'] && $domains === '' && !$on['invite_any_address']) {
+            throw new ChatException('First write the domains to invite at, or choose any address.', 409);
+        }
         if ($on['may_invite'] && !$now['may_invite'] && ($this->workspace?->effective($tenantId)[SettingsRegistry::CUSTOMER_AREA_ENABLED] ?? 'true') !== 'true') {
             throw new ChatException('First turn on the customer area in Settings. Invited people use it.', 409);
         }
         $stmt = $this->db->prepare(
-            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, may_invite, invite_role_id, invite_domains, changed_by_profile_id, changed_at)
-             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :file_max_mb, :may_invite, :invite_role_id, :invite_domains, :by, NOW())
+            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, may_invite, invite_role_id, invite_domains, invite_any_address, changed_by_profile_id, changed_at)
+             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :file_max_mb, :may_invite, :invite_role_id, :invite_domains, :invite_any_address, :by, NOW())
              ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, groups_by = excluded.groups_by, everyone_may_write = excluded.everyone_may_write,
                     may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files, private_messages = excluded.private_messages, file_max_mb = excluded.file_max_mb,
-                    may_invite = excluded.may_invite, invite_role_id = excluded.invite_role_id, invite_domains = excluded.invite_domains,
+                    may_invite = excluded.may_invite, invite_role_id = excluded.invite_role_id, invite_domains = excluded.invite_domains, invite_any_address = excluded.invite_any_address,
                     changed_by_profile_id = excluded.changed_by_profile_id, changed_at = excluded.changed_at'
         );
         $stmt->bindValue(':tid', $tenantId, PDO::PARAM_INT);
@@ -212,6 +220,24 @@ final class PrivateChatSettings
         $stmt->execute();
 
         return $this->get($tenantId);
+    }
+
+    /**
+     * The domain to offer this administrator: the one of their own confirmed
+     * address, unless anybody can open an address there.
+     */
+    public function suggestedDomain(int $profileId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT email FROM profile_emails WHERE profile_id = :id AND verified = TRUE ORDER BY is_primary DESC, id');
+        $stmt->execute([':id' => $profileId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $email) {
+            $domain = strtolower(substr((string) $email, (int) strrpos((string) $email, '@') + 1));
+            if (preg_match(self::DOMAIN, $domain) === 1 && !PublicMailDomains::has($domain)) {
+                return $domain;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -252,7 +278,7 @@ final class PrivateChatSettings
             throw new ChatException('Give ' . self::DOMAINS_MAX . ' domains at most.');
         }
         foreach ($all as $domain) {
-            if (strlen($domain) > 253 || preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/D', $domain) !== 1) {
+            if (strlen($domain) > 253 || preg_match(self::DOMAIN, $domain) !== 1) {
                 throw new ChatException('Write each domain like example.com, with a space between them.');
             }
         }

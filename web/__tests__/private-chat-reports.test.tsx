@@ -156,7 +156,7 @@ test('the Inbox leads to the report, or to Roles when nobody can handle it', () 
   expect(privateReportInboxHref({ resource_type: 'chat', resource_id: '3' })).toBeNull();
 });
 
-const settings = { enabled: false, groups_by: 'managers', everyone_may_write: true, may_reply_privately: true, may_show_names: false, may_send_files: true, private_messages: true, file_max_mb: 10, outside_contact: null, moderators: 2, may_invite: false, invite_role_id: null as number | null, invite_domains: '', can_invite: false, invite_roles: [] as { id: number; name: string }[] };
+const settings = { enabled: false, groups_by: 'managers', everyone_may_write: true, may_reply_privately: true, may_show_names: false, may_send_files: true, private_messages: true, file_max_mb: 10, outside_contact: null, moderators: 2, may_invite: false, invite_role_id: null as number | null, invite_domains: '', invite_any_address: false, suggested_domain: null as string | null, can_invite: false, invite_roles: [] as { id: number; name: string }[] };
 const ok = (data: unknown) => Promise.resolve({ data: { data }, response: { ok: true, status: 200 } });
 
 test('private chats can’t be turned on before two people handle reports', async () => {
@@ -205,29 +205,38 @@ test('chats that are on stay on with one handler, and the page warns', async () 
   await waitFor(() => expect(mockPatch.mock.calls[0][1].body).toEqual({ outside_contact: 'help@example.com' }));
 });
 
-test('inviting people on a list needs their role first, and shows only where a plugin can do it', async () => {
+test('inviting people on a list needs their role and where to, and shows only where a plugin can do it', async () => {
   mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok(settings)));
   const { unmount } = render(<PrivateChatsSettingsPage />);
   await screen.findByTestId('private-chats-enabled');
   expect(screen.queryByTestId('private-chats-invites')).not.toBeInTheDocument();
   unmount();
 
-  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok({ ...settings, can_invite: true, invite_roles: [{ id: 31, name: 'Learner' }] })));
+  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok({ ...settings, can_invite: true, suggested_domain: 'learnco.example', invite_roles: [{ id: 31, name: 'Learner' }] })));
   mockPatch.mockImplementation(() => Promise.resolve({ error: { error: 'x' }, response: { ok: false, status: 409 } }));
   render(<PrivateChatsSettingsPage />);
   const may = await screen.findByTestId('private-chats-may_invite');
-  expect(may).toBeDisabled();
-  await userEvent.click(screen.getByRole('radio', { name: 'Learner' }));
   await userEvent.click(may);
-  await userEvent.type(screen.getByRole('textbox', { name: /Only at these domains/ }), 'learnco.example');
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Choose the role that invited people get.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('radio', { name: 'Learner' }));
+  // An empty box is not a yes to any address.
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText(/or choose any address/)).toBeInTheDocument();
+  expect(mockPatch).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: /domain of your own address:\s*learnco.example/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(mockPatch.mock.calls[0][1].body).toEqual({ invite_role_id: 31, may_invite: true, invite_domains: 'learnco.example' }));
   expect(await screen.findByText(/First turn on the customer area/)).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('radio', { name: /^Any address/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(mockPatch.mock.calls[1]?.[1].body).toMatchObject({ may_invite: true, invite_any_address: true }));
 });
 
 test('an administrator sees what waits in the workspace and stops it', async () => {
   let waiting = 40;
-  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting, lists: [], next_at: '2026-12-24T09:00:00Z' }) : ok({ ...settings, can_invite: true, may_invite: true, invite_role_id: 31, invite_roles: [{ id: 31, name: 'Learner' }] })));
+  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting, lists: [], next_at: '2026-12-24T09:00:00Z' }) : ok({ ...settings, can_invite: true, may_invite: true, invite_role_id: 31, invite_any_address: true, invite_roles: [{ id: 31, name: 'Learner' }] })));
   mockDelete.mockImplementation(() => {
     waiting = 0;
     return ok({ stopped: 40 });

@@ -39591,8 +39591,10 @@ export interface components {
             may_invite: boolean;
             /** @description The private role invited people get, one of `invite_roles` */
             invite_role_id: number | null;
-            /** @description The only domains to invite at, with a space between them. Empty for all */
+            /** @description The only domains to invite at, with a space between them */
             invite_domains: string;
+            /** @description Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two */
+            invite_any_address: boolean;
             /** @description Who outside the workspace to turn to when nobody inside can handle a report */
             outside_contact: string | null;
             /** @description How many people handle reported messages. Turning private chats on needs two */
@@ -39603,6 +39605,8 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            /** @description The domain of your own confirmed address, unless anybody can open an address there */
+            suggested_domain: string | null;
         };
         PrivateChatSettingsRequest: {
             enabled?: boolean;
@@ -39619,8 +39623,10 @@ export interface components {
             may_invite?: boolean;
             /** @description The private role invited people get, one of `invite_roles` */
             invite_role_id?: number | null;
-            /** @description The only domains to invite at, with a space between them. Empty for all */
+            /** @description The only domains to invite at, with a space between them */
             invite_domains?: string;
+            /** @description Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two */
+            invite_any_address?: boolean;
             outside_contact?: string | null;
         };
         PrivateChatSettingsResponse: {
