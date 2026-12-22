@@ -268,8 +268,9 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                 <Button variant="ghost" onClick={() => void decide(row.proposal as AgentProposal, 'decline')}>
                   {t('dashboard.waiting.decline', 'Decline')}
                 </Button>
-                {row.proposal.tier === 3 ? (
-                  // AG.1: Needs verifying opens on its own, where the person confirms it's them.
+                {row.proposal.tier === 3 || row.proposal.items ? (
+                  // AG.1: Needs verifying opens on its own, where the person confirms it's them;
+                  // a list (WHIT-1766) where they see what is in it.
                   <Button variant="outline" onClick={() => router.push('/admin/approvals')}>
                     {t('dashboard.waiting.open', 'Open')}
                   </Button>

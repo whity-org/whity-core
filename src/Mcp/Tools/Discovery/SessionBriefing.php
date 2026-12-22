@@ -104,10 +104,12 @@ final class SessionBriefing
             'howToWork' => $ar ? [
                 'ابحث بـ search_operations عمّا تريد فعله؛ البحث الفارغ يعرض المجالات.',
                 'اطلب العملية كاملة بـ search_operations مع operationId لترى معاملاتها، ثم نفّذها بـ call_operation.',
+                'لتكرار العملية نفسها على عدة عناصر، اطلبها مرة واحدة بـ call_operation_for_list: يوافق الشخص على القائمة مرة واحدة في صفحة الموافقات.',
                 'لا ترى إلا ما تملك صلاحيته؛ ما لا يظهر في البحث غير متاح لك.',
             ] : [
                 'Find what you need with search_operations; an empty query lists the areas.',
                 'Get one operation in full with search_operations and its operationId, then run it with call_operation.',
+                'To do the same thing to several items, ask once with call_operation_for_list: the person approves the list once, in Approvals.',
                 'You only see what you may use: what search doesn\'t find is not available to you.',
             ],
             'limits' => [

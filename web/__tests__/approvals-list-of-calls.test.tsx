@@ -1,0 +1,112 @@
+/** WHIT-1766 — an app's list on the Approvals screen: tick, approve what is kept, see what became of each. */
+
+import React from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const mockApiClient = jest.fn();
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ apiClient: mockApiClient, user: { id: 7 } }) }));
+jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
+const addToast = jest.fn();
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast }) }));
+
+import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
+
+const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
+
+const row = (item: number, over: Record<string, unknown> = {}) => ({
+  item,
+  name: `Question ${item}`,
+  arguments: { question: item },
+  diff: null,
+  status: 'waiting',
+  message: null,
+  ...over,
+});
+
+const list = (over: Record<string, unknown> = {}) => ({
+  id: 9,
+  agent: { name: 'Study helper', nameAr: null },
+  status: 'waiting',
+  tool: 'lessons_approve',
+  tier: 2,
+  summary: 'Approve a question × 50',
+  arguments: {},
+  diff: null,
+  permissions: [],
+  undoWindowSeconds: null,
+  result: null,
+  decidedAt: null,
+  expiresAt: '2099-01-01 00:00:00',
+  createdAt: '2026-10-31 01:00:00',
+  action: null,
+  items: Array.from({ length: 50 }, (_, i) => row(i + 1)),
+  ...over,
+});
+
+let proposals: unknown[] = [];
+let approve: (init: RequestInit) => Promise<unknown>;
+
+beforeEach(() => {
+  addToast.mockReset();
+  mockApiClient.mockImplementation((url: string, init?: RequestInit) => {
+    if (url === '/api/v1/me/agent-proposals') return json(200, { data: proposals });
+    if (url === '/api/v1/me/agent-actions') return json(200, { data: [] });
+    return approve(init ?? {});
+  });
+});
+
+it('approves only what is still ticked, and says how many ran', async () => {
+  proposals = [list()];
+  let sent: unknown;
+  approve = (init) => {
+    sent = JSON.parse(String(init.body));
+    const done = list({
+      status: 'approved',
+      decidedAt: new Date().toISOString(),
+      items: Array.from({ length: 50 }, (_, i) =>
+        row(i + 1, i === 1 ? { status: 'left_out' } : i === 2 ? { status: 'refused', message: 'This question is locked.' } : { status: 'done' }),
+      ),
+    });
+    proposals = [done];
+    return json(200, { data: done });
+  };
+  render(<ApprovalsPage />);
+
+  expect(await screen.findAllByRole('checkbox')).toHaveLength(50);
+  expect(screen.getByText('These can’t be undone, so look at each one first')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Question 2' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Approve 49' }));
+  await waitFor(() => expect(addToast).toHaveBeenCalledWith('48 of 49 done. Decided shows each one.', 'error', 10000, expect.anything()));
+  expect((sent as { items: number[] }).items).toHaveLength(49);
+  expect((sent as { items: number[] }).items).not.toContain(2);
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Decided' }));
+  expect(await screen.findByText(/48 of 50 done/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Show the list' }));
+  const rows = within(screen.getByRole('list', { name: 'What is in this list' })).getAllByRole('listitem');
+  expect(rows[1]).toHaveTextContent('Left out');
+  expect(rows[2]).toHaveTextContent('This question is locked.');
+});
+
+it('shows what an item carries when nothing names it, and needs one tick to approve', async () => {
+  proposals = [list({ items: [row(1, { name: null, arguments: { question: 12, access_code: '•••' } }), row(2, { name: null })] })];
+  render(<ApprovalsPage />);
+
+  expect(await screen.findByText('Item 1')).toBeInTheDocument();
+  expect(screen.getByText('12').closest('span')).toHaveTextContent('Question: 12');
+  await userEvent.click(screen.getByRole('button', { name: 'Untick all' }));
+  expect(screen.getByRole('button', { name: 'Approve 0' })).toBeDisabled();
+});
+
+it('is opened on its own from the list view, even when it can be undone', async () => {
+  proposals = [list({ tier: 1, undoWindowSeconds: 1800 })];
+  render(<ApprovalsPage />);
+
+  await screen.findAllByRole('checkbox');
+  await userEvent.click(screen.getByRole('button', { name: 'List' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+  expect(await screen.findByText('Each one can be undone on its own for 30 minutes')).toBeInTheDocument();
+});

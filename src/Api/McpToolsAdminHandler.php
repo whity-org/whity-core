@@ -132,7 +132,7 @@ final class McpToolsAdminHandler
             }
 
             $search  = DiscoveryTools::definitions();
-            $default = [DiscoveryTools::initDefinition(), ...$alwaysOn, ...$search];
+            $default = [DiscoveryTools::initDefinition(), DiscoveryTools::proposalDefinition(), ...$alwaysOn, ...$search, DiscoveryTools::listDefinition()];
 
             return Response::json([
                 'data'  => $data,

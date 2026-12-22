@@ -22,7 +22,10 @@ use Throwable;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Core\Request;
+use Whity\Api\AgentProposalsApiHandler;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalList;
+use Whity\Core\Agent\ProposalTier;
 use Whity\Mcp\Tools\Undo\UndoSpec;
 use Whity\Mcp\Tools\Undo\UndoConflictException;
 use Whity\Core\Agent\AgentActionRepository;
@@ -90,6 +93,8 @@ final class ToolsCallHandler implements MethodHandler
         // WHIT-1670: holds an authored tool on a guided toolset to its
         // read-only label. Null: labels are trusted, as before.
         private readonly ?ReadLabelGuard $readLabels = null,
+        // WHIT-1766: where a person opens Approvals, told to an app that asked for a list.
+        private readonly string $approvalsUrl = '/admin/approvals',
     ) {}
 
     /**
@@ -126,11 +131,12 @@ final class ToolsCallHandler implements MethodHandler
      * still refused: a grant changed since the agent asked wins.
      *
      * @param array<string, mixed> $arguments
+     * @param string $which for one item of a list, what tells it apart in the activity (WHIT-1766)
      * @throws McpException
      */
-    public function runApproved(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId = null): mixed
+    public function runApproved(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId = null, string $which = ''): mixed
     {
-        $result = $this->run($principal, $toolName, $arguments, true, proposalId: $proposalId);
+        $result = $this->run($principal, $toolName, $arguments, true, proposalId: $proposalId, which: $which);
         if (!self::isPrivate($result)) {
             return $result;
         }
@@ -564,28 +570,9 @@ final class ToolsCallHandler implements MethodHandler
      */
     private function assertMayReplay(McpPrincipal $principal, string $toolName, array $arguments, mixed $stored): void
     {
-        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
-        if ($declaration !== null) {
-            if (!$this->toolDeriver->isExposed($toolName)) {
-                throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
-            }
-            $toolset = $this->toolDeriver->toolsetOf($toolName);
-            $tool    = $this->toolDeriver->toolFor($toolName) ?? [];
-            // The gate tools/call enforces is the live Router route's.
-            $access  = $this->routeGate($declaration, $arguments) ?? ($this->toolDeriver->buildAccessMap()[$toolName] ?? []);
-        } else {
-            $registry = $this->authoredTools;
-            $authored = $registry === null ? null : $registry->get($toolName);
-            if ($registry === null || $authored === null) {
-                throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
-            }
-            $toolset = $registry->toolsetOf($toolName);
-            if ($this->workspaceGate?->isToolsetOffForWorkspace($toolset, $principal->tenantId) === true) {
-                throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
-            }
-            $tool   = $this->authoredTool($toolName);
-            $access = $authored;
-        }
+        [$toolset, $tool, $access, $declaration] = $this->reachable($principal, $toolName);
+        // The gate tools/call enforces is the live Router route's.
+        $access = ($declaration !== null ? $this->routeGate($declaration, $arguments) : null) ?? $access;
 
         $this->assertInTokenToolsets($principal, $toolset, $tool);
         if (AgentScopeGrant::appliesTo($principal)) {
@@ -597,6 +584,47 @@ final class ToolsCallHandler implements MethodHandler
                 throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
             }
         }
+        $this->assertPersonMayCall($principal, $access);
+    }
+
+    /**
+     * The tool as this workspace has it, for a caller about to be refused or
+     * answered without a run. Unknown when tools/list would not show it.
+     *
+     * @return array{0: ?string, 1: array<string, mixed>, 2: array<string, mixed>, 3: array<string, mixed>|null} toolset, tool, access, route declaration
+     * @throws McpException
+     */
+    private function reachable(McpPrincipal $principal, string $toolName): array
+    {
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+        if ($declaration !== null) {
+            if (!$this->toolDeriver->isExposed($toolName)) {
+                throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
+            }
+
+            return [$this->toolDeriver->toolsetOf($toolName), $this->toolDeriver->toolFor($toolName) ?? [], $this->toolDeriver->buildAccessMap()[$toolName] ?? [], $declaration];
+        }
+        $registry = $this->authoredTools;
+        $authored = $registry === null ? null : $registry->get($toolName);
+        if ($registry === null || $authored === null) {
+            throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
+        }
+        $toolset = $registry->toolsetOf($toolName);
+        if ($this->workspaceGate?->isToolsetOffForWorkspace($toolset, $principal->tenantId) === true) {
+            throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
+        }
+
+        return [$toolset, $this->authoredTool($toolName), $authored, null];
+    }
+
+    /**
+     * {@see self::assertPersonMay()}, and the role as well when both are declared.
+     *
+     * @param array<string, mixed> $access
+     * @throws McpException
+     */
+    private function assertPersonMayCall(McpPrincipal $principal, array $access): void
+    {
         $this->assertPersonMay($principal, $access);
         // An authored tool checks its role as well as its permission.
         $role = is_string($access['requiredRole'] ?? null) && $access['requiredRole'] !== '' ? $access['requiredRole'] : null;
@@ -735,7 +763,7 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @throws McpException
      */
-    private function run(McpPrincipal $principal, string $toolName, array $arguments, bool $approved, ?string $split = null, ?int $proposalId = null): mixed
+    private function run(McpPrincipal $principal, string $toolName, array $arguments, bool $approved, ?string $split = null, ?int $proposalId = null, string $which = ''): mixed
     {
         // Route the AI principal into AuditContext so that any hook-fired audit
         // entries (e.g. user.created by a mutation tool) also capture the MCP
@@ -782,7 +810,7 @@ final class ToolsCallHandler implements MethodHandler
                         $arguments,
                         $proposalId,
                         UndoSpec::fromAuthored($authored['undo'] ?? null),
-                        $authored['description'] !== '' ? $authored['description'] : $toolName,
+                        ($authored['description'] !== '' ? $authored['description'] : $toolName) . $which,
                         $authored['requiredPermission'],
                         fn (): mixed => $this->labelledRead($toolName)
                             ? $this->readLabels->run(fn (): array => $this->executeAuthored($toolName, $arguments, $authored, $principal))
@@ -833,7 +861,7 @@ final class ToolsCallHandler implements MethodHandler
                 $arguments,
                 $proposalId,
                 $this->toolDeriver->undoFor($toolName),
-                (string) ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName),
+                ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName) . $which,
                 $this->toolDeriver->buildAccessMap()[$toolName]['requiredPermission'] ?? null,
                 function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {
                     return $this->executeResolved($toolName, $arguments, $declaration, $principal, $status);
@@ -1219,6 +1247,187 @@ final class ToolsCallHandler implements MethodHandler
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ]],
         ];
+    }
+
+    /**
+     * Ask the person for a list of calls to one operation, as one card in their
+     * Approvals (WHIT-1766). It always waits, whoever's app asks and whatever the
+     * operation is set to: nothing here runs anything.
+     *
+     * Every item is checked first as a call on its own would be. One that could
+     * not run means nothing is asked, and the answer says which and why, so a
+     * person is never shown a list that can't be done.
+     *
+     * @param array<array-key, mixed> $items each one call's arguments
+     * @return array<string, mixed>
+     * @throws McpException
+     */
+    public function askForList(McpPrincipal $principal, string $toolName, array $items, ToolSurfaceRequest $surface): array
+    {
+        AuditContext::setActor($principal->actor());
+        $since = hrtime(true);
+        $end   = ['outcome' => 'error'];
+        try {
+            $this->countAgentWork($principal);
+            $result = $this->storeList($principal, $toolName, $items, $surface);
+            $end    = ($result['isError'] ?? false) === true ? ['outcome' => 'refused'] : ['outcome' => 'waiting'];
+            return $result;
+        } catch (Throwable $e) {
+            $end = self::endedBy($e);
+            throw $e;
+        } finally {
+            $this->auditLogger?->record('mcp.tools.call', [
+                'tenant_id'     => $principal->tenantId,
+                'actor_user_id' => $principal->userId,
+                'target_type'   => 'tool',
+                'metadata'      => ['tool' => $toolName, 'principal_kind' => $principal->principalKind, 'list_of' => count($items)]
+                    + ($surface->split !== null ? ['split' => $surface->split] : []) + $end + self::took($since),
+            ]);
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $items
+     * @return array<string, mixed>
+     * @throws McpException
+     */
+    private function storeList(McpPrincipal $principal, string $toolName, array $items, ToolSurfaceRequest $surface): array
+    {
+        if ($this->proposals === null) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'Approvals are not available here, so a list can not be asked for.');
+        }
+        [$toolset, $tool, $access, $declaration] = $this->reachable($principal, $toolName);
+        if ($surface->split !== null && !$surface->selects($toolset)) {
+            throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
+        }
+        $this->assertInTokenToolsets($principal, $toolset, $tool);
+        if (AgentScopeGrant::appliesTo($principal) && ToolsListHandler::agentModeFor($tool, $access, $principal) === AgentScopeGrant::OFF) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
+        }
+        if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
+            return self::listRefused("{$toolName} only reads, so it needs no approval. Call it directly.");
+        }
+        $limit = AgentProposalsApiHandler::BULK_LIMIT;
+        if ($items === [] || !array_is_list($items) || count($items) > $limit) {
+            return self::listRefused("items must be a list of 1 to {$limit} argument objects. Ask for more in another list.");
+        }
+
+        $path        = is_string($declaration['path'] ?? null) ? $declaration['path'] : null;
+        $undoWindow  = is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null;
+        $schema      = is_array($tool['inputSchema'] ?? null) ? $tool['inputSchema'] : ['type' => 'object'];
+        $permissions = [];
+        $seen        = [];
+        $checked     = [];
+        $problems    = [];
+        foreach ($items as $i => $arguments) {
+            $n = $i + 1;
+            if (!is_array($arguments)) {
+                $problems[] = "Item {$n}: it must be an object of arguments.";
+                continue;
+            }
+            /** @var array<string, mixed> $arguments */
+            $gate = ($declaration !== null ? $this->routeGate($declaration, $arguments) : null) ?? $access;
+            $this->assertPersonMayCall($principal, $gate);
+            $permission = is_string($gate['requiredPermission'] ?? null) && $gate['requiredPermission'] !== '' ? $gate['requiredPermission'] : null;
+            if ($permission !== null) {
+                $permissions[$permission] = true;
+            }
+            if (ProposalTier::of($permission !== null ? [$permission] : [], $undoWindow) === ProposalTier::NEEDS_VERIFYING) {
+                return self::listRefused("{$toolName} can't be asked for in a list: the person confirms it is them for each one. Call it on its own.");
+            }
+            if (ProposalList::mustBeDecidedAlone($path, $permission, $arguments)) {
+                return self::listRefused("{$toolName} can't be asked for in a list: each application is decided on its own.");
+            }
+            $invalid = $this->validateArguments($toolName, $schema, $arguments);
+            if ($invalid !== null) {
+                $problems[] = "Item {$n}: " . ProposalList::message($invalid);
+                continue;
+            }
+            $hash = McpCallKeys::hashArguments($arguments);
+            if (isset($seen[$hash])) {
+                $problems[] = "Item {$n}: it is the same as item {$seen[$hash]}.";
+                continue;
+            }
+            $seen[$hash] = $n;
+            $checked[]   = $arguments;
+        }
+        if ($problems !== []) {
+            return self::listRefused("Nothing was asked for. Fix these and send the whole list again.\n" . implode("\n", $problems));
+        }
+
+        $app     = \Whity\Mcp\Auth\ConnectedApps::namedKeyOf($principal);
+        $agentId = $principal->agentPrincipalId();
+        $hash    = McpCallKeys::hashArguments(['list' => $checked]);
+        $waiting = $this->proposals->findWaitingList($principal->tenantId, $agentId, $app, $principal->userId, $toolName, $hash);
+        if ($waiting !== null) {
+            return $this->listResult($waiting['id'], $waiting['summary'], count($checked), true);
+        }
+
+        $context = $this->contextFor($principal, $principal->tenantId);
+        $rows    = [];
+        foreach ($checked as $arguments) {
+            $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $context);
+            if (AgentProposalsApiHandler::hasImpactPlan($toolName, $diff)) {
+                return self::listRefused("{$toolName} can't be asked for in a list: its plan is read on its own.");
+            }
+            $rows[] = ['arguments' => $arguments === [] ? new \stdClass() : $arguments, 'name' => ProposalList::nameFrom($diff), 'diff' => $diff, 'status' => ProposalList::WAITING];
+        }
+        // One name for all of them names none of them.
+        if (count($rows) > 1 && count(array_unique(array_column($rows, 'name'))) === 1) {
+            $rows = array_map(static fn (array $row): array => ['name' => null] + $row, $rows);
+        }
+
+        $summary = (is_string($tool['description'] ?? null) && $tool['description'] !== '' ? $tool['description'] : $toolName) . ' × ' . count($rows);
+        $id      = $this->proposals->create(
+            $principal->tenantId,
+            $agentId,
+            $principal->userId,
+            $toolName,
+            [],
+            array_values(array_filter($principal->scope, 'is_string')),
+            array_map('strval', array_keys($permissions)),
+            $summary,
+            undoWindowSeconds: $undoWindow,
+            argumentsHash: $hash,
+            itemList: ['app' => $app, 'appName' => $context->app?->name, 'items' => $rows],
+        );
+        if ($id === 0) {
+            // The same list was stored between the lookup and now.
+            $id = (int) ($this->proposals->findWaitingList($principal->tenantId, $agentId, $app, $principal->userId, $toolName, $hash)['id']
+                ?? throw new McpException(ErrorCode::INTERNAL_ERROR, 'The proposal could not be stored.'));
+        }
+
+        return $this->listResult($id, $summary, count($rows), false);
+    }
+
+    /** @return array{content: list<array{type: string, text: string}>, isError: true} */
+    private static function listRefused(string $why): array
+    {
+        return ['content' => [['type' => 'text', 'text' => $why]], 'isError' => true];
+    }
+
+    /**
+     * What the app is told: it waits, and where. Plain enough that it doesn't go
+     * on with one call after another instead.
+     *
+     * @return array<string, mixed>
+     */
+    private function listResult(int $id, string $summary, int $count, bool $alreadyWaiting): array
+    {
+        return ['content' => [['type' => 'text', 'text' => (string) json_encode([
+            'proposal' => [
+                'id'            => $id,
+                'status'        => AgentProposalRepository::WAITING,
+                'summary'       => $summary,
+                'items'         => $count,
+                'approveAt'     => $this->approvalsUrl,
+                'expiresInDays' => intdiv(AgentProposalRepository::LIFETIME_SECONDS, 86400),
+            ] + ($alreadyWaiting ? ['alreadyWaiting' => true] : []),
+            'message' => ($alreadyWaiting ? 'You asked for this list already. ' : '')
+                . "Not done yet. The person approves this list once, in Whity under Approvals: {$this->approvalsUrl} . "
+                . 'Tell them, and stop here: do not make these calls one by one. They can leave items out. '
+                . "Afterwards get_proposal with id {$id} says what happened to each item.",
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]]];
     }
 
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */

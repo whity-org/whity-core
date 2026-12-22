@@ -1921,6 +1921,17 @@ When an agent's call to one of your tools needs its person's approval, the host 
 
 The approvals card shows each row's `label`, `before` and `after`. The host runs the preview in a transaction it always rolls back, READ ONLY on PostgreSQL: a preview that writes gets no diff and changes nothing. A preview that throws or returns null leaves the proposal without a diff, and never stops it.
 
+**Name what the call acts on.** An AI app can ask for up to 50 calls of one tool as a single card (`call_operation_for_list`, WHIT-1766), and the person ticks the ones they want. Each item goes by the first row of your `preview` when that row has no `before`:
+
+```php
+return [
+    ['label' => 'Question', 'after' => $question['text']],            // names the item
+    ['label' => 'State', 'before' => 'Draft', 'after' => 'Approved'], // what changes
+];
+```
+
+Without such a row, or when every item would get the same name, the card shows the item's number and the arguments the call carries, with values under names such as `code`, `token` or `password` covered. The preview runs once per item, so keep it to a quick read.
+
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
 ### AI connections (SDK 1.79)
