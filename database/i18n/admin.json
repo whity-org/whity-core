@@ -7298,6 +7298,8 @@
         "settings.meta.plugins.store_allowed_hosts.label": "Trusted plugin stores",
         "settings.meta.plugins.store_enabled.help": "Allow installing plugins from a trusted external store. A non-empty plugins.store_allowed_hosts allowlist is also required — this switch lets an operator disable the whole integration without losing that host list.",
         "settings.meta.plugins.store_enabled.label": "Plugin marketplace",
+        "settings.meta.private_chats.emails_per_day.help": "The most emails about unread announcements in private chats that this whole installation sends in a day. Whoever is left out is told the next day, so sign-in email always gets through. 0 stops them.",
+        "settings.meta.private_chats.emails_per_day.label": "Emails about unread announcements in a day",
         "settings.meta.private_chats.invitations_per_day.help": "The most invitations to the people on plugins’ lists that this whole installation emails in 24 hours. The rest wait, so sign-in email always gets through. 0 stops them.",
         "settings.meta.private_chats.invitations_per_day.label": "Invitations from lists in 24 hours",
         "settings.meta.site_name.help": "The public name of this instance, shown in the browser title and on the sign-in screen.",

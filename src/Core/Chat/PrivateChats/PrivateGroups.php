@@ -176,6 +176,7 @@ final class PrivateGroups
             'paused_until' => $this->pausedUntil($row),
             'ends_on' => $row['ends_on'] === null ? null : substr((string) $row['ends_on'], 0, 10),
             'stopped_until' => $this->stops->of($tenantId, $id, $me)['until'] ?? null,
+            'notify' => $this->lines->notify($tenantId, $id, $me),
         ];
         if ($manages) {
             $limits = $this->settings->get($tenantId);
@@ -341,6 +342,13 @@ final class PrivateGroups
     {
         $this->reach($tenantId, $me, $id);
         $this->lines->read($tenantId, $id, $me, $messageId);
+    }
+
+    /** What this person wants to be told of here (WHIT-1746). Nobody else sees it. */
+    public function notify(int $tenantId, int $me, int $id, mixed $level): void
+    {
+        $this->reach($tenantId, $me, $id);
+        $this->lines->setNotify($tenantId, $id, $me, $level);
     }
 
     /**

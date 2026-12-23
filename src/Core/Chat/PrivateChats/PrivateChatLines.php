@@ -442,6 +442,26 @@ final class PrivateChatLines
         return (int) $stmt->fetchColumn();
     }
 
+    /** What this person chose to be told of in this chat: one of {@see PrivateChatNotices::LEVELS}. */
+    public function notify(int $tenantId, int $id, int $me): string
+    {
+        $stmt = $this->db->prepare('SELECT notify FROM private_chat_people WHERE tenant_id = :tid AND conversation_id = :id AND profile_id = :me');
+        $stmt->execute([':tid' => $tenantId, ':id' => $id, ':me' => $me]);
+
+        return (string) ($stmt->fetchColumn() ?: PrivateChatNotices::USUAL);
+    }
+
+    public function setNotify(int $tenantId, int $id, int $me, mixed $level): void
+    {
+        if (!is_string($level) || !in_array($level, PrivateChatNotices::LEVELS, true)) {
+            throw new ChatException('Choose usual, all or nothing.');
+        }
+        $this->db->prepare(
+            'INSERT INTO private_chat_people (conversation_id, profile_id, tenant_id, notify) VALUES (:id, :me, :tid, :level)
+             ON CONFLICT (conversation_id, profile_id) DO UPDATE SET notify = excluded.notify'
+        )->execute([':id' => $id, ':me' => $me, ':tid' => $tenantId, ':level' => $level]);
+    }
+
     public static function iso(string $at): string
     {
         $ts = strtotime($at . ' UTC');

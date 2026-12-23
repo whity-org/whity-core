@@ -7299,6 +7299,8 @@
         "settings.meta.plugins.store_allowed_hosts.label": "متاجر الإضافات الموثوقة",
         "settings.meta.plugins.store_enabled.help": "اسمح بتثبيت الإضافات من متجر خارجي موثوق. ويلزم كذلك أن تكون قائمة plugins.store_allowed_hosts غير فارغة — فهذا المفتاح يتيح للمشغّل تعطيل التكامل كله دون فقد قائمة المضيفين تلك.",
         "settings.meta.plugins.store_enabled.label": "سوق الإضافات",
+        "settings.meta.private_chats.emails_per_day.help": "أكبر عدد من رسائل البريد عن الإعلانات غير المقروءة في المحادثات الخاصة يرسله هذا النظام كله في اليوم. من لم تصله رسالة تصله في اليوم التالي، فتصل رسائل تسجيل الدخول دائمًا. الرقم 0 يوقفها.",
+        "settings.meta.private_chats.emails_per_day.label": "رسائل البريد عن الإعلانات غير المقروءة في اليوم",
         "settings.meta.private_chats.invitations_per_day.help": "أكبر عدد من دعوات الموجودين في قوائم الإضافات يرسله هذا النظام كله بالبريد خلال 24 ساعة. وينتظر ما زاد على ذلك، حتى تصل رسائل تسجيل الدخول دائمًا. القيمة 0 توقف الدعوات.",
         "settings.meta.private_chats.invitations_per_day.label": "الدعوات من القوائم خلال 24 ساعة",
         "settings.meta.site_name.help": "الاسم العام لهذا النظام، ويظهر في عنوان المتصفّح وعلى شاشة تسجيل الدخول.",

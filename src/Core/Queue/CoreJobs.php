@@ -364,6 +364,46 @@ final class CoreJobs
                 ),
                 $calendarLogger,
             ), false);
+            // WHIT-1746: private chats' notifications. Internal: a message queues the first, the scheduler the daily one, and they queue the rest.
+            $privateNotices = static function () use ($pdo, $calendarSettings): \Whity\Core\Chat\PrivateChats\PrivateChatNotices {
+                $lists = \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class);
+                $rule = new \Whity\Core\Chat\Lists\PrivateChatRule($pdo, $lists);
+                // Nothing here asks who handles reports.
+                $settings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($pdo, new \Whity\Core\Chat\PrivateChats\PrivateChatModerators($rule, static fn (): bool => false), $calendarSettings);
+
+                return new \Whity\Core\Chat\PrivateChats\PrivateChatNotices($pdo, $rule, new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($pdo, $lists, $settings), $settings, (new \Whity\Core\Branding\TenantHostRepository($pdo))->findSlugById(...));
+            };
+            $privateHasDevice = static fn (int $tenantId, int $profileId): bool => $pushTransport instanceof \Whity\Core\Notification\Push\PushTransport && $pushTransport->hasDevice($tenantId, $profileId);
+            $privatePushes = static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatPushes => new \Whity\Core\Chat\PrivateChats\PrivateChatPushes($privateNotices(), $calendarQueue, $privateHasDevice);
+            $privateEmails = static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatEmails => new \Whity\Core\Chat\PrivateChats\PrivateChatEmails(
+                $pdo,
+                $privateNotices(),
+                $calendarQueue,
+                $privateHasDevice,
+                $coreSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                $calendarSettings,
+                \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+            );
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatNewsJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatNewsJob($privatePushes), false);
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatPushJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatPushJob(
+                static fn (): ?\Whity\Core\Notification\Push\PushTransport => $pushTransport instanceof \Whity\Core\Notification\Push\PushTransport ? $pushTransport : null,
+                new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+            ), false);
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatEmailJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatEmailJob($privateEmails), false);
+            $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatDailyJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatDailyJob(
+                $pdo,
+                static function (int $tenantId) use ($calendarSettings): \DateTimeZone {
+                    try {
+                        return new \DateTimeZone((string) ($calendarSettings->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'));
+                    } catch (\Throwable) {
+                        return new \DateTimeZone('UTC');
+                    }
+                },
+                static fn (): array => [$privatePushes(), $privateEmails()],
+                $calendarLogger,
+            ), false);
             // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
             $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
                 static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings, $chatLinks): \Whity\Core\Chat\ChatLater {

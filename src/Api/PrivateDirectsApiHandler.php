@@ -113,6 +113,17 @@ final class PrivateDirectsApiHandler extends PrivateChatsHandler
     }
 
     /** @param array<string, string> $params */
+    public function notify(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $tenantId, int $me) use ($request, $params): Response {
+            $level = JsonBody::parsed($request)['level'] ?? null;
+            $this->directs->notify($tenantId, $me, self::id($params), $level);
+
+            return Response::json(['data' => ['level' => $level]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
     public function read(Request $request, array $params = []): Response
     {
         return $this->guard($request, function (int $tenantId, int $me) use ($request, $params): Response {

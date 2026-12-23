@@ -175,9 +175,11 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 | A group where everyone writes | Managers' messages and mentions; the rest in one summary at 18:00 | Mentions; the rest in the same summary |
 | One to one | Every message | Every message, one notification for each chat, which counts up |
 
+- **Each person chooses for each chat**, with the bell at the top of it: as in the table, every message, or nothing. Only choices that differ are offered. Nothing means no summary and no email either.
+- **Never the words, never a private person's name:** a notification can show on a locked phone. It says "3 new messages in Class 4B", "New message from Carla Coach" to a learner, and only "New private message" to a coach. The email says how many wait in which group.
 - They keep to each person's quiet hours, which stop the push and not the message (WHIT-1499).
-- An announcement not read after 24 hours, by someone with no device on, goes into **one** email a day.
-- Pushes to a group go out from a job, not inside the request that sends the message.
+- An announcement not read after 24 hours, by someone with no device on, goes into **one** email a day, at 18:00 in the workspace. All workspaces together send 500 of these a day (a setting of the operator, `private_chats.emails_per_day`, 0 stops them), because sign-in emails use the same mailbox; whoever is left out is told the next day. An announcement older than a week is left alone.
+- Pushes to a group go out from a job, not inside the request that sends the message. The job runs 12 seconds later, so somebody with the chat open is not told, and it queues one job for each person.
 - **Answering:** a coach can write "Usually answers Sunday to Thursday, 9:00 to 15:00". The learner reads it above the box and again after sending outside those hours: "Sent. The answer may come on Sunday." It promises nothing and measures nobody.
 - **Turned off:** the coach shows as "Doesn't take private messages now", with their own sentence, such as office hours. Existing chats are read-only for the learner, and the coach can still write first.
 
@@ -254,7 +256,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 4 One to one (WHIT-1743) | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
 | 5 Safety (WHIT-1744) | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens (WHIT-1745) | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
-| 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
+| 7 Notifications (WHIT-1746) | A choice for each chat, pushes from a job, the summary, the daily email. Mentions wait: private chats don't have them yet | – | 480 |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
 | Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |
 | Words (WHIT-1745) | A plugin's own headings for "Private chats" and "People you can write to" (`PluginChatListLabelsInterface`); Whity's where it gives none or two plugins differ. Settings, roles and reports keep Whity's | 1.247 | – |

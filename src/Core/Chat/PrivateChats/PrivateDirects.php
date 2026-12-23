@@ -151,6 +151,7 @@ final class PrivateDirects
             'lists' => array_map(static fn (array $l): array => ['en' => $l['name_en'], 'ar' => $l['name_ar']], $this->rule->shared($tenantId, $me, $other)),
             'files' => $out['my_role'] === self::STAFF || $this->settings->get($tenantId)['may_send_files'],
             'staff' => null,
+            'notify' => $this->lines->notify($tenantId, $id, $me),
         ];
         if ($out['my_role'] === PrivateChatRule::PERSON && $this->rule->isStaff($tenantId, $other)) {
             $out['staff'] = $this->state($tenantId, $other);
@@ -301,6 +302,13 @@ final class PrivateDirects
     {
         $this->reach($tenantId, $me, $id);
         $this->lines->read($tenantId, $id, $me, $messageId);
+    }
+
+    /** {@see PrivateGroups::notify()} */
+    public function notify(int $tenantId, int $me, int $id, mixed $level): void
+    {
+        $this->reach($tenantId, $me, $id);
+        $this->lines->setNotify($tenantId, $id, $me, $level);
     }
 
     /** @return array<string, mixed> what this member of staff chose for themselves, and whether the workspace allows private messages */

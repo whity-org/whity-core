@@ -340,6 +340,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1746: private chats' summary and emails, once an hour; the job
+        // sends only where it is 18:00, and once a day.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Chat\PrivateChats\PrivateChatDailyJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'private-chat-daily-' . $bucket,
+            ]);
+        }
+
         // WHIT-1744: earlier words of private chats older than 30 days, once a day.
         if ($now->format('H:i') === '02:50') {
             $this->queue->dispatch(\Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob::NAME, [], [
