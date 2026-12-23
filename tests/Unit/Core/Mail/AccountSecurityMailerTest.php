@@ -136,6 +136,14 @@ final class AccountSecurityMailerTest extends TestCase
         $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
         $this->subject->passwordResetApproved($this->profileId, 0);
         self::assertStringContainsString('إن لم تطلب ذلك', (string) $this->mailer->sent[2][2]);
+
+        // Their own choice comes before the workspace's language.
+        $this->pdo->exec("UPDATE profiles SET language_code = 'en' WHERE id = {$this->profileId}");
+        $this->subject->twoStepResetByAdmins($this->profileId, 0);
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'en');
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = {$this->profileId}");
+        $this->subject->twoStepResetByAdmins($this->profileId, 0);
+        self::assertSame(['Your two-step sign-in was reset', 'أُعيد ضبط الدخول بخطوتين لحسابك'], array_column(array_slice($this->mailer->sent, 3), 1));
     }
 
     public function testDeviceLabelsInPlainWords(): void
