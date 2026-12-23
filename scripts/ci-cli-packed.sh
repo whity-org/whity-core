@@ -20,7 +20,7 @@ preview() { # <folder>: the preview answers, then stops
   (cd "$1" && exec "$work/tool/node_modules/.bin/whity" skin preview --port 4417) & local pid=$!
   curl -fsS --retry 20 --retry-delay 1 --retry-connrefused -o "$work/preview.html" http://127.0.0.1:4417/
   kill "$pid"; wait "$pid" || true
-  grep -qi '<html' "$work/preview.html"
+  grep -qi '<!doctype html' "$work/preview.html"
 }
 
 echo "== A skin from one colour"
