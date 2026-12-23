@@ -184,6 +184,8 @@ PATCH /api/mcp/tokens/{jti}/grant
 GET /api/me
 PATCH /api/me
 POST /api/me/after-sign-in
+GET /api/me/splash
+POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions
 POST /api/me/agent-actions/{id:\d+}/undo
 GET /api/me/agent-proposals

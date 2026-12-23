@@ -167,6 +167,7 @@ export const FEATURE_KEYS = [
   'sso.tenant_idp',
   'storage.custom_backend',
   'mcp.access',
+  'splash.hide_news',
 ] as const;
 
 export function featureLines(entitlements: Record<string, EntitlementValue>): FeatureLine[] {

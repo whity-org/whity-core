@@ -192,7 +192,7 @@ final class SettingsRegistryTest extends TestCase
              'accounting.bill_route_template_id',
              'feed.enabled',
              // WHIT-1416: the customer area.
-             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
+             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.hide_news', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
              // WHIT-1438: plugin customer screens turned off.
              'customer_area.hidden_screens',
              'desktop.module_defaults',
