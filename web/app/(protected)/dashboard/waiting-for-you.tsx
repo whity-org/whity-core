@@ -24,6 +24,7 @@ import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { changesInRow, RowChanges } from '@/components/agents/decide-in-row';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
+import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useInboxItemText } from '@/lib/inbox-item-text';
@@ -223,6 +224,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                   .join(' · ')}
               </p>
               {changes !== null && <RowChanges changes={changes} />}
+              {row.proposal?.previewFailed && <PreviewFailedLine />}
             </div>
             {row.kind === 'proposal' && row.proposal !== undefined ? (
               // On a phone the answers have a line of their own, so the request isn't squeezed.
@@ -230,7 +232,9 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                 <Button variant="ghost" onClick={() => void decide(row.proposal as AgentProposal, 'decline')}>
                   {t('dashboard.waiting.decline', 'Decline')}
                 </Button>
-                {changes === null ? (
+                {row.proposal.previewFailed ? (
+                  <TryPreviewAgain proposal={row.proposal} onShown={() => void waiting.refetch()} />
+                ) : changes === null ? (
                   // The Inbox's rule too: whatever the row can't show in full, or that leaves
                   // the workspace, opens on its own.
                   <Button variant="outline" onClick={() => router.push(`/admin/approvals?proposal=${row.proposal?.id}`)}>

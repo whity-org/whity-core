@@ -97789,6 +97789,107 @@
                 }
             }
         },
+        "/api/v1/me/agent-proposals/{id}/preview": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_proposals_id_preview",
+                "summary": "Show again what an agent's proposal would change",
+                "tags": [
+                    "me"
+                ],
+                "description": "For a waiting proposal with `previewFailed`. Nothing runs. `previewFailed` stays true when it still could not be shown.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the proposal.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The proposal as it is now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentProposalResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such proposal made on your behalf",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is no longer waiting",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/agent-toolsets": {
             "get": {
                 "operationId": "get_api_v1_me_agent_toolsets",
@@ -182339,6 +182440,10 @@
                     "diff": {
                         "nullable": true,
                         "description": "What would change, when the operation can preview it"
+                    },
+                    "previewFailed": {
+                        "type": "boolean",
+                        "description": "What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused"
                     },
                     "permissions": {
                         "type": "array",

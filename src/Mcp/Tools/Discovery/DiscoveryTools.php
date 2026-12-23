@@ -682,7 +682,7 @@ final class DiscoveryTools
             'createdAt'   => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
-        ] + ($kept ? ['shownToPersonOnly' => true] : []) + self::listOutcome($proposal, $full)]);
+        ] + ($kept ? ['shownToPersonOnly' => true] : []) + ($proposal['preview_failed'] ? ['previewFailed' => true] : []) + self::listOutcome($proposal, $full)]);
     }
 
     /**

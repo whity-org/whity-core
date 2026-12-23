@@ -108,8 +108,10 @@ namespace Whity\Sdk;
  *   Sending mail or notifications, queueing jobs and dispatching events are
  *   refused while it runs, and it has two seconds: a slower preview is
  *   discarded.
- *   Throwing or returning null leaves the proposal without a diff; it never
- *   blocks the proposal. A preview informs the person and nothing else: no
+ *   Returning null leaves the proposal without a diff. One that throws, or is
+ *   discarded, never stops the agent from asking, but the person is told the
+ *   change couldn't be shown and can't approve it until it shows (WHIT-1641).
+ *   A preview informs the person and nothing else: no
  *   plugin can approve, decline or change a proposal.
  *
  * SDK 1.249 (WHIT-1766), optional:

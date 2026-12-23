@@ -119,6 +119,17 @@ describe('InboxPage', () => {
     );
   });
 
+  it('never offers Approve for a change that could not be shown (WHIT-1641)', async () => {
+    serve([proposalRow({ previewFailed: true })]);
+    render(<InboxPage />);
+
+    expect(await screen.findByText('Whity couldn’t show what this changes.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Decline: Add a contact' }));
+    await waitFor(() => expect(asked().some((url) => url.endsWith('/agent-proposals/7/decline'))).toBe(true));
+  });
+
   it('says what to do in its own words, never the server’s sentence', async () => {
     serve([document({ decision: true })]);
     render(<InboxPage />);

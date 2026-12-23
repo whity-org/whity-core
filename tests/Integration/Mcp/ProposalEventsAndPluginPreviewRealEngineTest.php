@@ -58,6 +58,8 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
     /** @var list<McpToolContext> */
     private array $previewContexts = [];
 
+    private bool $relabelShows = false;
+
     protected function setUp(): void
     {
         ToolDeriver::clearCache();
@@ -104,7 +106,7 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
             'inputSchema'        => $body,
             'handler'            => fn (): array => ['ran' => $this->ran[] = 'relabel'],
             'requiredPermission' => 'stock:write',
-            'preview'            => static fn (): array => throw new \RuntimeException('no preview today'),
+            'preview'            => fn (): array => $this->relabelShows ? [['label' => 'Shelf', 'after' => 'B']] : throw new \RuntimeException('no preview today'),
         ], 'Stock'));
         self::assertNull($authored->register([
             'name'               => 'stock_noisy',
@@ -228,6 +230,45 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
         self::assertNull($proposal['diff']);
     }
 
+    public function testNobodyApprovesWhatCouldNotBeShownUntilItShows(): void
+    {
+        $id   = $this->ask('stock_relabel');
+        $here = ['id' => (string) $id];
+
+        self::assertTrue($this->listed($id)['previewFailed']);
+        $refused = $this->inbox->approve($this->person(), $here);
+        self::assertSame(409, $refused->getStatusCode());
+        self::assertStringContainsString('preview_failed', $refused->getBody());
+        self::assertSame(409, $this->inbox->approve($this->person('{"arguments":{"sku":"BREAD-2"}}'), $here)->getStatusCode(), 'nor with other values');
+        $bulk = json_decode($this->inbox->bulkApprove($this->person(json_encode(['ids' => [$id]]) ?: ''))->getBody(), true);
+        self::assertSame([], $bulk['data']['approved']);
+
+        self::assertSame(200, $this->inbox->previewAgain($this->person(), $here)->getStatusCode());
+        self::assertTrue($this->listed($id)['previewFailed'], 'it still fails');
+
+        $stranger       = $this->person();
+        $stranger->user = (object) ['profile_id' => self::RANA + 1];
+        self::assertSame(404, $this->inbox->previewAgain($stranger, $here)->getStatusCode());
+
+        $this->relabelShows = true;
+        self::assertSame(200, $this->inbox->previewAgain($this->person(), $here)->getStatusCode());
+        $now = $this->listed($id);
+        self::assertFalse($now['previewFailed']);
+        self::assertSame('Shelf', $now['diff'][0]['label'] ?? null);
+        self::assertSame([], $this->ran, 'showing it ran nothing');
+        self::assertSame(200, $this->inbox->approve($this->person(), $here)->getStatusCode());
+        self::assertSame(['relabel'], $this->ran);
+        self::assertSame(409, $this->inbox->previewAgain($this->person(), $here)->getStatusCode(), 'no longer waiting');
+    }
+
+    /** @return array<string, mixed> the card, as the inbox lists it */
+    private function listed(int $id): array
+    {
+        $cards = json_decode($this->inbox->list($this->person())->getBody(), true)['data'] ?? [];
+
+        return array_column($cards, null, 'id')[$id] ?? self::fail('the proposal is not listed');
+    }
+
     public function testCreatedAndDecidedAreAnnouncedWithIdsOnlyAndAListenerChangesNothing(): void
     {
         $id = $this->ask('stock_recount');
@@ -287,9 +328,9 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
         return (int) $decoded['proposal']['id'];
     }
 
-    private function person(): Request
+    private function person(string $body = ''): Request
     {
-        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], '');
+        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], $body);
         $request->user = (object) ['profile_id' => self::RANA];
 
         return $request;

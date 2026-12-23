@@ -58,6 +58,7 @@ import {
 import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
+import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
@@ -227,7 +228,9 @@ function Approvals() {
     title: plainSummary(proposal, words),
     // What it is about, under the title, as the Inbox row says it (WHIT-1641).
     summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
-    changes: proposalChanges(proposal),
+    // Bare ids say nothing: when the change couldn't be shown, the card says that instead.
+    changes: proposal.previewFailed ? [] : proposalChanges(proposal),
+    children: proposal.previewFailed ? <PreviewFailedLine /> : undefined,
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
     // its window is open: past that, the card says it can't be undone.
@@ -483,6 +486,15 @@ function Approvals() {
             busy: busyId === proposal.id,
             agent: agentName(proposal, words),
           })
+        : {}),
+      // WHIT-1641: nobody approves what couldn't be shown; the server refuses it as well.
+      ...(proposal.previewFailed
+        ? {
+            onApprove: undefined,
+            onEdit: undefined,
+            children: <PreviewFailedLine />,
+            actions: <TryPreviewAgain proposal={proposal} onShown={() => proposals.refetch()} size="sm" disabled={busyId === proposal.id} />,
+          }
         : {}),
     };
   });

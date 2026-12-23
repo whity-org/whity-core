@@ -98,6 +98,8 @@ export interface RowWords {
   /** A proposal the row itself may decide, with what it would change. */
   decides: AgentProposal | null;
   changes: RowChange[];
+  /** A waiting proposal whose change couldn't be shown: declined or tried again here, never approved. */
+  unshown: AgentProposal | null;
 }
 
 export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
@@ -142,6 +144,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           urgent: false,
           decides: changes !== null ? proposal : null,
           changes: changes ?? [],
+          unshown: !done && proposal.status === 'waiting' && proposal.previewFailed ? proposal : null,
         };
       }
 
@@ -159,6 +162,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
         urgent: !done && item.urgent === true,
         decides: null,
         changes: [],
+        unshown: null,
       };
       const finished = t('inbox.state.done', 'Done');
 
