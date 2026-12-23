@@ -199,6 +199,8 @@ it('compares with nothing when asked', async () => {
   GET.mockImplementation(byPath([]));
   await renderAsync(<ReportsPage />);
   await screen.findByTestId('pl');
+  // On a phone the button has no label, so its own words say it is a comparison.
+  expect(screen.getByTestId('report-compare')).toHaveTextContent('vs the period before');
   await userEvent.click(screen.getByTestId('report-compare'));
   await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Nothing' }));
   await waitFor(() => {

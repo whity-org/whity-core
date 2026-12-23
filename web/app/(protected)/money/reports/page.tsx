@@ -220,8 +220,8 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
           label={t('money.report.compareWith', 'Compare with')}
           value={compare}
           options={[
-            { value: 'previous_period', label: t('money.report.previousPeriod', 'The period before') },
-            { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier') },
+            { value: 'previous_period', label: t('money.report.previousPeriod', 'The period before'), alone: t('money.report.previousPeriodAlone', 'vs the period before') },
+            { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier'), alone: t('money.report.previousYearAlone', 'vs a year earlier') },
             { value: 'none', label: t('money.report.noCompare', 'Nothing'), alone: t('money.report.noCompareAlone', 'No comparison') },
           ]}
           onChange={(v) => setCompare(v as Compare)}
@@ -279,7 +279,7 @@ function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls:
           label={t('money.report.compareWith', 'Compare with')}
           value={compare ? 'previous_year' : 'none'}
           options={[
-            { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier') },
+            { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier'), alone: t('money.report.previousYearAlone', 'vs a year earlier') },
             { value: 'none', label: t('money.report.noCompare', 'Nothing'), alone: t('money.report.noCompareAlone', 'No comparison') },
           ]}
           onChange={(v) => setCompare(v === 'previous_year')}
