@@ -192,6 +192,7 @@
         "messages.none": "لا رسائل بعد",
         "messages.noneBody": "لا تستقبل {business} الرسائل هنا بعد.",
         "messages.send": "إرسال",
+        "messages.start": "اكتب إلى {business}",
         "messages.with": "مع {business}",
         "messages.write": "رسالتك",
         "messages.you": "أنت",

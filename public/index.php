@@ -1268,6 +1268,17 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'visibleIf' => 'chat-for-staff',
     ];
     $items[] = [
+        'id' => 'private-chats',
+        'label' => 'Chat',
+        'href' => '/private-chats',
+        'icon' => 'comment',
+        'group' => 'overview',
+        'order' => 7,
+        // For a private person, who has no team chat (WHIT-1745): the chats
+        // with the staff who look after them. The staff's are in Chat above.
+        'visibleIf' => 'private-chats-for-me',
+    ];
+    $items[] = [
         'id' => 'document-library',
         'label' => 'Documents',
         'href' => '/admin/document-library',
@@ -2401,6 +2412,10 @@ $navigationHandler = new NavigationApiHandler($hookManager, $roleChecker, [
     'messages-for-customer' => [new \Whity\Core\Messaging\MessagesNavConditions($db->getPdo()), 'isCustomerWithMessages'],
     // Team chat (CH.1): the people who work here.
     'chat-for-staff' => [new \Whity\Core\Chat\ChatNavConditions(new \Whity\Core\Chat\ChatRepository($db->getPdo())), 'isStaff'],
+    // WHIT-1745: a private person's own chats, made further down.
+    'private-chats-for-me' => static function (int $profileId, int $tenantId) use (&$privateChatHome): bool {
+        return $privateChatHome instanceof \Whity\Core\Chat\PrivateChats\PrivateChatHome && $privateChatHome->inMenu($profileId, $tenantId);
+    },
     'not-a-private-person' => static fn (int $profileId, int $tenantId): bool => !\Whity\Core\Privacy\PrivatePeople::includes($db->getPdo(), $profileId, $tenantId),
     // WHIT-1519 (MK.2): a workspace that runs a platform.
     'owns-a-platform' => static fn (int $profileId, int $tenantId): bool => \Whity\Core\Platform\OwnedPlatform::of(new \Whity\Core\Inventory\InventoryDb($db->getPdo()), $tenantId) !== null,
@@ -8680,7 +8695,16 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     $issuedCoupons,
     $referrals,
     $salesOrders,
+    // WHIT-1745: private chats are made further down, once the plugins' lists are known.
+    static function () use (&$customerPrivateChats): \Whity\Api\CustomerPrivateChats {
+        return $customerPrivateChats;
+    },
 );
+$router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('PATCH', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('DELETE', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats', [$customerAreaHandler, 'privateChat'], null);
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
     static fn (int $profileId, int $tenantId): bool => $roleChecker->isCustomerOnly($profileId, $tenantId),
@@ -10038,6 +10062,7 @@ $privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators
 );
 $privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators);
 $privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
+$privateChatChanged = (new \Whity\Core\Chat\PrivateChats\PrivateChatNews($db->getPdo(), $privateChatRule, $realtimeHub))->changed(...);
 $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $db->getPdo(),
     $chatRepository,
@@ -10047,6 +10072,7 @@ $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
     $auditLogger,
     $privateChatFiles,
+    $privateChatChanged,
 );
 $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
     $privateGroups,
@@ -10077,7 +10103,10 @@ $privateDirects = new \Whity\Core\Chat\PrivateChats\PrivateDirects(
     $privateGroups,
     $auditLogger,
     $privateChatFiles,
+    $privateChatChanged,
 );
+$privateChatHome = new \Whity\Core\Chat\PrivateChats\PrivateChatHome($privateChatRule, $privateGroups, $privateDirects);
+$customerPrivateChats = new \Whity\Api\CustomerPrivateChats($router, $privateChatHome);
 $privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler($privateDirects);
 $router->register('GET',   '/api/me/private-chats/contacts',                 [$privateDirectsHandler, 'contacts'],          null);
 $router->register('GET',   '/api/me/private-chats/contacts/{id:\d+}',        [$privateDirectsHandler, 'people'],            null);
@@ -10095,7 +10124,7 @@ $privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
     $privateChatRule,
     $privateGroups,
     $privateDirects,
-    new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles),
+    new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles, $privateChatChanged),
     $privateChatModerators,
     new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
     $auditLogger,

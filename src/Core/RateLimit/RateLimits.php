@@ -242,6 +242,12 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** Private chats in one's own customer area, per person (WHIT-1745): an open chat asks four times a minute. */
+    public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('customer_area.private_chats', 1800, self::HOUR);
+    }
+
     /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
     public static function browserErrorsPerAddress(): RateLimitRule
     {

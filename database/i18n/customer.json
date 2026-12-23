@@ -191,6 +191,7 @@
         "messages.none": "No messages yet",
         "messages.noneBody": "{business} doesn’t take messages here yet.",
         "messages.send": "Send",
+        "messages.start": "Write to {business}",
         "messages.with": "With {business}",
         "messages.write": "Your message",
         "messages.you": "You",

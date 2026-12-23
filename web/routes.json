@@ -2005,6 +2005,16 @@
       "since": "0.2.32"
     },
     {
+      "path": "/private-chats",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "private-chats"
+      ],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
       "path": "/proposal-questions/:token",
       "kind": "page",
       "area": "public",

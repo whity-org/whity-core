@@ -61,6 +61,10 @@ import { useNewIntent } from '@/lib/commands/new-intent';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { useToast } from '@/lib/toast-context';
 import { NewTaskDialog } from '@/components/tasks/new-task-dialog';
+import { SESSION_BASE, privateChatApi } from '@/components/private-chats/private-chat-api';
+import { PrivateThread } from '@/components/private-chats/private-thread';
+import { PrivateStaffSection } from '@/components/private-chats/staff-section';
+import { usePrivateChats } from '@/components/private-chats/use-private-chats';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 
 /** How far back opening a message looks for it. */
@@ -176,12 +180,18 @@ export function ChatScreen() {
   const kindHint = params.get('k') === 'customer' ? 'customer' : null;
   // Threads and the search in every chat take the open chat's place (WHIT-1498).
   const asView = params.get('view');
-  const view = selected === null && (asView === 'threads' || asView === 'search' || asView === 'later') ? asView : null;
+  // A private chat has its own address, so it is never taken for a team chat (WHIT-1745).
+  const privateId = selected === null ? Number(params.get('p') ?? '') || null : null;
+  const view = selected === null && privateId === null && (asView === 'threads' || asView === 'search' || asView === 'later') ? asView : null;
   const asPart = params.get('show');
   const toMessage = Number(params.get('m') ?? '') || null;
   const toThread = Number(params.get('t') ?? '') || null;
   const myId = Number((user as { profile_id?: number; id?: number } | null)?.profile_id ?? (user as { id?: number } | null)?.id ?? 0);
   const api = useMemo(() => chatApi(apiFetch), []);
+  const privateApi = useMemo(() => privateChatApi(SESSION_BASE), []);
+  const privateChats = usePrivateChats(privateApi);
+  const privateRow = privateChats.rows?.find((r) => r.id === privateId) ?? null;
+  const openPrivate = useCallback((id: number) => router.replace(`/chat?p=${id}`, { scroll: false }), [router]);
 
   const [items, setItems] = useState<ChatInboxItem[] | null>(null);
   const [customersOn, setCustomersOn] = useState(false);
@@ -464,10 +474,22 @@ export function ChatScreen() {
         later={later}
         onLater={() => show('later')}
         onSearch={searchFor}
-        hidden={selected !== null || view !== null}
+        hidden={selected !== null || view !== null || privateId !== null}
+        below={<PrivateStaffSection api={privateApi} chats={privateChats} selected={privateId} onOpen={openPrivate} />}
       />
-      <div className={cn('relative min-w-0 flex-1', selected === null && view === null ? 'hidden md:flex' : 'flex')}>
-        {view === 'threads' ? (
+      <div className={cn('relative min-w-0 flex-1', selected === null && view === null && privateId === null ? 'hidden md:flex' : 'flex')}>
+        {privateRow !== null ? (
+          <PrivateThread
+            key={privateRow.id}
+            api={privateApi}
+            type={privateRow.type}
+            id={privateRow.id}
+            onBack={() => open(null)}
+            onOpen={(id) => void privateChats.reload().then(() => openPrivate(id))}
+            onRead={privateChats.seen}
+            onChanged={() => void privateChats.reload()}
+          />
+        ) : view === 'threads' ? (
           <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />
         ) : view === 'later' ? (
           <LaterView
@@ -521,7 +543,7 @@ export function ChatScreen() {
             onBack={back}
             onChanged={() => void loadList()}
           />
-        ) : selected !== null ? (
+        ) : selected !== null || (privateId !== null && privateChats.rows === null && privateChats.error === null) ? (
           <div className="grid flex-1 content-start gap-3 p-6" aria-busy="true">
             <Skeleton className="h-10 w-2/3" />
             <Skeleton className="h-64 w-full" />
@@ -648,6 +670,7 @@ function ChatList({
   onLater,
   onSearch,
   hidden,
+  below,
 }: {
   t: TranslateFn;
   api: ChatApi;
@@ -674,6 +697,8 @@ function ChatList({
   /** Search the messages of every chat for these words. */
   onSearch: (q: string) => void;
   hidden: boolean;
+  /** Under every chat of the team: private chats. */
+  below: ReactNode;
 }) {
   // Looking for something, or at one kind of chat: one list, so nothing hides in a folded section.
   const inSections = tab === 'all' && query.trim() === '';
@@ -764,6 +789,7 @@ function ChatList({
             ))}
           </ul>
         )}
+        {items !== null && inSections && below}
       </div>
     </nav>
   );

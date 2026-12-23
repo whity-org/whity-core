@@ -54,8 +54,20 @@ final class PrivateChatLines
         'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     ];
 
-    public function __construct(private readonly PDO $db, private readonly ChatRepository $repo, private readonly ?ChatAttachments $attachments = null)
+    /** @param (\Closure(int, int): void)|null $changed told of every change: (workspace, chat) */
+    public function __construct(
+        private readonly PDO $db,
+        private readonly ChatRepository $repo,
+        private readonly ?ChatAttachments $attachments = null,
+        private readonly ?\Closure $changed = null,
+    ) {
+    }
+
+    private function tell(int $tenantId, int $id): void
     {
+        if ($this->changed !== null) {
+            ($this->changed)($tenantId, $id);
+        }
     }
 
     /** @return list<array<string, mixed>> */
@@ -100,6 +112,7 @@ final class PrivateChatLines
             throw new ChatException('That did not work. Please try again.', 409);
         }
         $this->mark($tenantId, $id, $me, $messageId);
+        $this->tell($tenantId, $id);
 
         return $line;
     }
@@ -178,6 +191,7 @@ final class PrivateChatLines
             }
             $this->repo->editMessage($tenantId, $messageId, $body, self::meta($line));
         });
+        $this->tell($tenantId, $id);
 
         return $this->written($tenantId, $id, $messageId);
     }
@@ -192,6 +206,17 @@ final class PrivateChatLines
         $sent = strtotime($line['created_at'] . ' UTC');
 
         return (int) ($line['author_profile_id'] ?? 0) === $me && $sent !== false && time() - $sent <= ChatService::DELETE_WINDOW_SECONDS;
+    }
+
+    /**
+     * Whether this line of somebody else can be reported: also the trace of one
+     * that is gone, for as long as its words are kept.
+     *
+     * @param array<string, mixed> $line
+     */
+    public static function canReport(int $me, array $line): bool
+    {
+        return (int) ($line['author_profile_id'] ?? 0) !== $me && ($line['deleted_at'] === null || (string) $line['deleted_at'] > self::keptSince());
     }
 
     /**
@@ -210,6 +235,7 @@ final class PrivateChatLines
             $this->repo->deleteMessage($tenantId, $messageId);
             $this->repo->updateMessage($tenantId, $messageId, array_intersect_key(self::meta($line), ['role' => true]) + ['removed' => $by], (string) $line['status']);
         });
+        $this->tell($tenantId, (int) $line['conversation_id']);
     }
 
     /**
@@ -393,6 +419,7 @@ final class PrivateChatLines
     public function say(int $tenantId, int $id, string $event, string $text): void
     {
         $this->repo->insertMessage($tenantId, $id, null, false, self::SAID, $text, ['event' => $event]);
+        $this->tell($tenantId, $id);
     }
 
     /** Never past the last line, so a wrong number can't hide what comes next. */
