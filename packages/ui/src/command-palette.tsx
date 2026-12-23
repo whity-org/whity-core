@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { Icon } from "./icon"
 import { cn } from "./utils"
 
 /**
@@ -112,6 +113,57 @@ export interface CommandPaletteProps {
    * `/` is how commands start.
    */
   slashKey?: boolean
+  /**
+   * The phone's shape (54-phone-search): the field sits on top of the keyboard
+   * and the results stand above it, the best one nearest to the field. A swipe
+   * down closes it. `closeLabel` names the button beside the field.
+   */
+  phone?: boolean
+  closeLabel?: string
+  /** Beside the field: where to search. */
+  scope?: React.ReactNode
+  /** Names a "/" button at the end of the phone's field; that key is hard to reach on its keyboard. */
+  slashLabel?: string
+  /** The field that opened it, so on a computer it opens in that field's place. Omit to centre it. */
+  anchor?: { top: number; left: number; width: number } | null
+}
+
+/** How far a finger goes down before it closes the phone's search. */
+const SWIPE_CLOSE = 60
+
+interface FreeScreen {
+  top: number
+  height: number
+  keyboard: boolean
+}
+
+/**
+ * The part of the screen a phone's keyboard leaves free. Android makes the page
+ * smaller, so this is the whole page; an iPhone lays its keyboard over the page
+ * and may push the page up behind it, and only the visual viewport knows.
+ */
+export function useFreeScreen(active: boolean): FreeScreen | null {
+  const [free, setFree] = React.useState<FreeScreen | null>(null)
+  React.useLayoutEffect(() => {
+    const vv = typeof window === "undefined" ? undefined : window.visualViewport
+    if (!active || !vv) {
+      setFree(null)
+      return undefined
+    }
+    const read = () => {
+      // Zoomed in, the visual viewport is what somebody is looking at, not what a keyboard leaves.
+      if (vv.scale > 1.01) return
+      setFree({ top: vv.offsetTop, height: vv.height, keyboard: window.innerHeight - vv.height > 80 })
+    }
+    read()
+    vv.addEventListener("resize", read)
+    vv.addEventListener("scroll", read)
+    return () => {
+      vv.removeEventListener("resize", read)
+      vv.removeEventListener("scroll", read)
+    }
+  }, [active])
+  return free
 }
 
 /** Case-insensitive subsequence-free substring match over label + keywords. */
@@ -139,7 +191,14 @@ export function CommandPalette({
   mode,
   countLabel,
   slashKey = false,
+  phone = false,
+  closeLabel = "Close",
+  scope,
+  slashLabel,
+  anchor,
 }: CommandPaletteProps) {
+  const free = useFreeScreen(open && phone)
+  const swipe = React.useRef<{ x: number; y: number } | null>(null)
   const [ownQuery, setOwnQuery] = React.useState("")
   const query = controlledQuery ?? ownQuery
   const setQuery = (next: string) => {
@@ -175,6 +234,18 @@ export function CommandPalette({
     }
     return undefined
   }, [open])
+
+  // An iPhone opens its keyboard only for a field focused inside the tap itself,
+  // so on a phone this doesn't wait for a frame. The button that opened search
+  // has the focus again afterwards; a text field doesn't, or its keyboard would open.
+  React.useLayoutEffect(() => {
+    if (!open || !phone) return undefined
+    const opener = document.activeElement
+    inputRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (opener instanceof HTMLButtonElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [open, phone])
 
   React.useEffect(() => {
     setCursor(selectable[0] ?? 0)
@@ -226,14 +297,15 @@ export function CommandPalette({
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // The phone's list grows upwards, so up is the next one.
     if (e.key === "ArrowDown") {
       e.preventDefault()
-      step(1)
+      step(phone ? -1 : 1)
       return
     }
     if (e.key === "ArrowUp") {
       e.preventDefault()
-      step(-1)
+      step(phone ? 1 : -1)
       return
     }
     if (e.key === "Enter") {
@@ -278,11 +350,181 @@ export function CommandPalette({
     // named with one.
   }
 
-  let lastGroup: string | undefined
+  const field = (
+    <>
+      {mode !== undefined && (
+        <span
+          className="shrink-0 rounded-md bg-primary-tint px-2 py-0.5 text-xs font-medium text-primary-tint-foreground"
+          data-testid="command-palette-mode"
+        >
+          {mode}
+        </span>
+      )}
+      <input
+        ref={inputRef}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={placeholder}
+        aria-label={label}
+        role="combobox"
+        aria-expanded
+        aria-controls="command-palette-list"
+        aria-activedescendant={shown[cursor] ? `command-item-${shown[cursor].id}` : undefined}
+        enterKeyHint={phone ? "go" : undefined}
+        autoComplete={phone ? "off" : undefined}
+        className={cn("min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground", phone ? "h-full" : "py-3.5")}
+        data-testid="command-palette-input"
+      />
+    </>
+  )
+
+  const count = countLabel !== undefined && (
+    <span className="sr-only" aria-live="polite" data-testid="command-palette-count">
+      {countLabel(selectable.length)}
+    </span>
+  )
+
+  const list = (
+    <div
+      ref={listRef}
+      id="command-palette-list"
+      role="listbox"
+      aria-label={label}
+      // Reversed, the list starts at its bottom end, beside the field, and is still read from the best result on.
+      className={cn("overflow-y-auto p-1", phone ? "flex min-h-0 flex-col-reverse overscroll-contain px-2" : "max-h-80")}
+    >
+      {shown.length === 0 && (
+        <p className="px-3 py-6 text-center text-sm text-muted-foreground" data-testid="command-palette-empty">
+          {emptyLabel}
+        </p>
+      )}
+
+      {shown.map((item, index) => {
+        // A group's name stands above it: before its first row, or in the phone's reversed list after its last.
+        const beside = shown[phone ? index + 1 : index - 1]
+        const header = item.group !== undefined && item.group !== beside?.group && (
+          <div className={cn("px-3 pt-3 pb-1 font-medium text-muted-foreground", phone ? "text-sm" : "text-[0.8125rem]")}>{item.group}</div>
+        )
+
+        return (
+          <React.Fragment key={item.id}>
+            {!phone && header}
+            <div
+              id={`command-item-${item.id}`}
+              role="option"
+              aria-selected={index === cursor}
+              aria-disabled={item.disabled === true}
+              data-index={index}
+              data-testid={`command-item-${item.id}`}
+              onMouseEnter={() => item.disabled !== true && setCursor(index)}
+              onClick={() => run(item)}
+              className={cn(
+                "flex cursor-pointer items-center rounded-md px-3 py-2",
+                phone ? "min-h-12 shrink-0 gap-3 text-base" : "gap-2 text-sm",
+                // The selected row is the tint with text in the main colour (7.3).
+                index === cursor && item.disabled !== true && "bg-primary-tint text-primary-tint-foreground",
+                item.agent === true && "border border-dashed border-input",
+                item.disabled === true && "cursor-not-allowed opacity-45"
+              )}
+            >
+              {item.icon !== undefined && <span className="shrink-0 text-muted-foreground">{item.icon}</span>}
+              <span className="min-w-0 flex-1 truncate">
+                {/* A command is written with its slash first in Arabic too. */}
+                {typeof item.label === "string" && item.label.startsWith("/") ? <bdi dir="ltr">{item.label}</bdi> : item.label}
+                {item.hint !== undefined && (
+                  <span className={cn("text-muted-foreground", phone ? "block truncate text-sm" : "ms-2 text-[0.8125rem]")}>{item.hint}</span>
+                )}
+              </span>
+              {item.shortcut !== undefined && (
+                <span className="shrink-0 text-xs text-muted-foreground">{item.shortcut}</span>
+              )}
+            </div>
+            {phone && header}
+          </React.Fragment>
+        )
+      })}
+    </div>
+  )
+
+  if (phone) {
+    const close = () => onOpenChange(false)
+    return (
+      <div className="fixed inset-0 z-50 bg-overlay" onClick={close} data-testid="command-palette-backdrop">
+        <div
+          className="absolute inset-x-0 flex flex-col justify-end pt-[calc(env(safe-area-inset-top)+0.5rem)]"
+          style={free ? { top: free.top, height: free.height } : { top: 0, bottom: 0 }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={label}
+            data-slot="command-palette"
+            data-phone=""
+            className={cn(
+              "flex min-h-0 flex-col-reverse rounded-t-2xl border-t border-border bg-popover ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] text-popover-foreground shadow-float",
+              // Over a keyboard there is no home gesture area to stay clear of.
+              !free?.keyboard && "pb-[env(safe-area-inset-bottom)]"
+            )}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={onKeyDown}
+            onTouchStart={(e) => {
+              const rows = listRef.current
+              // With more results further up, a finger going down brings them, and doesn't close.
+              const more =
+                rows !== null &&
+                rows.contains(e.target as Node) &&
+                rows.scrollHeight - rows.clientHeight - Math.abs(rows.scrollTop) > 1
+              swipe.current = more || e.touches.length > 1 ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }
+            }}
+            onTouchEnd={(e) => {
+              const from = swipe.current
+              const to = e.changedTouches[0]
+              swipe.current = null
+              if (from && to.clientY - from.y > SWIPE_CLOSE && to.clientY - from.y > 2 * Math.abs(to.clientX - from.x)) close()
+            }}
+            data-testid="command-palette"
+          >
+            <div className="flex shrink-0 items-center gap-2 px-3 py-1.5">
+              <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-control border border-ring bg-card px-3 ring-2 ring-ring/30">
+                <Icon name="search" size={20} className="shrink-0 text-muted-foreground" />
+                {field}
+                {slashLabel !== undefined && mode === undefined && (
+                  <button
+                    type="button"
+                    aria-label={slashLabel}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setQuery("/")
+                      inputRef.current?.focus()
+                    }}
+                    className="-me-3 grid size-11 shrink-0 place-items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <kbd className="grid size-7 place-items-center rounded-md border border-input bg-muted font-mono text-base text-foreground">/</kbd>
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={close}
+                aria-label={closeLabel}
+                className="grid size-11 shrink-0 place-items-center rounded-control text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Icon name="close" size={24} />
+              </button>
+            </div>
+            {scope !== undefined && <div className="shrink-0 px-3 pt-1.5">{scope}</div>}
+            {count}
+            {list}
+            <div aria-hidden className="mx-auto my-2 h-1 w-10 shrink-0 rounded-full bg-border" />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-foreground/30 px-4 pt-[12vh]"
+      className={cn("fixed inset-0 z-50 bg-foreground/30", !anchor && "flex items-start justify-center px-4 pt-[12vh]")}
       // A backdrop click closes, matching every other dismissible surface. The
       // dialog itself stops propagation below.
       onMouseDown={() => onOpenChange(false)}
@@ -293,96 +535,16 @@ export function CommandPalette({
         aria-modal="true"
         aria-label={label}
         data-slot="command-palette"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-float"
+        className={cn("overflow-hidden border border-border bg-popover text-popover-foreground shadow-float", anchor ? "absolute rounded-xl" : "w-full max-w-xl rounded-2xl")}
+        style={anchor ?? undefined}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
         data-testid="command-palette"
       >
-        <div className="flex items-center gap-2 border-b border-border px-4">
-        {mode !== undefined && (
-          <span
-            className="shrink-0 rounded-md bg-primary-tint px-2 py-0.5 text-xs font-medium text-primary-tint-foreground"
-            data-testid="command-palette-mode"
-          >
-            {mode}
-          </span>
-        )}
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={placeholder}
-          aria-label={label}
-          role="combobox"
-          aria-expanded
-          aria-controls="command-palette-list"
-          aria-activedescendant={shown[cursor] ? `command-item-${shown[cursor].id}` : undefined}
-          className="min-w-0 flex-1 bg-transparent py-3.5 text-base outline-none placeholder:text-muted-foreground"
-          data-testid="command-palette-input"
-        />
-        </div>
-        {countLabel !== undefined && (
-          <span className="sr-only" aria-live="polite" data-testid="command-palette-count">
-            {countLabel(selectable.length)}
-          </span>
-        )}
-
-        <div
-          ref={listRef}
-          id="command-palette-list"
-          role="listbox"
-          aria-label={label}
-          className="max-h-80 overflow-y-auto p-1"
-        >
-          {shown.length === 0 && (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground" data-testid="command-palette-empty">
-              {emptyLabel}
-            </p>
-          )}
-
-          {shown.map((item, index) => {
-            const header = item.group !== undefined && item.group !== lastGroup ? item.group : null
-            lastGroup = item.group
-
-            return (
-              <React.Fragment key={item.id}>
-                {header !== null && (
-                  <div className="px-3 pt-3 pb-1 text-[0.8125rem] font-medium text-muted-foreground">
-                    {header}
-                  </div>
-                )}
-                <div
-                  id={`command-item-${item.id}`}
-                  role="option"
-                  aria-selected={index === cursor}
-                  aria-disabled={item.disabled === true}
-                  data-index={index}
-                  data-testid={`command-item-${item.id}`}
-                  onMouseEnter={() => item.disabled !== true && setCursor(index)}
-                  onClick={() => run(item)}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm",
-                    // The selected row is the tint with text in the main colour (7.3).
-                    index === cursor && item.disabled !== true && "bg-primary-tint text-primary-tint-foreground",
-                    item.agent === true && "border border-dashed border-input",
-                    item.disabled === true && "cursor-not-allowed opacity-45"
-                  )}
-                >
-                  {item.icon !== undefined && <span className="shrink-0 text-muted-foreground">{item.icon}</span>}
-                  <span className="min-w-0 flex-1 truncate">
-                    {item.label}
-                    {item.hint !== undefined && (
-                      <span className="ms-2 text-[0.8125rem] text-muted-foreground">{item.hint}</span>
-                    )}
-                  </span>
-                  {item.shortcut !== undefined && (
-                    <span className="shrink-0 text-xs text-muted-foreground">{item.shortcut}</span>
-                  )}
-                </div>
-              </React.Fragment>
-            )
-          })}
-        </div>
+        <div className="flex items-center gap-2 border-b border-border px-4">{field}</div>
+        {scope !== undefined && <div className="px-3 pt-2">{scope}</div>}
+        {count}
+        {list}
         {footer !== undefined && (
           <div className="flex gap-4 border-t border-border px-4 py-2 text-[0.8125rem] text-muted-foreground">
             <span><kbd className="me-1 rounded border border-border px-1 font-mono text-xs">↑↓</kbd>{footer.move}</span>

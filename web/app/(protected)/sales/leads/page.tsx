@@ -17,7 +17,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@whity/ui/search-field';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -109,16 +109,15 @@ export default function LeadsPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-72">
-          <Input
-            id="lead-search"
-            type="search"
-            label={t('deals.filter.search', 'Search')}
-            placeholder={t('leads.filter.searchHint', 'Name, company, email or mobile')}
+          <SearchField
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
+            onValueChange={(words) => {
+              setQ(words);
               setPage(0);
             }}
+            label={t('leads.filter.searchHint', 'Name, company, email or mobile')}
+            placeholder={t('leads.filter.searchHint', 'Name, company, email or mobile')}
+            clearLabel={t('tenants.searchClear', 'Clear search')}
           />
         </div>
         <div className="w-full flex flex-col gap-1 sm:w-48">

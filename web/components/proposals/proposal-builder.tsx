@@ -246,7 +246,7 @@ export function ProposalBuilder({ proposal, catalog, canWrite, onChange, onFillP
       </aside>
 
       {/* Beside the options on a computer; on a phone the total stays in view while picking. */}
-      <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-4 border-t border-border bg-background px-4 py-3 font-semibold lg:hidden" data-testid="proposal-total-bar">
+      <div data-phone-dock="" className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-4 border-t border-border bg-background px-4 py-3 font-semibold lg:hidden" data-testid="proposal-total-bar">
         <span>{t('proposals.total.total', 'Total with tax')}</span>
         <Money minor={proposal.totals.total_minor} currency={proposal.currency} />
       </div>

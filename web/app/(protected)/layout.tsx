@@ -21,6 +21,7 @@ import { useDisplayPreferences } from '@whity/ui/display-preferences';
 import { useTranslation } from '@whity/features/i18n';
 import { cn } from '@whity/ui/utils';
 import { MORE_PATH, PhoneNav } from '@/components/shell/phone-nav';
+import { PageSearchHost } from '@/components/shell/page-search';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
@@ -68,8 +69,8 @@ export default function ProtectedLayout({
  * that clips the fixed sidebar out of view as you scroll it.
  * Being fixed, it also ignores body's safe-area padding (#1733), so it
  * carries the insets itself (physical sides: the notch doesn't mirror).
- * Under 640px the phone's tab bar (PwNav) takes the bottom 4.5rem, so the
- * shell stops above it and `main`, sticky save bars included, ends where
+ * Under 640px the phone's tab bar (PwNav) takes the bottom 4.5rem and the
+ * search field (WHIT-1813) the 3.5rem above it, so the shell stops above them and `main`, sticky save bars included, ends where
  * the bar begins; while the keyboard is open the bar is `hidden` and the
  * room comes back.
  *
@@ -96,10 +97,11 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
     );
   }
   return (
+    <PageSearchHost off={easy}>
     <div data-shell-root="" data-shell-layout={layout} className={cn(
         'data-[shell-layout=topbar]:flex-col fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]',
+        // The room for a phone's tab bar and search field is "Search on a phone" in globals.css.
         // The easy phone bar stands in the column itself, so it needs no room kept for it.
-        !easy && 'max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]',
       )}
     >
       {/* Sidebar - responsive widths handled in component */}
@@ -159,5 +161,6 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
       {!easy && <AppSwitchSheet />}
     </div>
+    </PageSearchHost>
   );
 }

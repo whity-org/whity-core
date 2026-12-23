@@ -3114,6 +3114,7 @@ function SearchPane({
   return (
     <ChatSidePane title={t('search.title', 'Search in this chat')} subtitle={chatTitle(chat)} onClose={onClose} closeLabel={t('search.close', 'Close search')}>
       <SearchField
+        inPlace
         value={query}
         onValueChange={(v) => {
           setQuery(v);

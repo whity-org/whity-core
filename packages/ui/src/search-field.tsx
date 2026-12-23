@@ -1,12 +1,17 @@
 import * as React from "react"
 
 import { Icon } from "./icon"
+import { PageSearchNote, usePageSearch } from "./page-search"
 import { cn } from "./utils"
 
 /**
  * The search box for lists and the top bar (docs/design/components/SearchField).
  * Shows the shortcut until you type, then a clear button. Escape clears; Enter
  * calls `onSearch`.
+ *
+ * On a page with the app's own search field it draws no second one: it hands its
+ * search over and shows what the list is filtered by in its place (54-phone-search).
+ * In a dialog, a sheet or a popover it is a field, as before.
  */
 export interface SearchFieldProps extends Omit<React.ComponentProps<"input">, "value" | "onChange" | "type"> {
   value: string
@@ -17,9 +22,16 @@ export interface SearchFieldProps extends Omit<React.ComponentProps<"input">, "v
   clearLabel: string
   /** The shortcut hint, such as "Ctrl K". Leave out in lists. */
   shortcut?: string
+  /** Always a field here: for a search inside a part of the page, not of the page. */
+  inPlace?: boolean
 }
 
-function SearchField({ value, onValueChange, onSearch, label, clearLabel, shortcut, className, onKeyDown, ...props }: SearchFieldProps) {
+function SearchField({ value, onValueChange, onSearch, label, clearLabel, shortcut, inPlace = false, className, onKeyDown, ...props }: SearchFieldProps) {
+  const handedOver = usePageSearch(
+    inPlace || shortcut !== undefined ? null : { hint: props.placeholder ?? label, words: value, onWords: onValueChange, onSearch }
+  )
+  // Its frame goes too when nothing else is in it: "One search field" in the app's CSS.
+  if (handedOver) return value.trim() === "" ? <span hidden data-search-handed-over="" /> : <PageSearchNote />
   return (
     <div data-slot="search-field" className={cn("relative flex min-w-0 items-center", className)}>
       <Icon name="search" size={16} className="pointer-events-none absolute start-2.5 text-muted-foreground" />

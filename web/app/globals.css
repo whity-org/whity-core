@@ -627,6 +627,65 @@ body:has([data-whity-focus]) [data-shell-content] {
   max-width: none;
 }
 
+/* Search on a phone (WHIT-1813, docs/design/54-phone-search.md): a field above the
+   tab bar, and the room the page leaves for both. A page with a bar of its own at
+   the bottom (`data-phone-dock`, or `data-fills-phone` like Chat) has search as a
+   button in the tab bar instead, so the two never stand on each other. */
+@media (width < 40rem) {
+  [data-shell-root]:has(> [data-phone-search]) {
+    --phone-tabs: calc(4.5rem + max(0px, env(safe-area-inset-bottom) - 0.75rem));
+    padding-bottom: calc(var(--phone-tabs) + 3.5rem);
+    /* The room comes back once the field has slid in; it is given up at once. */
+    transition: padding-bottom 0s var(--dur-base);
+  }
+  [data-shell-root] > [data-phone-search] {
+    bottom: var(--phone-tabs);
+  }
+  [data-shell-root]:has(> [data-phone-search="away"]),
+  [data-shell-root]:has(> [data-phone-search]):has(main :is([data-phone-dock], [data-fills-phone])),
+  body:has([data-form-filling]) [data-shell-root]:where(:has(> [data-phone-search])) {
+    padding-bottom: var(--phone-tabs);
+    transition: none;
+  }
+  [data-shell-root]:has(main :is([data-phone-dock], [data-fills-phone])) > [data-phone-search]:not([data-phone-search="open"]),
+  body:has([data-form-filling]) [data-phone-search] {
+    display: none;
+  }
+  [data-shell-root]:has(main :is([data-phone-dock], [data-fills-phone])) [data-slot="phone-tab-search"] {
+    display: flex;
+  }
+  [data-shell-root]:has(main :is([data-phone-dock], [data-fills-phone])) [data-slot="phone-tab-row"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) 3.5rem repeat(3, minmax(0, 1fr));
+  }
+  /* The keyboard is open on the page: the bars step aside. */
+  [data-shell-root]:has(> [data-phone-search]):has(> nav[hidden]) {
+    padding-bottom: env(safe-area-inset-bottom);
+    transition: none;
+  }
+  [data-shell-root]:has(> nav[hidden]) > [data-phone-search]:not([data-phone-search="open"]) {
+    display: none;
+  }
+  /* The field for this page's list is in use: it rides on the keyboard, and the
+     page keeps room for the field and the choice over it. An iPhone lays its
+     keyboard over the page, so its height comes from PhoneSearch. */
+  [data-shell-root]:has(> [data-phone-search="open"]) {
+    padding-bottom: calc(var(--phone-tabs) + 7rem);
+    transition: none;
+  }
+  [data-shell-root]:has(> [data-phone-search="open"]):has(> nav[hidden]) {
+    padding-bottom: calc(max(env(safe-area-inset-bottom), var(--phone-keyboard, 0px)) + 7rem);
+  }
+  [data-shell-root]:has(> nav[hidden]) > [data-phone-search="open"] {
+    bottom: max(env(safe-area-inset-bottom), var(--phone-keyboard, 0px));
+  }
+}
+
+/* One search field (WHIT-1813): a list hands its search to the app's field, and the
+   frame that held the list's own field goes when nothing else is in it. */
+:is(div, label):has(> [data-search-handed-over]:only-child) {
+  display: none;
+}
+
 /* Easy mode (WHIT-1800, docs/design/53-easy-mode.md section 3): while the easy
    frame is on the page its text is 18px with small print at 16, and buttons and
    fields are 48px. On :root, so dialogs and menus follow. It stands after Larger

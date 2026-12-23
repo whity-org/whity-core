@@ -16,7 +16,9 @@ import { useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
 import { AccountMenu, TenantSwitcher } from '@/components/sidebar';
-import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/app-command-palette';
+import { usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
+import { openSearch } from '@/components/shell/open-search';
+import { PageSearchField, useSearchName } from '@/components/shell/page-search';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { SkinBrand } from '@/components/skin/skin-brand';
 
@@ -28,6 +30,9 @@ export function BrandBar() {
   const { user, memberships } = useAuth();
   const homePath = useHomePath();
   const branding = useBranding();
+  const page = usePageSearchView();
+  const place = useSearchPlace();
+  const searchName = useSearchName();
   const [first, ...rest] = groups;
 
   return (
@@ -40,15 +45,21 @@ export function BrandBar() {
         >
           <SkinBrand onBrand className="block truncate text-2xl sm:text-3xl" />
         </Link>
+        {page !== null && place === 'page' ? (
+          <PageSearchField view={page} className="hidden w-80 shrink sm:block" />
+        ) : (
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
-          aria-label={t('topBar.search', 'Search')}
+          data-search-anchor=""
+          onClick={() => openSearch()}
+          aria-label={searchName}
+          title={searchName}
           data-slot="brand-bar-button"
-          className="flex size-11 items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-current"
+          className="hidden size-11 items-center justify-center rounded-control sm:flex outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
           <Icon name="search" size={22} />
         </button>
+        )}
         {memberships.length > 1 && (
           <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed className="size-11" />
         )}

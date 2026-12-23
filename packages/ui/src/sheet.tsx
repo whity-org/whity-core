@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
+import { PageSearchOff } from "./page-search"
 import { cn, useIsDarkMode } from "./utils"
 import { Button } from "./button"
 import { IconX } from "@tabler/icons-react"
@@ -90,7 +91,7 @@ function SheetContent({
         )}
         {...props}
       >
-        {children}
+        <PageSearchOff>{children}</PageSearchOff>
         {showCloseButton && (
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button variant="ghost" className="absolute top-3 end-3" size="icon-sm">

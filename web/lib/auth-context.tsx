@@ -1,6 +1,7 @@
 'use client';
 
 import { forgetChatDrafts } from '@/lib/chat-drafts';
+import { forgetPageSearch } from '@whity/ui/page-search';
 import { forgetOutbox } from '@/lib/chat-outbox';
 import { forgetPrivateDrafts } from '@/lib/private-chat-drafts';
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
@@ -388,6 +389,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     } finally {
       forgetChatDrafts();
       forgetOutbox();
+      forgetPageSearch();
       // Every tab of the app signs out with this one.
       commit(null, [], { announce: 'signed-out', announceAlways: true });
       setError(null);

@@ -44,6 +44,12 @@ export interface PhoneTabBarProps {
   end: (PhoneTab | null)[]
   createLabel: string
   onCreate: () => void
+  /**
+   * Search as a button before the last place, for a page with a bar of its own
+   * above this one (54-phone-search). It is hidden until the app's own CSS shows
+   * `[data-slot="phone-tab-search"]`, which knows which page is open.
+   */
+  search?: { label: string; onClick: () => void }
   /** Accessible name of the bar (`Main`). */
   navLabel: string
   /** Next's `Link`, or anything taking `href`. Defaults to `<a>`. */
@@ -55,6 +61,20 @@ export interface PhoneTabBarProps {
 export const PHONE_TAB_BAR_HEIGHT = "4.5rem"
 
 const KEYBOARD_CLOSE_MS = 300
+
+/** Under 640px, the width at which the web app wears the phone's bars (PW.1). */
+export function usePhoneWidth(): boolean {
+  const [phone, setPhone] = React.useState(false)
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return
+    const query = window.matchMedia("(max-width: 639.98px)")
+    const update = () => setPhone(query.matches)
+    update()
+    query.addEventListener?.("change", update)
+    return () => query.removeEventListener?.("change", update)
+  }, [])
+  return phone
+}
 
 /**
  * True while an on-screen keyboard covers the bottom of the page.
@@ -72,6 +92,9 @@ export function useKeyboardOpen(): boolean {
     const coarse = window.matchMedia?.("(pointer: coarse)")
     const typing = (el: Element | null): boolean => {
       if (!(el instanceof HTMLElement)) return false
+      // Search lies over the page and brings its own field, so the bars under it stay
+      // and the page keeps its place for when search closes.
+      if (el.closest('[data-slot="command-palette"]')) return false
       if (el.isContentEditable) return true
       if (el instanceof HTMLTextAreaElement) return true
       if (!(el instanceof HTMLInputElement)) return false
@@ -107,6 +130,7 @@ export function PhoneTabBar({
   end,
   createLabel,
   onCreate,
+  search,
   navLabel,
   linkComponent,
   className,
@@ -158,7 +182,7 @@ export function PhoneTabBar({
         className
       )}
     >
-      <div className="grid h-18 grid-cols-5 items-center px-2">
+      <div data-slot="phone-tab-row" className="grid h-18 grid-cols-5 items-center px-2">
         {start.map(tab)}
         <button
           type="button"
@@ -170,7 +194,19 @@ export function PhoneTabBar({
         >
           <Icon name="plus" size={28} />
         </button>
-        {end.map(tab)}
+        {end.slice(0, -1).map(tab)}
+        {search && (
+          <button
+            type="button"
+            onClick={search.onClick}
+            data-slot="phone-tab-search"
+            className="hidden min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Icon name="search" size={24} />
+            <span className="max-w-full truncate px-0.5">{search.label}</span>
+          </button>
+        )}
+        {end.slice(-1).map((item) => tab(item, end.length))}
       </div>
     </nav>
   )

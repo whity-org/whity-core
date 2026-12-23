@@ -18,6 +18,8 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
 import { useTranslation } from '@whity/features/i18n';
 import { useShellNav } from '@/components/shell/use-shell-nav';
+import { openSearch } from '@/components/shell/open-search';
+import { PhoneSearch } from '@/components/shell/phone-search';
 import { useHomePath } from '@/lib/branding-context';
 import { DEFAULT_HOME_PATH } from '@/lib/home-path';
 
@@ -109,11 +111,13 @@ export function PhoneNav() {
 
   return (
     <>
+      <PhoneSearch />
       <PhoneTabBar
         start={inboxHref ? start : [...start, null]}
         end={chatHref ? end : [null, ...end]}
         createLabel={t('phoneNav.create', 'Create')}
         onCreate={() => setCreateOpen(true)}
+        search={{ label: t('topBar.search', 'Search'), onClick: () => openSearch() }}
         navLabel={t('sidebar.navLabel', 'Main')}
         linkComponent={Link}
       />

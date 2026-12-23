@@ -19,7 +19,13 @@ on:
   # issue (nightly-report.yml).
   schedule:
     - cron: '30 1 * * *'   # 01:30 UTC, 04:30 Amman
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      # Runs only the tests tagged @pictures; see web/e2e/support/pictures.ts.
+      pictures:
+        description: 'Only take the pictures (tests tagged @pictures)'
+        type: boolean
+        default: false
 
 # A newer push to the same ref obsoletes the in-flight run; never queue two.
 # The nightly run has its own group so a merge cannot cancel it.
@@ -427,10 +433,13 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-json/shard-${{ matrix.shard }}.json
           E2E_NEXT_START: '1'
+          E2E_PICTURES: ${{ inputs.pictures || false }}
         run: |
           node ../scripts/e2e-shard.mjs plan ${{ matrix.shard }} ${{ strategy.job-total }} > "$RUNNER_TEMP/specs.txt"
           mapfile -t specs < "$RUNNER_TEMP/specs.txt"
-          npx playwright test "${specs[@]}"
+          only=()
+          if [ "$E2E_PICTURES" = true ]; then only=(--grep @pictures --pass-with-no-tests); fi
+          npx playwright test "${specs[@]}" "${only[@]}"
 
       - name: Upload Playwright report and traces
         if: failure()

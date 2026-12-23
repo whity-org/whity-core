@@ -24,6 +24,7 @@ jest.mock('@/lib/api/client', () => ({
   api: { GET: () => mockAnswer(), PUT: async (...args: unknown[]) => mockPut(...args) },
 }));
 
+jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: [] }) }));
 let mockBrand: Record<string, unknown> = {};
 jest.mock('@/lib/branding-context', () => ({
   useBranding: () => ({ siteName: 'Example Bakery', skin: null, ...mockBrand }),
@@ -59,6 +60,7 @@ import ProtectedLayout from '@/app/(protected)/layout';
 import { DisplayPreferencesProvider } from '@/lib/display-preferences-context';
 import { ThemeModeProvider } from '@/lib/theme-mode-context';
 import { ToastProvider, useToast } from '@/lib/toast-context';
+import { SearchField } from '@whity/ui/search-field';
 
 function Messages() {
   return (
@@ -124,6 +126,31 @@ it('puts the easy bars in place of the menu, and keeps notices about the workspa
   const [bar] = screen.getAllByRole('navigation', { name: 'Main' });
   expect(within(bar).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/dashboard');
   expect(within(bar).getByRole('link', { name: 'All of Whity' })).toHaveAttribute('aria-current', 'page');
+});
+
+it("keeps a list's own search field in easy mode, which has no search field of the app's (WHIT-1813)", async () => {
+  const list = (
+    <ThemeModeProvider>
+      <ToastProvider>
+        <DisplayPreferencesProvider>
+          <ProtectedLayout>
+            <SearchField value="" onValueChange={() => {}} label="Search visits" clearLabel="Clear" />
+          </ProtectedLayout>
+        </DisplayPreferencesProvider>
+      </ToastProvider>
+    </ThemeModeProvider>
+  );
+  mockStored = { appMode: 'easy' };
+  const { unmount } = render(list);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  expect(screen.getByRole('searchbox', { name: 'Search visits' })).toBeInTheDocument();
+  expect(document.querySelector('[data-phone-search]')).toBeNull();
+  unmount();
+
+  mockStored = { appMode: 'full' };
+  render(list);
+  await screen.findByText('Sidebar');
+  await waitFor(() => expect(screen.queryByRole('searchbox', { name: 'Search visits' })).toBeNull());
 });
 
 it('stays out of the way where a plugin brings its own easy mode, here only', async () => {
