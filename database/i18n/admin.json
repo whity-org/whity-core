@@ -6665,6 +6665,8 @@
         "sales.order.error.one": "The sales order could not be loaded.",
         "sales.order.expectedOn": "expected {date}",
         "sales.order.filter.all": "All orders",
+        "sales.order.filter.clear": "Show all orders",
+        "sales.order.filter.name": "State: {choice}",
         "sales.order.forOrder": "For order",
         "sales.order.form.customerRef": "Customer’s order number",
         "sales.order.form.expectedOn": "Customer expects it on",

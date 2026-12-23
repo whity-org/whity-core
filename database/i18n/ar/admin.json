@@ -6666,6 +6666,8 @@
         "sales.order.error.one": "تعذّر تحميل طلب البيع.",
         "sales.order.expectedOn": "متوقع في {date}",
         "sales.order.filter.all": "كل الطلبات",
+        "sales.order.filter.clear": "اعرض كل الطلبات",
+        "sales.order.filter.name": "الحالة: {choice}",
         "sales.order.forOrder": "للطلب",
         "sales.order.form.customerRef": "رقم طلب العميل",
         "sales.order.form.expectedOn": "يتوقعه العميل في",
