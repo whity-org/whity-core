@@ -7532,6 +7532,11 @@ final class CoreApiSchemas
                     'items' => SchemaBuilder::ref('DocumentSignature'),
                     'description' => 'Who signed the current version, in what capacity and when. Electronic signatures with an audit trail.',
                 ],
+                // WHIT-1807: on GET /api/documents/{id} only.
+                'key_facts' => self::object([
+                    'amounts' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                    'facts' => ['type' => 'array', 'items' => self::object(['label' => self::str(), 'value' => self::str()], ['label', 'value'])],
+                ], ['amounts', 'facts']) + ['description' => 'What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none.'],
             ], ['id', 'tenant_id', 'template_name', 'title', 'created_at', 'artifacts']),
             // Not paginatedListEnvelope: the organizer echoes back WHICH view it
             // ran and what anchor it resolved to, so a client rendering a rail

@@ -197872,6 +197872,52 @@
                             "$ref": "#/components/schemas/DocumentSignature"
                         },
                         "description": "Who signed the current version, in what capacity and when. Electronic signatures with an audit trail."
+                    },
+                    "key_facts": {
+                        "type": "object",
+                        "properties": {
+                            "amounts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "label",
+                                        "value"
+                                    ]
+                                }
+                            },
+                            "facts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "label",
+                                        "value"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "amounts",
+                            "facts"
+                        ],
+                        "description": "What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none."
                     }
                 },
                 "required": [

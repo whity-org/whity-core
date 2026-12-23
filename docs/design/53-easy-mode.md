@@ -41,7 +41,7 @@ It replaces the sidebar, the search bar and the phone's tab bar while easy mode 
 
 | | Computer and tablet | Phone (under 640px) |
 | --- | --- | --- |
-| Top | The workspace's logo and name, Home, All of Whity, Light/Dark, Leave easy mode | The logo and name, Light/Dark |
+| Top | The product's logo, the workspace when there is more than one, Home, All of Whity, Light/Dark, Leave easy mode | The logo (its square mark beside a workspace), the workspace, Light/Dark |
 | Bottom | Nothing | Home, All of Whity, Leave easy mode |
 
 - **Light and Dark** are two labelled buttons side by side, the current one filled. A single button that says "Dark" leaves people unsure whether it is dark now or will be. It uses Whity's existing setting (`theme-mode`), so it is the same choice as in My settings, kept on this device. Someone who follows the device's setting keeps doing so until they press one.
@@ -52,7 +52,7 @@ It replaces the sidebar, the search bar and the phone's tab bar while easy mode 
 
 ### Changing workspace
 
-For somebody who belongs to more than one workspace, the logo and name at the top are a button with a border and an arrow. It opens a large list: each workspace's logo and name, "You are here" on the current one, and whether something waits there. One press changes the workspace and opens its Home. With one workspace the name is only a name.
+The product's logo is always there, by the same rule as in the full app's menu: it stays until the workspace may put its own in its place. For somebody who belongs to more than one workspace, the workspace's name beside it is a button with a border and an arrow. It opens a large list: each workspace's logo and name, "You are here" on the current one, and whether something waits there. One press changes the workspace and opens its Home. With one workspace the name is only a name.
 
 It uses core's own switcher, its data and its rules, which the work on skins is improving now; easy mode only makes it large. A person's mode goes with them to every workspace.
 
@@ -138,6 +138,9 @@ Built in this order. The next ones, when the owner wants them: take a payment, m
 - **What was typed is kept** when someone stops halfway, wherever Whity keeps drafts today.
 - **Errors say what to do**, with one button. The old answer is still in its field.
 - **"See the whole …"** opens the ordinary page, still in the easy frame.
+- **A request shows what decides the answer:** its total first, with the currency, then up to three main fields (who it is for or from, what, by when), then who asked and when. Without a total, its amounts as they are printed; without any, the page says so. Only fields the document itself prints, so it never shows more than the person can read on it.
+- **Numbers agree.** Home and a list count by the same rule and use the same words: "3 left today, the next at 10:30" is what neither came, was missed, nor is over, requests included; new messages are counted in conversations, without the muted ones; "2 things are waiting" is the one on Home and the rest beside it.
+- **Nobody sees the wrong frame first.** A browser that doesn't know the person yet waits for the account's answer, three seconds at most.
 
 ## 6. All of Whity, and pages without an easy version
 

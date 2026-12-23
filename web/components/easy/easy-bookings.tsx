@@ -32,7 +32,7 @@ import {
 } from '@/components/easy/easy-parts';
 import { useHomePath } from '@/lib/branding-context';
 import { calendarApi, type CalendarBooking } from '@/lib/calendar/api';
-import { isAhead, useEasyDay } from '@/lib/easy-today';
+import { useDayLeft, useEasyDay } from '@/lib/easy-today';
 import { useCounted } from '@/lib/easy-words';
 
 const REASON_MAX = 500;
@@ -47,7 +47,7 @@ export function EasyBookings() {
   const tomorrow = params.get('day') === 'tomorrow';
   const day = useEasyDay(access.canRead, tomorrow ? 1 : 0);
   const facts = useBookingFacts(day.data?.timeZone);
-  const [now] = useState(() => Date.now());
+  const { left, line } = useDayLeft(day.data);
 
   if (access.loading || (day.loading && day.data === null)) return <EasyLoading />;
   if (!access.canRead) {
@@ -97,11 +97,12 @@ export function EasyBookings() {
           few: t('easy.bookings.today.few', '{n} bookings today', { n }),
           other: t('easy.bookings.today.other', '{n} bookings today', { n }),
         });
-  const nextOne = tomorrow ? undefined : bookings.find((booking) => isAhead(booking, now));
+  const nextOne = tomorrow ? undefined : left[0];
   const link = (id: number) => `${pathname}?${tomorrow ? 'day=tomorrow&' : ''}booking=${id}`;
 
   return (
     <EasyPage key={tomorrow ? 'tomorrow' : 'today'} title={title} wide>
+      {n > 0 && !tomorrow && <p>{line}</p>}
       {n > 0 && (
         <EasyChoices
           label={title}
@@ -109,7 +110,7 @@ export function EasyBookings() {
             key: String(booking.id),
             start: <bdi>{facts.time(booking)}</bdi>,
             title: facts.name(booking),
-            line: [booking === nextOne ? t('easy.bookings.next', 'Next.') : facts.state(booking), facts.what(booking)].filter(Boolean).join(' '),
+            line: [booking === nextOne ? t('easy.bookings.next', 'Next.') : '', facts.state(booking), facts.what(booking)].filter(Boolean).join(' '),
             href: link(booking.id),
           }))}
         />

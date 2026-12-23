@@ -31491,6 +31491,17 @@ export interface components {
             };
             /** @description Who signed the current version, in what capacity and when. Electronic signatures with an audit trail. */
             signatures?: components["schemas"]["DocumentSignature"][];
+            /** @description What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none. */
+            key_facts?: {
+                amounts: {
+                    label: string;
+                    value: string;
+                }[];
+                facts: {
+                    label: string;
+                    value: string;
+                }[];
+            };
         };
         DocumentActor: {
             /**

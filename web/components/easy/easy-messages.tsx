@@ -56,14 +56,13 @@ export function EasyMessages() {
 function Conversations() {
   const t = useTranslation('common');
   const home = useHomePath();
-  const { conversations, loading, failed, refetch } = useEasyMessages(true);
+  const { conversations, unread, line, loading, failed, refetch } = useEasyMessages(true);
   if (loading) return <EasyLoading />;
   if (failed) return <EasyFailed onRetry={() => void refetch()} />;
-  // Unread first, each part in Chat's own order.
-  const shown = [...conversations.filter((one) => one.unread > 0), ...conversations.filter((one) => one.unread === 0)].slice(0, LIST_MOST);
-  const unread = conversations.some((one) => one.unread > 0);
+  // Every unread one first, so the list has as many as its title says, then the latest others.
+  const shown = [...unread, ...conversations.filter((one) => one.unread === 0).slice(0, Math.max(0, LIST_MOST - unread.length))];
   return (
-    <EasyPage key="list" title={unread ? t('easy.messages.new', 'New messages for you') : t('easy.action.messages.none', 'No new messages')} wide>
+    <EasyPage key="list" title={line ?? t('easy.messages.list', 'Conversations')} wide>
       {shown.length > 0 && (
         <EasyChoices
           label={t('easy.messages.list', 'Conversations')}

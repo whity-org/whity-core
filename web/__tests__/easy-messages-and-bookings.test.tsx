@@ -20,6 +20,7 @@ jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7, tenant
 let mockCan: string[] = [];
 const mockCapabilities = { loading: false, has: (p: string) => mockCan.includes(p) };
 jest.mock('@/lib/capabilities-context', () => ({ useCapabilitiesContext: () => mockCapabilities }));
+jest.mock('@/components/shell/use-shell-nav', () => ({ useShellNav: () => ({ hrefOf: (id: string) => ({ chat: '/chat', calendar: '/calendar' })[id] }) }));
 jest.mock('@/lib/live-updates', () => ({ useLivePoll: () => undefined }));
 
 const mockChat = { inbox: jest.fn(), show: jest.fn(), read: jest.fn(), readCustomer: jest.fn(), post: jest.fn(), deleteMessage: jest.fn() };
@@ -29,10 +30,11 @@ jest.mock('@/lib/calendar/api', () => ({ ...jest.requireActual('@/lib/calendar/a
 const mockPost = jest.fn();
 let mockConversation: unknown;
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: async () => ({ response: { ok: true }, data: { data: mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
+  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
   apiFetch: jest.fn(),
 }));
 
+import { EasyHome } from '@/components/easy/easy-home';
 import { EasyBookings } from '@/components/easy/easy-bookings';
 import { EasyMessages } from '@/components/easy/easy-messages';
 
@@ -118,6 +120,48 @@ describe('messages', () => {
     render(<EasyMessages />);
     expect(await screen.findByText('You can read this, but not write here.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+});
+
+describe('Home and the lists agree', () => {
+  it('counts the same bookings left, with the same next one', async () => {
+    const day = Date.now();
+    const at = (minutes: number) => new Date(day + minutes * 60_000).toISOString();
+    mockCalendar.bookings.mockImplementation(async ({ from: start }: { from: string }) => {
+      const midnight = Date.parse(start) + 1000;
+      const one = (id: number, name: string, extra: Record<string, unknown>) =>
+        booking(id, { customer: { name }, starts_at: new Date(midnight + id).toISOString(), ends_at: at(60 + id), ...extra });
+      return [
+        one(1, 'Awss Haddad', { checked_in_at: at(-5) }),
+        one(2, 'Ahmad Khalil', { ends_at: at(-1) }),
+        one(3, 'Emad Nasser', { status: 'requested' }),
+        one(4, 'Ibrahim Mansour', {}),
+        one(5, 'Amro Saleh', { attendance: 'no_show' }),
+      ];
+    });
+    mockChat.inbox.mockResolvedValue({ data: [], customers: false });
+    const home = render(<EasyHome greeting="Good morning" />);
+    const words = (await screen.findByText(/^2 left today, the next at /)).textContent;
+    home.unmount();
+
+    render(<EasyBookings />);
+    expect(await screen.findByRole('heading', { name: '5 bookings today' })).toBeInTheDocument();
+    expect(screen.getByText(words ?? '')).toBeInTheDocument();
+    // The request is the next one, and still says what it needs.
+    expect(screen.getByRole('link', { name: /Emad Nasser/ })).toHaveTextContent('Next. Needs your OK.');
+    expect(screen.getAllByText(/^Next\./)).toHaveLength(1);
+  });
+
+  it('counts the same conversations, all of them in the list, and none that are muted', async () => {
+    mockCan = [];
+    const item = (id: number, unread: number, muted = false) => ({ id, kind: 'team', type: 'direct', title: `Person ${id}`, unread, muted, last_message: null, last_message_at: null });
+    mockChat.inbox.mockResolvedValue({ data: [...Array.from({ length: 25 }, (_, i) => item(i + 1, 1)), item(90, 0), item(91, 4, true)], customers: false });
+    const home = render(<EasyHome greeting="Good morning" />);
+    expect(await screen.findByText('New messages in 25 conversations')).toBeInTheDocument();
+    home.unmount();
+    render(<EasyMessages />);
+    expect(await screen.findByRole('heading', { name: 'New messages in 25 conversations' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(25);
   });
 });
 
