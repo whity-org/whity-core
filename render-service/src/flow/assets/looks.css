@@ -84,6 +84,10 @@ html[dir="rtl"] body.flow-look {
   color: var(--ink);
   white-space: nowrap;
 }
+.flow-look.flow-long-name .flow-running-has-sub .flow-running-text {
+  font-size: 10pt;
+  line-height: 1.25;
+}
 /* the university's own head, on page 1 */
 .flow-look .flow-letterhead {
   font-size: 10.5pt;
@@ -318,11 +322,11 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   font-weight: 600;
   color: var(--ink);
 }
-.flow-look .flow-question-number-none ~ .flow-question-text {
+.flow-look .flow-question-number-none ~ .flow-question-text-none {
   padding: 0;
   height: 0;
 }
-.flow-look .flow-question-number-none ~ .flow-question-body {
+.flow-look .flow-question-text-none ~ .flow-question-body {
   margin-top: 0;
 }
 .flow-look .flow-choice-mark {
@@ -347,6 +351,10 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
 .flow-look .flow-answer-line {
   height: 9mm;
   border-bottom: 0.3mm solid #555;
+}
+/* a long answer: up to 25 lines and their question fit one page */
+.flow-look .flow-answer-lines:has(> :nth-child(17)) .flow-answer-line {
+  height: 8mm;
 }
 .flow-look .flow-answer-box {
   height: 12mm;
@@ -742,7 +750,15 @@ html[dir="rtl"] body.flow-for-letter {
   display: inline;
   font-size: inherit;
 }
+/* a translation above the options it belongs to */
+.flow-look .flow-question-note + .flow-choices {
+  margin-top: 1.6mm;
+}
 /* long names, and marks of any shape (scaled, never stretched) */
+.flow-look .flow-running-header .flow-running-image {
+  max-width: 40mm;
+  object-fit: contain;
+}
 .flow-look .flow-letterhead-logo {
   max-width: 48mm;
   object-fit: contain;
@@ -799,4 +815,8 @@ html[dir="rtl"] body.flow-for-letter {
 .flow-own-heading-font :is(.flow-look .flow-running-has-sub .flow-running-text, .flow-look .flow-running-badge-value, .flow-look .flow-letterhead-name, .flow-for-paper .flow-letterhead-end .flow-letterhead-title, .flow-for-paper .flow-letterhead-end .flow-letterhead-name, .flow-look .flow-heading-1, .flow-look .flow-heading-2, .flow-look .flow-heading-3, .flow-look .flow-fact-value, .flow-look .flow-panel-title, .flow-look .flow-table th, .flow-for-paper .flow-role-marks-table :is(th, td):first-child, .flow-look .flow-question-number, .flow-look .flow-question-marks, .flow-for-paper .flow-role-question-part :is(th, td):first-child, .flow-look .ff-hand b, .flow-look-framed.flow-for-paper .flow-role-subtitle, .flow-look-poster.flow-for-paper .flow-role-subtitle, .flow-look-poster .flow-choice-mark), .flow-own-heading-font.flow-look ol.flow-list-items li::before { font-weight: 900; font-family: "Look Heading", var(--flow-font); }
 .flow-own-heading-font.flow-look.flow-look-poster .flow-page :is(.flow-heading-1, .flow-fact-value) {
   font-family: "Look Heading Narrow", "Look Heading", var(--flow-font);
+}
+/* the caller's own space after a block wins over the look's */
+.flow-look .flow-page-content > .flow-space-after {
+  margin-bottom: var(--flow-space-after, 0);
 }

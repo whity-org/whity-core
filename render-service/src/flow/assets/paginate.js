@@ -206,6 +206,32 @@
 
     var queue = units.slice();
     var index = 0;
+
+    /* A heading of a `keepChain` never stays behind alone (WHIT-1827). A chain
+     * taller than a page is placed unit by unit, and the unit under its
+     * heading may then ask for the next page on its own. */
+    function chainHeading(el) {
+      return hint(el, 'data-keep-chain') && el.getAttribute('data-flow-unit') === 'heading';
+    }
+
+    /** Whether nothing but such headings is on the page above `el` (null: at all). */
+    function leadsPage(el) {
+      for (var n = current.content.firstChild; n && n !== el; n = n.nextSibling) {
+        if (!chainHeading(n)) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /** The next page, for the unit at `index`, with the headings right above it. */
+    function openPageWithHeadings() {
+      while (index > 0 && queue[index - 1] === current.content.lastChild && chainHeading(queue[index - 1])) {
+        index -= 1;
+        current.content.removeChild(queue[index]);
+      }
+      openPage();
+    }
     /* Units of a `keepChain` whose place is decided, with its first one. */
     var settled = [];
     var guard = 0;
@@ -296,9 +322,9 @@
           chain.forEach(function (el) {
             current.content.removeChild(el);
           });
-          if (chainEnd > limit + FIT_EPSILON && chainHeight <= pageHeightPx() + FIT_EPSILON && current.content.firstChild !== node) {
+          if (chainEnd > limit + FIT_EPSILON && chainHeight <= pageHeightPx() + FIT_EPSILON && !leadsPage(node)) {
             current.content.removeChild(node);
-            openPage();
+            openPageWithHeadings();
             continue;
           }
           settled = settled.concat(node, chain);
@@ -332,9 +358,9 @@
             chained.forEach(function (el) {
               current.content.removeChild(el);
             });
-            if (!followerFits && current.content.firstChild !== node) {
+            if (!followerFits && !leadsPage(node)) {
               current.content.removeChild(node);
-              openPage();
+              openPageWithHeadings();
               continue;
             }
           }
@@ -368,7 +394,8 @@
       /* A unit that cannot be placed whole on ANY page is never refused for
        * its height alone (WHIT-1370): it splits between its items, or, when a
        * single item is taller than what is left, inside that item's text. */
-      var mustSplit = tallerThanPage || isFirstOnPage;
+      var underHeadings = !isFirstOnPage && leadsPage(null);
+      var mustSplit = tallerThanPage || isFirstOnPage || underHeadings;
       if (!hint(node, 'data-keep-together') || mustSplit) {
         if (hint(node, 'data-flow-splits')) {
           tail = splitRow(node, current.content, limit, isFirstOnPage);
@@ -410,7 +437,11 @@
         continue;
       }
 
-      openPage();
+      if (underHeadings) {
+        openPage();
+      } else {
+        openPageWithHeadings();
+      }
     }
 
     return pages;
