@@ -15,7 +15,7 @@ import { ErrorState } from '@whity/ui/empty-state';
 import { IconPlus, IconShare, IconShieldLock } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
 import { CreateDelegationModal } from './create-modal';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { permissionInWords } from './permission-words';
 import type { Delegation, UserOption } from './types';
 import { AwayCard, type AwayPeriod, type AwayPerson } from './away-card';
@@ -46,6 +46,7 @@ interface DelegationRow {
 export default function DelegationsPage() {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
 
   const [delegations, setDelegations] = useState<Delegation[]>([]);
   const [isLoading, setIsLoading] = useState(true);

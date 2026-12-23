@@ -29,7 +29,7 @@ import {
   DropdownMenuTrigger,
 } from '@whity/ui/dropdown-menu';
 import { Avatar } from '@whity/ui/avatar';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { ToggleGroup } from '@whity/ui/toggle-group';
@@ -64,6 +64,7 @@ export default function UsersPage() {
   const router = useRouter();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const dates = useDateDisplay();
   const canCreate = hasPermission(USERS_WRITE);
   const canEdit = hasPermission(USERS_WRITE);

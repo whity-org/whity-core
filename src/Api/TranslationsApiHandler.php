@@ -62,11 +62,17 @@ use Whity\Http\JsonBody;
  */
 final class TranslationsApiHandler
 {
+    /** What each role is called. */
+    private const ROLES = 'roles';
+
     private LanguageRepository $languageRepository;
     private TranslationRepository $translationRepository;
     private TenantContextInterface $tenantContext;
     private RoleChecker $roleChecker;
     private LanguageRegistry $languageRegistry;
+
+    /** @var (\Closure(?int): array<string, array<string, string>>)|null The names plugins give their roles, by role and language. */
+    private ?\Closure $roleNames;
 
     public function __construct(
         LanguageRepository $languageRepository,
@@ -74,12 +80,14 @@ final class TranslationsApiHandler
         TenantContextInterface $tenantContext,
         RoleChecker $roleChecker,
         LanguageRegistry $languageRegistry,
+        ?\Closure $roleNames = null,
     ) {
         $this->languageRepository = $languageRepository;
         $this->translationRepository = $translationRepository;
         $this->tenantContext = $tenantContext;
         $this->roleChecker = $roleChecker;
         $this->languageRegistry = $languageRegistry;
+        $this->roleNames = $roleNames;
     }
 
     /**
@@ -93,6 +101,11 @@ final class TranslationsApiHandler
      *  4. Key itself
      *
      * Response: { translations: { "key": "translation", ... } }
+     *
+     * The `roles` domain is what a role is called: the key is the role's stored
+     * name. A plugin gives its roles' names itself (SDK 1.258), so they are in
+     * step with the installed version and need no rows; a row written on the
+     * Translations page wins over them.
      *
      * @param Request $request The HTTP request
      * @param array $params Path parameters: { language_code, domain }
@@ -151,6 +164,11 @@ final class TranslationsApiHandler
 
             // Format translations as simple key => value map
             $formatted = [];
+            if ($domain === self::ROLES && $this->roleNames !== null) {
+                foreach (($this->roleNames)($tenantId) as $role => $names) {
+                    $formatted[$role] = $names[$languageCode] ?? $names['en'];
+                }
+            }
             foreach ($translations as $translation) {
                 $formatted[$translation->key] = $translation->translation;
             }

@@ -58,7 +58,7 @@ import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { useDirection } from '@/lib/direction-context';
 import { useTranslation } from '@whity/features/i18n';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -282,6 +282,7 @@ function RouteFlowBody({
   const { addToast } = useToast();
   const { dir } = useDirection();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
 
   const [graph, setGraph] = useState<RouteFlowGraph>(() => toFlowGraph(template));
   const [selected, setSelected] = useState<number | null>(null);
@@ -394,7 +395,7 @@ function RouteFlowBody({
 
       return base;
     },
-    [groups, roles, rules, t]
+    [groups, roles, rules, t, roleLabel]
   );
 
   // ── mutation ──────────────────────────────────────────────────────────────
@@ -1187,6 +1188,7 @@ function StageOpinionsEditor({
   onChange: (patch: Partial<RouteFlowStep>) => void;
   t: ReturnType<typeof useTranslation>;
 }) {
+  const roleLabel = useRoleLabel();
   const roleId = step.opinionRoleId ?? null;
   const known = roleId === null || roles.some((role) => role.id === roleId);
 
@@ -1289,6 +1291,7 @@ function StageInspector({
   onChange: (patch: Partial<RouteFlowStep>) => void;
   t: ReturnType<typeof useTranslation>;
 }) {
+  const roleLabel = useRoleLabel();
   const isRoleKind = ROLE_KINDS.has(step.ruleKind);
   const isGroupKind = step.ruleKind === GROUP_KIND;
   const isExplicitKind = step.ruleKind === EXPLICIT_KIND;

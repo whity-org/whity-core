@@ -368,7 +368,10 @@ final class HelloWorldPlugin implements PluginInterface, PluginRequirementsInter
     public function getRoles(): array
     {
         return [
-            'hello_viewer' => ['description' => 'Can view Hello World content'],
+            'hello_viewer' => [
+                'description' => 'Can view Hello World content',
+                'label' => ['en' => 'Hello viewer', 'ar' => 'قارئ مرحبا بالعالم'],
+            ],
         ];
     }
 
