@@ -454,6 +454,7 @@
         "referral.status.reversed": "Taken back",
         "referral.status.rewarded": "Perks given",
         "referral.status.waiting": "Waiting for you",
+        "roles.builtIn.accountant": "Accountant",
         "roles.builtIn.admin": "Admin",
         "roles.builtIn.user": "Member",
         "roles.summary.all": "All roles: {roles}",

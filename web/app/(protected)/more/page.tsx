@@ -122,8 +122,8 @@ export default function MorePage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5 pb-4">
-      {/* The product's own logo: on a phone this page is the menu, and the bar above has room for the workspace only. */}
-      {skin && <SkinBrand className="block self-start text-2xl md:hidden" />}
+      {/* The whole logo: beside the switcher the bar above has room for the square mark only, and the easy bar for none. */}
+      {skin && memberships.length > 1 && <SkinBrand className="block self-start text-2xl md:hidden" />}
       <h1 className="text-2xl font-semibold">{easy ? t('easy.all', 'All of {product}') : t('phoneNav.more', 'More')}</h1>
 
       {/* #2386: the way back to the product Whity runs beside, as in the sidebar. */}
