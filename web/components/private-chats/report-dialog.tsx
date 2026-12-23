@@ -56,7 +56,7 @@ export function ReportDialog({ group, name, whoHandles, onReport, onClose }: { g
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{done ? t('private.report.sent', 'Your report was sent') : t('private.report.title', 'Report this message')}</DialogTitle>
           <DialogDescription>

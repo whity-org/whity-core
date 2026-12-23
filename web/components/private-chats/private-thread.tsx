@@ -266,7 +266,7 @@ export function PrivateThread({
   return (
     <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="private-thread">
       <header className="flex min-h-16 items-center gap-3 border-b border-border px-4 py-2.5">
-        <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden max-sm:[&_button]:size-12 rtl:[&_svg]:rotate-180" onClick={onBack} />
+        <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden max-sm:[&_button]:size-12" onClick={onBack} />
         <PrivateAvatar row={chat} title={title} size={40} />
         <div className="min-w-0 flex-1">
           <h2 dir="auto" className="truncate text-start text-base font-semibold">
@@ -356,7 +356,7 @@ export function PrivateThread({
         </div>
       </div>
 
-      <footer className="grid gap-2 border-t border-border pt-3">
+      <footer className="grid grid-cols-1 gap-2 border-t border-border pt-3">
         {notice !== null && (
           <p role="alert" className="px-4 text-sm text-error-text">
             {notice}
@@ -369,7 +369,7 @@ export function PrivateThread({
                 <Badge variant="warning" className="shrink-0">
                   {t('private.tag', 'Private')}
                 </Badge>
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 sm:truncate">
                   {chat.type === 'group' ? t('private.toGroup', 'Not your team: {count} people in this group read it', { count: String(chat.people_count) }) : t('private.toPerson', 'Not your team: {name} reads this', { name: title })}
                 </span>
               </p>

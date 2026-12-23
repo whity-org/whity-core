@@ -242,7 +242,7 @@ export function StopDialog({ name, onStop, onClose }: { name: string; onStop: (h
   ];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{t('private.stop.title', 'Stop {name} from writing in this group?', { name })}</DialogTitle>
           <DialogDescription>{t('private.stop.body', 'They can still read it, and they see that they can’t write. The others aren’t told.')}</DialogDescription>
