@@ -240,9 +240,12 @@
 [data-skin] .text-primary:not([data-slot="app-sidebar"] *, [data-slot="brand-bar"] *) { color: var(--link, var(--primary)); }
 
 [data-skin-heading-scale="loud"] [data-shell-content] h1 {
-  font-size: clamp(2.25rem, 1.6rem + 2.4vw, 3.75rem);
-  line-height: 1.02;
+  font-size: clamp(2rem, 1.5rem + 1.8vw, 3rem);
+  /* A long title is cut with an ellipsis, so its box has to hold the tail of a g. */
+  line-height: 1.2;
 }
+/* Arabic goes deeper: dots, and letters such as ي and ر, hang well under the line. */
+[data-skin-heading-scale="loud"]:lang(ar) [data-shell-content] h1 { line-height: 1.75; }
 [data-skin-heading-scale="loud"] [data-shell-content] [data-slot="card-title"] { font-size: var(--text-xl); }
 /* The brand's own bold, only where its heading font has one (question 6 of the design). */
 [data-skin-heading-weight="bold"] :is(h1, h2, h3, [data-slot="card-title"], [data-slot="skin-sign-in-headline"], [data-slot="kpi-strip"] .tabular-nums) { font-weight: 700; }
