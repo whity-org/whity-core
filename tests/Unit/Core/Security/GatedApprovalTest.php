@@ -31,6 +31,16 @@ final class GatedApprovalTest extends TestCase
         self::assertCount(3, array_unique($purposes));
     }
 
+    public function testEveryPurposeItMakesMayBeSignedInAgainFor(): void
+    {
+        self::assertTrue(GatedApproval::isPurpose(GatedApproval::purpose(GatedApproval::PASSWORD_RESET, '12')));
+        self::assertTrue(GatedApproval::isPurpose(GatedApproval::purpose(GatedApproval::TWO_FACTOR_RECOVERY, 'request:12')));
+        self::assertTrue(GatedApproval::isPurpose(GatedApproval::purpose(GatedApproval::TWO_FACTOR_RECOVERY, 'profile:7')));
+        foreach (['2fa-recovery:', '2fa-recovery:a:b:c', '2fa-recovery:request:', "2fa-recovery:request:1\n", '2fa-recovery:' . str_repeat('1', 65), 'other:1'] as $bad) {
+            self::assertFalse(GatedApproval::isPurpose($bad), $bad);
+        }
+    }
+
     public function testAnUnknownKindOrAnEmptySubjectIsRefused(): void
     {
         foreach ([['plugin-install', '1'], [GatedApproval::PASSWORD_RESET, '']] as [$kind, $subject]) {

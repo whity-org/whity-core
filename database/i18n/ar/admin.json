@@ -5767,6 +5767,7 @@
         "proposals.work.onDelivery": "عند التسليم",
         "proposals.work.shares": "لا فواتير بعد. يُدفع {percent}% عند القبول، والباقي عند التسليم.",
         "proposals.work.undeliver": "التراجع عن التسليم",
+        "recovery.moreAccess": "لدى هذا الشخص صلاحيات ليست لديك، فلا يمكنك الموافقة على هذا الطلب. يمكن ذلك لمسؤول لديه الصلاحيات نفسها، أو للقائمين على موقع Whity هذا.",
         "referral.all": "كل من دُعي",
         "referral.approval.allowed": "امنح المكافأتين فوراً",
         "referral.approval.askFirst": "اسأل أحداً هنا أولاً",

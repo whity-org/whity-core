@@ -9,13 +9,16 @@ use PDOStatement;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Unit\Core\Mail\CapturingMailer;
 use Whity\Api\TwoFactorRecoveryApprovalsApiHandler;
 use Whity\Auth\BackupCodesService;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\PasswordResetMailer;
 use Whity\Core\Identity\PasswordResetService;
+use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Identity\TwoFactorRecoveryService;
+use Whity\Core\Mail\AccountSecurityMailer;
 use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -59,6 +62,7 @@ final class TwoFactorRecoveryApprovalsApiRealEngineTest extends TestCase
     private PDO $pdo;
     private TwoFactorRecoveryService $service;
     private PasswordResetService $passwordResets;
+    private CapturingMailer $mail;
     private TwoFactorRecoveryApprovalsApiHandler $handler;
 
     protected function setUp(): void
@@ -85,6 +89,7 @@ final class TwoFactorRecoveryApprovalsApiRealEngineTest extends TestCase
             }
         };
         $this->service = new TwoFactorRecoveryService($this->pdo, $this->passwordResets, new BackupCodesService($dbWrapper));
+        $this->mail = new CapturingMailer();
         $this->handler = $this->makeHandler();
     }
 
@@ -434,6 +439,125 @@ final class TwoFactorRecoveryApprovalsApiRealEngineTest extends TestCase
         self::assertSame('approved', $this->decode($res)['data']['status'], $res->getBody());
     }
 
+    // ==================== WHIT-1781: only for somebody with no more access ====================
+
+    public function testAnAdminWithLessAccessCannotStartOrApproveAReset(): void
+    {
+        $target = $this->seedProfileWithTwoFactor('records@acme.test', self::TENANT_A);
+        $this->giveVisitNotes($target);
+        $requestId = $this->confirmRequestFor($target);
+        TenantContext::setTenantId(self::TENANT_A);
+        $body = ['code' => self::CODE];
+
+        foreach ([
+            $this->handler->identityCheck($this->req(self::ADMIN_A, self::TENANT_A, ['request_id' => $requestId])),
+            $this->handler->identityCheck($this->req(self::ADMIN_A, self::TENANT_A, ['profile_id' => $target])),
+            $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A, $body), ['id' => (string) $requestId]),
+            $this->handler->forceReset($this->req(self::ADMIN_A, self::TENANT_A, $body + ['profile_id' => $target])),
+        ] as $res) {
+            self::assertSame(403, $res->getStatusCode(), $res->getBody());
+            self::assertSame('person_has_more_access', $this->decode($res)['details']['reason'] ?? null);
+            self::assertStringContainsString('people who run this Whity site', $res->getBody());
+        }
+        self::assertSame(1, (int) $this->col("SELECT COUNT(*) FROM two_factor_recovery_requests WHERE profile_id = {$target} AND first_approver_profile_id IS NULL"));
+        $this->assertTwoFactorOn($target);
+
+        // Saying no stays open to every admin.
+        self::assertSame(200, $this->handler->reject($this->req(self::ADMIN_A, self::TENANT_A), ['id' => (string) $requestId])->getStatusCode());
+    }
+
+    public function testBothAdminsNeedTheAccessAndAFirstApprovalWithoutItDoesNotCount(): void
+    {
+        $target = $this->seedProfileWithTwoFactor('later@acme.test', self::TENANT_A);
+        $requestId = $this->confirmRequestFor($target);
+        TenantContext::setTenantId(self::TENANT_A);
+        $approve = fn (int $admin) => $this->handler->approve($this->req($admin, self::TENANT_A, ['code' => self::CODE]), ['id' => (string) $requestId]);
+
+        self::assertSame(200, $approve(self::ADMIN_A)->getStatusCode());
+        // The person gets more access after the first approval; only the second admin has it too.
+        $this->giveVisitNotes($target);
+        $this->giveVisitNotes(self::ADMIN_A2);
+
+        $res = $approve(self::ADMIN_A2);
+        self::assertSame('waiting_for_second_admin', $this->decode($res)['data']['status'], 'the first approval no longer counts');
+        $this->assertTwoFactorOn($target);
+        self::assertSame(403, $approve(self::ADMIN_A)->getStatusCode());
+
+        $this->giveVisitNotes(self::ADMIN_A);
+        self::assertSame('approved', $this->decode($approve(self::ADMIN_A))['data']['status']);
+    }
+
+    public function testOwningTheWorkspaceIsAccessTooAndDoesNotReplaceIt(): void
+    {
+        $owner = $this->seedProfileWithTwoFactor('owner@acme.test', self::TENANT_A);
+        $this->own($owner);
+        $ownerRequest = $this->confirmRequestFor($owner);
+        $reader = $this->seedProfileWithTwoFactor('reader@acme.test', self::TENANT_A);
+        $this->giveVisitNotes($reader);
+        $readerRequest = $this->confirmRequestFor($reader);
+        TenantContext::setTenantId(self::TENANT_A);
+        $body = ['code' => self::CODE];
+
+        self::assertSame(403, $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A, $body), ['id' => (string) $ownerRequest])->getStatusCode());
+        $this->own(self::ADMIN_A);
+        self::assertSame(200, $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A, $body), ['id' => (string) $ownerRequest])->getStatusCode());
+        self::assertSame(403, $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A, $body), ['id' => (string) $readerRequest])->getStatusCode());
+    }
+
+    public function testThePlatformWorkspaceCanAlwaysHelpAWorkspaceWithOneAdministrator(): void
+    {
+        // The only administrator of a small workspace: they own it and read visit records.
+        $this->pdo->exec('UPDATE memberships SET role_id = 101 WHERE tenant_id = ' . self::TENANT_A . ' AND profile_id IN (' . self::ADMIN_A . ', ' . self::ADMIN_A2 . ')');
+        $only = $this->seedProfileWithTwoFactor('only@acme.test', self::TENANT_A);
+        $this->pdo->exec('UPDATE memberships SET role_id = 1 WHERE profile_id = ' . $only);
+        $this->own($only);
+        $this->giveVisitNotes($only);
+        $requestId = $this->confirmRequestFor($only);
+        $this->pdo->exec('INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ('
+            . self::ADMIN_B . ", 0, 1, 'active', datetime('now')), (" . self::ADMIN_A2 . ", 0, 1, 'active', datetime('now'))");
+        RoleChecker::clearCache();
+        TenantContext::setTenantId(0);
+
+        $first = $this->handler->approve($this->req(self::ADMIN_B, 0, ['code' => self::CODE]), ['id' => (string) $requestId]);
+        self::assertSame(200, $first->getStatusCode(), $first->getBody());
+        $second = $this->handler->approve($this->req(self::ADMIN_A2, 0, ['code' => self::CODE]), ['id' => (string) $requestId]);
+        self::assertSame('approved', $this->decode($second)['data']['status']);
+    }
+
+    public function testThePersonIsToldWhenTheirTwoStepIsReset(): void
+    {
+        $target = $this->seedProfileWithTwoFactor('told@acme.test', self::TENANT_A);
+        $requestId = $this->confirmRequestFor($target);
+        TenantContext::setTenantId(self::TENANT_A);
+
+        $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A, ['code' => self::CODE]), ['id' => (string) $requestId]);
+        self::assertSame([], $this->mailed(), 'nothing happened to the account yet');
+        $this->handler->approve($this->req(self::ADMIN_A2, self::TENANT_A, ['code' => self::CODE]), ['id' => (string) $requestId]);
+
+        self::assertSame(['told@acme.test: Your two-step sign-in was reset'], $this->mailed());
+    }
+
+    /** @return list<string> who was written to, and the subject */
+    private function mailed(): array
+    {
+        return array_map(static fn (array $m): string => $m[0] . ': ' . $m[1], $this->mail->sent);
+    }
+
+    private function giveVisitNotes(int $profileId): void
+    {
+        $this->pdo->exec("INSERT INTO permissions (name) SELECT 'calendar:visit_notes' WHERE NOT EXISTS (SELECT 1 FROM permissions WHERE name = 'calendar:visit_notes')");
+        $this->pdo->exec("INSERT OR IGNORE INTO roles (id, name, description, tenant_id, created_at) VALUES (102, 'records', '', " . self::TENANT_A . ", datetime('now'))");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id) SELECT 102, p.id FROM permissions p WHERE p.name = 'calendar:visit_notes'
+                          AND NOT EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = 102 AND rp.permission_id = p.id)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, is_primary, created_at) VALUES ({$profileId}, " . self::TENANT_A . ", 102, 'active', false, datetime('now'))");
+        RoleChecker::clearCache();
+    }
+
+    private function own(int $profileId): void
+    {
+        (new \Whity\Core\Tenant\WorkspaceOwners($this->pdo))->add(self::TENANT_A, $profileId, null);
+    }
+
     private function assertTwoFactorOn(int $profileId): void
     {
         $row = $this->fetchOneRow("SELECT two_factor_enabled FROM profiles WHERE id = {$profileId}");
@@ -534,6 +658,7 @@ final class TwoFactorRecoveryApprovalsApiRealEngineTest extends TestCase
             $this->service,
             $roleChecker,
             new AuditLogger($this->pdo, new NullLogger()),
+            new \Whity\Core\Identity\RecoveryAccessRule(new \Whity\Core\RBAC\RoleGrantGuard($roleChecker), new \Whity\Core\Tenant\WorkspaceOwners($this->pdo)),
             $resetMailer,
             // The admin's own check is IdentityCheck's to prove (IdentityCheckTest); here a fixed code stands in.
             // Only a code for a two-step reset counts here (GatedApproval binds the kind).
@@ -548,6 +673,12 @@ final class TwoFactorRecoveryApprovalsApiRealEngineTest extends TestCase
                     return $code === '123456' && str_starts_with($purpose, GatedApproval::TWO_FACTOR_RECOVERY . ':') ? self::TOTP : null;
                 }
             }),
+            new AccountSecurityMailer(
+                new \Whity\Core\Mail\BrandedEmailSender($this->mail, new EmailLayout(), $settings),
+                new ProfileEmailRepository($this->pdo),
+                $this->pdo,
+                'https://app.test/settings',
+            ),
         );
     }
 
