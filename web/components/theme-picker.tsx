@@ -331,7 +331,7 @@ export function adjustmentText(change: string, rawRole: string, t: TranslateFn):
     case 'seed-kept':
       return t('theme.adjust.seedKept', '{role} is kept exactly as you chose it; the text on it was changed instead.', { role });
     case 'chart-colours-kept':
-      return t('theme.adjust.charts', 'Charts keep Whity’s colours, which stay apart for colour-blind readers.');
+      return t('theme.adjust.charts', 'Charts keep {product}’s colours, which stay apart for colour-blind readers.');
     case 'theme-missing':
       return t('theme.adjust.missing', 'Your theme was removed, so the installation’s theme is in use.');
     default:

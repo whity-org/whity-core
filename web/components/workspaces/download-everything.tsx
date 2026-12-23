@@ -246,7 +246,7 @@ function CopyState({ copy, workspaceId }: { copy: Copy; workspaceId: number }) {
       return (
         <p data-testid="export-failed">
           {copy.failure === 'no_space'
-            ? t('myWorkspaces.export.noSpace', 'The last copy could not be made: the server has too little free space for it. Ask whoever runs this Whity to make room, then try again.')
+            ? t('myWorkspaces.export.noSpace', 'The last copy could not be made: the server has too little free space for it. Ask whoever runs this {product} to make room, then try again.')
             : t('myWorkspaces.export.failed', 'The last copy could not be made. Nothing in the workspace changed. Try again.')}
         </p>
       );
