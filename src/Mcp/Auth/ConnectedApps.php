@@ -173,6 +173,12 @@ final class ConnectedApps
         return $row === null || $row['revoked_at'] !== null ? null : new CallingApp((int) $row['id'], $row['name'], $kind);
     }
 
+    /** {@see self::keyOf()}, or null when the app gave no id of its own, which others would share. */
+    public static function namedKeyOf(McpPrincipal $principal): ?string
+    {
+        return $principal->principalKind === 'oauth' && ($principal->clientId ?? $principal->clientKey ?? '') === '' ? null : self::keyOf($principal);
+    }
+
     /** What names the app, hashed; null for a principal that is no app (a browser session). */
     public static function keyOf(McpPrincipal $principal): ?string
     {

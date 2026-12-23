@@ -25778,6 +25778,8 @@ export interface components {
             createdAt: string;
             declineReason?: string | null;
             action: components["schemas"]["AgentAction"] | null;
+            /** @description For a list: the calls it holds. Null for a proposal of one call */
+            items?: components["schemas"]["AgentProposalItem"][] | null;
             /** @description The agent is paused, so this can be declined but not approved until it is resumed */
             agentPaused?: boolean;
             /** @description What it would run, in plain words */
@@ -25792,6 +25794,21 @@ export interface components {
                     reason: "not_found" | "open_on_its_own" | "not_waiting";
                 }[];
             };
+        };
+        AgentProposalItem: {
+            item: number;
+            /** @description What it acts on, or null: show its number and arguments then */
+            name: string | null;
+            /** @description What the call carries, with secret-looking values covered */
+            arguments: {
+                [key: string]: unknown;
+            };
+            /** @description What would change, when the operation can preview it */
+            diff: unknown;
+            /** @enum {string} */
+            status: "waiting" | "done" | "refused" | "failed" | "not_run" | "left_out" | "running" | "unsure";
+            /** @description What the operation answered when it ran */
+            message: string | null;
         };
         AgentProposalListResponse: {
             data: components["schemas"]["AgentProposal"][];
@@ -118609,6 +118626,8 @@ export interface operations {
                     };
                     /** @description For a Needs verifying (tier 3) proposal: the code from the person's authenticator, or the one emailed after identity-check. */
                     code?: string;
+                    /** @description Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out. */
+                    items?: number[];
                     /** @description Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost. */
                     acknowledgedDestructive?: boolean;
                 };

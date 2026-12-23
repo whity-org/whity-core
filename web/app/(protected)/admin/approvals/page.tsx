@@ -39,6 +39,7 @@ import {
   agentName,
   isToday,
   newestFirst,
+  plainSummary,
   impactPlanOf,
   oldestFirst,
   proposalActivity,
@@ -54,6 +55,7 @@ import { useImpactPlanCard } from '@/components/agents/impact-plan';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
 import { DecidedList } from './decided-list';
+import { ListItems } from './list-items';
 import { useAuth } from '@/lib/auth-context';
 import {
   ConfirmItsYouDialog,
@@ -82,6 +84,10 @@ export default function ApprovalsPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   // WHIT-1042: destructive impact plans the person ticked, by proposal id.
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<number>>(() => new Set());
+  // WHIT-1766: the items the person unticked, by list.
+  const [leftOut, setLeftOut] = useState<ReadonlyMap<number, Set<number>>>(() => new Map());
+  // The lists the person has looked through to the end.
+  const [looked, setLooked] = useState<ReadonlySet<number>>(() => new Set());
   // AG.1: a Needs verifying proposal is approved only after "confirm it's you".
   const [gated, setGated] = useState<{
     proposal: AgentProposal;
@@ -159,6 +165,7 @@ export default function ApprovalsPage() {
     after: t('approvals.after', 'After'),
     showAll: t('approvals.showAll', 'Show all {count} changes'),
     showLess: t('approvals.showLess', 'Show less'),
+    openAllFirst: t('approvals.openAllFirst', 'Open all {count} changes to approve'),
   };
 
   const undoBarLabels: UndoBarLabels = {
@@ -199,7 +206,7 @@ export default function ApprovalsPage() {
     return {
     agent: agentName(proposal, words),
     onBehalfOf: true as const,
-    title: proposal.summary,
+    title: plainSummary(proposal, words),
     changes: proposalChanges(proposal),
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while
@@ -241,7 +248,7 @@ export default function ApprovalsPage() {
     proposal: AgentProposal,
     verdict: 'approve' | 'decline',
     args?: Record<string, unknown>,
-    extra: { acknowledgedDestructive?: boolean; reason?: string; code?: string } = {},
+    extra: { acknowledgedDestructive?: boolean; reason?: string; code?: string; items?: number[] } = {},
   ) => {
     setBusyId(proposal.id);
     try {
@@ -277,9 +284,22 @@ export default function ApprovalsPage() {
         return;
       }
       const result = body?.data?.result as { isError?: boolean } | null | undefined;
-      if (verdict === 'approve' && result?.isError) {
+      const ranItems = verdict === 'approve' ? (body?.data?.items ?? null) : null;
+      if (ranItems !== null) {
+        // A list: what was done of what the person kept, and where the rest is explained.
+        const kept = ranItems.filter((row) => row.status !== 'left_out');
+        const done = kept.filter((row) => row.status === 'done').length;
         addToast(
-          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', proposal.summary),
+          t('approvals.toast.listRan', '{done} of {count} done. Decided shows each one.')
+            .replace('{done}', String(done))
+            .replace('{count}', String(kept.length)),
+          done === kept.length ? 'success' : 'error',
+          10000,
+          { label: t('approvals.toast.seeDecided', 'See them'), onClick: () => setTab('decided') },
+        );
+      } else if (verdict === 'approve' && result?.isError) {
+        addToast(
+          t('approvals.toast.failed', 'Approved, but it did not run: {summary}').replace('{summary}', plainSummary(proposal, words)),
           'error',
           8000,
         );
@@ -291,7 +311,7 @@ export default function ApprovalsPage() {
           (verdict === 'approve'
             ? t('approvals.toast.approved', 'Approved: {summary}')
             : t('approvals.toast.declined', 'Declined: {summary}')
-          ).replace('{summary}', proposal.summary),
+          ).replace('{summary}', plainSummary(proposal, words)),
           verdict === 'approve' ? 'success' : 'info',
           10000,
           ran !== null && ran.undoableUntil
@@ -392,6 +412,8 @@ export default function ApprovalsPage() {
   const queueItems: ApprovalQueueItem[] = waiting.map((proposal) => {
     const plan = impactPlanOf(proposal);
     const ticked = acknowledged.has(proposal.id);
+    const out = leftOut.get(proposal.id) ?? new Set<number>();
+    const kept = (proposal.items ?? []).map((row) => row.item).filter((item) => !out.has(item));
     return {
       id: String(proposal.id),
       ...cardProps(proposal),
@@ -399,6 +421,33 @@ export default function ApprovalsPage() {
       onApprove: () => void decide(proposal, 'approve', undefined, plan && ticked ? { acknowledgedDestructive: true } : {}),
       onDecline: () => void decide(proposal, 'decline'),
       onEdit: () => setEditing(proposal),
+      // Check first: Approve works once every change has been opened.
+      approveAfterAll: proposal.tier !== 1,
+      // WHIT-1766: a list shows every item, and approves the ones still ticked.
+      ...(proposal.items
+        ? {
+            onEdit: undefined,
+            onApprove: () => void decide(proposal, 'approve', undefined, { items: kept }),
+            // Check first: every one has been on screen before Approve works.
+            approveDisabled: kept.length === 0 || !(proposal.tier === 1 || looked.has(proposal.id)),
+            labels: { ...labels, approve: t('approvals.list.approveN', 'Approve {count}').replace('{count}', String(kept.length)) },
+            undoText: proposal.undoWindowSeconds
+              ? t('approvals.items.undoEach', 'Each one can be undone on its own for {window}').replace(
+                  '{window}',
+                  undoWindowWords(proposal.undoWindowSeconds, words) ?? '',
+                )
+              : t('approvals.items.noUndo', 'These can’t be undone, so look at each one first'),
+            children: (
+              <ListItems
+                proposal={proposal}
+                leftOut={out}
+                seen={proposal.tier === 1 || looked.has(proposal.id)}
+                onSeen={() => setLooked((current) => new Set(current).add(proposal.id))}
+                onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
+              />
+            ),
+          }
+        : {}),
       // WHIT-1042: a Whity Builder publish or roll back reads as its impact plan.
       ...(plan
         ? impactPlanCard(plan, {

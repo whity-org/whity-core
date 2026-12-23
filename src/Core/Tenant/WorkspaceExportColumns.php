@@ -368,7 +368,7 @@ final class WorkspaceExportColumns
     private const WITHHELD = [
         'acc_entries' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'agent_actions' => ['arguments' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'inverse' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'undo_result' => 'what an agent was about to do, in full; it may quote what the owner cannot read'],
-        'agent_proposals' => ['arguments' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'arguments_hash' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'diff' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'result' => 'what an agent was about to do, in full; it may quote what the owner cannot read'],
+        'agent_proposals' => ['item_version' => 'a check value that means nothing outside the workspace', 'item_list' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'arguments' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'arguments_hash' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'diff' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'result' => 'what an agent was about to do, in full; it may quote what the owner cannot read'],
         'calendar_bookings' => ['manage_token_hash' => 'secret'],
         'calendar_staff' => ['feed_token_hash' => 'secret'],
         'calendar_waitlist_offers' => ['token_hash' => 'secret'],
