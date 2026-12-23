@@ -32,6 +32,7 @@ import {
   InviteLinkDialog,
   InviteModal,
   useReportDelivery,
+  type InvitationDelivery,
 } from "@/components/invitations/invite-dialogs";
 
 /**
@@ -52,7 +53,6 @@ import {
  */
 
 type Invitation = components["schemas"]["InvitationItem"];
-type SentInvitation = components["schemas"]["InvitationSentItem"];
 
 /**
  * The status labels reach `t()` through this table rather than as literals at
@@ -114,7 +114,7 @@ export function InvitationsPanel({
   // Revoking can't be taken back: it asks first and names the consequence (tier 2).
   const [revoking, setRevoking] = useState<Invitation | null>(null);
   // Email is off on this server: the link to pass on by hand, shown once.
-  const [handOver, setHandOver] = useState<SentInvitation | null>(null);
+  const [handOver, setHandOver] = useState<InvitationDelivery | null>(null);
 
   const reportDelivery = useReportDelivery(setHandOver);
   const { roleOptions, isLoadingRoles } = useRoleOptions(isInviteOpen);

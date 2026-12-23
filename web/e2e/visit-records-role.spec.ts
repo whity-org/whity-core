@@ -48,7 +48,7 @@ test.describe('A role that reads visit records', () => {
         const check = { data: { method: 'totp', email_hint: null } };
         const base = `/api/v1/roles/${roleId}/given-permissions`;
         await page.route((url) => url.pathname === `${base}/identity-check` || url.pathname === `${base}/people/identity-check`, (route) => route.fulfill({ json: check }));
-        await page.route((url) => url.pathname === `${base}/people`, (route) => route.fulfill({ json: { data: { added: 1, invited: null } } }));
+        await page.route((url) => url.pathname === `${base}/people`, (route) => route.fulfill({ json: { data: { added: 1, invited: null, delivery: null, link: null } } }));
         await page.route(
           (url) => url.pathname === base,
           (route) => {

@@ -18,8 +18,12 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Identity\InvitationMailer;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\ProfileProvisioner;
+use Whity\Core\Mail\BrandedEmailSender;
+use Whity\Core\Mail\EmailLayout;
+use Whity\Core\Mail\Mailer;
 use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\PluginRoleSeeder;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -27,6 +31,7 @@ use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Store\ArraySharedStore;
@@ -371,7 +376,7 @@ final class GivenPermissionsRealEngineTest extends TestCase
         self::assertFalse($this->reader($this->mona));
 
         self::assertSame(200, $this->call('peopleIdentityCheck', $role, $two)->getStatusCode());
-        self::assertSame(['added' => 2, 'invited' => null], $this->data($this->call('addPeople', $role, $two + ['code' => FixedCodeGate::CODE])));
+        self::assertSame(['added' => 2, 'invited' => null, 'delivery' => null, 'link' => null], $this->data($this->call('addPeople', $role, $two + ['code' => FixedCodeGate::CODE])));
         self::assertTrue($this->reader($this->mona) && $this->reader($omar));
         self::assertSame($this->clinic, $this->int("SELECT role_id FROM memberships WHERE profile_id = {$omar} AND is_primary"), 'they keep the role they had');
         self::assertSame(
@@ -441,7 +446,132 @@ final class GivenPermissionsRealEngineTest extends TestCase
         self::assertSame(403, $this->call('peopleIdentityCheck', $role, $mona)->getStatusCode());
     }
 
+    public function testTheInvitationEmailLeavesOnlyAfterEverythingIsSaved(): void
+    {
+        $role = $this->reads();
+        $dr = ['email' => 'dr@example.test'];
+        $this->call('peopleIdentityCheck', $role, $dr);
+        // The last thing written fails: nothing is kept, and nobody gets a link.
+        $this->pdo->exec('ALTER TABLE audit_log RENAME TO audit_log_gone');
+        self::assertSame(500, $this->call('addPeople', $role, $dr + ['code' => FixedCodeGate::CODE])->getStatusCode());
+        self::assertSame([0, []], [$this->int('SELECT COUNT(*) FROM invitations'), $this->mails]);
+        $this->pdo->exec('ALTER TABLE audit_log_gone RENAME TO audit_log');
+
+        $this->call('peopleIdentityCheck', $role, $dr);
+        self::assertSame(['added' => 0, 'invited' => 'dr@example.test', 'delivery' => 'sent', 'link' => null], $this->data($this->call('addPeople', $role, $dr + ['code' => FixedCodeGate::CODE])));
+        self::assertSame([['dr@example.test', false]], $this->mails, 'sent once, with no transaction open');
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function whatEndsAnInvitation(): iterable
+    {
+        yield 'the role no longer opens them' => ["DELETE FROM role_permissions WHERE role_id = {role} AND permission_id = (SELECT id FROM permissions WHERE name = 'calendar:visit_notes')"];
+        yield 'the role gives something more' => ["INSERT INTO role_permissions (role_id, permission_id) SELECT {role}, id FROM permissions WHERE name = 'users:delete'"];
+        yield 'the inviter may not change settings' => ["DELETE FROM role_permissions WHERE role_id = {runs} AND permission_id = (SELECT id FROM permissions WHERE name = 'settings:write')"];
+        yield 'the inviter may not change people' => ["DELETE FROM role_permissions WHERE role_id = {runs} AND permission_id = (SELECT id FROM permissions WHERE name = 'users:write')"];
+        yield 'the inviter left' => ["UPDATE memberships SET status = 'suspended' WHERE profile_id = {adam}"];
+        yield 'the inviter is switched off' => ["UPDATE profiles SET status = 'inactive' WHERE id = {adam}"];
+    }
+
+    #[DataProvider('whatEndsAnInvitation')]
+    public function testAnInvitationIsRefusedOnceItCouldNotBeSentAnyMore(string $change): void
+    {
+        $role = $this->reads();
+        $this->call('peopleIdentityCheck', $role, ['email' => 'dr@example.test']);
+        $this->call('addPeople', $role, ['email' => 'dr@example.test', 'code' => FixedCodeGate::CODE]);
+        $token = $this->tokenOf('dr@example.test');
+        self::assertNotNull($this->service()->preview($token));
+
+        $this->pdo->exec(strtr($change, ['{role}' => (string) $role, '{runs}' => (string) $this->runs, '{adam}' => (string) $this->adam]));
+        RoleChecker::clearCache();
+        self::assertNull($this->service()->preview($token));
+        self::assertSame(InvitationService::ACCEPT_INVALID, $this->service()->accept($token, 'hash')['result']);
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM profile_emails WHERE email = 'dr@example.test'"));
+    }
+
+    public function testAnInvitationThatStillHoldsIsAccepted(): void
+    {
+        $role = $this->reads();
+        $this->call('peopleIdentityCheck', $role, ['email' => 'dr@example.test']);
+        $this->call('addPeople', $role, ['email' => 'dr@example.test', 'code' => FixedCodeGate::CODE]);
+        $joined = $this->service()->accept($this->tokenOf('dr@example.test'), 'hash');
+        self::assertSame(InvitationService::ACCEPT_JOINED, $joined['result']);
+        self::assertTrue($this->reader((int) $joined['profile_id']));
+    }
+
+    public function testAnOrdinaryInvitationDoesNotBecomeAWayIn(): void
+    {
+        $role = $this->role('doctors', self::NORTH, ['calendar:read']);
+        self::assertSame(201, $this->invitations(new RoleGrantGuard($this->checker()))->create($this->request(['email' => 'dr@example.test', 'role_id' => $role]))->getStatusCode());
+        $token = $this->tokenOf('dr@example.test');
+        self::assertNotNull($this->service()->preview($token));
+        $this->allow($role);
+        RoleChecker::clearCache();
+        self::assertSame(InvitationService::ACCEPT_INVALID, $this->service()->accept($token, 'hash')['result']);
+    }
+
+    public function testTheRoleCanBeTakenAwayWithoutACodeAndNothingElseOfThePersonChanged(): void
+    {
+        $role = $this->reads();
+        $this->call('peopleIdentityCheck', $role, ['profile_ids' => [$this->mona]]);
+        $this->call('addPeople', $role, ['profile_ids' => [$this->mona], 'code' => FixedCodeGate::CODE]);
+        self::assertTrue($this->reader($this->mona));
+        $users = $this->users();
+        $mona = ['id' => (string) $this->mona];
+        foreach ([['email' => 'new@example.test'], ['password' => 'A-long-Passw0rd!'], ['accountStatus' => 'inactive'], ['role_id' => $this->runs]] as $change) {
+            self::assertSame(403, $users->update($this->request($change), $mona)->getStatusCode(), (string) json_encode($change));
+        }
+
+        $extra = $mona + ['membershipId' => (string) $this->int("SELECT id FROM memberships WHERE profile_id = {$this->mona} AND role_id = {$role}")];
+        $byAgent = $this->request([], claims: ['principal_kind' => 'ai-agent']);
+        self::assertSame(403, $users->removeMembership($byAgent, $extra)->getStatusCode());
+        self::assertSame(200, $users->removeMembership($this->request([]), $extra)->getStatusCode());
+        self::assertFalse($this->reader($this->mona));
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM audit_log WHERE action = 'user.membership.removed' AND target_id = {$this->mona}"));
+    }
+
+    public function testSomebodyInvitedIntoTheRoleIsMovedToAnotherOne(): void
+    {
+        $role = $this->reads();
+        $this->pdo->exec("UPDATE memberships SET role_id = {$role} WHERE profile_id = {$this->mona}");
+        RoleChecker::clearCache();
+        $mona = ['id' => (string) $this->mona];
+        $users = $this->users();
+        self::assertSame(403, $users->update($this->request(['role_id' => $this->clinic, 'email' => 'new@example.test']), $mona)->getStatusCode());
+        self::assertTrue($this->reader($this->mona));
+        self::assertSame(200, $users->update($this->request(['role_id' => $this->clinic]), $mona)->getStatusCode());
+        self::assertFalse($this->reader($this->mona));
+        self::assertSame(1, $this->int("SELECT COUNT(*) FROM audit_log WHERE action = 'user.updated' AND target_id = {$this->mona}"));
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /** @var list<array{0: string, 1: bool}> each email sent, and whether a transaction was open */
+    private array $mails = [];
+
+    private function service(): InvitationService
+    {
+        $service = new InvitationService($this->pdo, new ProfileProvisioner($this->pdo));
+        $service->useRoles($this->checker());
+
+        return $service;
+    }
+
+    private function users(): UsersApiHandler
+    {
+        (new AuditLogger($this->pdo, new NullLogger()))->subscribe($this->hooks);
+
+        return new UsersApiHandler($this->pdo, $this->hooks, null, new RoleGrantGuard($this->checker()));
+    }
+
+    /** A link to the invitation, as its email carries it. */
+    private function tokenOf(string $email): string
+    {
+        $again = $this->service()->resend($this->int("SELECT id FROM invitations WHERE email = '{$email}' AND status = 'pending'"), self::NORTH);
+        self::assertNotNull($again);
+
+        return $again['token'];
+    }
 
     private ?GivenPermissionsApiHandler $made = null;
 
@@ -493,7 +623,22 @@ final class GivenPermissionsRealEngineTest extends TestCase
 
     private function invitations(RoleGrantGuard $guard): InvitationsApiHandler
     {
-        $handler = new InvitationsApiHandler($this->pdo, new InvitationService($this->pdo, new ProfileProvisioner($this->pdo)), $this->checker(), new AuditLogger($this->pdo, new NullLogger()), new ArraySharedStore(), new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)));
+        $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $settings->setGlobal(SettingsRegistry::MAIL_EVENT_INVITATION, 'true');
+        $mailer = new class (function (string $to): void {
+            $this->mails[] = [$to, $this->pdo->inTransaction()];
+        }) implements Mailer {
+            /** @param \Closure(string): void $sent */
+            public function __construct(private readonly \Closure $sent)
+            {
+            }
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                ($this->sent)($toEmail);
+            }
+        };
+        $handler = new InvitationsApiHandler($this->pdo, new InvitationService($this->pdo, new ProfileProvisioner($this->pdo)), $this->checker(), new AuditLogger($this->pdo, new NullLogger()), new ArraySharedStore(), $settings, new InvitationMailer(new BrandedEmailSender($mailer, new EmailLayout(), $settings), 'https://app.test/accept'));
         $handler->useGrantGuard($guard);
 
         return $handler;

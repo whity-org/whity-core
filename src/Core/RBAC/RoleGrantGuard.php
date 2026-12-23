@@ -167,6 +167,24 @@ final class RoleGrantGuard
         );
     }
 
+    /** @return array<int, string> Everything role `$roleId` gives, with what it inherits. */
+    public function roleGives(int $roleId, int $tenantId): array
+    {
+        return $this->roleChecker->getEffectivePermissionsForRole($roleId, $tenantId);
+    }
+
+    /**
+     * As {@see self::roleNotHeld()}, for taking the role away from somebody:
+     * whoever may give {@see self::GIVEN_ON_PURPOSE} may also take it back
+     * (WHIT-1780). It opens nothing, so it needs no code.
+     *
+     * @return list<string>
+     */
+    public function roleNotHeldToTakeAway(int $actorProfileId, int $tenantId, int $roleId): array
+    {
+        return $this->afterConfirming()->roleNotHeld($actorProfileId, $tenantId, $roleId);
+    }
+
     /**
      * The permissions inherited from OU `$ouId` (and every ancestor OU in
      * `$tenantId`) that the caller does not hold. Empty means the caller may

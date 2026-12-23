@@ -6274,7 +6274,9 @@ final class CoreApiSchemas
             'GivenRolePeopleResponse' => self::dataEnvelope(self::object([
                 'added' => self::int() + ['description' => 'People who are in the role now, those who were already included.'],
                 'invited' => self::str(true),
-            ], ['added', 'invited'])),
+                'delivery' => ['type' => 'string', 'nullable' => true, 'enum' => ['sent', 'off', 'failed', null], 'description' => 'What became of the invitation email; null when nobody was invited.'],
+                'link' => self::str(true) + ['description' => 'The link to pass on, only when this install sends no invitation email.'],
+            ], ['added', 'invited', 'delivery', 'link'])),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],

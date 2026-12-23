@@ -34235,6 +34235,13 @@ export interface components {
                 /** @description People who are in the role now, those who were already included. */
                 added: number;
                 invited: string | null;
+                /**
+                 * @description What became of the invitation email; null when nobody was invited.
+                 * @enum {string|null}
+                 */
+                delivery: "sent" | "off" | "failed" | null;
+                /** @description The link to pass on, only when this install sends no invitation email. */
+                link: string | null;
             };
         };
         GlobalSettingsResponse: {

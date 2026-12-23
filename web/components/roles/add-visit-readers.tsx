@@ -27,6 +27,7 @@ import {
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
+import { InviteLinkDialog, useReportDelivery, type InvitationDelivery } from '@/components/invitations/invite-dialogs';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { fetchAllPagesTyped } from '@/lib/api/fetch-all-pages';
@@ -63,6 +64,8 @@ export function AddVisitReaders({ roleId, onAdded }: { roleId: number; onAdded: 
   );
   const [busy, setBusy] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
+  const [toPassOn, setToPassOn] = useState<InvitationDelivery | null>(null);
+  const reportDelivery = useReportDelivery(setToPassOn);
 
   const { data: people } = useFetch<{ items: AudiencePersonOption[]; complete: boolean } | null>(async () => {
     if (!open) return null;
@@ -145,12 +148,14 @@ export function AddVisitReaders({ roleId, onAdded }: { roleId: number; onAdded: 
         return;
       }
       setPending(null);
-      addToast(
-        'email' in who
-          ? t('roles.visitReaders.invited', 'Invitation sent to {email}.', { email: who.email })
-          : t('roles.visitReaders.added', 'They can read visit records now.'),
-        'success'
-      );
+      if ('email' in who) {
+        reportDelivery(
+          { email: who.email, delivery: data.data.delivery ?? 'failed', link: data.data.link ?? undefined },
+          t('roles.visitReaders.invited', 'Invitation sent to {email}.', { email: who.email })
+        );
+      } else {
+        addToast(t('roles.visitReaders.added', 'They can read visit records now.'), 'success');
+      }
       onAdded();
     } catch {
       addToast(why(null), 'error');
@@ -231,6 +236,7 @@ export function AddVisitReaders({ roleId, onAdded }: { roleId: number; onAdded: 
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <InviteLinkDialog invitation={toPassOn} onClose={() => setToPassOn(null)} />
       <ConfirmItsYouDialog
         check={pending?.check ?? null}
         busy={busy}

@@ -3356,6 +3356,7 @@ $entitlementService->usePluginPacks(static fn (int $tenantId): array => $pluginL
 $seatService = new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementService, $settingsService);
 $invitationsHandler->useSeats($seatService);
 $invitationService->useSeats($seatService);
+$invitationService->useRoles($roleChecker);
 $usersHandler->useSeats($seatService);
 $usersHandler->useAudit($auditLogger);
 // WHIT-1780: the same two handlers with the guard for one confirmed act. They

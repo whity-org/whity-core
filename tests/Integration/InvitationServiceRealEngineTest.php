@@ -110,6 +110,9 @@ final class InvitationServiceRealEngineTest extends TestCase
         // that fails the second time a deployment is interrupted mid-run.
         \Database\Migrations\CreateInvitations::up($db);
         \Database\Migrations\CreateInvitations::up($db);
+        // The column inviting writes to that came later.
+        require_once dirname(__DIR__, 2) . '/database/migrations/266_customer_team_invites.php';
+        \Database\Migrations\CustomerTeamInvites::up($db);
         self::assertTrue($this->tableExists('invitations'));
 
         // And the partial unique index came back with it — dropping and

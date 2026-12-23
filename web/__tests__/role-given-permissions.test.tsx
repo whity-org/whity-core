@@ -220,7 +220,7 @@ it('adds the chosen people with a code, after saying what they will read', async
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   });
-  mockPost.mockResolvedValueOnce(ok({ added: 1, invited: null }));
+  mockPost.mockResolvedValueOnce(ok({ added: 1, invited: null, delivery: null, link: null }));
   await screen.findByText('Enter the code from your authenticator app.');
   await act(async () => {
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '222222' } });
@@ -230,4 +230,28 @@ it('adds the chosen people with a code, after saying what they will read', async
     body: { profile_ids: [3], code: '222222' },
   });
   expect(onPeopleAdded).toHaveBeenCalled();
+});
+
+it('hands over the link when this server sends no email', async () => {
+  mockGet.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/users'
+        ? { data: { data: [], pagination: { page: 1, totalPages: 1, total: 0 } }, response: { ok: true } }
+        : ok(answer({ has: true }))
+    )
+  );
+  await show({ permissions: [NOTES] });
+  fireEvent.click(screen.getByRole('button', { name: 'Add people' }));
+  fireEvent.change(screen.getByLabelText('Or invite somebody by email'), { target: { value: 'dr@example.test' } });
+  mockPost.mockResolvedValueOnce(ok({ method: 'totp', email_hint: null }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  });
+  mockPost.mockResolvedValueOnce(ok({ added: 0, invited: 'dr@example.test', delivery: 'off', link: 'https://app.test/i?token=x' }));
+  await screen.findByText('Enter the code from your authenticator app.');
+  await act(async () => {
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '222222' } });
+  });
+  expect(await screen.findByText('No email was sent')).toBeInTheDocument();
+  expect(screen.getByDisplayValue('https://app.test/i?token=x')).toBeInTheDocument();
 });

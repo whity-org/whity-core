@@ -41,6 +41,9 @@ import { useTranslation, type TranslateFn } from "@whity/features/i18n";
 
 type SentInvitation = components["schemas"]["InvitationSentItem"];
 
+/** What became of an invitation email, whichever screen sent it. */
+export type InvitationDelivery = Pick<SentInvitation, "email" | "delivery" | "link">;
+
 export interface RoleOption {
   value: string;
   label: string;
@@ -60,8 +63,8 @@ type InviteFormData = z.infer<ReturnType<typeof buildInviteSchema>>;
 
 /** Say what became of the email, never more than the server knows. */
 export function useReportDelivery(
-  handOver: (sent: SentInvitation) => void,
-): (sent: SentInvitation, success: string) => void {
+  handOver: (sent: InvitationDelivery) => void,
+): (sent: InvitationDelivery, success: string) => void {
   const { addToast } = useToast();
   const t = useTranslation("admin");
   return (sent, success) => {
@@ -91,7 +94,7 @@ export function InviteLinkDialog({
   invitation,
   onClose,
 }: {
-  invitation: SentInvitation | null;
+  invitation: InvitationDelivery | null;
   onClose: () => void;
 }) {
   const { addToast } = useToast();

@@ -18,6 +18,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\GatedApproval;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\Validation\Field;
 use Whity\Http\JsonBody;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpPrincipal;
@@ -187,6 +188,7 @@ final class GivenPermissionsApiHandler
         }
 
         $held = $this->guard->roleNotHeld($me, $tenantId, $role['id']) === [];
+        $send = null;
         $this->db->beginTransaction();
         try {
             // The system workspace has to say it means itself.
@@ -204,14 +206,13 @@ final class GivenPermissionsApiHandler
                 }
             }
             if ($email !== null) {
-                // Before the invitation, which sends the email.
-                $this->record(self::AUDIT_PERSON, $tenantId, $me, $role, ['invited' => $email, 'adder_held_it' => $held, 'themselves' => false, 'identity_check' => $method]);
-                $invited = $invitations->create(self::as($request, ['email' => $email, 'role_id' => $role['id']]));
-                if ($invited->getStatusCode() >= 400) {
+                [$invited, $send] = $invitations->prepare(self::as($request, ['email' => $email, 'role_id' => $role['id']]), [], true);
+                if ($send === null) {
                     $this->db->rollBack();
 
                     return $invited;
                 }
+                $this->record(self::AUDIT_PERSON, $tenantId, $me, $role, ['invited' => $email, 'adder_held_it' => $held, 'themselves' => false, 'identity_check' => $method]);
             }
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -222,8 +223,10 @@ final class GivenPermissionsApiHandler
             return Response::error('That did not work, so nobody was added. Please try again.', 500);
         }
         RoleChecker::clearCache();
+        // Only now: a link must never lead to an invitation that was not saved.
+        $sent = $send === null ? [] : $send();
 
-        return Response::json(['data' => ['added' => count($people), 'invited' => $email]]);
+        return Response::json(['data' => ['added' => count($people), 'invited' => $email, 'delivery' => $sent['delivery'] ?? null, 'link' => $sent['link'] ?? null]]);
     }
 
     /**
@@ -253,7 +256,7 @@ final class GivenPermissionsApiHandler
         $body = JsonBody::parsed($request);
         $ids = $body['profile_ids'] ?? [];
         $email = is_string($body['email'] ?? null) ? strtolower(trim($body['email'])) : null;
-        if ($email !== null && ($ids !== [] || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255)) {
+        if ($email !== null && ($ids !== [] || !Field::isEmail($email) || strlen($email) > 255)) {
             return Response::error('Choose people, or give one valid email address', 422, ['code' => 'who']);
         }
         if (!is_array($ids) || ($email === null && $ids === []) || count($ids) > self::MAX_PEOPLE || array_filter($ids, 'is_int') !== $ids) {
@@ -366,8 +369,7 @@ final class GivenPermissionsApiHandler
         if (!is_object($user) || $tenantId === null || !is_int($me) || $me <= 0) {
             return Response::error('Unauthenticated', 401);
         }
-        if (($user->type ?? 'access') !== 'access' || ($user->principal_kind ?? null) === McpPrincipal::KIND_AGENT
-            || $request->isAgent() || McpCallerScope::active() !== null || ActiveApiKey::current() !== null) {
+        if (!self::isSignedInPerson($request)) {
             return Response::error('Only a person signed in to Whity can do this.', 403, ['code' => 'person_only']);
         }
         if (!$this->guard->mayGive($me, $tenantId)) {
@@ -376,6 +378,16 @@ final class GivenPermissionsApiHandler
         $role = $this->role($tenantId, (int) ($params['id'] ?? 0));
 
         return $role === null ? Response::error('Role not found', 404) : [$tenantId, $me, $role];
+    }
+
+    /** A person in Whity itself: never an agent, a connected app or an API key. */
+    public static function isSignedInPerson(Request $request): bool
+    {
+        $user = $request->user;
+
+        return is_object($user) && ($user->type ?? 'access') === 'access'
+            && ($user->principal_kind ?? null) !== McpPrincipal::KIND_AGENT
+            && !$request->isAgent() && McpCallerScope::active() === null && ActiveApiKey::current() === null;
     }
 
     /**

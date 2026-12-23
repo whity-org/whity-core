@@ -205961,11 +205961,29 @@
                             "invited": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "delivery": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "sent",
+                                    "off",
+                                    "failed",
+                                    null
+                                ],
+                                "description": "What became of the invitation email; null when nobody was invited."
+                            },
+                            "link": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The link to pass on, only when this install sends no invitation email."
                             }
                         },
                         "required": [
                             "added",
-                            "invited"
+                            "invited",
+                            "delivery",
+                            "link"
                         ]
                     }
                 },

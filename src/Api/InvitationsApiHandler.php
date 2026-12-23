@@ -125,47 +125,65 @@ final class InvitationsApiHandler
      */
     public function create(Request $request, array $params = []): Response
     {
+        [$response, $send] = $this->prepare($request, $params);
+        if ($send === null) {
+            return $response;
+        }
+
+        return Response::json(['data' => $send() + (array) (json_decode($response->getBody(), true)['data'] ?? [])], 201);
+    }
+
+    /**
+     * {@see self::create()} without the email, for a caller with more to write
+     * in the same transaction: they send it once that is committed, so nobody
+     * gets a link to an invitation that was never saved (WHIT-1780).
+     *
+     * @param array<string, mixed> $params
+     * @return array{0: Response, 1: (\Closure(): array{delivery: string, link?: string})|null} null when refused.
+     */
+    public function prepare(Request $request, array $params = [], bool $confirmed = false): array
+    {
         $ctx = $this->authorize($request, CorePermissions::USERS_WRITE, $params);
         if ($ctx instanceof Response) {
-            return $ctx;
+            return [$ctx, null];
         }
 
         $body = JsonBody::parsed($request);
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
-            return Response::error('A valid email address is required', 422);
+            return [Response::error('A valid email address is required', 422), null];
         }
 
         $roleRef = $body['role_id'] ?? $body['role'] ?? null;
         $roleId = $this->resolveRoleId($roleRef, $ctx['tenantId']);
         if ($roleId === null) {
-            return Response::error('That role does not exist in this tenant', 422);
+            return [Response::error('That role does not exist in this tenant', 422), null];
         }
         // #2235: an invitation hands out its role on accept, so the inviter must
         // hold it. The default role is the workspace's choice, not the caller's.
         if ($roleRef !== null && $roleRef !== '') {
             $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
             if ($missing !== []) {
-                return RoleGrantGuard::refusal($missing);
+                return [RoleGrantGuard::refusal($missing), null];
             }
         }
 
         $ouId = $this->resolveOuId($body['ou_id'] ?? null, $ctx['tenantId']);
         if ($ouId === false) {
-            return Response::error('That organizational unit does not exist in this tenant', 422);
+            return [Response::error('That organizational unit does not exist in this tenant', 422), null];
         }
         // #2514: accepting an invitation places the invitee into its OU, inheriting
         // every role on that OU chain, so the inviter must hold those permissions.
         if ($ouId !== null) {
             $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
             if ($missing !== []) {
-                return RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
+                return [RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold'), null];
             }
         }
 
         $throttled = $this->throttle($ctx['tenantId'], $ctx['userId']);
         if ($throttled instanceof Response) {
-            return $throttled;
+            return [$throttled, null];
         }
 
         $ttlDays = $this->ttlDays($ctx['tenantId']);
@@ -185,15 +203,15 @@ final class InvitationsApiHandler
                     $this->db->rollBack();
                 }
 
-                return Response::error(
+                return [Response::error(
                     "Your workspace's plan includes {$seat->limit} staff, and all of them are taken. "
                     . 'To invite more people, move the workspace to a larger plan on Billing. Nobody already here is removed.',
                     409,
                     ['code' => 'seat_limit', 'limit' => $seat->limit, 'used' => $seat->used],
-                );
+                ), null];
             }
 
-            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays);
+            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed);
             if ($ownTx && $this->db->inTransaction()) {
                 $this->db->commit();
             }
@@ -203,11 +221,11 @@ final class InvitationsApiHandler
             }
             error_log('[invitations] create failed: ' . $e->getMessage());
 
-            return Response::error('Failed to create the invitation', 500);
+            return [Response::error('Failed to create the invitation', 500), null];
         }
 
         if ($result['result'] === InvitationService::INVITE_ALREADY_MEMBER) {
-            return Response::error('That address is already an active member of this tenant', 409);
+            return [Response::error('That address is already an active member of this tenant', 409), null];
         }
 
         $this->audit->record('tenant.invitation.created', [
@@ -217,8 +235,7 @@ final class InvitationsApiHandler
             'target_id' => $result['id'],
         ]);
 
-        $row = $this->rowFor($result['id'], $ctx['tenantId'])
-            + $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays);
+        $row = $this->rowFor($result['id'], $ctx['tenantId']);
         if ($seat !== null && $seat->atLimit) {
             $row['seats'] = [
                 'limit' => $seat->limit,
@@ -228,7 +245,10 @@ final class InvitationsApiHandler
             ];
         }
 
-        return Response::json(['data' => $row], 201);
+        return [
+            Response::json(['data' => $row], 201),
+            fn (): array => $this->dispatchMail($email, $ctx['tenantId'], $result['token'], $ttlDays),
+        ];
     }
 
     /**
