@@ -55,6 +55,32 @@ describe('tenants list', () => {
     expect(await screen.findByText(/No workspaces match/)).toBeInTheDocument();
   });
 
+  it('says why a deletion waits, since when, and names the table or file beneath', async () => {
+    const waiting = (over: object) => ({ id: 3, name: 'Northwind', nameLanguage: 'en', names: { en: 'Northwind' }, closesAt: '2026-12-20T09:00:00Z', since: '2026-12-20T10:00:00Z', ahead: false, reasons: [], ...over });
+    apiClient.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: TENANTS,
+        waitingDeletions: [
+          waiting({ reasons: [{ code: 'files', details: ['tenants/3/documents/a.pdf'], more: 4 }, { code: 'refund', details: [], more: 0 }] }),
+          waiting({ id: 4, name: 'Orbit', names: { en: 'Orbit' }, ahead: true, closesAt: '2027-01-03T09:00:00Z', reasons: [{ code: 'plugin_table', details: ['acme_orders'], more: 0 }] }),
+        ],
+      }),
+    });
+    render(<TenantsPage />);
+    await screen.findByRole('heading', { name: 'Deleting Northwind is waiting' });
+    const [now, later] = within(screen.getByRole('region', { name: 'Deletions that are waiting' })).getAllByRole('status');
+    expect(within(now).getByRole('heading', { name: 'Deleting Northwind is waiting' })).toBeInTheDocument();
+    expect(now).toHaveTextContent(/Since .*2026/);
+    expect(now).toHaveTextContent('Some files can’t be deleted from the file storage.');
+    expect(now).toHaveTextContent('A refund is still in progress.');
+    expect(now).toHaveTextContent(/For whoever fixes it:\s*tenants\/3\/documents\/a\.pdf\s*and 4 more/);
+    expect(within(later).getByRole('heading', { name: 'Something has to be fixed before Orbit can be deleted' })).toBeInTheDocument();
+    expect(later).toHaveTextContent(/The 14 days end on .*2027/);
+    expect(later).toHaveTextContent('acme_orders');
+  });
+
   it('keeps Delete disabled until the workspace name is typed, then asks who it is, then deletes', async () => {
     apiClient.mockImplementation(async (url: string, init?: { method?: string }) =>
       url.endsWith('/identity-check') ? ok({ method: 'totp', email_hint: null }) : init?.method === 'DELETE' ? ok({ id: 7 }) : ok(TENANTS)

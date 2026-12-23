@@ -132,7 +132,7 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         return $this->guard($request, function (int $tenantId, int $me): Response {
             $this->adminsOnly($tenantId, $me);
 
-            return Response::json(['data' => $this->settings->get($tenantId) + ['moderators' => $this->settings->moderators($tenantId)]]);
+            return Response::json(['data' => $this->settings->get($tenantId) + $this->besides($tenantId)]);
         });
     }
 
@@ -142,14 +142,27 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         return $this->guard($request, function (int $tenantId, int $me) use ($request): Response {
             $this->adminsOnly($tenantId, $me);
             $before = $this->settings->get($tenantId);
-            $now = $this->settings->change($tenantId, $me, JsonBody::parsed($request));
+            $body = JsonBody::parsed($request);
+            $contact = array_key_exists('outside_contact', $body) ? [$body['outside_contact']] : [];
+            unset($body['outside_contact']);
+            // All of it or nothing: a contact that is refused keeps the rest as it was.
+            $now = $this->settings->changeAll($tenantId, $me, $body, $contact);
             $changed = array_filter($now, static fn (mixed $value, string $key): bool => $value !== $before[$key], ARRAY_FILTER_USE_BOTH);
+            if ($contact !== []) {
+                $changed['outside_contact'] = $this->settings->outsideContact($tenantId);
+            }
             if ($changed !== []) {
                 $this->audit?->record('private_chat.settings_changed', ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'metadata' => $changed]);
             }
 
-            return Response::json(['data' => $now + ['moderators' => $this->settings->moderators($tenantId)]]);
+            return Response::json(['data' => $now + $this->besides($tenantId)]);
         });
+    }
+
+    /** @return array{outside_contact: string|null, moderators: int} */
+    private function besides(int $tenantId): array
+    {
+        return ['outside_contact' => $this->settings->outsideContact($tenantId), 'moderators' => $this->settings->moderators($tenantId)];
     }
 
     /** Where no plugin supplies a list there is nothing to set, so nothing to find. */

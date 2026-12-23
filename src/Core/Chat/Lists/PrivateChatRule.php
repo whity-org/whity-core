@@ -275,9 +275,16 @@ final class PrivateChatRule
     /** @return list<int> everybody {@see isStaff()} says yes to */
     public function staff(int $tenantId): array
     {
-        if (McpCallerScope::active() !== null) {
-            return [];
-        }
+        return McpCallerScope::active() === null ? $this->staffWhoeverAsks($tenantId) : [];
+    }
+
+    /**
+     * {@see staff()}, whoever asks: only to count them, and never to answer who.
+     *
+     * @return list<int>
+     */
+    public function staffWhoeverAsks(int $tenantId): array
+    {
         $stmt = $this->db->prepare('SELECT DISTINCT x.profile_id FROM memberships x WHERE x.tenant_id = :tid AND ' . self::ordinaryStaff('x') . ' ORDER BY x.profile_id');
         $stmt->execute([':tid' => $tenantId]);
 

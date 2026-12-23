@@ -9159,9 +9159,10 @@ final class CoreApiSchemas
                 'seen_by' => ['type' => 'integer', 'description' => 'For the staff of the list: how many private people have read it'],
             ], ['id', 'kind', 'event', 'body', 'author', 'mine', 'can_edit', 'can_delete', 'can_report', 'files', 'edited_at', 'removed', 'created_at']),
             'PrivateChatSettings' => self::object(self::privateChatSettings() + [
+                'outside_contact' => self::str(true) + ['description' => 'Who outside the workspace to turn to when nobody inside can handle a report'],
                 'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
-            ], [...array_keys(self::privateChatSettings()), 'moderators']),
-            'PrivateChatSettingsRequest' => self::object(self::privateChatSettings(), []),
+            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators']),
+            'PrivateChatSettingsRequest' => self::object(self::privateChatSettings() + ['outside_contact' => self::str(true) + ['maxLength' => 200]], []),
             'PrivateChatListResponse' => self::dataEnvelope(self::object([
                 'on' => self::bool(),
                 'groups' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChat')],
@@ -9176,6 +9177,10 @@ final class CoreApiSchemas
             ], ['profile_id', 'name', 'role'])]),
             'PrivateChatMessagesResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatMessage')]),
             'PrivateChatMessageResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatMessage')),
+            'PrivateChatWhoHandlesResponse' => self::dataEnvelope(self::object([
+                'somebody' => ['type' => 'boolean', 'description' => 'Somebody here who is not named in the report can read it'],
+                'outside_contact' => self::str(true) + ['description' => 'When nobody can: who outside the workspace to turn to, if it says'],
+            ], ['somebody', 'outside_contact'])),
             'PrivateChatSettingsResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatSettings')),
             // Files, reports and closed chats (WHIT-1744).
             'PrivateChatFile' => self::object([
@@ -11090,7 +11095,25 @@ final class CoreApiSchemas
             'RoleSummaryListResponse' => self::listEnvelope('RoleSummary'),
 
             'Tenant' => $tenant,
-            'TenantListResponse' => self::paginatedListEnvelope('Tenant'),
+            'TenantListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Tenant')],
+                'pagination' => SchemaBuilder::ref('Pagination'),
+                'waitingDeletions' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingDeletion'), 'description' => 'For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else.'],
+            ], ['data', 'pagination', 'waitingDeletions']),
+            'WaitingDeletion' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'nameLanguage' => self::str(),
+                'names' => self::localizedText(),
+                'closesAt' => self::str(true),
+                'since' => self::str() + ['description' => 'When it began to wait, or when that was noticed.'],
+                'ahead' => self::bool() + ['description' => 'Its 14 days are not over yet, and it will wait then.'],
+                'reasons' => ['type' => 'array', 'items' => self::object([
+                    'code' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionWait::SHOWN],
+                    'details' => ['type' => 'array', 'items' => self::str(), 'description' => 'Which tables or files, or what a plugin said. File names are left out for a connected AI app.'],
+                    'more' => self::int() + ['description' => 'How many more there are than the details name.'],
+                ], ['code', 'details', 'more'])],
+            ], ['id', 'name', 'nameLanguage', 'names', 'closesAt', 'since', 'ahead', 'reasons']),
             'TenantResponse' => self::dataEnvelope(SchemaBuilder::ref('Tenant')),
             // Create echoes the administrator it provisioned, so the caller can
             // report who now owns the tenant without a second round trip. Absent
@@ -26541,6 +26564,20 @@ final class CoreApiSchemas
                 ],
             ],
             [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether anybody here could handle a report of this message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Whether somebody could, and who outside to turn to if not', 'PrivateChatWhoHandlesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
                 'method' => 'POST',
                 'path' => '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',
                 'requiredRole' => null,
@@ -26614,6 +26651,20 @@ final class CoreApiSchemas
                     'mcp' => ['expose' => false],
                     'responses' => [
                         200 => self::jsonResponse('It is gone', 'PrivateChatMadeResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether anybody here could handle a report of this message',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('Whether somebody could, and who outside to turn to if not', 'PrivateChatWhoHandlesResponse'),
                     ] + $notFound + self::authErrors(),
                 ],
             ],

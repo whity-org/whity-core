@@ -81,6 +81,10 @@ export function DeleteRoleModal({
         );
         return;
       }
+      if (result === 'last-report-handler') {
+        onNotify?.(t('roles.record.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.'), 'error');
+        return;
+      }
       onNotify?.(t('roles.delete.success', 'Role deleted successfully'), 'success');
       onSuccess();
     } catch (error) {

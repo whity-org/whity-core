@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\FullWorkspaces;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Tenant\Deletion\DeletionProgress;
 use Whity\Core\Tenant\Deletion\PurgeResult;
 use Whity\Core\Tenant\Deletion\WorkspacePurge;
 use Whity\Core\Tenant\TenantContext;
@@ -136,6 +137,8 @@ final class WorkspacePurgeBucketTest extends TestCase
         $result = $purge();
         self::assertSame(PurgeResult::STUCK, $result->state);
         self::assertStringContainsString("Files can't be deleted from the file storage.", implode(' ', $result->reasons));
+        self::assertStringNotContainsString('a.pdf', implode(' ', $result->reasons), 'The activity log keeps this for good.');
+        self::assertSame([['code' => 'files', 'details' => [$stuck], 'more' => 0]], DeletionProgress::waiting($this->pdo)[0]['waits']['reasons'] ?? []);
         self::assertGreaterThan(1, $transport->refused, 'It tried more than once.');
         self::assertSame([$stuck], $this->files->list('tenants/' . self::GONE . '/'), 'One file does not keep the others.');
         self::assertSame(0, $this->contacts(self::GONE), 'Nor the rows.');

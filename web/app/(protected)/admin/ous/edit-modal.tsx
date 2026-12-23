@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState } from 'react';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { api, type components } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import {
@@ -86,7 +87,9 @@ export function EditOuModal({ isOpen, onClose, onSuccess, ou, ous }: EditOuModal
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('ous.edit.error', 'Failed to update organizational unit')
+          isLastReportHandler(error)
+            ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
+            : (error as { error?: string } | undefined)?.error || t('ous.edit.error', 'Failed to update organizational unit')
         );
       }
 

@@ -104835,6 +104835,93 @@
             }
         },
         "/api/v1/me/private-chats/direct/{id}/messages/{message}/report": {
+            "get": {
+                "operationId": "get_api_v1_me_private_chats_direct_id_messages_message_report",
+                "summary": "Whether anybody here could handle a report of this message",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether somebody could, and who outside to turn to if not",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatWhoHandlesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "operationId": "post_api_v1_me_private_chats_direct_id_messages_message_report",
                 "summary": "Report a message",
@@ -106570,6 +106657,93 @@
             }
         },
         "/api/v1/me/private-chats/{id}/messages/{message}/report": {
+            "get": {
+                "operationId": "get_api_v1_me_private_chats_id_messages_message_report",
+                "summary": "Whether anybody here could handle a report of this message",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether somebody could, and who outside to turn to if not",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatWhoHandlesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "operationId": "post_api_v1_me_private_chats_id_messages_message_report",
                 "summary": "Report a message",
@@ -225349,6 +225523,11 @@
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
                     },
+                    "outside_contact": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Who outside the workspace to turn to when nobody inside can handle a report"
+                    },
                     "moderators": {
                         "type": "integer",
                         "description": "How many people handle reported messages. Turning private chats on needs two"
@@ -225363,6 +225542,7 @@
                     "may_send_files",
                     "private_messages",
                     "file_max_mb",
+                    "outside_contact",
                     "moderators"
                 ]
             },
@@ -225397,6 +225577,11 @@
                     "file_max_mb": {
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
+                    },
+                    "outside_contact": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 200
                     }
                 }
             },
@@ -225429,6 +225614,32 @@
                 "required": [
                     "profile_id",
                     "for"
+                ]
+            },
+            "PrivateChatWhoHandlesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "somebody": {
+                                "type": "boolean",
+                                "description": "Somebody here who is not named in the report can read it"
+                            },
+                            "outside_contact": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When nobody can: who outside the workspace to turn to, if it says"
+                            }
+                        },
+                        "required": [
+                            "somebody",
+                            "outside_contact"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             },
             "PrivateDirect": {
@@ -244226,11 +244437,19 @@
                     },
                     "pagination": {
                         "$ref": "#/components/schemas/Pagination"
+                    },
+                    "waitingDeletions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WaitingDeletion"
+                        },
+                        "description": "For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else."
                     }
                 },
                 "required": [
                     "data",
-                    "pagination"
+                    "pagination",
+                    "waitingDeletions"
                 ]
             },
             "TenantNotificationSettingsEntry": {
@@ -247725,6 +247944,98 @@
                 },
                 "required": [
                     "targets"
+                ]
+            },
+            "WaitingDeletion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "nameLanguage": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "closesAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "since": {
+                        "type": "string",
+                        "description": "When it began to wait, or when that was noticed."
+                    },
+                    "ahead": {
+                        "type": "boolean",
+                        "description": "Its 14 days are not over yet, and it will wait then."
+                    },
+                    "reasons": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "code": {
+                                    "type": "string",
+                                    "enum": [
+                                        "platform",
+                                        "payment",
+                                        "refund",
+                                        "tax_invoice",
+                                        "renewal",
+                                        "plugin_table",
+                                        "linked_rows",
+                                        "kept",
+                                        "late",
+                                        "payment_service",
+                                        "storage",
+                                        "plugin",
+                                        "files",
+                                        "rows",
+                                        "error"
+                                    ]
+                                },
+                                "details": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "description": "Which tables or files, or what a plugin said. File names are left out for a connected AI app."
+                                },
+                                "more": {
+                                    "type": "integer",
+                                    "description": "How many more there are than the details name."
+                                }
+                            },
+                            "required": [
+                                "code",
+                                "details",
+                                "more"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "nameLanguage",
+                    "names",
+                    "closesAt",
+                    "since",
+                    "ahead",
+                    "reasons"
                 ]
             },
             "WaitingInvitation": {
