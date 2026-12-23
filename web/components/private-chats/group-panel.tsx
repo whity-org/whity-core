@@ -219,7 +219,7 @@ function Person({ name, line, children }: { name: string; line?: string; childre
     <li className="flex min-h-12 items-center gap-3 py-1.5">
       <Avatar name={name} size={32} />
       <span className="min-w-0 flex-1">
-        <bdi className="block truncate">{name}</bdi>
+        <span className="block truncate"><bdi>{name}</bdi></span>
         {line && <span className="block text-muted-foreground">{line}</span>}
       </span>
       {children}
@@ -240,7 +240,7 @@ export function StopDialog({ name, onStop, onClose }: { name: string; onStop: (h
   ];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{t('private.stop.title', 'Stop {name} from writing in this group?', { name })}</DialogTitle>
           <DialogDescription>{t('private.stop.body', 'They can still read it, and they see that they can’t write. The others aren’t told.')}</DialogDescription>

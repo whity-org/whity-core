@@ -15,7 +15,7 @@ function Screen() {
       base={SESSION_BASE}
       selected={selected}
       onSelect={(id) => router.push(id === null ? '/private-chats' : `/private-chats?c=${id}`, { scroll: false })}
-      className="h-[calc(100dvh-8.5rem)] min-h-[32rem] max-sm:min-h-0"
+      className="h-[calc(100dvh-8.5rem)] min-h-[32rem] max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0"
     />
   );
 }

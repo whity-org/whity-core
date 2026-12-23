@@ -45,12 +45,19 @@ final class SettingsApiHandlerTabsRealEngineTest extends TestCase
         $stmt->execute([':n' => 'Acme', ':s' => 'acme']);
         $this->tenantId = (int) $this->pdo->lastInsertId();
 
+        $this->handler = $this->handlerWith([]);
+    }
+
+    /** @param array<string, \Closure(int): bool> $tabConditions */
+    private function handlerWith(array $tabConditions): SettingsApiHandler
+    {
         $settings = new SettingsService(
             new GlobalSettingsRepository($this->pdo),
             new TenantSettingsRepository($this->pdo)
         );
         $roleChecker = new RoleChecker(self::wrapSqlite($this->pdo), new PermissionRegistry());
-        $this->handler = new SettingsApiHandler($settings, $roleChecker, $this->serverLabels());
+
+        return new SettingsApiHandler($settings, $roleChecker, $this->serverLabels(), tabConditions: $tabConditions);
     }
 
     private static function wrapSqlite(PDO $pdo): Database
@@ -193,6 +200,28 @@ final class SettingsApiHandlerTabsRealEngineTest extends TestCase
 
         // Owners (WHIT-1170) and the customer area (WHIT-1416) are workspace pages, never the system tenant's.
         $this->assertSame(['general', 'branding', 'owners', 'customer-area', 'desktop'], $tabs);
+    }
+
+    /** WHIT-1745: private chats show only to those who may change them, where a plugin supplies a list. */
+    public function testPrivateChatsAreATabOnlyWhereTheyArePossible(): void
+    {
+        $changes = $this->seedProfileWithPermissions($this->tenantId, [CorePermissions::SETTINGS_READ, CorePermissions::SETTINGS_WRITE]);
+        $tabs = function (int $profileId): array {
+            TenantContext::reset();
+
+            return $this->tabIds($this->handler->tabs($this->requestAs($profileId, $this->tenantId)));
+        };
+        self::assertNotContains('private-chats', $tabs($changes));
+
+        $possible = $this->tenantId;
+        $this->handler = $this->handlerWith(['private-chats-possible' => static function (int $tenantId) use (&$possible): bool {
+            return $tenantId === $possible;
+        }]);
+        self::assertContains('private-chats', $tabs($changes));
+        $reads = $this->seedProfileWithPermissions($this->tenantId, [CorePermissions::SETTINGS_READ]);
+        self::assertNotContains('private-chats', $tabs($reads));
+        $possible = -1;
+        self::assertNotContains('private-chats', $tabs($changes));
     }
 
     public function testASettingsPageTheOperatorHidIsNotATab(): void

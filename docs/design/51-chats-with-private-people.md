@@ -224,7 +224,8 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 - **A customer's calls go through the area's own address,** `/customer-area/{handle}/private-chats/…`, because their session can be in another workspace. It answers what `/me/private-chats/…` answers, for the people of that workspace only, and reaches no other route.
 - **A member with a private role** has "Chat" in the main menu, at `/private-chats`. It is there only while they are on a list or have a chat.
 - **Live updates:** a change is told to everybody in the chat, with the chat's number and nothing else. The staff's screens and a member's hear it; a customer area has no line of its own yet, so an open chat there asks every 10 seconds and the list every 30, while the page is on screen.
-- **The reports screen and the workspace's settings page** are the second half of step 6.
+- **Reports** have a screen at `/private-chats/reports`, opened from the Inbox. It shows the kept messages, what can be done, and what was decided. Nothing on it leads into the chat. A report nobody can handle leads its owner to Roles.
+- **Settings › Private chats** holds the switch and the limits. It shows only to those who may change settings, and only where a plugin supplies a list. It says how many people handle reports, and the switch waits until there are two.
 
 ## 13. Questions for the owner (all accepted as recommended, 22 December 2026)
 

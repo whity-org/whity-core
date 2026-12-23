@@ -20,6 +20,7 @@ import { channelLabel } from '@/lib/chat-format';
 import type { ChatChannelList, ChatDirectory } from '@/lib/chat-wire';
 import type { AgentProposal } from '@/components/agents/proposals';
 import { routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
+import { privateReportInboxHref } from '@/components/private-chats/private-chat-api';
 import type { ChatAgent, WaitingEntry } from './core-commands';
 import type { RecentPlace } from './recent';
 
@@ -103,9 +104,7 @@ export function toWaitingEntries(
         href:
           row.item.resource_type === 'conversation' && row.item.resource_id
             ? `/chat?c=${encodeURIComponent(row.item.resource_id)}&k=customer`
-            : meta === null
-              ? null
-              : routingHref(meta),
+            : (privateReportInboxHref(row.item) ?? (meta === null ? null : routingHref(meta))),
         proposal: false,
       },
     ];

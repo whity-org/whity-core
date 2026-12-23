@@ -598,7 +598,7 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         }
         $inbox = new PrivateReportsInboxSource(fn (): PrivateChatReports => $this->reports);
         $item = $inbox->list(self::LEARNCO, self::MONA, true, 10, 0)[0];
-        self::assertSame(['A report needs someone else to handle it', 'waiting', 'private_chat_report_for_nobody', null, null, []], [$item->title, $item->status, $item->resourceType, $item->resourceId, $item->sender, $item->meta]);
+        self::assertSame(['A report needs someone else to handle it', 'waiting', 'private_chat_report_for_nobody', null, null, ['text' => 'private_chat_report_for_nobody']], [$item->title, $item->status, $item->resourceType, $item->resourceId, $item->sender, $item->meta]);
         $words = json_encode($item, JSON_THROW_ON_ERROR);
         foreach (['Kumquat', 'It hurt', 'threat', 'Carla', 'Lina'] as $never) {
             self::assertStringNotContainsString($never, $words);
