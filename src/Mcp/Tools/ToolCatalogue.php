@@ -13,7 +13,7 @@ use Whity\Mcp\Auth\AgentScopeGrant;
  *
  * Names are the operation's own summary. `database/mcp-tool-names.json` holds
  * the Arabic for core's, and an English wording where the summary isn't plain.
- * A tool with no Arabic there, such as a plugin's, shows its English name:
+ * A plugin gives its own with `title` and `titleAr`. A tool with neither shows its English name:
  * better than a guess, and the catalogue test keeps core's list from drifting.
  *
  * Read-only per worker: the file doesn't change while a worker lives.
@@ -30,9 +30,10 @@ final class ToolCatalogue
 
     /**
      * @param array<string, mixed> $tool the tool object, with its `_meta` and `annotations`
+     * @param array{en?: string, ar?: string} $titles a plugin tool's own titles (SDK 1.249)
      * @return array{plainName: string, plainNameAr: ?string, area: array{id: string, title: string, titleAr: ?string}, agentAccess: string, readOnly: bool, undoWindowSeconds: ?int}
      */
-    public static function describe(array $tool, ?string $permission = null): array
+    public static function describe(array $tool, ?string $permission = null, array $titles = []): array
     {
         $meta        = is_array($tool['_meta'] ?? null) ? $tool['_meta'] : [];
         $name        = (string) ($tool['name'] ?? '');
@@ -40,7 +41,7 @@ final class ToolCatalogue
         $window      = is_int($window) && $window > 0 ? $window : null;
         $readOnly    = ToolSurface::readsOnly($tool);
         $policy      = $meta[ToolSurface::META_AGENT_POLICY] ?? null;
-        $names       = self::names()[$name] ?? [];
+        $names       = (self::names()[$name] ?? []) + $titles;
 
         return [
             'plainName'         => $names['en'] ?? self::firstSentence((string) ($tool['description'] ?? $name)),

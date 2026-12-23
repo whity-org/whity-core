@@ -8,9 +8,11 @@ use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalList;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Plugin\Tenant\ManifestImpact;
 use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
 use Whity\Core\Request;
@@ -21,6 +23,7 @@ use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\McpTokenService;
+use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\Tools\ToolsCallHandler;
 
@@ -31,7 +34,8 @@ use Whity\Mcp\Tools\ToolsCallHandler;
  *   GET  /api/me/agent-proposals                 the caller's proposals (?status=waiting)
  *   POST /api/me/agent-proposals/{id}/identity-check  start "confirm it's you" for a Needs verifying one
  *   POST /api/me/agent-proposals/{id}/approve    run it, optionally with edited `arguments`
- *                                                (and the check's `code` when it is Needs verifying)
+ *                                                (and the check's `code` when it is Needs verifying);
+ *                                                for a list of calls, the `items` the person kept
  *   POST /api/me/agent-proposals/{id}/decline    don't
  *   POST /api/me/agent-proposals/bulk-approve    several Ordinary (tier-1) ones together (AQ.1)
  *
@@ -102,7 +106,7 @@ final class AgentProposalsApiHandler
         $subjects  = $this->subjects?->for($tenantId, $rows) ?? [];
 
         return Response::json(['data' => array_map(
-            static fn (array $row): array => self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true), $subjects[(int) $row['id']] ?? null)
+            fn (array $row): array => self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true), $subjects[(int) $row['id']] ?? null, $this->itemNames($tenantId, $row))
                 + ['toolInfo' => $catalogue[$row['tool']] ?? null],
             $rows,
         )], 200);
@@ -142,7 +146,17 @@ final class AgentProposalsApiHandler
             }
         }
 
-        $outcome = $this->approveOne($tenantId, $profileId, $id, $arguments, $acknowledged, $method);
+        // WHIT-1766: a list is approved by naming the items the person kept, so
+        // a screen that doesn't show them can't approve what nobody read.
+        $kept = null;
+        if ($proposal['item_list'] !== null) {
+            $kept = is_array($body) && is_array($body['items'] ?? null) ? array_values(array_unique(array_filter($body['items'], 'is_int'))) : [];
+            if ($arguments !== null || $kept === [] || min($kept) < 1 || max($kept) > count($proposal['item_list']['items'])) {
+                return Response::error('This is a list. Open it in Approvals on the web, choose what to keep, then approve.', 422, ['code' => 'choose_items']);
+            }
+        }
+
+        $outcome = $this->approveOne($tenantId, $profileId, $id, $arguments, $acknowledged, $method, $kept);
         if ($outcome instanceof Response) {
             return $outcome;
         }
@@ -223,6 +237,11 @@ final class AgentProposalsApiHandler
                 $refused[] = ['id' => $id, 'reason' => 'open_on_its_own'];
                 continue;
             }
+            // WHIT-1766: a list is read item by item first.
+            if ($proposal['item_list'] !== null) {
+                $refused[] = ['id' => $id, 'reason' => 'open_on_its_own'];
+                continue;
+            }
             // WHIT-1042: an impact plan that failed its tests or deletes data
             // is decided on its own, with its tick.
             $blocked = self::impactPlanRefusal($proposal, false);
@@ -246,9 +265,10 @@ final class AgentProposalsApiHandler
      *
      * @param array<string, mixed>|null $arguments edited arguments, or null to run as proposed
      * @param string|null $identityCheck how the person confirmed it's them, for a Needs verifying one
+     * @param list<int>|null $kept for a list, the items to run, counted from 1
      * @return array<string, mixed>|Response the presented proposal, or the refusal
      */
-    private function approveOne(int $tenantId, int $profileId, int $id, ?array $arguments, bool $acknowledgedDestructive = false, ?string $identityCheck = null): array|Response
+    private function approveOne(int $tenantId, int $profileId, int $id, ?array $arguments, bool $acknowledgedDestructive = false, ?string $identityCheck = null, ?array $kept = null): array|Response
     {
         $proposal = $this->proposals->find($id, $tenantId);
         if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
@@ -312,13 +332,19 @@ final class AgentProposalsApiHandler
             $scope,
             $proposal['agent_principal_id'],
         );
-        try {
-            $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $arguments ?? $proposal['arguments'], $id);
-        } catch (McpException $e) {
-            // A check that passed when the agent asked and fails now (the grant
-            // was turned Off, a permission was removed): recorded as the run's
-            // outcome, so the card can say what happened.
-            $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
+        $listed = [];
+        if ($proposal['item_list'] !== null) {
+            [$result, $listed] = $this->runList($agent, $proposal, $kept ?? []);
+        } else {
+            try {
+                $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $proposal['arguments'], $proposal['item_version']);
+                $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $arguments ?? $proposal['arguments'], $id);
+            } catch (McpException $e) {
+                // A check that passed when the agent asked and fails now (the grant
+                // was turned Off, a permission was removed): recorded as the run's
+                // outcome, so the card can say what happened.
+                $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
+            }
         }
         $this->proposals->recordResult($id, $tenantId, $result);
         $this->audit?->record('agent.proposal.approved', [
@@ -326,7 +352,7 @@ final class AgentProposalsApiHandler
             'target_type' => 'agent_proposal',
             'target_id'   => $id,
             'metadata'    => ['tool' => $proposal['tool'], 'edited' => $arguments !== null, 'failed' => is_array($result) && ($result['isError'] ?? false) === true]
-                + ($identityCheck !== null ? ['identity_check' => $identityCheck] : []),
+                + ($identityCheck !== null ? ['identity_check' => $identityCheck] : []) + $listed,
         ]);
         $this->proposals->events()?->decided($tenantId, $id, AgentProposalEvents::APPROVED, $profileId, $profileId, (string) $proposal['tool'], is_array($result) && ($result['isError'] ?? false) === true);
 
@@ -336,7 +362,111 @@ final class AgentProposalsApiHandler
             $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
             $this->actions?->forProposals($tenantId, [$id])[$id] ?? null,
             subject: $this->subjects?->one($tenantId, $fresh),
+            itemNames: $this->itemNames($tenantId, $fresh),
         );
+    }
+
+    /**
+     * Run the items the person kept, one by one (WHIT-1766), each as a single
+     * approval would: today's permissions, its own audit entry and its own Undo.
+     * One that fails doesn't stop the next; five in a row do. Each is saved as
+     * started before it runs, together with what became of the one before, so an
+     * item the run was cut short in is never taken for one that did not begin.
+     *
+     * @param array<string, mixed> $proposal
+     * @param list<int>            $kept
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} the result, and what the audit entry says
+     */
+    private function runList(McpPrincipal $agent, array $proposal, array $kept): array
+    {
+        $list  = $proposal['item_list'];
+        $names = $this->itemNames((int) $proposal['tenant_id'], $proposal);
+        $save  = function () use (&$list, $proposal): void {
+            $this->proposals->saveItems((int) $proposal['id'], (int) $proposal['tenant_id'], $list);
+        };
+        foreach ($list['items'] as $i => $item) {
+            if (!in_array($i + 1, $kept, true)) {
+                $list['items'][$i]['status'] = ProposalList::LEFT_OUT;
+            }
+        }
+        $save();
+
+        // The person may close the page: what they approved still finishes.
+        ignore_user_abort(true);
+        $failures = 0;
+        foreach ($list['items'] as $i => $item) {
+            if ($item['status'] === ProposalList::LEFT_OUT) {
+                continue;
+            }
+            if ($failures >= ProposalList::STOP_AFTER) {
+                $list['items'][$i]['status'] = ProposalList::NOT_RUN;
+                continue;
+            }
+            $name = $names[$i + 1] ?? $item['name'] ?? null;
+            $list['items'][$i] = ['status' => ProposalList::STARTED, 'startedAt' => time()] + $item;
+            $save();
+            try {
+                $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $item['arguments'], $item['version'] ?? null);
+                $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $item['arguments'], (int) $proposal['id'], ' · ' . ($name ?? '#' . ($i + 1)));
+                $status = is_array($result) && ($result['isError'] ?? false) === true ? ProposalList::REFUSED : ProposalList::DONE;
+            } catch (McpException $e) {
+                $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]]];
+                $status = $e->errorCode === ErrorCode::INTERNAL_ERROR ? ProposalList::FAILED : ProposalList::REFUSED;
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::failure("[AgentProposals] item of proposal {$proposal['id']}", $e);
+                $result = null;
+                $status = ProposalList::FAILED;
+            }
+            $failures = $status === ProposalList::DONE ? 0 : $failures + 1;
+            $list['items'][$i]['status']  = $status;
+            $list['items'][$i]['message'] = ProposalList::message($result);
+            unset($list['items'][$i]['startedAt']);
+        }
+        $save();
+
+        $counts  = array_count_values(array_column($list['items'], 'status'));
+        $done    = $counts[ProposalList::DONE] ?? 0;
+        $leftOut = $counts[ProposalList::LEFT_OUT] ?? 0;
+        $notDone = count($list['items']) - $done - $leftOut;
+        $which   = static function (callable $wanted) use ($list, $names): array {
+            $out = [];
+            foreach ($list['items'] as $i => $item) {
+                if ($wanted($item['status'])) {
+                    $out[] = ['item' => $i + 1, 'name' => $names[$i + 1] ?? $item['name'] ?? null, 'outcome' => $item['status']];
+                }
+            }
+
+            return $out;
+        };
+
+        return [
+            ['content' => [['type' => 'text', 'text' => "{$done} done, {$notDone} not done, {$leftOut} left out."]], 'isError' => $done === 0],
+            [
+                'items'    => count($list['items']),
+                'done'     => $done,
+                'not_done' => $which(static fn (string $s): bool => !in_array($s, [ProposalList::DONE, ProposalList::LEFT_OUT], true)),
+                'left_out' => $which(static fn (string $s): bool => $s === ProposalList::LEFT_OUT),
+            ],
+        ];
+    }
+
+    /**
+     * What each item of a list acts on, by position, where core can say.
+     *
+     * @param array<string, mixed> $proposal
+     * @return array<int, string>
+     */
+    private function itemNames(int $tenantId, array $proposal): array
+    {
+        if ($this->subjects === null || $proposal['item_list'] === null) {
+            return [];
+        }
+        $calls = [];
+        foreach ($proposal['item_list']['items'] as $i => $item) {
+            $calls[] = ['id' => $i + 1, 'tool' => $proposal['tool'], 'arguments' => $item['arguments']];
+        }
+
+        return $this->subjects->for($tenantId, $calls);
     }
 
     /** @param array<string, string> $params */
@@ -403,6 +533,12 @@ final class AgentProposalsApiHandler
         return null;
     }
 
+    /** Whether a call shows an impact plan, which is read and decided on its own. */
+    public static function hasImpactPlan(string $tool, mixed $diff): bool
+    {
+        return WorkspacePluginProposalDiffs::planOf($tool, $diff) !== null;
+    }
+
     /** @return array{0: int, 1: int}|Response */
     private function caller(Request $request): array|Response
     {
@@ -427,13 +563,17 @@ final class AgentProposalsApiHandler
      * @param array<string, array{name: string, nameAr: ?string}> $agentNames by principal id
      * @param array<string, mixed>|null                           $action     the action it ran, when it has run (WHIT-812)
      * @param string|null                                         $subject    what it acts on, in one line (WHIT-1641)
+     * @param array<int, string>                                  $itemNames  what each item of a list acts on (WHIT-1766)
      * @return array<string, mixed>
      */
-    public static function present(array $proposal, array $agentNames = [], ?array $action = null, bool $agentPaused = false, ?string $subject = null): array
+    public static function present(array $proposal, array $agentNames = [], ?array $action = null, bool $agentPaused = false, ?string $subject = null, array $itemNames = []): array
     {
+        // An app that signed in has no credential to be named by; its list says which app it was.
+        $app = $proposal['item_list']['appName'] ?? null;
+
         return [
             'id'                => $proposal['id'],
-            'agent'             => $agentNames[(string) $proposal['agent_principal_id']] ?? ['name' => null, 'nameAr' => null],
+            'agent'             => $agentNames[(string) $proposal['agent_principal_id']] ?? ['name' => is_string($app) && $app !== '' ? $app : null, 'nameAr' => null],
             // WHIT-867: it can't run until the agent is resumed.
             'agentPaused'       => $agentPaused,
             'status'            => $proposal['status'],
@@ -456,7 +596,10 @@ final class AgentProposalsApiHandler
             // WHIT-1042: why the person declined, when they said.
             'declineReason'     => $proposal['decline_reason'] ?? null,
             // WHIT-812: once approved and run, what can be undone and until when.
-            'action'            => $action !== null ? AgentActionsApiHandler::present($action, $agentNames) : null,
+            // A list has one per item, in the activity, so none here.
+            'action'            => $action !== null && ($proposal['item_list'] ?? null) === null ? AgentActionsApiHandler::present($action, $agentNames) : null,
+            // WHIT-1766: the calls of a list, each with what became of it; null for one call.
+            'items'             => ProposalList::present($proposal, $itemNames),
         ];
     }
 }

@@ -128,6 +128,16 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
           return { title: t('inbox.item.platformApplied', '{name} wants to sell on your platform', { name: part('name') }), subtitle: ltr('handle') };
         case 'platform_invited':
           return { title: t('inbox.item.platformInvited', '{name} invites your workspace to sell there', { name: named() }), subtitle: ltr('handle') };
+        case 'private_chat_report':
+          return {
+            title: t('inbox.item.privateReport', 'A message was reported'),
+            subtitle: meta.type === 'group' ? t('inbox.item.privateReportGroup', 'In a group') : t('inbox.item.privateReportDirect', 'One to one'),
+          };
+        case 'private_chat_report_for_nobody':
+          return {
+            title: t('inbox.item.privateReportNobody', 'A report needs someone else to handle it'),
+            subtitle: t('inbox.item.privateReportNobodyHint', 'Let one more person handle reported messages, in Roles'),
+          };
         case 'stock_no_cost':
           return {
             title: item.title,

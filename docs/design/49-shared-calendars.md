@@ -95,7 +95,7 @@ Closed dates typed into opening hours stay, for a one-off ("closed for stock-tak
 | --- | --- | --- |
 | `calendar:read` (exists) | See the workspace calendar and the unit calendars they reach (§3) | Every staff role |
 | `calendar:shared_manage` (new) | Post to the workspace calendar and to every unit's calendar; change categories | The roles that run the workspace (`settings:write`) |
-| `calendar:unit_post` (new) | Post to the calendars of the units in their reach (their units and the units below them) | No role. An admin grants it, for example to the dean's office role. |
+| `calendar:unit_post` (new) | Post to the calendars of the units in their reach (their units and the units below them) | Roles holding `settings:write`, since migration 479: nobody can give a permission they don't hold, and these roles already post everywhere. An admin grants it further, for example to the dean's office role. |
 
 So a dean's office with `calendar:unit_post` posts for its faculty and its departments and nothing else. A role granted at a unit (a resource grant) widens that person's reach to the unit, as it does for templates. An agent posts only through a person's grant and, as everywhere, proposes (AG rules).
 

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.249
+
+APPROVALS THE PERSON CAN TRUST (WHIT-1766): three optional keys on a tool in `getMcpTools()`. A row of its `preview` with `'peopleOnly' => true` is shown to the person and never given back to the agent, which only learns that something was shown; any value but `false` counts. `version` names the version of the record a call acts on, and an approved call is refused when the record changed after the card was made. `title` and `titleAr` are what the card calls the tool, in the person's language. The same rules hold for one call and for a list of up to 50 (`call_operation_for_list`), where the first row of the preview without a `before` names the item.
+
+Additive: optional keys only. An older host ignores them, and would hand a `peopleOnly` row to the agent, so a plugin that marks one must require `^1.249`.
+
 ## 1.245
 
 A WORKSPACE CAN BE DELETED (WHIT-1368): an owner can delete a workspace, which first closes for 14 days. `workspace.deletion_scheduled` and `workspace.deletion_cancelled` say when that starts and when an owner keeps it; delete nothing on either. `tenant.deleting`, `tenant.deleted` and `tenant.deleted.async` still fire when the data goes, with the same payload. A payment plugin can implement `Billing\RenewalControl`, so that renewal stops when the workspace closes and starts again if it is kept.

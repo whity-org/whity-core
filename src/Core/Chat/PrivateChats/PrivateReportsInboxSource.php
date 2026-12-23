@@ -76,6 +76,8 @@ final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
             status: $report['decided_at'] === null ? 'waiting' : 'decided',
             resourceType: 'private_chat_report',
             resourceId: (string) $report['id'],
+            // Names the sentence, so the app says it in the reader's language.
+            meta: ['text' => 'private_chat_report', 'type' => (string) $report['type'], 'decided' => $report['decided_at'] !== null],
         ), $reports->toDecide($tenantId, $profileId, $openOnly));
         $nobodys = array_map(static fn (array $report): InboxItem => new InboxItem(
             id: (string) $report['id'],
@@ -85,6 +87,7 @@ final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
             status: 'waiting',
             resourceType: 'private_chat_report_for_nobody',
             resourceId: null,
+            meta: ['text' => 'private_chat_report_for_nobody'],
         ), $reports->needsSomebodyElse($tenantId, $profileId));
         $all = [...$mine, ...$nobodys];
         usort($all, static fn (InboxItem $a, InboxItem $b): int => [$b->timestamp, (int) $b->id] <=> [$a->timestamp, (int) $a->id]);

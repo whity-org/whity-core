@@ -61,6 +61,8 @@ export interface ActionProposalLabels {
   /** `{count}` is the number of changes. */
   showAll?: string
   showLess?: string
+  /** `{count}`: why Approve is off while changes are folded. */
+  openAllFirst?: string
 }
 
 export interface ActionProposalProps {
@@ -96,6 +98,8 @@ export interface ActionProposalProps {
   children?: React.ReactNode
   /** Approve stays off, such as until a tick is given or while tests fail. */
   approveDisabled?: boolean
+  /** Approve stays off until folded changes were opened once: for what must be checked first. */
+  approveAfterAll?: boolean
   /** Other buttons beside Decline, such as "Ask Whity Builder to fix it". */
   actions?: React.ReactNode
   /** Replaces the undo line, such as "Can be rolled back to version 1.3". */
@@ -131,6 +135,7 @@ const DEFAULT_LABELS: Required<ActionProposalLabels> = {
   after: "After",
   showAll: "Show all {count} changes",
   showLess: "Show less",
+  openAllFirst: "Open all {count} changes to approve",
 }
 
 const NEUTRAL_BADGE = "bg-muted text-muted-foreground"
@@ -156,6 +161,7 @@ function ActionProposal({
   labels,
   children,
   approveDisabled = false,
+  approveAfterAll = false,
   actions,
   undoText: undoTextOverride,
   moment = false,
@@ -163,6 +169,8 @@ function ActionProposal({
 }: ActionProposalProps) {
   const L = { ...DEFAULT_LABELS, ...labels }
   const [showAll, setShowAll] = React.useState(false)
+  const [openedAll, setOpenedAll] = React.useState(false)
+  const unread = approveAfterAll && changes.length > 3 && !openedAll
   const folded = changes.length > 3 && !showAll
   const shown = folded ? changes.slice(0, 2) : changes
   const titleId = React.useId()
@@ -273,7 +281,10 @@ function ActionProposal({
         <button
           type="button"
           aria-expanded={showAll}
-          onClick={() => setShowAll(!showAll)}
+          onClick={() => {
+            setShowAll(!showAll)
+            setOpenedAll(true)
+          }}
           className="justify-self-start border-0 bg-transparent p-0 text-[0.8125rem] font-medium text-link outline-none focus-visible:underline"
         >
           {showAll ? L.showLess : L.showAll.replace("{count}", String(changes.length))}
@@ -298,6 +309,7 @@ function ActionProposal({
             </TechnicalDetails>
           )}
           <span>{undoText}</span>
+          {status === "waiting" && unread && <span>{L.openAllFirst.replace("{count}", String(changes.length))}</span>}
         </div>
         {status === "waiting" && (
           <div className="flex flex-wrap items-center gap-2">
@@ -314,7 +326,7 @@ function ActionProposal({
               </Button>
             )}
             {onApprove && (
-              <Button size="sm" disabled={busy || approveDisabled} onClick={onApprove}>
+              <Button size="sm" disabled={busy || approveDisabled || unread} onClick={onApprove}>
                 <Icon name="check" size={16} />
                 {L.approve}
               </Button>
