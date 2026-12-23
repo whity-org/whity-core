@@ -133,7 +133,7 @@ walk before sign-in all
 stop_writers
 counts "$OUT/rows-before.txt"
 schema "$OUT/schema-before.txt"
-last="$(sql 'SELECT max(id) FROM migrations')"
+last="$(sql 'SELECT max(id) FROM core_schema_migrations')"
 
 echo "== 2. Upgrade to $TO_TAG"
 compose exec -T postgres pg_dump -U whity -Fc whity_core > before.dump
@@ -161,10 +161,10 @@ walk back-old-code sign-in all
 echo "== 4. Every new migration rolled back"
 stop_writers
 use "$TO_TAG" compose.new.yml
-new="$(sql "SELECT count(*) FROM migrations WHERE id > $last")"
+new="$(sql "SELECT count(*) FROM core_schema_migrations WHERE id > $last")"
 echo "$new new migrations"
 for _ in $(seq 1 "$new"); do cli migrate rollback | grep -E 'Rolling|rolled|✗' | tail -n 1; done
-[ "$(sql 'SELECT max(id) FROM migrations')" = "$last" ] || { echo "::error::Not every new migration was rolled back."; exit 1; }
+[ "$(sql 'SELECT max(id) FROM core_schema_migrations')" = "$last" ] || { echo "::error::Not every new migration was rolled back."; exit 1; }
 schema "$OUT/schema-rolled-back.txt"
 counts "$OUT/rows-rolled-back.txt"
 none_lost "$OUT/rows-before.txt" "$OUT/rows-rolled-back.txt" "in the rollback"

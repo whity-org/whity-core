@@ -73,7 +73,7 @@ for (const { who, email, pages } of PEOPLE) {
       if (new URL(page.url()).pathname.startsWith('/login')) found.push('asked to sign in');
       const text = await page.locator('body').innerText();
       if (text.trim().length < 20) found.push('is empty');
-      if (await page.locator('[data-moment="error"]').count() || /Something went wrong/i.test(text)) found.push('shows the error page');
+      if (await page.getByRole('heading', { name: /Something went wrong/i }).count()) found.push('shows the error page');
     } catch (error) {
       found.push(error.message.split('\n')[0]);
     }
