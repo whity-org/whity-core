@@ -2352,6 +2352,14 @@ $router->register('GET', '/api/roles/{id:\d+}/permissions', [$rolesHandler, 'get
 // clobbering each other through the read-modify-write PATCH forces on them.
 $router->register('POST', '/api/roles/{id:\d+}/permissions', [$rolesHandler, 'grantPermissions'], null, null, \Whity\Core\RBAC\CorePermissions::ROLES_MANAGE);
 $router->register('DELETE', '/api/roles/{id:\d+}/permissions', [$rolesHandler, 'revokePermissions'], null, null, \Whity\Core\RBAC\CorePermissions::ROLES_MANAGE);
+// WHIT-1778: the permissions an administrator may give without holding them
+// (calendar:visit_notes, AP.21). A signed-in person only, who confirms it's them.
+// No permission slug on purpose, which keeps them off MCP and API keys; the
+// handler asks for roles:manage and settings:write.
+$givenPermissionsHandler = new \Whity\Api\GivenPermissionsApiHandler($db->getPdo(), $baseRoleChecker, $roleGrantGuard, $hookManager, $auditLogger, $gatedApproval);
+$router->register('GET', '/api/roles/{id:\d+}/given-permissions', [$givenPermissionsHandler, 'show'], null);
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [$givenPermissionsHandler, 'identityCheck'], null);
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions', [$givenPermissionsHandler, 'give'], null);
 // #882: who holds this role, newest grant first — the record page's headcount
 // and its recent-assignment list in one request (the count is the pagination
 // total). Same 'admin' gate as its siblings: a new permission slug would ship a

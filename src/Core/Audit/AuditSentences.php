@@ -193,6 +193,7 @@ final class AuditSentences
      *   audit.sentence.profile_email_verification_resent = {actor} asked for another confirmation email
      *   audit.sentence.role_created = {actor} created role {target}
      *   audit.sentence.role_deleted = {actor} deleted role {target}
+     *   audit.sentence.role_permission_given = {actor} let role {target} read visit records
      *   audit.sentence.role_updated = {actor} changed role {target}
      *   audit.sentence.route_approved = {actor} approved {target}
      *   audit.sentence.route_declined = {actor} declined to sign {target}
@@ -433,6 +434,7 @@ final class AuditSentences
         'profile_email.verification_resent' => '{actor} asked for another confirmation email',
         'role.created' => '{actor} created role {target}',
         'role.deleted' => '{actor} deleted role {target}',
+        'role.permission_given' => '{actor} let role {target} read visit records',
         'role.updated' => '{actor} changed role {target}',
         'route.approved' => '{actor} approved {target}',
         'route.declined' => '{actor} declined to sign {target}',

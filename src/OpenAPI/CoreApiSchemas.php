@@ -960,7 +960,7 @@ final class CoreApiSchemas
                     400 => self::errorResponse('Validation failed, or tenant_id and global both sent'),
                     403 => self::errorResponse('Only the system tenant may name a target tenant or create a global role'),
                     404 => self::errorResponse('The named target tenant does not exist'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -979,7 +979,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Update confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role name already exists, or a plugin keeps the role private'),
+                    409 => self::errorResponse('Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -1032,6 +1032,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The grants added and the resulting set', 'RolePermissionsGrantResponse'),
                     400 => self::errorResponse('permissions missing or not an array'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/roles/{id:\d+}/permissions', CorePermissions::ROLES_MANAGE, [
@@ -4164,6 +4165,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Approved', 'PluginCoreGrantChangeResponse'),
                     403 => self::errorResponse('Not the platform operator, or a permission the operator does not hold'),
                     404 => self::errorResponse('Plugin not loaded'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('The plugin does not ask for this, or the role does not exist there'),
                 ],
             ]),
@@ -5226,6 +5228,8 @@ final class CoreApiSchemas
             'private' => self::bool(),
             // A plugin keeps it private; it can't be turned off here.
             'privateLocked' => self::bool(),
+            // One role only: false while it, or a role it builds on, opens visit records (WHIT-1778).
+            'mayBePrivate' => self::bool(),
             // True when the current tenant may update/delete this role. A global
             // NULL-tenant base role is visible but not manageable by a regular
             // tenant (only the SYSTEM tenant may manage it); the admin UI gates
@@ -6248,6 +6252,19 @@ final class CoreApiSchemas
             'WorkspaceKeptResponse' => self::dataEnvelope(self::object([
                 'renewal' => ['type' => 'string', 'enum' => ['on', 'off', 'untouched'], 'description' => '`off`: the subscription could not be renewed again, so subscribe again.'],
             ], ['renewal'])),
+            // Permissions an administrator gives without holding them (WHIT-1778).
+            'GivenPermissionsResponse' => self::dataEnvelope(self::object([
+                'permissions' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'has' => self::bool() + ['description' => 'The role has it already.'],
+                ], ['name', 'has'])],
+                'yours' => self::bool() + ['description' => 'It is one of your own roles, so you would get the permission too.'],
+                'private' => self::bool() + ['description' => 'It, or a role that inherits from it, is for people who do not work here. It can\'t get these.'],
+            ], ['permissions', 'yours', 'private'])),
+            'GivePermissionRequest' => self::object([
+                'permission' => self::str() + ['description' => 'One of the names from the list.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['permission']),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -16156,6 +16173,44 @@ final class CoreApiSchemas
                     429 => self::errorResponse('Too many wrong codes'),
                     503 => self::errorResponse('Confirming it is you is not available'),
                 ] + $notYours + self::authErrors(),
+            ]),
+        );
+        // WHIT-1778: calendar:visit_notes, given by an administrator who doesn't hold it.
+        $roleId = ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'One of this workspace\'s own roles.', 'schema' => ['type' => 'integer']];
+        $mayNotGive = [
+            403 => self::errorResponse('Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission'),
+            404 => self::errorResponse('No such role in this workspace'),
+        ];
+        $forPrivate = [409 => self::errorResponse('The role, or one that inherits from it, is for people who do not work here (`private_role`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'The permissions an administrator may give this role without holding them',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'responses' => [200 => self::jsonResponse('The permissions', 'GivenPermissionsResponse')] + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [
+                'summary' => 'Start "confirm it is you" before giving one',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'Give the role a permission the caller does not hold, with the code',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The permissions as they are now', 'GivenPermissionsResponse'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
             ]),
         );
         // WHIT-1367: everything in a workspace, for its owners.

@@ -363,6 +363,9 @@ PUT /api/plugin-secrets/{plugin}/{key}
 GET /api/reports/{source:[a-z][a-z0-9_]*}/rows
 GET /api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet
 GET /api/resource-role-grants
+GET /api/roles/{id:\d+}/given-permissions
+POST /api/roles/{id:\d+}/given-permissions
+POST /api/roles/{id:\d+}/given-permissions/identity-check
 POST /api/route-opinions/{id:\d+}/answer
 POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note

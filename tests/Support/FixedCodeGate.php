@@ -25,6 +25,9 @@ final class FixedCodeGate extends IdentityCheck
     /** @return array{method: string, email_hint: ?string} */
     public function start(int $tenantId, int $profileId, string $purpose, string $what): array
     {
+        if (!GatedApproval::isPurpose($purpose)) {
+            throw new \LogicException("Nobody could sign in again for {$purpose}");
+        }
         $this->started["{$tenantId}|{$profileId}|{$purpose}"] = true;
 
         return ['method' => self::TOTP, 'email_hint' => null];
