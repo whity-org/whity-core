@@ -342,3 +342,41 @@ describe('blocks that print together (keepChain) and choices that are pictures (
     expect(doc.validateFlowPayload(question({ text: 'a', image }))).toMatch(why);
   });
 });
+
+describe('named looks (theme.look, WHIT-1827)', () => {
+  const doc = require('../src/flow/document');
+  const { buildFlowHtml: html } = require('../src/flow/html');
+  const { lookFaces } = require('../src/flow/fonts');
+  const paper = (theme, extra) => ({ theme, content: [{ type: 'heading', level: 1, text: 'Title', unnumbered: true }], ...extra });
+  const page = (p) => html(doc.normaliseFlowDocument(p));
+
+  test('a document without a look carries nothing of one', () => {
+    const out = page(paper({ accent: '#0c95d4' }));
+    expect(out).not.toMatch(/flow-look|Noto Sans Heavy|flow-title-words/);
+  });
+
+  test('a look brings its sheet, its fonts and its highlight', () => {
+    const out = page(paper({ look: 'poster', lookFor: 'paper', highlight: '#ffd400' }));
+    expect(out).toContain('<body class="flow-look flow-look-poster flow-for-paper');
+    expect(out).toContain('--look-highlight: #ffd400');
+    expect(out).toContain("font-family: 'Noto Sans Arabic Heavy Narrow'");
+    expect(lookFaces().match(/@font-face/g)).toHaveLength(4);
+  });
+
+  test('a long title takes the smaller size', () => {
+    const long = { content: [{ type: 'heading', level: 1, unnumbered: true, text: 'Advanced Integrated Circuit Design and Applications' }] };
+    expect(page(paper({ look: 'framed' }, long))).toMatch(/<body class="[^"]*flow-long-title/);
+    expect(page(paper({ look: 'framed' }))).not.toMatch(/<body class="[^"]*flow-long-title/);
+  });
+
+  test.each([
+    [{ theme: { look: 'fancy' } }, /theme.look/],
+    [{ theme: { look: 'framed', lookFor: 'poster' } }, /theme.lookFor/],
+    [{ theme: { look: 'framed', highlight: 'red' } }, /theme.highlight/],
+    [{ page: { preset: 'a4', firstTopMm: 2 } }, /firstTopMm/],
+    [{ content: [{ type: 'paragraph', text: 'a', lookRole: 'x" onload="' }] }, /lookRole/],
+    [{ content: [{ type: 'question', text: 'a', marksLabel: 5 }] }, /marksLabel/],
+  ])('refuses %j', (extra, why) => {
+    expect(doc.validateFlowPayload({ ...paper(undefined, {}), ...extra })).toMatch(why);
+  });
+});

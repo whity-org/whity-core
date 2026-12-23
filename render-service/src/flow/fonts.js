@@ -96,9 +96,38 @@ function serifFaces(dir = fontDir()) {
   return serifCss.get(dir);
 }
 
+/**
+ * The heavy faces of a named look (WHIT-1827): Noto Sans and Noto Sans Arabic
+ * at weight 900, normal and narrow, static subsets cut from the upstream
+ * variable fonts. Under family names of their own and only in documents with a
+ * look, so no other document's fallback changes.
+ */
+const LOOK_FACES = [
+  { family: 'Noto Sans Heavy', file: 'noto-sans-latin-heavy.woff2' },
+  { family: 'Noto Sans Heavy Narrow', file: 'noto-sans-latin-heavy-narrow.woff2' },
+  { family: 'Noto Sans Arabic Heavy', file: 'noto-sans-arabic-heavy.woff2', range: ARABIC_RANGE },
+  { family: 'Noto Sans Arabic Heavy Narrow', file: 'noto-sans-arabic-heavy-narrow.woff2', range: ARABIC_RANGE },
+];
+const lookCss = new Map();
+
+function lookFaces(dir = process.env.RENDER_FONT_DIR || path.resolve(__dirname, '../../fonts')) {
+  if (!lookCss.has(dir)) {
+    lookCss.set(dir, LOOK_FACES.map((face) => {
+      try {
+        const bytes = fs.readFileSync(path.join(dir, face.file)).toString('base64');
+        return `@font-face { font-family: '${face.family}'; font-style: normal; font-weight: 900; font-display: block; src: url(data:font/woff2;base64,${bytes}) format('woff2');${face.range ? ` unicode-range: ${face.range};` : ''} }`;
+      } catch {
+        console.warn(`[flow] ${face.file} not found in ${dir}, looks fall back to the body face`);
+        return '';
+      }
+    }).join('\n'));
+  }
+  return lookCss.get(dir);
+}
+
 const loaded = fontFaces();
 if (loaded.missing.length > 0) {
   console.warn(`[flow] document fonts not found in ${fontDir()}, falling back: ${loaded.missing.join(', ')}`);
 }
 
-module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES };
+module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES, lookFaces, LOOK_FACES };

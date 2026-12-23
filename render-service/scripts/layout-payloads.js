@@ -146,6 +146,60 @@ function questionPaper(direction) {
   };
 }
 
+const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="none" stroke="#000" stroke-width="3"/></svg>').toString('base64')}`;
+
+/** The blocks a named look sets (WHIT-1827): a paper with its first page, or a letter. */
+function lookPaper(direction, look) {
+  const ar = direction === 'rtl';
+  const t = (arabic, english) => (ar ? arabic : english);
+  const chain = { keepWithNext: true, keepChain: true };
+  const marks = look === 'poster' ? { marks: '5', marksLabel: t('الدرجة', 'marks') } : { marks: t('5 درجات', '5 marks') };
+  return {
+    title: t('اختبار', 'Test'),
+    direction,
+    lang: t('ar', 'en'),
+    page: { preset: 'a4', margin: { topMm: 36, rightMm: 17, bottomMm: 25, leftMm: 17 }, firstTopMm: 15 },
+    theme: { look, lookFor: 'paper', highlight: '#ffd400' },
+    header: { fromPage: 2, slotWidths: 'content', start: { text: t('مؤسسة المثال', 'Example Institute'), subtext: t('مساق المثال', 'Example course') }, end: { badge: { label: t('النموذج', 'Form'), value: t('أ', 'A') } } },
+    footer: { start: 'EX-1', center: t('صفحة {{page}} من {{pages}}', 'Page {{page}} of {{pages}}') },
+    content: [
+      { type: 'letterhead', start: { image: { src: LOGO, heightMm: 20 }, name: t('مؤسسة المثال', 'Example Institute'), lines: [t('قسم المثال', 'Example department')] }, end: { title: t('أ', 'A'), name: t('النموذج', 'Form') } },
+      { type: 'heading', level: 1, unnumbered: true, text: t('مساق المثال', 'Example course') },
+      { type: 'paragraph', lookRole: 'subtitle', text: t('الاختبار النهائي', 'Final test') },
+      { type: 'facts', items: [{ label: t('14 كانون الثاني 2027', '14 January 2027'), value: '9:00' }, { label: t('دقيقة', 'minutes'), value: '120' }, { label: t('أسئلة', 'questions'), value: '2' }] },
+      { type: 'fields', title: t('بيانات الطالب', 'Student'), fields: [{ label: t('الاسم', 'Name'), kind: 'line', span: 'full' }, { label: t('الرقم', 'Number'), kind: 'boxes', boxes: 8 }] },
+      { type: 'list', tone: 'tint', ordered: true, title: t('قبل أن تبدأ', 'Before you begin'), items: [t('أجب عن جميع الأسئلة.', 'Answer every question.')] },
+      { type: 'heading', level: 3, unnumbered: true, text: t('للمصحح فقط', 'For the marker'), ...chain },
+      { type: 'table', lookRole: 'marks-table', columns: [t('السؤال', 'Question'), '1', '2'], rows: [[t('من', 'Out of'), '5', '5'], [t('الدرجة', 'Mark'), '', '']] },
+      { type: 'pageBreak' },
+      { type: 'question', number: '1', text: t('كم 2 + 2؟', 'What is 2 + 2?'), ...marks, choices: { columns: 2, items: [{ label: t('أ', 'A'), text: '3' }, { label: t('ب', 'B'), text: '4' }] } },
+      { type: 'question', number: '2', text: t('صف الجدول.', 'Describe the table.'), ...marks, ...chain },
+      { type: 'table', lookRole: 'question-part', columns: ['x', '1', '2'], rows: [['y', '3', '4']], ...chain },
+      { type: 'question', text: '\u200b', answer: { kind: 'lines', lines: 3 } },
+    ],
+  };
+}
+
+function lookLetter(direction, look) {
+  const t = (arabic, english) => (direction === 'rtl' ? arabic : english);
+  return {
+    title: t('خطاب', 'Letter'),
+    direction,
+    lang: t('ar', 'en'),
+    page: { preset: 'a4', margin: { topMm: 36, rightMm: 17, bottomMm: 25, leftMm: 17 }, firstTopMm: 15 },
+    theme: { look, lookFor: 'letter', highlight: '#ffd400' },
+    footer: { start: 'EX/14', center: t('صفحة {{page}} من {{pages}}', 'Page {{page}} of {{pages}}') },
+    content: [
+      { type: 'letterhead', start: { name: t('مؤسسة المثال', 'Example Institute'), lines: [t('قسم المثال', 'Example department')] } },
+      { type: 'letterhead', lookRole: 'address', start: { name: t('رئيس القسم', 'The Head of Department') }, end: { lines: [t('الرقم: EX/14', 'Ref: EX/14')] } },
+      { type: 'heading', level: 1, unnumbered: true, text: t('موعد الاجتماع', 'Meeting date') },
+      { type: 'paragraph', text: t('يُعقد الاجتماع يوم الخميس الساعة 9:00.', 'The meeting is on Thursday at 9:00.') },
+      { type: 'signByHand', signature: t('التوقيع', 'Signature'), date: t('التاريخ', 'Date'), signers: [{ role: t('المدير', 'Director') }] },
+      { type: 'list', tone: 'plain', title: t('نسخة إلى', 'Copies to'), items: [t('التسجيل', 'Registration')] },
+    ],
+  };
+}
+
 const flow = (payload) => ({ route: '/render/flow', payload });
 
 /** The certificate of the cover fixture, with a reference of our own. */
@@ -162,6 +216,12 @@ module.exports = {
     'form-response': flow(formResponse()),
     'question-paper-en': flow(questionPaper('ltr')),
     'question-paper-ar': flow(questionPaper('rtl')),
+    'look-framed-paper-en': flow(lookPaper('ltr', 'framed')),
+    'look-framed-paper-ar': flow(lookPaper('rtl', 'framed')),
+    'look-poster-paper-en': flow(lookPaper('ltr', 'poster')),
+    'look-poster-paper-ar': flow(lookPaper('rtl', 'poster')),
+    'look-framed-letter-en': flow(lookLetter('ltr', 'framed')),
+    'look-poster-letter-ar': flow(lookLetter('rtl', 'poster')),
     'certificate-en': certificate({ direction: 'ltr', variant: 'signed' }),
     'certificate-ar': certificate({ direction: 'rtl', variant: 'fit' }),
   },

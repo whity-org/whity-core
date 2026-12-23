@@ -110,7 +110,11 @@ const MAX_MATH_LENGTH = 2000;
  * of a document's look is the register's and is not the caller's to change,
  * so the greys and rules (ink, muted, line, tint) are no longer accepted.
  */
-const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid'];
+const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid', 'look', 'lookFor', 'highlight'];
+/** WHIT-1827: a complete look by name, what it is set for, and what a block is in it. */
+const LOOKS = ['framed', 'poster'];
+const LOOKS_FOR = ['paper', 'letter', 'report'];
+const BLOCK_ROLES = ['subtitle', 'address', 'marks-table', 'question-part'];
 /** WHIT-1708: a form printed like its paper original, in serif with styled answers. */
 const FACES = ['sans', 'serif'];
 const ANSWER_STYLES = ['plain', 'italic'];
@@ -379,6 +383,10 @@ function validateBlockLayout(block, i) {
     }
   }
 
+  if (block.lookRole !== undefined && !BLOCK_ROLES.includes(block.lookRole)) {
+    return `"content[${i}].lookRole" must be one of ${BLOCK_ROLES.join(', ')}`;
+  }
+
   if (block.widthPercent !== undefined) {
     if (boxless) {
       return `"content[${i}].widthPercent" has no meaning on a ${block.type} block`;
@@ -572,8 +580,8 @@ function validateFormBlock(block, i) {
     if (block.number !== undefined && !isString(block.number) && asFiniteNumber(block.number) === null) {
       return `"${at}.number" must be a string or a number`;
     }
-    if (!optionalString(block.marks) || !optionalString(block.note)) {
-      return `"${at}.marks" and "${at}.note" must be strings`;
+    if (!optionalString(block.marks) || !optionalString(block.marksLabel) || !optionalString(block.note)) {
+      return `"${at}.marks", "${at}.marksLabel" and "${at}.note" must be strings`;
     }
     // Where the note prints: after the choices and answer space (the default),
     // or straight under the question's text, as a second-language line belongs.
@@ -783,6 +791,12 @@ function validateFlowPayload(payload) {
         return '"page" must have a "preset" or numeric widthMm/heightMm';
       }
     }
+    if (page.firstTopMm !== undefined) {
+      const first = asFiniteNumber(page.firstTopMm);
+      if (first === null || first < 5 || first > 100) {
+        return '"page.firstTopMm" must be between 5 and 100';
+      }
+    }
     if (page.margin !== undefined && !isPlainObject(page.margin)) {
       return '"page.margin" must be an object of topMm/rightMm/bottomMm/leftMm';
     }
@@ -812,8 +826,9 @@ function validateFlowPayload(payload) {
         }
         continue;
       }
-      if (key === 'face' || key === 'answerStyle') {
-        const allowed = key === 'face' ? FACES : ANSWER_STYLES;
+      const named = { face: FACES, answerStyle: ANSWER_STYLES, look: LOOKS, lookFor: LOOKS_FOR };
+      if (Object.hasOwn(named, key)) {
+        const allowed = named[key];
         if (!allowed.includes(value)) {
           return `"theme.${key}" must be one of ${allowed.join(', ')}`;
         }
@@ -943,6 +958,12 @@ function resolvePage(page) {
   resolved.margin.right = Math.max(0, Math.min(resolved.margin.right, maxSide));
   resolved.margin.top = Math.max(0, Math.min(resolved.margin.top, maxVertical));
   resolved.margin.bottom = Math.max(0, Math.min(resolved.margin.bottom, maxVertical));
+
+  // WHIT-1827: a first page without a running head can start higher.
+  const first = asFiniteNumber(source.firstTopMm);
+  if (first !== null) {
+    resolved.firstTop = Math.min(first, maxVertical);
+  }
 
   return resolved;
 }
@@ -1075,7 +1096,7 @@ function normaliseFlowDocument(payload) {
 /** Only the known keys, only valid values: what reaches the stylesheet. */
 function normaliseTheme(theme) {
   const out = {};
-  for (const key of [...THEME_COLOURS, 'answerColor', 'fillColor']) {
+  for (const key of [...THEME_COLOURS, 'answerColor', 'fillColor', 'highlight']) {
     if (typeof theme[key] === 'string' && HEX_COLOUR.test(theme[key])) {
       out[key] = theme[key];
     }
@@ -1098,6 +1119,10 @@ function normaliseTheme(theme) {
   }
   if (theme.answerStyle === 'italic') {
     out.answerStyle = 'italic';
+  }
+  if (LOOKS.includes(theme.look)) {
+    out.look = theme.look;
+    out.lookFor = LOOKS_FOR.includes(theme.lookFor) ? theme.lookFor : 'report';
   }
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -1176,6 +1201,9 @@ const VOCABULARY = {
   themeKeys: THEME_KEYS,
   faces: FACES,
   answerStyles: ANSWER_STYLES,
+  looks: LOOKS,
+  looksFor: LOOKS_FOR,
+  lookRoles: BLOCK_ROLES,
   titleFaces: TITLE_FACES,
   accentUses: ACCENT_USES,
   slotKeys: [...SLOT_KEYS],
