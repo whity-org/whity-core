@@ -96,7 +96,7 @@ export default function SalesOrdersPage() {
       <SalesTabs current="orders" />
 
       <Tabs value={status ?? ALL} onValueChange={(v) => setStatus(v === ALL ? null : (v as Status))}>
-        <TabsList className="max-w-full overflow-x-auto" data-testid="order-status-filter">
+        <TabsList data-testid="order-status-filter">
           <TabsTrigger value={ALL}>{t('sales.order.filter.all', 'All orders')}</TabsTrigger>
           {ORDER_STATUSES.map((s) => (
             <TabsTrigger key={s} value={s}>

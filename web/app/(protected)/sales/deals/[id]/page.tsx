@@ -276,7 +276,7 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
       />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsList className="max-w-full overflow-x-auto">
+        <TabsList>
           <TabsTrigger value="activity" data-testid="deal-tab-activity">
             {t('deals.tab.activity', 'Activity')}
           </TabsTrigger>
