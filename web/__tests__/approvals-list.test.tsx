@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { proposalAmount, proposalMoney, waitedWords } from '@/app/(protected)/admin/approvals/list-helpers';
 import type { AgentProposal } from '@/components/agents/proposals';
 
@@ -65,7 +66,8 @@ it('says each kind and lets only ordinary items be ticked', async () => {
   });
 
   render(<ApprovalsPage />);
-  fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'How to review: One at a time' }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'List' }));
 
   expect(await screen.findByText('Ordinary')).toBeInTheDocument();
   expect(screen.getByText('Check first')).toBeInTheDocument();
