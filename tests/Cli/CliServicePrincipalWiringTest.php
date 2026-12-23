@@ -169,7 +169,6 @@ final class CliServicePrincipalWiringTest extends TestCase
             'list'   => ['GET', '/api/tenants'],
             'create' => ['POST', '/api/tenants'],
             'update' => ['PATCH', '/api/tenants/{id}'],
-            'delete' => ['DELETE', '/api/tenants/{id}'],
         ];
     }
 }

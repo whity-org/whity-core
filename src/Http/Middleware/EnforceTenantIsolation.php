@@ -443,6 +443,9 @@ class EnforceTenantIsolation
         // WHIT-1762: "Stop reminders" in an email. The 256-bit token names one person's
         // reminders about one form, and stopping them is all it does.
         '#^/api/v1/public/form-reminders/[^/]+/stop$#',
+        // WHIT-1765: an error in somebody's browser. It only adds a line in a fixed shape to
+        // the operator's error list, and reads nothing.
+        '#^/api/v1/public/browser-errors$#',
         '#^/api/v1/public/forms/[^/]+/uploads$#',
         '#^/api/v1/public/forms/[^/]+/submissions$#',
         // WHIT-1707: which version a visitor is given while the form tests the guided way.
@@ -466,6 +469,8 @@ class EnforceTenantIsolation
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/invoices/[0-9]{1,18}/pdf$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/proposals/[0-9]{1,18}(/(pdf|phases/[0-9]{1,18}/(accept|decline)))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/messages/[0-9]{1,18}$#',
+        // WHIT-1745: the same calls as /me/private-chats, in the handle's workspace.
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/private-chats(/[a-z0-9/-]{1,120})?$#',
         // SDK 1.174 (WHIT-1424): a plugin's screen for customers, and its token.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/x/[a-z][a-z0-9-]{0,63}(/token)?$#',
 

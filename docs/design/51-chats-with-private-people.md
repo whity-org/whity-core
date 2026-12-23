@@ -160,7 +160,9 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 - **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox, which says that a report waits and nothing of the chat. The reported person isn't told, and nobody named in a report handles it: not the one it is about, nor the one who made it.
 - **`chat:moderate` is for reports alone.** It shows the reported message with the five before it, until the report is decided. It opens no other chat, closed or not. It starts with the roles that hold `settings:write`, and no private role is given it.
 - **Two people at least:** private chats can't be turned on until two of the staff hold `chat:moderate`, so that when a report names one of them the other handles it.
+- **Fewer than two later** doesn't turn them off: a class in the middle of a term would lose its chats for a staff change. Settings and the Inbox of the owners and of whoever is left say so until there are two again. Taking the permission or the role away is refused only when it would leave nobody while private chats are on. That holds for every such change a person makes: a permission taken from a role, a role deleted, somebody given another role or moved to another place, a role taken from a unit, a unit moved, and an approval for a plugin's role taken back. What the change tells others waits until it is kept. What happens by itself never waits, such as lent access that runs out or a plugin that is turned off; the warning covers that too. Somebody who leaves, is removed or is deactivated goes all the same; the warning covers it.
 - **When nobody is left** who may handle a report, the workspace's owners get an Inbox item, "A report needs someone else to handle it", with nothing of the report. An owner the report is about isn't told, like anybody else.
+- **When nobody else here could read it, the one who reports is told before sending,** and sees whom to turn to outside the workspace if that is set. The report is kept, and whoever is given the task later finds it waiting. The one it is about never sees it.
 - **What they can do:** remove the message, stop someone writing, close a one-to-one chat, or dismiss it. The reporter is told it was handled.
 - **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person and open it again; the person sees "This chat is closed" and can report the messages in it. A chat closed after a report is opened again only by somebody who may handle that report; the undoing is in the audit log and shows them nothing of the chat. *(22 December 2026: the list of closed chats for `chat:moderate` was left out, so that the permission is for reports alone.)*
 - **Speed limits** for private people: 20 messages in 10 minutes in one chat, and 10 new files an hour.
@@ -199,8 +201,8 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 A plugin's list can hold people with no account. A manager may invite them where the workspace allows it. Built after step 4, and of no use to anybody before step 5 is live.
 
-- **Who may:** somebody with the new permission `chat:invite-list`, which no role has to begin with, who also manages that open list. The workspace has its own switch, off to begin with.
-- **Who is invited:** only people the plugin names at that moment. Nobody types an address. The workspace can keep invitations to its own domains.
+- **Who may:** somebody with the new permission `chat:invite-list` who also manages that open list. Roles that change settings begin with it, so an administrator can give it to the managers' role; the permission alone invites nobody. The workspace has its own switch, off to begin with.
+- **Who is invited:** only people the plugin names at that moment. Nobody types an address. The workspace writes the domains to invite at, or chooses any address in so many words. An empty box is never a yes.
 - **What they become:** always a customer with a private role that is safe for customers. They accept with the same address, verified.
 - **How often:** one email for each person and list in 7 days, and three in all. A link works for 14 days.
 - **How many, over the last 24 hours:** 600 for each manager, 1,000 for each workspace and 1,000 for the whole installation, which the operator can change. The rest wait, and the screen says how many and until when.
@@ -208,6 +210,14 @@ A plugin's list can hold people with no account. A manager may invite them where
 - **Before sending** the manager confirms the number. A job sends them, and an administrator can stop what is waiting.
 - **What the manager sees** of each person: "has an account here", "invited" or "not invited", and nothing about other workspaces.
 - Every sending is in the audit log. AI apps, agents and API keys are refused.
+
+As built (SDK 1.246, migration 475):
+
+- The plugin's source implements `Chat\ChatListInviteSource`. When somebody accepts, `membership.customer_joined` carries `annotations.chat_list`, and the plugin stores the profile.
+- Settings › Private chats has the switch, the role they get and the domains. The switch needs a role, the customer area, and at least one domain or "any address", on the server too. The page offers the domain of the administrator's own confirmed address, unless it is a public mail service. The operator's limit for the installation is `private_chats.invitations_per_day` in System settings; 0 stops all.
+- The list is asked again just before each email, so whoever left it gets none. After an email that fails, sending rests for 10 minutes; after five tries that person is left out.
+- Somebody who declined, or whose invitation a member of staff withdrew, isn't invited again.
+- The link stops when the workspace turns the switch off or the role is no longer safe for customers, and the accept page says so. **Every link now says why it doesn't work:** unknown, used, expired, replaced, withdrawn or closed. Too many tries and a server that doesn't answer are said apart, because they say nothing about the link. This holds for every invitation, not only these.
 
 ## 12. Screens
 
@@ -217,6 +227,15 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 - **For staff**, Chat gains a section under the team's own, named by the plugin (Learnco: "Learners"). A person's row carries a tag and the box says "To a learner". A private chat never looks like a team chat, because the cost of writing in the wrong one is high.
 - **Group settings** are one page: who writes, the private people, who manages, the end date.
 - **Arabic:** the word for each side comes from the plugin's translations. Whity is masculine, and an agent is مساعد.
+
+*(22 December 2026, as built in step 6)*
+
+- **The two sides have neutral words for now:** "Private chats", "People you can write to" and "Not your team". The SDK gives a plugin no way to name them yet; that is a small addition for a later minor.
+- **A customer's calls go through the area's own address,** `/customer-area/{handle}/private-chats/…`, because their session can be in another workspace. It answers what `/me/private-chats/…` answers, for the people of that workspace only, and reaches no other route.
+- **A member with a private role** has "Chat" in the main menu, at `/private-chats`. It is there only while they are on a list or have a chat.
+- **Live updates:** a change is told to everybody in the chat, with the chat's number and nothing else. The staff's screens and a member's hear it; a customer area has no line of its own yet, so an open chat there asks every 10 seconds and the list every 30, while the page is on screen.
+- **Reports** have a screen at `/private-chats/reports`, opened from the Inbox. It shows the kept messages, what can be done, and what was decided. Nothing on it leads into the chat. A report nobody can handle leads its owner to Roles.
+- **Settings › Private chats** holds the switch and the limits. It shows only to those who may change settings, and only where a plugin supplies a list. It says how many people handle reports, and the switch waits until there are two. It also holds an optional contact outside the workspace, shown when nobody here can read a report.
 
 ## 13. Questions for the owner (all accepted as recommended, 22 December 2026)
 
@@ -234,11 +253,12 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 3 Groups (WHIT-1742) | `private_chats`; make a group from a list, who writes, pause, the settings and the workspace's limits, names hidden, no joined and left lines | – | 470 |
 | 4 One to one (WHIT-1743) | Open, Reply privately, private messages on or off, usual hours, read-only when the list ends | – | 471 |
 | 5 Safety (WHIT-1744) | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
-| 6 Screens | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
+| 6 Screens (WHIT-1745) | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
 | Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |
-| 9 Later | Drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
+| Words (WHIT-1745) | A plugin's own headings for "Private chats" and "People you can write to" (`PluginChatListLabelsInterface`); Whity's where it gives none or two plugins differ. Settings, roles and reports keep Whity's | 1.247 | – |
+| 9 Later | Live updates for private people's own pages, which ask every 10 seconds in a chat and every 30 for the list; drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
 
 Everything stays off and out of sight in a workspace where no plugin supplies a list. Steps 2 to 8 also stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.
 

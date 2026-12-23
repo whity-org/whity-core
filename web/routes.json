@@ -840,6 +840,18 @@
       "since": "0.2.32"
     },
     {
+      "path": "/admin/settings/private-chats",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "private-chats"
+      ],
+      "since": "0.2.40"
+    },
+    {
       "path": "/admin/settings/public-forms",
       "kind": "page",
       "area": "protected",
@@ -2003,6 +2015,26 @@
       ],
       "settings_ids": [],
       "since": "0.2.32"
+    },
+    {
+      "path": "/private-chats",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "private-chats"
+      ],
+      "settings_ids": [],
+      "since": "0.2.40"
+    },
+    {
+      "path": "/private-chats/reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "private-chats"
+      ],
+      "settings_ids": [],
+      "since": "0.2.40"
     },
     {
       "path": "/proposal-questions/:token",

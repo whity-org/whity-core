@@ -90,7 +90,8 @@ final class HealthProbeRegistryTest extends TestCase
         // these tables both used to return OPERATIONAL without looking, so this
         // test asserted a healthy queue on a database that had no jobs table —
         // it would have passed just as happily with the probes deleted.
-        $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, status TEXT, available_at TEXT)');
+        $pdo->exec('CREATE TABLE jobs (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL DEFAULT 1, status TEXT, available_at TEXT)');
+        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, lifecycle TEXT NOT NULL DEFAULT 'active')");
         $pdo->exec('CREATE TABLE scheduled_jobs (id INTEGER PRIMARY KEY, enabled INTEGER, last_run_at TEXT)');
         $pdo->exec("INSERT INTO scheduled_jobs (enabled, last_run_at) VALUES (1, datetime('now'))");
         // The scheduler is judged by its own tick heartbeat (WHIT-1013).

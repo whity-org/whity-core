@@ -172,6 +172,17 @@ final class SettingsRegistry
     // '0' means no limit (the self-hosted default); app.whity.dev uses 3.
     public const WORKSPACES_MAX_OWNED_PER_PERSON = 'workspaces.max_owned_per_person';
 
+    // Whether owners may delete their workspaces (WHIT-1368, MW.13). Global/
+    // operator-level. 'auto' follows workspaces.self_create_enabled: where
+    // people can't create a workspace, deleting one could delete the whole site.
+    // Off until the operator chooses, for as long as deletion is new.
+    public const WORKSPACES_SELF_DELETE = 'workspaces.self_delete';
+
+    // After how many days no backup of this installation holds a deleted
+    // workspace any more (WHIT-1368). Global/operator-level. Whity can't know
+    // it, so '0' (the default) says nothing about days to the owner.
+    public const WORKSPACES_BACKUP_DAYS = 'workspaces.backup_days';
+
     // Handles no workspace may take, besides Whity's own reserved words
     // (design section 36, HD.2; WHIT-1363). Global/operator-level: one
     // handle per line or comma, for local brands and words the operator
@@ -1170,6 +1181,13 @@ final class SettingsRegistry
     public const CUSTOMER_AREA_WELCOME_AR = 'customer_area.welcome_ar';
     public const CUSTOMER_AREA_HOW_TO_PAY_EN = 'customer_area.how_to_pay_en';
     public const CUSTOMER_AREA_HOW_TO_PAY_AR = 'customer_area.how_to_pay_ar';
+    // WHIT-1744 (section 51 §8): who outside the workspace a person can turn to
+    // when nobody inside can handle what they report.
+    public const PRIVATE_CHATS_OUTSIDE_CONTACT = 'private_chats.outside_contact';
+    public const PRIVATE_CHATS_OUTSIDE_CONTACT_MAX = 200;
+    // WHIT-1749 (section 51 §11): invitations from plugins' lists that the whole
+    // installation sends in 24 hours, so sign-in mail always finds room. 0 stops them.
+    public const PRIVATE_CHATS_INVITATIONS_PER_DAY = 'private_chats.invitations_per_day';
     // WHIT-1438 (Q8): plugin customer screens the workspace turned off, by
     // screen id. A screen not listed is on (it still shows only to customers
     // who hold its permission).
@@ -1237,6 +1255,8 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR,
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
+        self::PRIVATE_CHATS_OUTSIDE_CONTACT,
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
         self::CUSTOMER_AREA_HIDDEN_SCREENS,
         self::DESKTOP_MODULE_DEFAULTS,
     ];
@@ -1283,7 +1303,10 @@ final class SettingsRegistry
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
         self::WORKSPACES_MAX_OWNED_PER_PERSON,
+        self::WORKSPACES_SELF_DELETE,
+        self::WORKSPACES_BACKUP_DAYS,
         self::HANDLES_RESERVED,
         self::WORKSPACES_ADDITIONAL_PLAN,
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS,
@@ -1491,6 +1514,7 @@ final class SettingsRegistry
      * @var array<string, list<string>>
      */
     private const ENUM_OPTIONS = [
+        self::WORKSPACES_SELF_DELETE => ['auto', 'on', 'off'],
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
@@ -1576,6 +1600,8 @@ final class SettingsRegistry
         self::SSO_SELF_PROVISION_WORKSPACE => 'false',
         self::WORKSPACES_SELF_CREATE_ENABLED => 'false',
         self::WORKSPACES_MAX_OWNED_PER_PERSON => '0',
+        self::WORKSPACES_SELF_DELETE => 'off',
+        self::WORKSPACES_BACKUP_DAYS => '0',
         self::HANDLES_RESERVED => '',
         self::WORKSPACES_ADDITIONAL_PLAN => '',
         self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => '30',
@@ -1856,6 +1882,8 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
+        self::PRIVATE_CHATS_OUTSIDE_CONTACT => '',
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY => '1000',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
         self::DESKTOP_MODULE_DEFAULTS => '{}',
         // WHIT-1607: on keeps what every workspace had before the switch existed.
@@ -2225,7 +2253,10 @@ final class SettingsRegistry
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
+            self::PRIVATE_CHATS_INVITATIONS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_INVITATIONS_PER_DAY, 0, 100000),
             self::WORKSPACES_MAX_OWNED_PER_PERSON => self::validateWholeNumberBetween($value, self::WORKSPACES_MAX_OWNED_PER_PERSON, 0, 1000),
+            self::WORKSPACES_BACKUP_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_BACKUP_DAYS, 0, 3650),
+            self::WORKSPACES_SELF_DELETE => in_array($value, self::ENUM_OPTIONS[self::WORKSPACES_SELF_DELETE], true) ? null : "workspaces.self_delete must be 'auto', 'on' or 'off'.",
             self::HANDLES_RESERVED => self::validateReservedHandles($value),
             self::WORKSPACES_ADDITIONAL_PLAN => self::validatePlanKey($value),
             self::WORKSPACES_ADDITIONAL_TRIAL_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_ADDITIONAL_TRIAL_DAYS, 0, 90),
@@ -2442,6 +2473,9 @@ final class SettingsRegistry
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300
                 ? null
                 : $key . ' must be at most 300 characters.',
+            self::PRIVATE_CHATS_OUTSIDE_CONTACT => mb_strlen($value) <= self::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX
+                ? null
+                : $key . ' must be at most ' . self::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters.',
             self::CUSTOMER_AREA_HOW_TO_PAY_EN, self::CUSTOMER_AREA_HOW_TO_PAY_AR => mb_strlen($value) <= 2000
                 ? null
                 : $key . ' must be at most 2000 characters.',

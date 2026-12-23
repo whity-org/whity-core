@@ -180,6 +180,9 @@ final class AuditSentences
      *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
      *   audit.sentence.private_chat_group_created = {actor} made a group from a list
      *   audit.sentence.private_chat_closed = {actor} closed a chat with a private person
+     *   audit.sentence.private_chat_invited = {actor} invited a person on a list
+     *   audit.sentence.private_chat_invites_asked = {actor} asked to invite people on a list
+     *   audit.sentence.private_chat_invites_stopped = {actor} stopped the invitations that waited
      *   audit.sentence.private_chat_message_removed = {actor} removed a message from a group with private people
      *   audit.sentence.private_chat_opened_again = {actor} opened a closed chat with a private person again
      *   audit.sentence.private_chat_person_may_write = {actor} let a person write in a group again
@@ -193,6 +196,8 @@ final class AuditSentences
      *   audit.sentence.profile_email_verification_resent = {actor} asked for another confirmation email
      *   audit.sentence.role_created = {actor} created role {target}
      *   audit.sentence.role_deleted = {actor} deleted role {target}
+     *   audit.sentence.role_permission_given = {actor} let role {target} read visit records
+     *   audit.sentence.role_visit_records_person_added = {actor} put somebody in role {target}, which reads visit records
      *   audit.sentence.role_updated = {actor} changed role {target}
      *   audit.sentence.route_approved = {actor} approved {target}
      *   audit.sentence.route_declined = {actor} declined to sign {target}
@@ -247,9 +252,16 @@ final class AuditSentences
      *   audit.sentence.webhook_paused = {actor} paused webhook {target}
      *   audit.sentence.webhook_resumed = {actor} resumed webhook {target}
      *   audit.sentence.webhook_secret_replaced = {actor} replaced the secret of webhook {target}
+     *   audit.sentence.workspace_deletion_requested = {actor} asked to delete {target}
+     *   audit.sentence.workspace_deletion_cancelled = {actor} kept {target}
+     *   audit.sentence.workspace_deletion_brought_forward = {actor} ended the 14 days of {target}
+     *   audit.sentence.workspace_deleted = Everything in {target} is gone
      *   audit.sentence.workspace_export_downloaded = {actor} downloaded a copy of everything in the workspace
      *   audit.sentence.workspace_export_requested = {actor} asked for a copy of everything in the workspace
+     *   audit.sentence.workspace_kept_not_noted = {target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it
      *   audit.sentence.workspace_left = {actor} left the workspace
+     *   audit.sentence.workspace_purge_started = Deleting {target} began
+     *   audit.sentence.workspace_purge_waiting = Deleting {target} is waiting
      *   audit.target.api_key = an API key
      *   audit.target.connection = a connection
      *   audit.target.agent = an agent
@@ -303,6 +315,9 @@ final class AuditSentences
         'private_chat.group_changed' => '{actor} changed a group with private people',
         'private_chat.group_created' => '{actor} made a group from a list',
         'private_chat.closed' => '{actor} closed a chat with a private person',
+        'private_chat.invited' => '{actor} invited a person on a list',
+        'private_chat.invites_asked' => '{actor} asked to invite people on a list',
+        'private_chat.invites_stopped' => '{actor} stopped the invitations that waited',
         'private_chat.message_removed' => '{actor} removed a message from a group with private people',
         'private_chat.opened_again' => '{actor} opened a closed chat with a private person again',
         'private_chat.person_may_write' => '{actor} let a person write in a group again',
@@ -426,6 +441,8 @@ final class AuditSentences
         'profile_email.verification_resent' => '{actor} asked for another confirmation email',
         'role.created' => '{actor} created role {target}',
         'role.deleted' => '{actor} deleted role {target}',
+        'role.permission_given' => '{actor} let role {target} read visit records',
+        'role.visit_records_person_added' => '{actor} put somebody in role {target}, which reads visit records',
         'role.updated' => '{actor} changed role {target}',
         'route.approved' => '{actor} approved {target}',
         'route.declined' => '{actor} declined to sign {target}',
@@ -481,9 +498,16 @@ final class AuditSentences
         'webhook.paused' => '{actor} paused webhook {target}',
         'webhook.resumed' => '{actor} resumed webhook {target}',
         'webhook.secret_replaced' => '{actor} replaced the secret of webhook {target}',
+        'workspace.deletion_requested' => '{actor} asked to delete {target}',
+        'workspace.deletion_cancelled' => '{actor} kept {target}',
+        'workspace.deletion_brought_forward' => '{actor} ended the 14 days of {target}',
+        'workspace.deleted' => 'Everything in {target} is gone',
         'workspace.export_downloaded' => '{actor} downloaded a copy of everything in the workspace',
         'workspace.export_requested' => '{actor} asked for a copy of everything in the workspace',
+        'workspace.kept_not_noted' => '{target} was kept, but this could not be noted outside the database. Do not restore an older backup without checking it',
         'workspace.left' => '{actor} left the workspace',
+        'workspace.purge_started' => 'Deleting {target} began',
+        'workspace.purge_waiting' => 'Deleting {target} is waiting',
     ];
 
     /**

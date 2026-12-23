@@ -466,6 +466,8 @@ final class CorePermissions
     public const MESSAGES_MANAGE = 'messages:manage';
     // Reported messages of private people, and nothing else of their chats (WHIT-1744).
     public const CHAT_MODERATE = 'chat:moderate';
+    // Invite the people on a plugin's list you manage; roles that change settings begin with it (WHIT-1749).
+    public const CHAT_INVITE_LIST = 'chat:invite-list';
     // CONVENING (migrations 130/131). Deliberative BODIES that meet, minute a
     // numbered decision, and — where the agenda item carried a document — drive
     // that document's existing approval route with the decision.
@@ -506,13 +508,15 @@ final class CorePermissions
     public const CALENDAR_REPORTS = 'calendar:reports';
     // WHIT-1443 (design section 39 §7.3, AP.21): see and write visit records
     // (notes, forms and files for a booking). Granted to NO role: an admin
-    // grants it to the roles that need it. The treating staff member always
+    // gives it to the roles that need it, without holding it
+    // (RoleGrantGuard::GIVEN_ON_PURPOSE, WHIT-1778). The treating staff member always
     // sees their own visits; an agent only through a grant of this.
     public const CALENDAR_VISIT_NOTES = 'calendar:visit_notes';
     // WHIT-1565 (design section 49 §6, SH.4, migration 422): the shared
     // calendars. shared_manage posts to the workspace's and every unit's and
     // changes their categories (roles holding settings:write); unit_post posts
-    // to the units in the person's reach (no role: an admin grants it).
+    // to the units in the person's reach (the same roles since migration 479,
+    // so that an admin can give it to others).
     public const CALENDAR_SHARED_MANAGE = 'calendar:shared_manage';
     public const CALENDAR_UNIT_POST = 'calendar:unit_post';
 
@@ -789,6 +793,7 @@ final class CorePermissions
             self::MESSAGES_REPLY,
             self::MESSAGES_MANAGE,
             self::CHAT_MODERATE,
+            self::CHAT_INVITE_LIST,
             self::CONVENING_READ,
             self::CONVENING_MANAGE,
             self::CONVENING_DECIDE,

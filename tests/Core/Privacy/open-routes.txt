@@ -75,6 +75,7 @@ POST /api/public/bookings/{token:[a-f0-9]{64}}/coming
 GET /api/public/bookings/{token:[a-f0-9]{64}}/ics
 POST /api/public/bookings/{token:[a-f0-9]{64}}/move
 GET /api/public/bookings/{token:[a-f0-9]{64}}/slots
+POST /api/public/browser-errors
 GET /api/public/calendar/feeds/{token:[a-f0-9]{64}\.ics}
 POST /api/public/chat-webhooks/{secret}
 GET /api/public/chat/{workspace}
@@ -156,6 +157,11 @@ GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages/{id:\d+}
+GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats
+DELETE /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
+GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
+PATCH /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
+POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/referral/open
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/x/{screen:[a-z][a-z0-9-]{0,63}}
@@ -334,6 +340,10 @@ POST /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies
 GET /api/imports/kinds
 POST /api/labels/resolve
 PATCH /api/me/workspaces/{workspaceId:\d+}
+DELETE /api/me/workspaces/{workspaceId:\d+}/deletion
+GET /api/me/workspaces/{workspaceId:\d+}/deletion
+POST /api/me/workspaces/{workspaceId:\d+}/deletion
+POST /api/me/workspaces/{workspaceId:\d+}/deletion/identity-check
 GET /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export/identity-check
@@ -353,6 +363,11 @@ PUT /api/plugin-secrets/{plugin}/{key}
 GET /api/reports/{source:[a-z][a-z0-9_]*}/rows
 GET /api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet
 GET /api/resource-role-grants
+GET /api/roles/{id:\d+}/given-permissions
+POST /api/roles/{id:\d+}/given-permissions
+POST /api/roles/{id:\d+}/given-permissions/identity-check
+POST /api/roles/{id:\d+}/given-permissions/people
+POST /api/roles/{id:\d+}/given-permissions/people/identity-check
 POST /api/route-opinions/{id:\d+}/answer
 POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note
@@ -416,11 +431,13 @@ POST /api/me/private-chats/{id:\d+}/files
 GET /api/me/private-chats/{id:\d+}/files/{file:\d+}
 PATCH /api/me/private-chats/{id:\d+}/messages/{message:\d+}
 DELETE /api/me/private-chats/{id:\d+}/messages/{message:\d+}
+GET /api/me/private-chats/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/direct/{id:\d+}/files
 GET /api/me/private-chats/direct/{id:\d+}/files/{file:\d+}
 PATCH /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}
 DELETE /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}
+GET /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report
 POST /api/me/private-chats/{id:\d+}/stopped
 DELETE /api/me/private-chats/{id:\d+}/stopped/{person:\d+}
@@ -432,6 +449,10 @@ GET /api/me/private-chats/reports/{id:\d+}
 GET /api/me/private-chats/reports/{id:\d+}/files/{file:\d+}
 POST /api/me/private-chats/reports/{id:\d+}/decide
 POST /api/me/private-chats/reports/{id:\d+}/open-again
+GET /api/me/private-chats/{id:\d+}/invitations
+POST /api/me/private-chats/{id:\d+}/invitations
+DELETE /api/private-chats/invitations
+GET /api/private-chats/invitations
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 

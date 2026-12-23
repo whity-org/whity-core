@@ -165,6 +165,14 @@ class UsersApiHandler
         $this->logger = $logger;
     }
 
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
+    }
+
     /** Where Make staff records itself. `public/index.php` always wires it. */
     private ?\Whity\Core\Audit\AuditLogger $audit = null;
 
@@ -273,7 +281,9 @@ class UsersApiHandler
         if ($actorId === null) {
             return RoleGrantGuard::refusal([], 'You may not change roles');
         }
-        $missing = $this->grantGuard->roleNotHeld($actorId, $actingTenantId, $currentRoleId);
+        $missing = GivenPermissionsApiHandler::isSignedInPerson($request)
+            ? $this->grantGuard->roleNotHeldToTakeAway($actorId, $actingTenantId, $currentRoleId)
+            : $this->grantGuard->roleNotHeld($actorId, $actingTenantId, $currentRoleId);
 
         return $missing === []
             ? null
@@ -291,7 +301,8 @@ class UsersApiHandler
         int $targetProfileId,
         int $actingTenantId,
         int $ownerTenantId,
-        string $message = 'This person has access you do not hold, so you may not modify their account'
+        string $message = 'This person has access you do not hold, so you may not modify their account',
+        bool $takingRoleAway = false
     ): ?Response {
         if ($this->grantGuard === null) {
             return null;
@@ -318,7 +329,9 @@ class UsersApiHandler
             return RoleGrantGuard::refusal([], $message);
         }
 
-        $missing = $this->grantGuard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
+        // WHIT-1780: only their role changes, and it is one this caller may take away.
+        $guard = $takingRoleAway ? $this->grantGuard->afterConfirming() : $this->grantGuard;
+        $missing = $guard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
 
         return $missing === []
             ? null
@@ -1037,6 +1050,20 @@ class UsersApiHandler
      */
     public function update(Request $request, array $params): Response
     {
+        // Only a change of role or place can take the permission away. Deactivating somebody never waits.
+        $body = JsonBody::parsed($request);
+        $leaves = ($body['accountStatus'] ?? 'active') !== 'active' && $body['accountStatus'] !== '';
+        if ($leaves || (!isset($body['role']) && !isset($body['role_id']) && !array_key_exists('ou_id', $body))) {
+            return $this->updateNow($request, $params);
+        }
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
+    {
         try {
             $id = $params['id'] ?? null;
             if (!$id) {
@@ -1280,7 +1307,10 @@ class UsersApiHandler
             // a workspace owner or a user whose full effective permissions outrank
             // the caller (prevents horizontal-to-vertical takeover via users:write).
             if ($emailChanged || $passwordChanged || $accountStatusChanged || $roleChanged || $ouChanged) {
-                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId)) !== null) {
+                $onlyRole = $roleChanged && !$emailChanged && !$passwordChanged && !$accountStatusChanged && !$ouChanged && !$displayNameChanged
+                    && GivenPermissionsApiHandler::isSignedInPerson($request)
+                    && array_intersect(RoleGrantGuard::GIVEN_ON_PURPOSE, $this->grantGuard?->roleGives((int) $membership['role_id'], $currentTenantId) ?? []) !== [];
+                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId, takingRoleAway: $onlyRole)) !== null) {
                     return $refused;
                 }
             }
@@ -2125,6 +2155,14 @@ class UsersApiHandler
      * @param array<string, mixed> $params  Route params (`id` = profile_id, `membershipId`).
      */
     public function removeMembership(Request $request, array $params): Response
+    {
+        $change = fn (): Response => $this->removeMembershipNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function removeMembershipNow(Request $request, array $params): Response
     {
         try {
             $profileId    = (int) ($params['id'] ?? 0);

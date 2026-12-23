@@ -72,6 +72,12 @@ final class McpExposureTest extends TestCase
             'POST /api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',
             'PATCH /api/payments/gateways/{gateway}',
             'POST /api/webhooks/payments/{gateway}',
+            // WHIT-1778: only a person lets a role read visit records.
+            'GET /api/roles/{id:\d+}/given-permissions',
+            'POST /api/roles/{id:\d+}/given-permissions/identity-check',
+            'POST /api/roles/{id:\d+}/given-permissions',
+            'POST /api/roles/{id:\d+}/given-permissions/people/identity-check',
+            'POST /api/roles/{id:\d+}/given-permissions/people',
             // WHIT-1365: people manage their own workspaces; agents don't.
             'GET /api/me/workspaces',
             'PATCH /api/me/workspaces/{workspaceId:\d+}',

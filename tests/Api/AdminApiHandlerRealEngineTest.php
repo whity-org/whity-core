@@ -178,7 +178,7 @@ final class AdminApiHandlerRealEngineTest extends TestCase
         // remaining bare NOW() calls. SQLite's native DATE() covers DATE(created_at).
         $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'), 0);
 
-        $pdo->exec('CREATE TABLE tenants (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT)');
+        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT, lifecycle TEXT NOT NULL DEFAULT 'active')");
         $pdo->exec("
             INSERT INTO tenants (id, name, created_at) VALUES
                 (0, 'system',   datetime('now')),

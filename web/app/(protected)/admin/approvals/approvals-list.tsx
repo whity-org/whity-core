@@ -20,7 +20,7 @@ import { Icon } from '@whity/ui/icon';
 import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
 import { EmptyState } from '@whity/ui/empty-state';
 import { useTranslation } from '@whity/features/i18n';
-import { agentName, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
+import { agentName, opensAlone, plainSummary, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { proposalAmount, proposalMoney, waitedWords, type WaitedWords } from './list-helpers';
 import { moneyText } from '@whity/ui/money/currency';
 
@@ -42,7 +42,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const byId = useMemo(() => new Map(proposals.map((p) => [String(p.id), p])), [proposals]);
-  const chosen = [...selected].map((id) => byId.get(id)).filter((p): p is AgentProposal => p !== undefined && p.tier === 1);
+  const chosen = [...selected].map((id) => byId.get(id)).filter((p): p is AgentProposal => p !== undefined && !opensAlone(p));
 
   const waited: WaitedWords = {
     minutes: t('approvals.list.waited.minutes', '{n} min'),
@@ -76,7 +76,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
             <Icon name="robot" size={16} />
           </span>
           <div className="min-w-0">
-            <div className="truncate">{proposal.summary}</div>
+            <div className="truncate">{plainSummary(proposal, words)}</div>
             <div className="truncate text-sm text-muted-foreground">
               {agentName(proposal, words)} · {t('approvals.list.forYou', 'for you')}
             </div>
@@ -105,7 +105,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
       header: <span className="sr-only">{t('approvals.list.open', 'Open')}</span>,
       enableHiding: false,
       cell: (proposal) =>
-        proposal.tier === 1 ? null : (
+        !opensAlone(proposal) ? null : (
           <Button variant="outline" size="sm" onClick={() => onOpen(proposal)}>
             {t('approvals.list.open', 'Open')}
           </Button>
@@ -153,7 +153,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
         selection={{
           selected,
           onSelectedChange: setSelected,
-          canSelect: (proposal) => proposal.tier === 1,
+          canSelect: (proposal) => !opensAlone(proposal),
           summary: () =>
             total.currency !== null && !total.mixed ? (
               <span className="font-mono">

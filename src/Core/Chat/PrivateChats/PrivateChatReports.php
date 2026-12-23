@@ -25,6 +25,8 @@ use Whity\Core\Tenant\WorkspaceOwners;
  * WHEN NOBODY CAN. The people above change, so an open report can have nobody
  * left who isn't named in it. The workspace's owners then hear that a report
  * needs someone else, and nothing of the report ({@see needsSomebodyElse()}).
+ * Whoever reports is told before they send it ({@see whoHandles()}). The report
+ * is kept, and whoever is given the task later finds it waiting.
  *
  * WHAT IT KEEPS: a copy of the message and the five before it, so deleting it
  * afterwards doesn't hide it. Of the message itself, also the wordings it had
@@ -50,6 +52,7 @@ final class PrivateChatReports
         private readonly PrivateChatLines $lines,
         private readonly PrivateChatModerators $moderators,
         private readonly WorkspaceOwners $owners,
+        private readonly PrivateChatSettings $settings,
         private readonly ?AuditLogger $audit = null,
     ) {
     }
@@ -62,10 +65,7 @@ final class PrivateChatReports
      */
     public function report(int $tenantId, int $me, int $id, int $messageId, mixed $reason, mixed $note): array
     {
-        $listId = $this->groups->listOf($tenantId, $me, $id);
-        if ($listId === null) {
-            $this->directs->mustRead($tenantId, $me, $id);
-        }
+        $listId = $this->listOf($tenantId, $me, $id);
         if (!is_string($reason) || !in_array($reason, self::REASONS, true)) {
             throw new ChatException('Say why: ' . implode(', ', self::REASONS) . '.');
         }
@@ -90,8 +90,7 @@ final class PrivateChatReports
         if ((int) $stmt->fetchColumn() >= self::MAX_OPEN) {
             throw new ChatException('Your other reports are waiting for an answer. Please try again when some are handled.', 429);
         }
-        $manager = PrivateChatRule::MANAGER;
-        $forModerators = $listId === null || (PrivateChatLines::meta($line)['role'] ?? null) === $manager || ($this->rule->readable($tenantId, $about, $listId)[$listId] ?? null) === $manager;
+        $forModerators = $this->forModerators($tenantId, $listId, $line);
 
         $report = $this->lines->inOneGo(function () use ($tenantId, $id, $messageId, $about, $me, $reason, $note, $forModerators, $line, $earlier): ?int {
             $stmt = $this->db->prepare(
@@ -142,6 +141,48 @@ final class PrivateChatReports
         }
 
         return ['id' => $report ?? $this->reportOf($tenantId, $me, $messageId, $id)['id'] ?? 0];
+    }
+
+    /**
+     * Before somebody reports a message: whether anybody here could handle it,
+     * apart from the two it names, and who outside to turn to if not.
+     *
+     * @return array{somebody: bool, outside_contact: string|null}
+     */
+    public function whoHandles(int $tenantId, int $me, int $id, int $messageId): array
+    {
+        $listId = $this->listOf($tenantId, $me, $id);
+        $line = $this->lines->reportable($tenantId, $id, $messageId)['line'];
+        $named = [$me, (int) ($line['author_profile_id'] ?? 0)];
+        $can = $this->moderators->all($tenantId);
+        if (!$this->forModerators($tenantId, $listId, $line)) {
+            $can = [...$can, ...$this->managers($tenantId, (int) $listId)];
+        }
+        $somebody = array_diff($can, $named) !== [];
+
+        return ['somebody' => $somebody, 'outside_contact' => $somebody ? null : $this->settings->outsideContact($tenantId)];
+    }
+
+    /**
+     * How many handle reports, for the owners and those who do, while private
+     * chats are on and there are fewer than two. Null when there is nothing to
+     * tell this person.
+     */
+    public function tooFew(int $tenantId, int $me): ?int
+    {
+        if (!$this->groups->on($tenantId) || !$this->rule->isStaff($tenantId, $me) || (!$this->owners->isOwner($tenantId, $me) && !$this->moderators->has($tenantId, $me))) {
+            return null;
+        }
+        if ($this->moderators->atLeast($tenantId, PrivateChatModerators::NEEDED)) {
+            return null;
+        }
+
+        return count($this->moderators->all($tenantId));
+    }
+
+    public function isOwner(int $tenantId, int $me): bool
+    {
+        return $this->owners->isOwner($tenantId, $me);
     }
 
     /**
@@ -211,10 +252,7 @@ final class PrivateChatReports
             $can = $moderators;
             if (!DbBool::of($row['for_moderators'])) {
                 $list = (int) $row['chat_list_id'];
-                $managers[$list] ??= array_column(
-                    array_filter($this->rule->everybodyOn($tenantId, $list), static fn (array $one): bool => $one['role'] === PrivateChatRule::MANAGER),
-                    'profile_id'
-                );
+                $managers[$list] ??= $this->managers($tenantId, $list);
                 $can = [...$can, ...$managers[$list]];
             }
             if (array_diff($can, self::namedIn($row)) === [] && (int) ($row['reported_profile_id'] ?? 0) !== $me) {
@@ -325,6 +363,39 @@ final class PrivateChatReports
     }
 
     // ── Inside ───────────────────────────────────────────────────────────────
+
+    /** @return int|null the list of the group; null for one to one. Not found for whoever can't read it. */
+    private function listOf(int $tenantId, int $me, int $id): ?int
+    {
+        $listId = $this->groups->listOf($tenantId, $me, $id);
+        if ($listId === null) {
+            $this->directs->mustRead($tenantId, $me, $id);
+        }
+
+        return $listId;
+    }
+
+    /**
+     * About a manager, or one to one: not for the managers.
+     *
+     * @param array<string, mixed> $line
+     */
+    private function forModerators(int $tenantId, ?int $listId, array $line): bool
+    {
+        $manager = PrivateChatRule::MANAGER;
+
+        return $listId === null || (PrivateChatLines::meta($line)['role'] ?? null) === $manager
+            || ($this->rule->readable($tenantId, (int) ($line['author_profile_id'] ?? 0), $listId)[$listId] ?? null) === $manager;
+    }
+
+    /** @return list<int> */
+    private function managers(int $tenantId, int $listId): array
+    {
+        return array_column(
+            array_filter($this->rule->everybodyOn($tenantId, $listId), static fn (array $one): bool => $one['role'] === PrivateChatRule::MANAGER),
+            'profile_id'
+        );
+    }
 
     private function mustBeHere(int $tenantId, int $me): void
     {

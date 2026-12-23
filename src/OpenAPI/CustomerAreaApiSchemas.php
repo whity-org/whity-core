@@ -185,10 +185,11 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle],
                 'responses' => [200 => self::json('Conversations', self::data(self::object([
                     'can_start' => self::bool(),
+                    'private_chats' => self::bool(),
                     'conversations' => ['type' => 'array', 'items' => self::object([
                         'id' => self::int(), 'subject' => self::str(true), 'status' => self::str(), 'last_message_at' => self::str(),
                     ], ['id', 'status', 'last_message_at'])],
-                ], ['can_start', 'conversations'])))] + $common,
+                ], ['can_start', 'private_chats', 'conversations'])))] + $common,
             ]),
             $route('POST', '/messages', [
                 'summary' => 'Write to the workspace: continues the open chat or starts one',
@@ -212,6 +213,18 @@ final class CustomerAreaApiSchemas
                 'request' => 'CustomerAreaMessageRequest',
                 'responses' => [201 => self::json('The message', self::data(SchemaBuilder::ref('CustomerAreaMessage')))] + $common + $refused,
             ]),
+            $route('GET', '/private-chats', [
+                'summary' => 'The customer\'s chats with the staff who look after them (design section 51)',
+                'description' => 'What `/me/private-chats` answers, in the workspace of the handle.',
+                'parameters' => [$handle],
+                'responses' => [200 => self::json('The chats', SchemaBuilder::ref('PrivateChatListResponse'))] + $common,
+            ]),
+            ...array_map(static fn (string $method): array => $route($method, '/private-chats/{rest:[a-z0-9/-]{1,120}}', [
+                'summary' => 'Private chats in the customer area: what `' . $method . ' /me/private-chats/{rest}` does',
+                'description' => 'The same call with the same body and answer, in the workspace of the handle. A customer\'s session can be in another workspace.',
+                'parameters' => [$handle, ['name' => 'rest', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The rest of the address, such as `12/messages`.']],
+                'responses' => [200 => self::json('As the call it stands for', ['type' => 'object'])] + $common + $refused,
+            ]), ['GET', 'POST', 'PATCH', 'DELETE']),
             $route('GET', '/x/{screen:[a-z][a-z0-9-]{0,63}}', [
                 'summary' => 'One plugin screen for customers (SDK 1.174)',
                 'description' => 'Only a screen whose permission the customer holds. Its blocks and embed call the plugin customer routes with the token from the route below.',

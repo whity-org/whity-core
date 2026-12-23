@@ -121,3 +121,15 @@ describe('RolesScreen surfaces the friendly toast on not-manageable (WC-222)', (
     );
   });
 });
+
+describe('taking away the last person who handles reports', () => {
+  it('is told apart from any other refusal', async () => {
+    const refused = createRolesAdapter({
+      request: async () => ({ status: 409, body: { error: 'x', details: { reason: 'last_report_handler' } } }),
+    });
+    await expect(refused.updateRole(1, ROLE_INPUT)).resolves.toBe('last-report-handler');
+    await expect(refused.deleteRole(1)).resolves.toBe('last-report-handler');
+    const other = createRolesAdapter({ request: async () => ({ status: 409, body: { error: 'Taken' } }) });
+    await expect(other.updateRole(1, ROLE_INPUT)).rejects.toThrow();
+  });
+});

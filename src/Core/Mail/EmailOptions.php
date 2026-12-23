@@ -27,6 +27,8 @@ final class EmailOptions
         public readonly array $references = [],
         /** The From name as given ("Example Bakery"), instead of "the workspace, via Whity". */
         public readonly ?string $fromName = null,
+        /** Sent even while the workspace is closing: about the deletion, the owners' copy, or somebody's account (WHIT-1368). */
+        public readonly bool $whileClosing = false,
     ) {
     }
 

@@ -119,7 +119,7 @@ final class McpToolBudgetTest extends TestCase
         self::assertLessThanOrEqual(self::MAX_DISCOVERY_BYTES, $discovery, "The discovery tools are {$discovery} bytes");
 
         $alwaysOn = array_values(array_filter($this->exposed, static fn (array $t): bool => CoreToolsets::isAlwaysOn((string) $t['name'])));
-        $total    = strlen((string) json_encode([DiscoveryTools::initDefinition(), ...$alwaysOn, ...DiscoveryTools::definitions()]));
+        $total    = strlen((string) json_encode([DiscoveryTools::initDefinition(), DiscoveryTools::proposalDefinition(), ...$alwaysOn, ...DiscoveryTools::definitions(), DiscoveryTools::listDefinition()]));
         self::assertLessThanOrEqual(self::MAX_DEFAULT_LIST_BYTES, $total, "A bare connection's list is {$total} bytes");
     }
 }

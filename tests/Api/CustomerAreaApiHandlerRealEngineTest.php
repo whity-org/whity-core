@@ -144,6 +144,31 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         TenantContext::reset();
     }
 
+    /** WHIT-1745: private chats answer in the workspace of the address, to its own people alone. */
+    public function testPrivateChatsAreReachedByThePeopleOfTheHandleOnly(): void
+    {
+        $registry = new \Whity\Core\Chat\Lists\ChatListRegistry();
+        $rule = new \Whity\Core\Chat\Lists\PrivateChatRule($this->pdo, $registry);
+        $repo = new \Whity\Core\Chat\ChatRepository($this->pdo);
+        $settings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($this->pdo, new \Whity\Core\Chat\PrivateChats\PrivateChatModerators($rule, static fn (): bool => true));
+        $groups = new \Whity\Core\Chat\PrivateChats\PrivateGroups($this->pdo, $repo, $rule, $settings, $registry, new \Whity\Core\Chat\Lists\ChatListCopy($this->pdo, $registry));
+        $directs = new \Whity\Core\Chat\PrivateChats\PrivateDirects($this->pdo, $repo, $rule, $settings, new \Whity\Core\Chat\PrivateChats\PrivateChatStaff($this->pdo, static fn (): DateTimeZone => new DateTimeZone('UTC')), $groups);
+        $router = new \Whity\Core\Router();
+        $router->register('GET', '/api/me/private-chats/{id:\d+}', static fn (Request $r, array $p): \Whity\Core\Response => \Whity\Core\Response::json(['who' => $r->user->profile_id ?? null, 'where' => TenantContext::getTenantId(), 'chat' => $p['id']]), null);
+        $door = new \Whity\Api\CustomerPrivateChats($router, new \Whity\Core\Chat\PrivateChats\PrivateChatHome($rule, $groups, $directs));
+        $this->handler = $this->handler(static fn (): \Whity\Api\CustomerPrivateChats => $door);
+
+        self::assertSame(401, $this->call('privateChat', 'example-bakery', ['rest' => '7'])['status']);
+        // Their session is in another workspace, or in none: the address decides.
+        $this->as(31, ['tenant_id' => 2]);
+        self::assertSame(['who' => 31, 'where' => 1, 'chat' => '7'], $this->call('privateChat', 'example-bakery', ['rest' => '7'])['body']);
+        self::assertSame(404, $this->call('privateChat', 'other-bakery', ['rest' => '7'])['status'], 'not a customer there');
+        self::assertSame(404, $this->call('privateChat', 'no-such-place', ['rest' => '7'])['status']);
+        self::assertFalse($this->call('conversations', 'example-bakery')['body']['data']['private_chats']);
+        $this->as(41);
+        self::assertSame(404, $this->call('privateChat', 'example-bakery', ['rest' => '7'])['status'], 'a customer of another workspace');
+    }
+
     public function testSignedOutSeesTheFrontDoorAndNoTabs(): void
     {
         $out = $this->call('area', 'example-bakery');
@@ -628,7 +653,8 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         return ['status' => $response->getStatusCode(), 'body' => is_array($decoded) ? $decoded : []];
     }
 
-    private function handler(): CustomerAreaApiHandler
+    /** @param (\Closure(): \Whity\Api\CustomerPrivateChats)|null $privateChats */
+    private function handler(?\Closure $privateChats = null): CustomerAreaApiHandler
     {
         $pdo = $this->pdo;
         $hooks = new HookManager();
@@ -700,6 +726,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
                 new \Whity\Core\Inventory\StockLedger($db, $workspace, $items, $units, $hooks, new \Whity\Core\Inventory\ReasonCatalog($db, $workspace)),
                 new \Whity\Core\Inventory\Reservations($db), new SequenceCounters($pdo), static fn (int $t): string => 'USD', $hooks,
             ),
+            privateChats: $privateChats,
         );
     }
 

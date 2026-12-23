@@ -26,6 +26,18 @@ final class PrivateChatModerators
         return $this->rule->isStaff($tenantId, $profileId) && ($this->may)($tenantId, $profileId);
     }
 
+    /** Whether this many handle reports here. It counts for a connected app too, which may be what changes a role. */
+    public function atLeast(int $tenantId, int $needed): bool
+    {
+        foreach ($this->rule->staffWhoeverAsks($tenantId) as $who) {
+            if (($this->may)($tenantId, $who) && --$needed <= 0) {
+                return true;
+            }
+        }
+
+        return $needed <= 0;
+    }
+
     /** @return list<int> */
     public function all(int $tenantId): array
     {

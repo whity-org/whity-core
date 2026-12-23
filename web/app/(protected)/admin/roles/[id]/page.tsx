@@ -21,9 +21,10 @@
  * its own adapter and its own navigation.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { RoleRecordScreen } from '@whity/features/roles';
+import { GivenPermissions } from '@/components/roles/given-permissions';
 import { webRolesAdapter } from '@/lib/roles-adapter';
 import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
@@ -41,6 +42,11 @@ export default function Page() {
   const params = useParams<{ id: string | string[] }>();
   const router = useRouter();
   const { addToast } = useToast();
+
+  // Back from signing in again to confirm it's them, which is asked for under Access.
+  const [backFromSignIn] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('identity_check')
+  );
 
   // Client pages read dynamic segments via useParams (Next 16 app router). The
   // single [id] segment is always a string, but the hook's honest type allows
@@ -101,6 +107,8 @@ export default function Page() {
       t={t}
       onNotify={addToast}
       onBack={handleBack}
+      startOnAccess={backFromSignIn}
+      accessPanel={(props) => <GivenPermissions {...props} />}
     />
   );
 }

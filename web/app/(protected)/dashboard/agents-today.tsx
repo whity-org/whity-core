@@ -91,7 +91,7 @@ export function AgentsToday({ refreshKey }: { refreshKey: number }) {
       <ul className="grid gap-3">
         {rows.map((row) => (
           <li key={row.id} className="grid gap-1">
-            <ActorChip kind="agent" name={row.agent} onBehalfOf={t('dashboard.agents.you', 'you')} />
+            <ActorChip kind="agent" name={row.agent} onBehalfOf labels={{ forYou: t('dashboard.agents.forYou', 'for you'), agent: t('dashboard.agents.agent', 'agent') }} />
             <p className={row.dashed ? 'text-sm text-muted-foreground' : 'text-sm text-foreground'}>{row.text}</p>
             <p className="text-xs text-muted-foreground">{dates.time(row.at) ?? ''}</p>
           </li>

@@ -16,6 +16,7 @@ use Whity\Core\RBAC\PermissionCompanions;
 use Whity\Core\RBAC\RecordSectionRequirement;
 use Whity\Core\RBAC\RecordSectionResolver;
 use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Http\InputLimits;
 use Whity\Http\JsonBody;
 use Whity\Http\ListQuery;
@@ -188,6 +189,14 @@ class RolesApiHandler
         $this->hookManager = $hookManager;
         $this->logger = $logger;
         $this->sectionResolver = $sectionResolver;
+    }
+
+    /** WHIT-1744: private chats keep somebody who handles reports. `public/index.php` always wires it. */
+    private ?\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers = null;
+
+    public function keepAReportHandler(\Whity\Core\Chat\PrivateChats\LastReportHandler $reportHandlers): void
+    {
+        $this->reportHandlers = $reportHandlers;
     }
 
     /**
@@ -619,6 +628,8 @@ class RolesApiHandler
             $role['builtIn'] = $role['global'];
             unset($role['tenant_id']);
             $role = self::withPrivacy($role);
+            // WHIT-1778: false while it, or a role it builds on, opens visit records.
+            $role['mayBePrivate'] = !(new StaffOnlyPermissions($this->db))->has((int)$id);
 
             // Same rule as the list: this tenant's holders, or everyone for system.
             if ($tenantId === 0) {
@@ -788,6 +799,13 @@ class RolesApiHandler
                 return $refused;
             }
 
+            // WHIT-1778: a private role never opens visit records, not even
+            // when the caller may give them.
+            $staffOnly = new StaffOnlyPermissions($this->db);
+            if (($body['private'] ?? false) === true && $staffOnly->among($this->resolvePermissionIds($permissions)) !== []) {
+                return StaffOnlyPermissions::refusal();
+            }
+
             // Insert the role, stamping it with the owning tenant so it is visible
             // to — and only to — this tenant (WC-110). The SYSTEM tenant (id 0) is
             // a real, scopeable owner here; it also sees every role on read. A
@@ -906,6 +924,14 @@ class RolesApiHandler
      */
     public function update(Request $request, array $params): Response
     {
+        $change = fn (): Response => $this->updateNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function updateNow(Request $request, array $params): Response
+    {
         try {
             $id = $params['id'] ?? null;
             if (!$id) {
@@ -990,6 +1016,16 @@ class RolesApiHandler
                 if ($refused !== null) {
                     return $refused;
                 }
+            }
+
+            // WHIT-1778: no private role opens visit records, whichever comes first.
+            $newPermissions = is_array($body['permissions'] ?? null)
+                ? $this->resolvePermissionIds($this->normalizePermissionRefs($body['permissions']))
+                : null;
+            $private = is_bool($body['private'] ?? null) ? $body['private'] : ($role['private_set_by'] ?? null) !== null;
+            $asksForEither = $newPermissions !== null || is_bool($body['private'] ?? null);
+            if ($asksForEither && (new StaffOnlyPermissions($this->db))->wouldReachPrivate((int)$id, $private, $newPermissions)) {
+                return StaffOnlyPermissions::refusal();
             }
 
             // Filter hook before update.
@@ -1095,6 +1131,14 @@ class RolesApiHandler
      * @return Response JSON confirmation (200) or an error.
      */
     public function delete(Request $request, array $params): Response
+    {
+        $change = fn (): Response => $this->deleteNow($request, $params);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function deleteNow(Request $request, array $params): Response
     {
         try {
             $id = $params['id'] ?? null;
@@ -1516,6 +1560,17 @@ class RolesApiHandler
      */
     private function changePermissions(Request $request, array $params, bool $grant): Response
     {
+        if ($grant) {
+            return $this->changePermissionsNow($request, $params, true);
+        }
+        $change = fn (): Response => $this->changePermissionsNow($request, $params, $grant);
+
+        return $this->reportHandlers?->around(TenantContext::getTenantId() ?? 0, $change) ?? $change();
+    }
+
+    /** @param array<string, mixed> $params */
+    private function changePermissionsNow(Request $request, array $params, bool $grant): Response
+    {
         $action = $grant ? 'grant' : 'revoke';
 
         try {
@@ -1560,6 +1615,11 @@ class RolesApiHandler
                 $refused = $this->refuseUnheldPermissions($request, $permissionIds, (int)$id);
                 if ($refused !== null) {
                     return $refused;
+                }
+                // WHIT-1778: no private role opens visit records.
+                $staffOnly = new StaffOnlyPermissions($this->db);
+                if ($staffOnly->among($permissionIds) !== [] && $staffOnly->reachesPrivate((int)$id)) {
+                    return StaffOnlyPermissions::refusal();
                 }
             }
 

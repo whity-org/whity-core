@@ -1268,6 +1268,17 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'visibleIf' => 'chat-for-staff',
     ];
     $items[] = [
+        'id' => 'private-chats',
+        'label' => 'Chat',
+        'href' => '/private-chats',
+        'icon' => 'comment',
+        'group' => 'overview',
+        'order' => 7,
+        // For a private person, who has no team chat (WHIT-1745): the chats
+        // with the staff who look after them. The staff's are in Chat above.
+        'visibleIf' => 'private-chats-for-me',
+    ];
+    $items[] = [
         'id' => 'document-library',
         'label' => 'Documents',
         'href' => '/admin/document-library',
@@ -1662,6 +1673,9 @@ $postAuthRateLimiter = new RateLimitMiddleware(
     logger: $logger,
 );
 
+// WHIT-1368: outermost, so its gate is in place before anything names a workspace.
+$workspaceLifecycle = new \Whity\Core\Tenant\WorkspaceLifecycle($db->getPdo());
+$kernel->use(new \Whity\Http\Middleware\ClosedWorkspaces($workspaceLifecycle, new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo())));
 // Pre-auth IP limiter runs FIRST so a flood is shed before body/CSRF/tenant work.
 $kernel->use($preAuthRateLimiter);
 // A plugin's public form (WHIT-906): before anything that reads a credential, so
@@ -2099,6 +2113,7 @@ $twoFactorProofThrottle = new LoginThrottleService(
 );
 $twoFactorHandler = new TwoFactorHandler($db->getPdo(), $totpService, $backupCodesService, $tokenValidator, $auditLogger, $twoFactorProofThrottle);
 // READINESS CE-6: the current password on PATCH /me counts against the same budget.
+$authHandler->useLifecycle($workspaceLifecycle);
 $authHandler->setProofThrottle($twoFactorProofThrottle);
 $twoFactorHandler->setSecurityMailer($accountSecurityMailer);
 $router->register('POST', '/api/auth/2fa/setup', $passwordRoute([$twoFactorHandler, 'setup']), null);
@@ -2337,6 +2352,17 @@ $router->register('GET', '/api/roles/{id:\d+}/permissions', [$rolesHandler, 'get
 // clobbering each other through the read-modify-write PATCH forces on them.
 $router->register('POST', '/api/roles/{id:\d+}/permissions', [$rolesHandler, 'grantPermissions'], null, null, \Whity\Core\RBAC\CorePermissions::ROLES_MANAGE);
 $router->register('DELETE', '/api/roles/{id:\d+}/permissions', [$rolesHandler, 'revokePermissions'], null, null, \Whity\Core\RBAC\CorePermissions::ROLES_MANAGE);
+// WHIT-1778: the permissions an administrator may give without holding them
+// (calendar:visit_notes, AP.21). A signed-in person only, who confirms it's them.
+// No permission slug on purpose, which keeps them off MCP and API keys; the
+// handler asks for roles:manage and settings:write.
+$givenPermissionsHandler = new \Whity\Api\GivenPermissionsApiHandler($db->getPdo(), $baseRoleChecker, $roleGrantGuard, $hookManager, $auditLogger, $gatedApproval);
+$router->register('GET', '/api/roles/{id:\d+}/given-permissions', [$givenPermissionsHandler, 'show'], null);
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [$givenPermissionsHandler, 'identityCheck'], null);
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions', [$givenPermissionsHandler, 'give'], null);
+// WHIT-1780: and the people put in such a role, with a code for exactly them.
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions/people/identity-check', [$givenPermissionsHandler, 'peopleIdentityCheck'], null);
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions/people', [$givenPermissionsHandler, 'addPeople'], null);
 // #882: who holds this role, newest grant first — the record page's headcount
 // and its recent-assignment list in one request (the count is the pagination
 // total). Same 'admin' gate as its siblings: a new permission slug would ship a
@@ -2351,7 +2377,7 @@ $workspaceHandles = new \Whity\Core\Tenant\Handles(
     $auditLogger,
     $hookManager,
 );
-$tenantsHandler = new TenantsApiHandler($db->getPdo(), $hookManager, $workspaceHandles);
+$tenantsHandler = new TenantsApiHandler($db->getPdo(), $hookManager, $workspaceHandles, $gatedApproval);
 // Tenants are gated on PERMISSION SLUGS, not on the `admin` role name (#990),
 // for the reason the roles block above states: a role is a row a deployment may
 // rename or replace, a slug is a contract. `tenants:read/write/delete` have been
@@ -2370,6 +2396,7 @@ $router->register('PATCH', '/api/tenants/{id:\d+}', [$tenantsHandler, 'update'],
 // vocabulary already exists, `admin` already holds it, and `roles:*`/`users:*`
 // draw the same line.
 $router->register('DELETE', '/api/tenants/{id:\d+}', [$tenantsHandler, 'delete'], null, null, CorePermissions::TENANTS_DELETE);
+$router->register('POST', '/api/tenants/{id:\d+}/deletion/identity-check', [$tenantsHandler, 'deleteIdentityCheck'], null, null, CorePermissions::TENANTS_DELETE);
 
 $permissionsHandler = new PermissionsApiHandler($db->getPdo(), null, $tenantPluginRepository);
 // The permission CATALOGUE, gated on `permissions:read` (#990) — the same slug
@@ -2396,6 +2423,10 @@ $navigationHandler = new NavigationApiHandler($hookManager, $roleChecker, [
     'messages-for-customer' => [new \Whity\Core\Messaging\MessagesNavConditions($db->getPdo()), 'isCustomerWithMessages'],
     // Team chat (CH.1): the people who work here.
     'chat-for-staff' => [new \Whity\Core\Chat\ChatNavConditions(new \Whity\Core\Chat\ChatRepository($db->getPdo())), 'isStaff'],
+    // WHIT-1745: a private person's own chats, made further down.
+    'private-chats-for-me' => static function (int $profileId, int $tenantId) use (&$privateChatHome): bool {
+        return $privateChatHome instanceof \Whity\Core\Chat\PrivateChats\PrivateChatHome && $privateChatHome->inMenu($profileId, $tenantId);
+    },
     'not-a-private-person' => static fn (int $profileId, int $tenantId): bool => !\Whity\Core\Privacy\PrivatePeople::includes($db->getPdo(), $profileId, $tenantId),
     // WHIT-1519 (MK.2): a workspace that runs a platform.
     'owns-a-platform' => static fn (int $profileId, int $tenantId): bool => \Whity\Core\Platform\OwnedPlatform::of(new \Whity\Core\Inventory\InventoryDb($db->getPdo()), $tenantId) !== null,
@@ -3126,6 +3157,10 @@ $settingsHandler = new \Whity\Api\SettingsApiHandler(
     $db->getPdo(),
     // WHIT-1308: turning unsigned store packages on or off is audited.
     $auditLogger,
+    // WHIT-1745: made further down.
+    ['private-chats-possible' => static function (int $tenantId) use (&$privateGroups): bool {
+        return $privateGroups instanceof \Whity\Core\Chat\PrivateChats\PrivateGroups && $privateGroups->possible($tenantId);
+    }],
 );
 $router->register('GET',   '/api/settings',        [$settingsHandler, 'get'],         null, null, CorePermissions::SETTINGS_READ);
 $router->register('PATCH', '/api/settings',        [$settingsHandler, 'patch'],       null, null, CorePermissions::SETTINGS_WRITE);
@@ -3148,6 +3183,12 @@ $errorsHandler = new \Whity\Api\ErrorsApiHandler(
     $roleChecker,
     new \Whity\Core\Observability\ErrorReferenceRepository($db->getPdo())
 );
+// Errors in people's browsers, on the same list (WHIT-1765). No reference: nobody was shown one.
+$browserErrorsHandler = new \Whity\Api\BrowserErrorsApiHandler(
+    new DatabaseSharedStore($db->getPdo()),
+    static fn (\Whity\Core\Observability\BrowserError $error) => $errorTracker->captureException($error, ['page' => $error->page, 'calls' => $error->calls]),
+);
+$router->register('POST',  '/api/public/browser-errors',       [$browserErrorsHandler, 'report'], null);
 $router->register('GET',   '/api/errors',                      [$errorsHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('GET',   '/api/errors/{id:\d+}',             [$errorsHandler, 'get'],    null, null, CorePermissions::SETTINGS_MANAGE);
 $router->register('PATCH', '/api/errors/{id:\d+}',             [$errorsHandler, 'update'], null, null, CorePermissions::SETTINGS_MANAGE);
@@ -3315,8 +3356,18 @@ $entitlementService->usePluginPacks(static fn (int $tenantId): array => $pluginL
 $seatService = new \Whity\Core\Seat\SeatService($db->getPdo(), $entitlementService, $settingsService);
 $invitationsHandler->useSeats($seatService);
 $invitationService->useSeats($seatService);
+$invitationService->useRoles($roleChecker);
 $usersHandler->useSeats($seatService);
 $usersHandler->useAudit($auditLogger);
+// WHIT-1780: the same two handlers with the guard for one confirmed act. They
+// are on no route; GivenPermissionsApiHandler calls them after the code.
+$confirmedGuard = $roleGrantGuard->afterConfirming();
+$confirmedUsers = new UsersApiHandler($db->getPdo(), $hookManager, null, $confirmedGuard);
+$confirmedUsers->useSeats($seatService);
+$confirmedInvitations = new \Whity\Api\InvitationsApiHandler($db->getPdo(), $invitationService, $roleChecker, $auditLogger, new DatabaseSharedStore($db->getPdo()), $settingsService, $invitationMailer);
+$confirmedInvitations->useSeats($seatService);
+$confirmedInvitations->useGrantGuard($confirmedGuard);
+$givenPermissionsHandler->usePeople($confirmedUsers, $confirmedInvitations);
 $emailDomainPolicy->useSeats($seatService);
 // WHIT-1129 (SDK 1.108): packs set a workspace up through core's own routes,
 // as the person acting there, limited to WorkspaceSetup::ROUTES.
@@ -8669,7 +8720,16 @@ $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
     $issuedCoupons,
     $referrals,
     $salesOrders,
+    // WHIT-1745: private chats are made further down, once the plugins' lists are known.
+    static function () use (&$customerPrivateChats): \Whity\Api\CustomerPrivateChats {
+        return $customerPrivateChats;
+    },
 );
+$router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('POST', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('PATCH', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('DELETE', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats/{rest:[a-z0-9/-]{1,120}}', [$customerAreaHandler, 'privateChat'], null);
+$router->register('GET', '/api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/private-chats', [$customerAreaHandler, 'privateChat'], null);
 // Who a customer is on a plugin's customer route (SDK 1.174, CA.18).
 \Whity\Core\Plugin\PluginCustomerRoutes::useResolver(
     static fn (int $profileId, int $tenantId): bool => $roleChecker->isCustomerOnly($profileId, $tenantId),
@@ -9073,6 +9133,7 @@ $workspaceFromPath = new \Whity\Api\WorkspaceFromPath(
     $db->getPdo(),
     $paymentWall->refusalFor(...),
     $authHandler->twoStepBlocks(...),
+    $workspaceLifecycle,
 );
 $workspaceOwnersHandler = new \Whity\Api\WorkspaceOwnersApiHandler(
     $workspaceOwnership,
@@ -9400,7 +9461,7 @@ $mcpToolCatalogue = static function () use ($toolDeriver, $authoredMcpTools): ar
         foreach ($tools as $tool) {
             $name = (string) ($tool['name'] ?? '');
             $permission = $access[$name]['requiredPermission'] ?? null;
-            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::describe($tool, is_string($permission) ? $permission : null);
+            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::describe($tool, is_string($permission) ? $permission : null, $authoredMcpTools->titlesOf($name));
         }
     }
     return $catalogue;
@@ -9447,7 +9508,7 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
 ))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo());
-$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
+$mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()));
 $mcpToolsCallHandler->setWorkspaceGate($pluginLoader);
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
@@ -9702,6 +9763,46 @@ $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export',        
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [$workspaceExportsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'request'], null);
 $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',  [$workspaceExportsHandler, 'file'], null);
+
+// WHIT-1368 (MW.6): delete a workspace, and keep it after all, for its owners.
+// The operator's DELETE /api/tenants/{id} goes the same way. No permission slug
+// on the owners' routes, so never on MCP or API keys.
+$workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
+    $db->getPdo(),
+    $settingsService,
+    $queueService,
+    $hookManager,
+    $auditLogger,
+    new \Whity\Core\Tenant\Deletion\WorkspaceRenewal($billingPortal),
+    // The installation's own storage, never the workspace's.
+    new \Whity\Core\Tenant\Deletion\DeletedWorkspaces($defaultStorageDriver),
+    static fn (): array => \Whity\Core\Tenant\Deletion\PurgeTables::describedBy($pluginLoader->getPlugins()),
+);
+$tenantsHandler->useDeletion($workspaceDeletion);
+\Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
+    $db->getPdo(),
+    $brandedEmailSender,
+    $profileEmailRepository,
+    $settingsService,
+    $frontendUrls,
+));
+$workspaceDeletionHandler = new \Whity\Api\WorkspaceDeletionApiHandler(
+    $db->getPdo(),
+    $workspaceFromPath,
+    $workspaceDeletion,
+    static fn (int $tenantId): array => array_values(array_map(
+        static fn (\Whity\Core\Tenant\Export\ExportPlugin $p): string => $p->name,
+        array_filter(
+            (new \Whity\Core\Tenant\Export\ExportPlugins($db->getPdo()))->of($tenantId, $pluginLoader->getPlugins()),
+            static fn (\Whity\Core\Tenant\Export\ExportPlugin $p): bool => $p->part === null
+        )
+    )),
+    $gatedApproval,
+);
+$router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'show'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/deletion/identity-check', [$workspaceDeletionHandler, 'identityCheck'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'start'], null);
+$router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'keep'], null);
 
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {
@@ -10024,8 +10125,9 @@ $privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators
     $privateChatRule,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_MODERATE),
 );
-$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators);
+$privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators, $settingsService);
 $privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
+$privateChatChanged = (new \Whity\Core\Chat\PrivateChats\PrivateChatNews($db->getPdo(), $privateChatRule, $realtimeHub))->changed(...);
 $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $db->getPdo(),
     $chatRepository,
@@ -10035,13 +10137,37 @@ $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     new \Whity\Core\Chat\Lists\ChatListCopy($db->getPdo(), $chatListRegistry),
     $auditLogger,
     $privateChatFiles,
+    $privateChatChanged,
+);
+$chatListInvites = new \Whity\Core\Chat\Invites\ChatListInvites(
+    $db->getPdo(),
+    $chatListRegistry,
+    $privateChatRule,
+    new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($db->getPdo(), $chatListRegistry, $privateChatSettings),
+    $privateChatSettings,
+    $settingsService,
+    new \Whity\Core\Chat\Invites\ChatListInviteLimits($db->getPdo(), $settingsService),
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_INVITE_LIST),
+    $auditLogger,
 );
 $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
     $privateGroups,
     $privateChatSettings,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
     $auditLogger,
+    $chatListInvites,
+    registry: $chatListRegistry,
 );
+$privateChatInvitesHandler = new \Whity\Api\PrivateChatInvitesApiHandler(
+    $privateGroups,
+    $chatListInvites,
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
+);
+// WHIT-1749: inviting the people on a list who have no account.
+$router->register('GET',    '/api/me/private-chats/{id:\d+}/invitations', [$privateChatInvitesHandler, 'show'],    null);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/invitations', [$privateChatInvitesHandler, 'ask'],     null);
+$router->register('GET',    '/api/private-chats/invitations',             [$privateChatInvitesHandler, 'waiting'], null);
+$router->register('DELETE', '/api/private-chats/invitations',             [$privateChatInvitesHandler, 'stop'],    null);
 $router->register('GET',   '/api/me/private-chats',                   [$privateChatsHandler, 'list'],           null);
 $router->register('POST',  '/api/me/private-chats',                   [$privateChatsHandler, 'make'],           null);
 $router->register('GET',   '/api/me/private-chats/{id:\d+}',          [$privateChatsHandler, 'show'],           null);
@@ -10065,7 +10191,10 @@ $privateDirects = new \Whity\Core\Chat\PrivateChats\PrivateDirects(
     $privateGroups,
     $auditLogger,
     $privateChatFiles,
+    $privateChatChanged,
 );
+$privateChatHome = new \Whity\Core\Chat\PrivateChats\PrivateChatHome($privateChatRule, $privateGroups, $privateDirects);
+$customerPrivateChats = new \Whity\Api\CustomerPrivateChats($router, $privateChatHome);
 $privateDirectsHandler = new \Whity\Api\PrivateDirectsApiHandler($privateDirects);
 $router->register('GET',   '/api/me/private-chats/contacts',                 [$privateDirectsHandler, 'contacts'],          null);
 $router->register('GET',   '/api/me/private-chats/contacts/{id:\d+}',        [$privateDirectsHandler, 'people'],            null);
@@ -10083,16 +10212,26 @@ $privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
     $privateChatRule,
     $privateGroups,
     $privateDirects,
-    new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles),
+    new \Whity\Core\Chat\PrivateChats\PrivateChatLines($db->getPdo(), $chatRepository, $privateChatFiles, $privateChatChanged),
     $privateChatModerators,
     new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()),
+    $privateChatSettings,
     $auditLogger,
 );
+// Taking `chat:moderate` away never leaves nobody, while private chats are on.
+$lastReportHandler = new \Whity\Core\Chat\PrivateChats\LastReportHandler($db->getPdo(), $privateChatModerators, $privateGroups->on(...), $hookManager);
+$rolesHandler->keepAReportHandler($lastReportHandler);
+$usersHandler->keepAReportHandler($lastReportHandler);
+$usersBulkHandler->keepAReportHandler($lastReportHandler);
+$ousHandler->keepAReportHandler($lastReportHandler);
+$pluginCoreGrantsHandler->keepAReportHandler($lastReportHandler);
 $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource::KEY,
     new \Whity\Core\Chat\PrivateChats\PrivateReportsInboxSource(static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatReports => $privateChatReports)
 );
 $privateChatSafetyHandler = new \Whity\Api\PrivateChatSafetyApiHandler($privateGroups, $privateDirects, $privateChatReports);
+$router->register('GET',    '/api/me/private-chats/{id:\d+}/messages/{message:\d+}/report',            [$privateChatSafetyHandler, 'whoHandles'],      null);
+$router->register('GET',    '/api/me/private-chats/direct/{id:\d+}/messages/{message:\d+}/report',     [$privateChatSafetyHandler, 'whoHandles'],      null);
 $router->register('POST',   '/api/me/private-chats/{id:\d+}/files',                                    [$privateChatSafetyHandler, 'upload'],          null);
 $router->register('GET',    '/api/me/private-chats/{id:\d+}/files/{file:\d+}',                         [$privateChatSafetyHandler, 'file'],            null);
 $router->register('PATCH',  '/api/me/private-chats/{id:\d+}/messages/{message:\d+}',                   [$privateChatSafetyHandler, 'edit'],            null);

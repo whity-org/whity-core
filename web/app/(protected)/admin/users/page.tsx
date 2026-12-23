@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { LoadProblem } from '@/components/load-problem';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { throwUnlessOk } from '@/lib/forbidden';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
@@ -201,6 +202,9 @@ export default function UsersPage() {
     const details = (body as { details?: { refused?: { profile_id: number; reason: string }[]; reason?: string } } | null)?.details;
     if (details?.reason === 'last_people_manager') {
       return t('users.bulk.refused.lastManager', 'This would leave nobody able to manage people in the workspace.');
+    }
+    if (isLastReportHandler(body)) {
+      return t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.');
     }
     if (details?.reason === 'exceeds_your_access') {
       return t('users.bulk.refused.exceeds', 'That role can do things you cannot, so you cannot give it to anyone.');

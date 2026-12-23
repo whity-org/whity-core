@@ -209,6 +209,15 @@ final class ErrorGroupRepository
         $stmt->execute([':id' => $id]);
     }
 
+    /** How many different errors of one kind are listed (WHIT-1765). */
+    public function countOfType(string $type): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM error_groups WHERE type = :type');
+        $stmt->execute([':type' => $type]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     /** Retention GC: drop groups untouched for longer than the window. */
     public function pruneOlderThan(string $cutoff): int
     {

@@ -417,7 +417,9 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
     {
         yield 'sign' => [['reauth' => 'sign', 'route_id' => '5', 'return_to' => '/documents/5']];
         yield 'gate: password reset' => [['reauth' => 'gate', 'purpose' => 'password-reset:7', 'return_to' => '/admin/approval-gating/password-resets']];
+        yield 'gate: deleting a workspace' => [['reauth' => 'gate', 'purpose' => 'workspace-deletion:operator-7', 'return_to' => '/admin/tenants']];
         yield 'gate: workspace ownership' => [['reauth' => 'gate', 'purpose' => 'workspace-ownership:offer-1-2-transfer', 'return_to' => '/settings/workspace']];
+        yield 'gate: visit records' => [['reauth' => 'gate', 'purpose' => 'role-permission:12-calendar-visit_notes', 'return_to' => '/admin/roles/12']];
     }
 
     /**

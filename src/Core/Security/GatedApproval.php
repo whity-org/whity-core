@@ -17,6 +17,9 @@ namespace Whity\Core\Security;
  *    admin (`auth.password_reset_approval_required`);
  *  - {@see self::WORKSPACE_OWNERSHIP}: offering ownership of a workspace or
  *    co-ownership of it, and accepting such an offer (WHIT-1170);
+ *  - {@see self::ROLE_PERMISSION}: giving a role a permission the giver doesn't
+ *    hold ({@see \Whity\Core\RBAC\RoleGrantGuard::GIVEN_ON_PURPOSE}, WHIT-1778);
+ *  - {@see self::ROLE_PEOPLE}: putting people in a role that has such a permission (WHIT-1780);
  *  - {@see self::AGENT_PROPOSAL}: approving an agent's proposal that is "Needs
  *    verifying" (tier 3, {@see \Whity\Core\Agent\ProposalTier}).
  *
@@ -39,8 +42,11 @@ final class GatedApproval
     public const AGENT_PROPOSAL = 'agent-proposal';
     public const WORKSPACE_OWNERSHIP = 'workspace-ownership';
     public const WORKSPACE_EXPORT = 'workspace-export';
+    public const WORKSPACE_DELETION = 'workspace-deletion';
+    public const ROLE_PERMISSION = 'role-permission';
+    public const ROLE_PEOPLE = 'role-people';
 
-    private const KINDS = [self::TWO_FACTOR_RECOVERY, self::PASSWORD_RESET, self::AGENT_PROPOSAL, self::WORKSPACE_OWNERSHIP, self::WORKSPACE_EXPORT];
+    private const KINDS = [self::TWO_FACTOR_RECOVERY, self::PASSWORD_RESET, self::AGENT_PROPOSAL, self::WORKSPACE_OWNERSHIP, self::WORKSPACE_EXPORT, self::WORKSPACE_DELETION, self::ROLE_PERMISSION, self::ROLE_PEOPLE];
 
     /** What the emailed code says it is for, per kind. */
     private const WHAT = [
@@ -49,6 +55,9 @@ final class GatedApproval
         self::AGENT_PROPOSAL => 'approving what an agent asked to do',
         self::WORKSPACE_OWNERSHIP => 'changing who owns a workspace',
         self::WORKSPACE_EXPORT => 'downloading everything in a workspace',
+        self::WORKSPACE_DELETION => 'deleting a workspace',
+        self::ROLE_PERMISSION => 'letting a role read visit records',
+        self::ROLE_PEOPLE => 'letting people read visit records',
     ];
 
     public function __construct(private readonly IdentityCheck $identity)
@@ -66,6 +75,18 @@ final class GatedApproval
         }
 
         return $kind . ':' . $subject;
+    }
+
+    /**
+     * Whether this is a purpose somebody may sign in again for. The page sends
+     * it to the sign-in start, so a kind or a subject that fails here can't be
+     * confirmed by anybody who signs in through a provider.
+     */
+    public static function isPurpose(string $purpose): bool
+    {
+        [$kind, $subject] = explode(':', $purpose, 2) + [1 => ''];
+
+        return in_array($kind, self::KINDS, true) && preg_match('/^[A-Za-z0-9_\-]{1,64}$/D', $subject) === 1;
     }
 
     /**

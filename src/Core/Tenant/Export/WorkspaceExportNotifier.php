@@ -10,6 +10,7 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
+use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Notification\NotificationDispatcher;
 use Whity\Core\Tenant\WorkspaceOwners;
 
@@ -129,7 +130,7 @@ final class WorkspaceExportNotifier
                         ctaLabel: $w['cta'],
                         ctaUrl: $url,
                         language: $language,
-                    ));
+                    ), new EmailOptions(whileClosing: true));
                 }
             } catch (\Throwable $e) {
                 ScrubbedErrorLog::failure('[workspace-export] by email, to profile ' . $profileId, $e);

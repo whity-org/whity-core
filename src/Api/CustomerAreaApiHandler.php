@@ -113,6 +113,8 @@ final class CustomerAreaApiHandler
         private readonly ?\Whity\Core\Catalogue\IssuedCoupons $coupons = null,
         private readonly ?Referrals $referrals = null,
         private readonly ?\Whity\Core\Sales\SalesOrders $orders = null,
+        /** @var (\Closure(): CustomerPrivateChats)|null made later than this handler (WHIT-1745) */
+        private readonly ?\Closure $privateChats = null,
     ) {
     }
 
@@ -528,6 +530,24 @@ final class CustomerAreaApiHandler
 
     // ---- Messages (CA.16, §8.4) ----
 
+    /**
+     * Chats with the staff who look after them (WHIT-1745, design section 51):
+     * the calls of `/me/private-chats` in this workspace.
+     *
+     * @param array<string, string> $params
+     */
+    public function privateChat(Request $request, array $params): Response
+    {
+        return $this->run($request, $params, RateLimits::customerAreaPrivateChatsPerPerson(), function (array $ws, ?array $me) use ($request, $params): Response {
+            $claims = ($this->claims)();
+            if ($me === null || !is_array($claims) || !$ws['enabled'] || $me['state'] !== 'customer' || $this->privateChats === null) {
+                return Response::error($me === null ? self::SIGN_IN : self::NOT_FOUND, $me === null ? 401 : 404);
+            }
+
+            return ($this->privateChats)()->answer($request, $claims, (string) ($params['rest'] ?? ''));
+        }, false);
+    }
+
     /** @param array<string, string> $params */
     public function conversations(Request $request, array $params): Response
     {
@@ -536,6 +556,7 @@ final class CustomerAreaApiHandler
 
             return Response::json(['data' => [
                 'can_start' => $this->chatOn($ws['id']),
+                'private_chats' => $this->privateChats !== null && ($this->privateChats)()->waiting($ws['id'], $me['profile_id']) !== null,
                 'conversations' => array_map(static fn (array $row): array => [
                     'id' => (int) $row['id'],
                     'subject' => $row['subject'] !== null ? (string) $row['subject'] : null,
@@ -1189,9 +1210,11 @@ final class CustomerAreaApiHandler
         $order = is_array($order) ? array_values(array_intersect($order, SettingsRegistry::CUSTOMER_AREA_TABS)) : [];
         $order = array_values(array_unique(array_merge($order, SettingsRegistry::CUSTOMER_AREA_TABS)));
 
+        // Hiding Messages hides the web chat, not the staff who look after them.
+        $private = $this->privateChats === null ? null : ($this->privateChats)()->waiting($tenantId, $profileId);
         $tabs = [];
         foreach ($order as $id) {
-            if (in_array($id, $hidden, true)) {
+            if (in_array($id, $hidden, true) && !($id === 'messages' && $private !== null)) {
                 continue;
             }
             $tab = match ($id) {
@@ -1200,8 +1223,8 @@ final class CustomerAreaApiHandler
                     ? ['id' => 'bills', 'count' => count(array_filter($bills, static fn (array $b): bool => $b['waiting'] === true))]
                     : null,
                 'loyalty' => $this->rewardsTab($tenantId, $profileId),
-                'messages' => $chatOn || $this->messaging->conversations()->listForCustomer($tenantId, $profileId, 1) !== []
-                    ? ['id' => 'messages', 'count' => 0]
+                'messages' => $chatOn || $private !== null || $this->messaging->conversations()->listForCustomer($tenantId, $profileId, 1) !== []
+                    ? ['id' => 'messages', 'count' => $private ?? 0]
                     : null,
                 default => null,
             };

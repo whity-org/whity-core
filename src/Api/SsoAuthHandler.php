@@ -275,7 +275,7 @@ final class SsoAuthHandler
         // The platform workspace (0) approves too: its break-glass resets are
         // gated approvals like any other.
         if (!is_int($profileId) || $profileId <= 0 || !is_int($tenantId) || $tenantId < 0
-            || preg_match('/^(2fa-recovery|password-reset|agent-proposal|workspace-ownership|workspace-export):[A-Za-z0-9_\-]{1,64}$/', $purpose) !== 1
+            || !\Whity\Core\Security\GatedApproval::isPurpose($purpose)
             || preg_match('#^/(?!/)[A-Za-z0-9/_\-.~%]{0,500}$#', $returnTo) !== 1
         ) {
             return null;
@@ -367,6 +367,8 @@ final class SsoAuthHandler
         if ($hostTenant !== null && $hostTenant !== $tenantId) {
             return null;
         }
+
+        \Whity\Core\Tenant\TenantContext::assertOpen($tenantId);
 
         return $this->signups->isOpen($tenantId) ? $tenantId : null;
     }

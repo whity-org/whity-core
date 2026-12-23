@@ -1,0 +1,1 @@
+- **Chat on phones and in Arabic.** The message box no longer slips under the bar at the bottom of the screen, and the way back points the right way in Arabic. A customer's Home says when there are new messages. (WHIT-1745)

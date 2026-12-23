@@ -21,13 +21,14 @@ function ActorChip({
   kind?: ActorKind
   /** A person's name, or an agent's role name ("Billing assistant"). */
   name: string
-  /** For agents: the person it acts for. */
-  onBehalfOf?: string
+  /** For agents: the person it acts for; `true` when that is the reader, said with `labels.forYou`. */
+  onBehalfOf?: string | true
   /** Overrides for every visible and hidden word, e.g. Arabic. */
-  labels?: { for?: string; person?: string; agent?: string; system?: string }
+  /* "for you" is one phrase: other languages can't put "you" after "for". */
+  labels?: { for?: string; forYou?: string; person?: string; agent?: string; system?: string }
   className?: string
 }) {
-  const L = { for: "for", person: "person", agent: "agent", system: "system", ...labels }
+  const L = { for: "for", forYou: "for you", person: "person", agent: "agent", system: "system", ...labels }
   return (
     <span
       data-slot="actor-chip"
@@ -60,7 +61,7 @@ function ActorChip({
       <span className="truncate">{name}</span>
       {kind === "agent" && onBehalfOf && (
         <span className="font-normal text-muted-foreground">
-          {L.for} {onBehalfOf}
+          {onBehalfOf === true ? L.forYou : `${L.for} ${onBehalfOf}`}
         </span>
       )}
       <span className="sr-only"> ({L[kind]})</span>

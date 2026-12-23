@@ -98,6 +98,9 @@ function ssoErrorMessage(t: TranslateFn, reason: string): string {
 const BACKUP_CODE_DIGITS = 12;
 const BACKUP_CODE_LENGTH = 14;
 
+/** Refused sign-ins after which a code by email is the main button (WHIT-1775). */
+const REFUSALS_BEFORE_CODE_FIRST = 3;
+
 /**
  * Normalize free-form user input into the canonical XXXX-XXXX-XXXX backup-code
  * form so the value submitted to the backend matches the issued code exactly.
@@ -156,6 +159,9 @@ export default function LoginPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
   // The last refusal was a 401: offer "New here? Create your account" in it.
   const [noMatch, setNoMatch] = useState(false);
+  // WHIT-1775: how many sign-ins the server refused on this visit, and whether the last one was.
+  const [refusals, setRefusals] = useState(0);
+  const [refused, setRefused] = useState(false);
   // WHIT-1168: false when this server signs people in only through its
   // identity provider; then the page shows the provider and nothing else.
   const [passwordSignIn, setPasswordSignIn] = useState(true);
@@ -232,6 +238,8 @@ export default function LoginPage() {
   // it clear of React's set-state-in-effect rule while preserving the original
   // "enabled until mounted" timing. Focusing the DOM is a plain side effect.
   const [returnTo, setReturnTo] = useState<ReturnTo>({ form: null, next: null, join: null });
+  // Back to the form they came from: its own page, or its public link.
+  const destination = returnTo.next ?? (returnTo.form !== null ? `/f/${returnTo.form}` : homePath);
   const soleJoinSlug = signUp !== null && !signUp.workspace ? signUp.joinSlug : null;
   const joinSlug = returnTo.form === null ? soleJoinSlug : hasProviders ? null : returnTo.join;
   useEffect(() => {
@@ -254,9 +262,9 @@ export default function LoginPage() {
   useEffect(() => {
     if (isMounted && isAuthenticated()) {
       forgetLeftWorkspace();
-      router.push(returnTo.next ?? homePath);
+      router.push(destination);
     }
-  }, [isAuthenticated, router, isMounted, returnTo.next, homePath]);
+  }, [isAuthenticated, router, isMounted, destination]);
 
   // Surface the SSO return markers the backend appends on a hosted-login bounce
   // (…/login?sso_error=<reason> or ?sso=select), then strip them from the URL so
@@ -358,7 +366,7 @@ export default function LoginPage() {
         } else {
           // Single-membership: session cookie already set — redirect in.
           await refreshAuth();
-          router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);
+          router.push((await continueSignupPlugin()) ?? destination);
         }
       } else {
         const errorData = ((loginError_ ?? {}) as unknown) as { message?: string };
@@ -367,6 +375,8 @@ export default function LoginPage() {
         // given away. The inline box (WC-98) says it in plain words and offers
         // the way in for somebody new; no technical toast.
         setNoMatch(response.status === 401);
+        setRefused(true);
+        setRefusals((count) => count + 1);
         setLoginError(
           response.status === 401
             ? t('login.error.noMatch', 'That email and password don’t match an account here.')
@@ -376,6 +386,7 @@ export default function LoginPage() {
     } catch {
       // Network/transport error — no HTTP status is available.
       setNoMatch(false);
+      setRefused(false);
       setLoginError(t('login.error.offline', 'We couldn’t reach the server. Check your connection and try again.'));
     } finally {
       setIsSubmitting(false);
@@ -390,7 +401,7 @@ export default function LoginPage() {
     } else if (result.kind === 'choose') setPendingMemberships(oneEntryPerWorkspace(result.memberships as never));
     else if (result.kind === 'signed-in') {
       await refreshAuth();
-      router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);
+      router.push((await continueSignupPlugin()) ?? destination);
     } else setLoginError(t('emailCode.pending', 'Your request to join is waiting for approval. We will email you when it is decided.'));
   };
 
@@ -405,7 +416,7 @@ export default function LoginPage() {
       if (response.ok) {
         // Session issued for the chosen tenant — redirect in.
         await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);
+        router.push((await continueSignupPlugin()) ?? destination);
       } else {
         const errorData = ((selectError ?? {}) as unknown) as { message?: string };
         const message =
@@ -475,7 +486,7 @@ export default function LoginPage() {
         }
         // 2FA successful - refresh auth state and redirect
         await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? returnTo.next ?? homePath);
+        router.push((await continueSignupPlugin()) ?? destination);
       } else if (response.status === 401) {
         const errorMsg = backupCodeMode
           ? t('recovery.error.invalid', 'Invalid recovery code. Please try again.')
@@ -569,6 +580,15 @@ export default function LoginPage() {
     setNoMatch(false);
     setUsingCode(true);
   };
+
+  // WHIT-1775: somebody who came from a form that takes a code is never left with
+  // only a refusal. The offer reads the same for every refusal, so it says nothing
+  // about whether the address has an account.
+  const offersCode = codeSignIn.emailCode && returnTo.form !== null;
+  const codeFirst = offersCode && refusals >= REFUSALS_BEFORE_CODE_FIRST;
+  const codeInstead = offersCode
+    ? t('login.refused.code', 'Get a code by email instead')
+    : t('emailCode.use', 'Email me a code instead');
 
   // WHIT-1686: what "New here?" in a refused sign-in offers.
   const newHereAction = codeSignsUp ? (
@@ -712,7 +732,15 @@ export default function LoginPage() {
               <Alert variant="destructive" data-testid="login-error">
                 <AlertDescription>
                   <span>{loginError}</span>
-                  {noMatch && newHereAction !== null && (
+                  {refused && offersCode && !codeFirst && (
+                    <>
+                      {' '}
+                      <button type="button" onClick={toCode} className="font-medium text-link underline hover:text-link/80" data-testid="login-refused-code">
+                        {codeInstead}
+                      </button>
+                    </>
+                  )}
+                  {noMatch && !offersCode && newHereAction !== null && (
                     <>
                       {' '}
                       <span>{t('login.register.prompt', 'New here?')}</span> {newHereAction}
@@ -771,21 +799,24 @@ export default function LoginPage() {
               {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
             </div>
 
-            <Button type="submit" className="w-full" disabled={isFormDisabled}>
+            {codeFirst && (
+              <Button type="button" className="w-full" disabled={isFormDisabled} onClick={toCode}>
+                {codeInstead}
+              </Button>
+            )}
+            <Button type="submit" variant={codeFirst ? 'outline' : 'default'} className="w-full" disabled={isFormDisabled}>
               {buttonText}
             </Button>
-            {codeSignIn.emailCode && (
+            {/* Once in the page: not here while the refusal above offers it. */}
+            {codeSignIn.emailCode && !codeFirst && !(offersCode && refused && loginError !== null) && (
               <Button
                 type="button"
                 variant="outline"
                 className="w-full"
                 disabled={isFormDisabled}
-                onClick={() => {
-                  setLoginError(null);
-                  setUsingCode(true);
-                }}
+                onClick={toCode}
               >
-                {t('emailCode.use', 'Email me a code instead')}
+                {codeInstead}
               </Button>
             )}
 

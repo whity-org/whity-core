@@ -183,17 +183,6 @@ final class TenantLocalizedNamesRealEngineTest extends TestCase
         );
     }
 
-    public function testDeletingAWorkspaceRemovesItsNames(): void
-    {
-        MockRequestFactory::setTestTenant(0);
-        $this->update(2, ['names' => ['en' => 'Example Florist', 'ar' => 'زهور المثال']]);
-
-        $response = $this->handler()->delete(new Request('DELETE', '/api/tenants/2', []), ['id' => 2]);
-        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
-
-        $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM localized_texts WHERE tenant_id = 2'));
-    }
-
     /** @param array<string, mixed> $body */
     private function update(int $id, array $body): Response
     {
