@@ -6,8 +6,6 @@
   --ink: #000;
   --ring: #000;
   --w: 0.7mm;
-  --look-heavy: "Noto Sans Heavy", "Noto Sans Arabic Heavy", "Noto Sans", "Noto Sans Arabic", sans-serif;
-  --look-narrow: "Noto Sans Heavy Narrow", "Noto Sans Arabic Heavy Narrow", var(--look-heavy);
   --flow-ink: var(--ink);
   --flow-muted: var(--ink);
   --flow-line: var(--ink);
@@ -16,6 +14,7 @@
   --flow-display: var(--flow-font);
   font-size: 11pt;
   color: var(--ink);
+  font-synthesis: none;
 }
 html[dir="rtl"] body.flow-look {
   line-height: 1.65;
@@ -43,8 +42,7 @@ html[dir="rtl"] body.flow-look {
 }
 .flow-look .flow-running-has-sub .flow-running-text {
   font-size: 12.5pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   line-height: 1.35;
 }
 .flow-look .flow-running-subtext {
@@ -75,8 +73,7 @@ html[dir="rtl"] body.flow-look {
 }
 .flow-look .flow-running-badge-value {
   font-size: 21pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   line-height: 1;
 }
 .flow-look .flow-running-badge-label {
@@ -116,8 +113,7 @@ html[dir="rtl"] body.flow-look {
 }
 .flow-look .flow-letterhead-name {
   font-size: 17.5pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   line-height: 1.35;
 }
 .flow-look .flow-letterhead-line {
@@ -140,32 +136,27 @@ html[dir="rtl"] body.flow-look {
   display: grid;
   place-items: center;
   font-size: 33pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   line-height: 1;
   color: var(--ink);
 }
 .flow-for-paper .flow-letterhead-end .flow-letterhead-name {
   font-size: 11pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
 }
 /* titles */
 .flow-look .flow-heading-1 {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   margin: 0 0 1mm;
   line-height: 1.35;
 }
 .flow-look .flow-heading-2 {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   font-size: 15pt;
   margin: 5mm 0 2mm;
 }
 .flow-look .flow-heading-3 {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   font-size: 12.5pt;
   margin: 3mm 0 1.5mm;
 }
@@ -190,8 +181,7 @@ html[dir="rtl"] body.flow-look {
 }
 .flow-look .flow-fact-value {
   font-size: 14pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   line-height: 1.35;
 }
 /* what the student fills in */
@@ -200,8 +190,7 @@ html[dir="rtl"] body.flow-look {
 }
 .flow-look .flow-panel-title {
   font-size: 14pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   margin-bottom: 1mm;
   line-height: 1.4;
 }
@@ -258,8 +247,7 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   font-size: 9pt;
   line-height: 1;
 }
@@ -271,8 +259,7 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   font-size: 11pt;
 }
 .flow-look .flow-table th {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   border-block-end: var(--w) solid var(--ink);
 }
 .flow-look .flow-table td,
@@ -289,8 +276,7 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
 }
 .flow-for-paper .flow-role-marks-table :is(th, td):first-child {
   text-align: start;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
 }
 .flow-for-paper .flow-role-marks-table tr:last-child td {
   height: 11mm;
@@ -312,8 +298,7 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   width: 10mm;
   height: 10mm;
   font-size: 14pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   margin: 0;
   line-height: 1;
 }
@@ -330,8 +315,7 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
 }
 .flow-look .flow-question-marks {
   font-size: 10.5pt;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   color: var(--ink);
 }
 .flow-look .flow-question-number-none ~ .flow-question-text {
@@ -403,8 +387,7 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   border-block-end: 0;
 }
 .flow-for-paper .flow-role-question-part :is(th, td):first-child {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
 }
 /* letter */
 .flow-for-letter {
@@ -450,8 +433,7 @@ html[dir="rtl"] body.flow-for-letter {
   font-size: 11pt;
 }
 .flow-look .ff-hand b {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   font-size: 12.5pt;
 }
 .flow-look .ff-hand em {
@@ -522,8 +504,7 @@ html[dir="rtl"] body.flow-for-letter {
   background: var(--look-highlight);
   border-radius: 9mm;
   padding: 0.4mm 6mm;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   font-size: 17pt;
   line-height: 1.6;
   color: #032230;
@@ -601,7 +582,6 @@ html[dir="rtl"] body.flow-for-letter {
 .flow-look-poster .flow-heading-1 {
   font-size: 42pt;
   line-height: 1.22;
-  font-family: var(--look-narrow);
 }
 .flow-look-poster .flow-title-words {
   padding-inline: 2.5mm;
@@ -611,8 +591,7 @@ html[dir="rtl"] body.flow-for-letter {
   box-decoration-break: clone;
 }
 .flow-look-poster.flow-for-paper .flow-role-subtitle {
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
   font-size: 19pt;
   line-height: 1.5;
   margin-bottom: 4mm !important;
@@ -627,7 +606,6 @@ html[dir="rtl"] body.flow-for-letter {
 .flow-look-poster .flow-fact-value {
   font-size: 26pt;
   line-height: 1.25;
-  font-family: var(--look-narrow);
 }
 .flow-look-poster .flow-fact-label {
   font-weight: 600;
@@ -701,8 +679,7 @@ html[dir="rtl"] body.flow-for-letter {
 }
 .flow-look-poster .flow-choice-mark {
   border-width: 0.7mm;
-  font-weight: 900;
-  font-family: var(--look-heavy);
+  font-weight: 600;
 }
 .flow-look-poster .flow-answer-box {
   border-width: 0.9mm;
@@ -815,4 +792,11 @@ html[dir="rtl"] body.flow-for-letter {
 }
 .flow-look.flow-themed:is(.flow-for-letter, .flow-for-report) {
   --ring: var(--flow-accent);
+}
+/* The caller's own heading font (theme.headingFonts) at its own weight, in titles, labels and big
+ * numbers only (SK.6, docs/design/50-skins.md). Without one, Whity's face stays at 600 above. Kept on
+ * ONE line: web/__tests__/design-system-rules.test.ts lets exactly this rule through. */
+.flow-own-heading-font :is(.flow-look .flow-running-has-sub .flow-running-text, .flow-look .flow-running-badge-value, .flow-look .flow-letterhead-name, .flow-for-paper .flow-letterhead-end .flow-letterhead-title, .flow-for-paper .flow-letterhead-end .flow-letterhead-name, .flow-look .flow-heading-1, .flow-look .flow-heading-2, .flow-look .flow-heading-3, .flow-look .flow-fact-value, .flow-look .flow-panel-title, .flow-look .flow-table th, .flow-for-paper .flow-role-marks-table :is(th, td):first-child, .flow-look .flow-question-number, .flow-look .flow-question-marks, .flow-for-paper .flow-role-question-part :is(th, td):first-child, .flow-look .ff-hand b, .flow-look-framed.flow-for-paper .flow-role-subtitle, .flow-look-poster.flow-for-paper .flow-role-subtitle, .flow-look-poster .flow-choice-mark), .flow-own-heading-font.flow-look ol.flow-list-items li::before { font-weight: 900; font-family: "Look Heading", var(--flow-font); }
+.flow-own-heading-font.flow-look.flow-look-poster .flow-page :is(.flow-heading-1, .flow-fact-value) {
+  font-family: "Look Heading Narrow", "Look Heading", var(--flow-font);
 }

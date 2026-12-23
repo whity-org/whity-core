@@ -11,6 +11,9 @@
  * large documents have their own checks.
  */
 
+const fs = require('fs');
+const path = require('path');
+
 const cover = require('./generate-flow-cover-fixture');
 
 const A4 = { preset: 'a4', margin: { topMm: 25, rightMm: 20, bottomMm: 25, leftMm: 20 } };
@@ -148,6 +151,13 @@ function questionPaper(direction) {
 
 const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="none" stroke="#000" stroke-width="3"/></svg>').toString('base64')}`;
 
+/** An example of a caller's own heading font: heavy Noto Sans files kept for tests, never shipped in the image. */
+const OWN_FONTS = ['latin', 'arabic'].flatMap((script) => [false, true].map((narrow) => ({
+  script,
+  narrow,
+  src: `data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, `../test/fonts/noto-sans-${script}-heavy${narrow ? '-narrow' : ''}.woff2`)).toString('base64')}`,
+})));
+
 /** The blocks a named look sets (WHIT-1827): a paper with its first page, or a letter. */
 function lookPaper(direction, look) {
   const ar = direction === 'rtl';
@@ -159,7 +169,7 @@ function lookPaper(direction, look) {
     direction,
     lang: t('ar', 'en'),
     page: { preset: 'a4', margin: { topMm: 36, rightMm: 17, bottomMm: 25, leftMm: 17 }, firstTopMm: 15 },
-    theme: { look, lookFor: 'paper', highlight: '#ffd400' },
+    theme: { look, lookFor: 'paper', highlight: '#ffd400', headingFonts: OWN_FONTS },
     header: { fromPage: 2, slotWidths: 'content', start: { text: t('مؤسسة المثال', 'Example Institute'), subtext: t('مساق المثال', 'Example course') }, end: { badge: { label: t('النموذج', 'Form'), value: t('أ', 'A') } } },
     footer: { start: 'EX-1', center: t('صفحة {{page}} من {{pages}}', 'Page {{page}} of {{pages}}') },
     content: [
@@ -180,6 +190,7 @@ function lookPaper(direction, look) {
   };
 }
 
+/** No font of its own, so everything stays at 600. */
 function lookLetter(direction, look) {
   const t = (arabic, english) => (direction === 'rtl' ? arabic : english);
   return {

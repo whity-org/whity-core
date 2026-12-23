@@ -716,9 +716,13 @@ frozen when its template was published). A label sheet takes `accent` only.
 `theme.lookFor` says what it sets: `paper`, `letter` or `report` (the default).
 `theme.highlight` is its one colour (hex; light grey if not given). Both looks
 read without colour and never fill an area with ink. Long titles and names take
-a smaller size. The heavy weights are Noto Sans and Noto Sans Arabic files of
-the service's own (`render-service/fonts`), embedded only when a look is named.
-A document without a look prints as before.
+a smaller size. A document without a look prints as before.
+
+`theme.headingFonts` is the caller's own heading font, as `[{script: latin|arabic,
+narrow?, src}]`: one woff2 `data:` file for each script and width, up to 1 MB each.
+It prints at weight 900 in titles, labels and big numbers, never in running text
+(SK.6, `docs/design/50-skins.md`). The service ships no such font: without one,
+Whity's own face stays at 600.
 
 With a look, a block can say what it is with `lookRole`: `subtitle` (the line under
 the title), `address` (a letter's second `letterhead`: whom it is to, and its

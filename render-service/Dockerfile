@@ -127,8 +127,6 @@ COPY render-service/src ./src
 # titles and codes fall back to Noto Sans and DejaVu Sans Mono.
 COPY packages/tokens/fonts/readex-pro-*.woff2 packages/tokens/fonts/geist-mono-*.woff2 packages/tokens/fonts/LICENSE-readex-pro.txt packages/tokens/fonts/LICENSE-geist-mono.txt ./fonts/
 COPY --from=build /fonts/ ./fonts/
-# The heavy Noto Sans faces of the named looks (WHIT-1827), embedded only on request.
-COPY render-service/fonts/ ./fonts/
 ENV RENDER_FONT_DIR=/app/fonts
 COPY --from=build /workspace/render-service/dist ./dist
 

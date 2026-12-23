@@ -346,21 +346,42 @@ describe('blocks that print together (keepChain) and choices that are pictures (
 describe('named looks (theme.look, WHIT-1827)', () => {
   const doc = require('../src/flow/document');
   const { buildFlowHtml: html } = require('../src/flow/html');
-  const { lookFaces } = require('../src/flow/fonts');
+  const css = require('fs').readFileSync(require('path').join(__dirname, '../src/flow/assets/looks.css'), 'utf8');
+  const own = [{ script: 'arabic', src: 'data:font/woff2;base64,d09GMgABAAAA' }, { script: 'latin', narrow: true, src: 'data:font/woff2;base64,d09GMgABAAAA' }];
   const paper = (theme, extra) => ({ theme, content: [{ type: 'heading', level: 1, text: 'Title', unnumbered: true }], ...extra });
   const page = (p) => html(doc.normaliseFlowDocument(p));
 
   test('a document without a look carries nothing of one', () => {
     const out = page(paper({ accent: '#0c95d4' }));
-    expect(out).not.toMatch(/flow-look|Noto Sans Heavy|flow-title-words/);
+    expect(out).not.toMatch(/flow-look|Look Heading|flow-title-words/);
   });
 
-  test('a look brings its sheet, its fonts and its highlight', () => {
+  test('a look brings its sheet and its highlight', () => {
     const out = page(paper({ look: 'poster', lookFor: 'paper', highlight: '#ffd400' }));
     expect(out).toContain('<body class="flow-look flow-look-poster flow-for-paper');
     expect(out).toContain('--look-highlight: #ffd400');
-    expect(out).toContain("font-family: 'Noto Sans Arabic Heavy Narrow'");
-    expect(lookFaces().match(/@font-face/g)).toHaveLength(4);
+  });
+
+  test("without a font of its own a look stays at 600: no heavy face, no false one (SK.6)", () => {
+    const out = page(paper({ look: 'poster', lookFor: 'paper' }));
+    expect(out).not.toMatch(/<body class="[^"]*flow-own-heading-font/);
+    expect(out).not.toContain("font-family: 'Look Heading");
+    // Every weight above 600 in the sheet hangs on the class of an own font.
+    const heavy = css.split('}').filter((rule) => /font-weight:\s*(?:bold|bolder|[7-9]\d\d)|:\s*[7-9]00\b/.test(rule));
+    expect(heavy).toHaveLength(1);
+    const selectors = heavy[0].split('*/').pop().split('{')[0].trim();
+    expect(selectors.replace(/:is\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ':is()').split(',').every((s) => s.trim().startsWith('.flow-own-heading-font'))).toBe(true);
+    // Titles, labels and big numbers; never what a person reads as text.
+    expect(selectors).not.toMatch(/flow-paragraph|flow-question-text|flow-question-note|flow-choice-text|flow-letterhead-line|flow-field|:is\(th, td\)(?!:first-child)|li(?!st|::before)/);
+    expect(css).toContain('font-synthesis: none');
+  });
+
+  test('its own heading font is embedded, Latin first, and asked for by a class', () => {
+    const out = page(paper({ look: 'poster', lookFor: 'paper', headingFonts: own }));
+    expect(out).toMatch(/<body class="[^"]*flow-own-heading-font/);
+    expect(out.indexOf("font-family: 'Look Heading Narrow'")).toBeLessThan(out.indexOf("font-family: 'Look Heading';"));
+    // Fonts without a look change nothing.
+    expect(page(paper({ headingFonts: own }))).not.toContain('Look Heading');
   });
 
   test('a long title takes the smaller size', () => {
@@ -373,6 +394,11 @@ describe('named looks (theme.look, WHIT-1827)', () => {
     [{ theme: { look: 'fancy' } }, /theme.look/],
     [{ theme: { look: 'framed', lookFor: 'poster' } }, /theme.lookFor/],
     [{ theme: { look: 'framed', highlight: 'red' } }, /theme.highlight/],
+    [{ theme: { look: 'framed', headingFonts: [] } }, /headingFonts/],
+    [{ theme: { look: 'framed', headingFonts: [{ script: 'latin', src: 'https://example.com/a.woff2' }] } }, /src/],
+    [{ theme: { look: 'framed', headingFonts: [{ script: 'latin', src: 'data:font/woff2;base64,d09GMg);}x{' }] } }, /src/],
+    [{ theme: { look: 'framed', headingFonts: [{ script: 'greek', src: 'data:font/woff2;base64,d09GMgAB' }] } }, /script/],
+    [{ theme: { look: 'framed', headingFonts: [own[0], own[0]] } }, /two arabic/],
     [{ page: { preset: 'a4', firstTopMm: 2 } }, /firstTopMm/],
     [{ content: [{ type: 'paragraph', text: 'a', lookRole: 'x" onload="' }] }, /lookRole/],
     [{ content: [{ type: 'question', text: 'a', marksLabel: 5 }] }, /marksLabel/],

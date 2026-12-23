@@ -45,7 +45,8 @@
       "grid",
       "look",
       "lookFor",
-      "highlight"
+      "highlight",
+      "headingFonts"
     ],
     "faces": [
       "sans",
@@ -63,6 +64,10 @@
       "paper",
       "letter",
       "report"
+    ],
+    "headingScripts": [
+      "latin",
+      "arabic"
     ],
     "lookRoles": [
       "subtitle",

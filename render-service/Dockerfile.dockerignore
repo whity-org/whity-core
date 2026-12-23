@@ -20,7 +20,6 @@ render-service/*
 !render-service/package-lock.json
 !render-service/src
 !render-service/scripts
-!render-service/fonts
 
 # The TWO PHP files this image needs. CoreVersion::VERSION is the single source
 # of truth every tier derives its version from, and the render image reports it

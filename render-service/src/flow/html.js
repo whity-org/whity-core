@@ -50,7 +50,7 @@ const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8')
 const BIDI_JS = fs.readFileSync(require.resolve('../flow/bidi.js'), 'utf8');
 /* Readex Pro for titles and Geist Mono for codes (WHIT-733 part 2), embedded
  * so --flow-display and --flow-mono resolve to the real faces. */
-const { FONT_FACES, serifFaces, lookFaces } = require('./fonts');
+const { FONT_FACES, serifFaces, headingFontFaces } = require('./fonts');
 
 /** The default stack: Noto Sans, with Noto Sans Arabic for Arabic (3.2, 3.3),
  * both in the image (Dockerfile: fonts-noto-core), so Arabic shapes rather
@@ -609,6 +609,7 @@ function buildFlowHtml(doc) {
   // E.45: a theme may put the print colour on the headings as well.
   const bodyClasses = [
     look ? `flow-look flow-look-${look} flow-for-${doc.theme.lookFor}` : '',
+    look && doc.theme.headingFonts ? 'flow-own-heading-font' : '',
     // A long title or name takes a smaller size, so a first page keeps its place.
     look && doc.content.some((b) => b.type === 'heading' && b.level === 1 && plainLength(b) > LONG_TITLE) ? 'flow-long-title' : '',
     look && doc.content.some((b) => b.type === 'letterhead' && b.start && (b.start.name || '').length > LONG_NAME) ? 'flow-long-name' : '',
@@ -676,7 +677,7 @@ ${theme}${paperTheme}}
 @page { size: ${mm(doc.page.widthMm)} ${mm(doc.page.heightMm)}; margin: 0; }
 </style>
 <style>${FONT_FACES}${serif ? serifFaces() : ''}</style>
-<style>${FLOW_CSS}${look ? `${lookFaces()}${LOOKS_CSS}${lookVariables(doc.theme.highlight)}` : ''}</style>
+<style>${FLOW_CSS}${look ? `${headingFontFaces(doc.theme.headingFonts || [])}${LOOKS_CSS}${lookVariables(doc.theme.highlight)}` : ''}</style>
 </head>
 <body${bodyClasses ? ` class="${bodyClasses}"` : ''}>
 <div id="flow-source" aria-hidden="true">

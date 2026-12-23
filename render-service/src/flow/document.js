@@ -110,10 +110,15 @@ const MAX_MATH_LENGTH = 2000;
  * of a document's look is the register's and is not the caller's to change,
  * so the greys and rules (ink, muted, line, tint) are no longer accepted.
  */
-const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid', 'look', 'lookFor', 'highlight'];
+const THEME_KEYS = ['accent', 'accentUse', 'titleFace', 'largePrint', 'face', 'answerStyle', 'answerColor', 'fillColor', 'grid', 'look', 'lookFor', 'highlight', 'headingFonts'];
 /** WHIT-1827: a complete look by name, what it is set for, and what a block is in it. */
 const LOOKS = ['framed', 'poster'];
 const LOOKS_FOR = ['paper', 'letter', 'report'];
+/** A look's own heading font: one file for each script and width, embedded like a figure. */
+const HEADING_SCRIPTS = ['latin', 'arabic'];
+const MAX_HEADING_FONT_BYTES = 1024 * 1024;
+/** `d09GM` is how a woff2 file's first bytes (wOF2) start in base64. */
+const WOFF2_DATA_URI = /^data:font\/woff2;base64,d09GM[A-Za-z0-9+/]+={0,2}$/;
 const BLOCK_ROLES = ['subtitle', 'address', 'marks-table', 'question-part'];
 /** WHIT-1708: a form printed like its paper original, in serif with styled answers. */
 const FACES = ['sans', 'serif'];
@@ -826,6 +831,11 @@ function validateFlowPayload(payload) {
         }
         continue;
       }
+      if (key === 'headingFonts') {
+        const err = validateHeadingFonts(value);
+        if (err) return err;
+        continue;
+      }
       const named = { face: FACES, answerStyle: ANSWER_STYLES, look: LOOKS, lookFor: LOOKS_FOR };
       if (Object.hasOwn(named, key)) {
         const allowed = named[key];
@@ -1123,6 +1133,9 @@ function normaliseTheme(theme) {
   if (LOOKS.includes(theme.look)) {
     out.look = theme.look;
     out.lookFor = LOOKS_FOR.includes(theme.lookFor) ? theme.lookFor : 'report';
+    if (Array.isArray(theme.headingFonts)) {
+      out.headingFonts = theme.headingFonts.map(({ script, narrow, src }) => ({ script, narrow: narrow === true, src }));
+    }
   }
   return Object.keys(out).length > 0 ? out : null;
 }
@@ -1177,6 +1190,25 @@ function normaliseRunning(spec) {
   return out;
 }
 
+/** WHIT-1827: the caller's own heading font, in at most one file for each script and width. */
+function validateHeadingFonts(fonts) {
+  if (!Array.isArray(fonts) || fonts.length < 1 || fonts.length > 4) return '"theme.headingFonts" must list 1-4 fonts';
+  const seen = new Set();
+  for (const font of fonts) {
+    if (!isPlainObject(font) || !HEADING_SCRIPTS.includes(font.script)) {
+      return `"theme.headingFonts[].script" must be one of ${HEADING_SCRIPTS.join(', ')}`;
+    }
+    if (font.narrow !== undefined && typeof font.narrow !== 'boolean') return '"theme.headingFonts[].narrow" must be true or false';
+    if (!isString(font.src) || font.src.length > MAX_HEADING_FONT_BYTES || !WOFF2_DATA_URI.test(font.src)) {
+      return `"theme.headingFonts[].src" must be a data:font/woff2;base64 URI of at most ${MAX_HEADING_FONT_BYTES} bytes`;
+    }
+    const slot = `${font.script}${font.narrow === true ? ' narrow' : ''}`;
+    if (seen.has(slot)) return `"theme.headingFonts" names two ${slot} fonts`;
+    seen.add(slot);
+  }
+  return null;
+}
+
 /** WHIT-1826: a picture inside a choice, embedded and bounded as a figure is. */
 function validateChoiceImage(image, at) {
   if (image === undefined) return null;
@@ -1203,6 +1235,7 @@ const VOCABULARY = {
   answerStyles: ANSWER_STYLES,
   looks: LOOKS,
   looksFor: LOOKS_FOR,
+  headingScripts: HEADING_SCRIPTS,
   lookRoles: BLOCK_ROLES,
   titleFaces: TITLE_FACES,
   accentUses: ACCENT_USES,
