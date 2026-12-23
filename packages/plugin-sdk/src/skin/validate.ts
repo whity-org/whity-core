@@ -7,7 +7,7 @@
  *   - `changed`: a guard rail moved a colour so people can read it. Nothing is
  *     changed silently, and the brand colour itself is never changed.
  */
-import { compileSkin, type ResolvedSkin } from '#skin/compile';
+import { compileSkin, weightsOf, type ResolvedSkin } from '#skin/compile';
 import { MENU_IDS } from '#skin/names.generated';
 import { SKIN_SCHEMA } from '#skin/schema.generated';
 import { ARABIC_FACES, LATIN_FACES, type Picture, type PictureFiles, type Skin, type SkinFont } from '#skin/types';
@@ -132,6 +132,7 @@ function pattern(ref: string | undefined, path: string, text: string): [string, 
   if (name === 'hex') return ['colour', `${path} is "${text}", not a colour like #0e7c66.`, 'Write six hex digits. For oklch(), hsl() or a token file use themeFromCssVariables or themeFromDesignTokens.'];
   if (name === 'asset') return ['asset-path', `${path} is "${text}", which isn't a file in the skin's assets folder.`, 'Use a path like assets/art.svg. A skin can\'t load anything from another address.'];
   if (name === 'iconFile') return ['icon-file', `${path} is "${text}", which can't be an app's icon.`, 'Use an SVG or PNG in the skin\'s assets folder, square, with its background to the edges.'];
+  if (name === 'iconSvg') return ['icon-file', `${path} is "${text}", which can't be an icon.`, 'Use an SVG in the skin\'s assets folder. Only its shape is used, in the colour of the text beside it.'];
   if (name === 'face') return ['face', `${path} is "${text}", which isn't a font Whity knows.`, 'Use skin:<id> for a font listed in `fonts`, or a face Whity hosts.'];
   if (name === 'text') return ['text', `${path} has < > { or } in it.`, 'Use plain text.'];
   if (path === 'id' || path === 'extends') return ['id', `${path} is "${text}".`, 'Use vendor.name in lowercase letters, digits and hyphens.'];
@@ -159,7 +160,16 @@ function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): voi
     for (const file of font.files) if (!file.path.endsWith('.woff2')) add('error', 'font-file', `${at}.files`, `${file.path} isn't a woff2 file.`, 'Convert the font to woff2.');
   });
 
-  for (const use of ['body', 'heading'] as const) {
+  const own = [...fonts.values()];
+  for (const [key, use, asked] of [['headingWeight', 'heading', skin.typography?.headingWeight], ['labelWeight', 'labels', skin.typography?.labelWeight]] as const) {
+    if (asked === undefined || (asked >= 400 && asked <= 600)) continue;
+    // What the base names counts: a child may only change the weight.
+    const both = { ...skin, typography: { ...options.base?.typography, ...skin.typography } };
+    if ((skin.extends && !options.base) || weightsOf(both, use, own).has(asked)) continue;
+    add('error', 'font-weight', `typography.${key}`, `typography.${key} is ${asked}, but no font of yours for ${use} has a file at ${asked}. Whity's own faces have 400, 500 and 600.`, `Add the ${asked} cut to \`fonts\` and name it in \`typography.${use}\`, or choose 400, 500 or 600.`);
+  }
+
+  for (const use of ['body', 'heading', 'labels'] as const) {
     for (const script of ['latin', 'arabic'] as const) {
       const face = skin.typography?.[use]?.[script];
       if (face === undefined) continue;
@@ -230,6 +240,7 @@ export function assetsOf(skin: Skin): [string, string][] {
   }
   for (const [name, art] of Object.entries(skin.art ?? {})) if (typeof art === 'string') out.push([`art.${name}`, art]);
   for (const [name, file] of Object.entries(skin.brand?.icon ?? {})) out.push([`brand.icon.${name}`, file as string]);
+  for (const [name, file] of Object.entries(skin.icons?.files ?? {})) out.push([`icons.files.${name}`, file]);
   (skin.fonts ?? []).forEach((font, i) => {
     font.files.forEach((f, j) => out.push([`fonts[${i}].files[${j}].path`, f.path]));
     if (font.licence.file) out.push([`fonts[${i}].licence.file`, font.licence.file]);

@@ -35,10 +35,13 @@ function Stepper({ steps, current, orientation = "horizontal", label, stepOfLabe
           return (
             <li
               key={step.label}
+              data-slot="step"
+              data-state={done ? "done" : isCurrent ? "current" : "next"}
               aria-current={isCurrent ? "step" : undefined}
               className={cn("relative flex min-w-0 items-start gap-2.5", !vertical && !last && "flex-1")}
             >
               <span
+                data-slot="step-number"
                 className={cn(
                   "grid size-7 flex-none place-items-center rounded-full border-[1.5px] border-input text-sm font-medium tabular-nums text-muted-foreground",
                   done && "border-primary bg-primary text-primary-foreground",
@@ -49,6 +52,7 @@ function Stepper({ steps, current, orientation = "horizontal", label, stepOfLabe
               </span>
               <span className={cn("grid flex-none gap-0.5 pt-1", !vertical && "max-sm:hidden")}>
                 <span
+                  data-slot="step-label"
                   className={cn(
                     "text-sm font-medium whitespace-nowrap text-muted-foreground",
                     (done || isCurrent) && "text-foreground",

@@ -87,6 +87,20 @@ final class SkinResolver
     }
 
     /**
+     * The skin with the fonts the workspace chose instead of its own. The
+     * weights go too: only the skin's own files have the heavy ones.
+     *
+     * @param array<string, mixed> $skin
+     * @return array<string, mixed>
+     */
+    private static function withoutFaces(array $skin): array
+    {
+        unset($skin['typography']['body'], $skin['typography']['heading'], $skin['typography']['labels'], $skin['typography']['headingWeight'], $skin['typography']['labelWeight']);
+
+        return $skin;
+    }
+
+    /**
      * @param array<string, mixed> $skin
      * @param array<string, mixed>|null $product The installation's skin.
      * @param array<string, string> $values
@@ -100,7 +114,8 @@ final class SkinResolver
         $theme = $byHand(Keys::BRANDING_THEME) ? $themes->find($tenantId, trim($values[Keys::BRANDING_THEME])) : null;
         if ($theme !== null) {
             $skin['theme'] = array_diff_key($theme, array_flip(['schemaVersion', 'id', 'version', 'name', 'description', 'author']));
-            unset($skin['brand']['colour'], $skin['typography']['body'], $skin['typography']['heading']);
+            unset($skin['brand']['colour']);
+            $skin = self::withoutFaces($skin);
         }
         $colour = strtolower(trim($values[Keys::BRANDING_MAIN_COLOR] ?? ''));
         if ($byHand(Keys::BRANDING_MAIN_COLOR) && preg_match(ThemeValidator::HEX_RE, $colour) === 1) {
@@ -111,7 +126,7 @@ final class SkinResolver
         $overrides = is_array($overrides) && ThemeValidator::validateOverrides($overrides) === [] ? $overrides : [];
         $skin['theme'] = ThemeTweaks::apply($skin['theme'] ?? [], $overrides);
         if (isset($overrides['font'])) {
-            unset($skin['typography']['body'], $skin['typography']['heading']);
+            $skin = self::withoutFaces($skin);
         }
         $skin['shell'] = $product['shell'] ?? [];
         unset($skin['extends']); // Merged by the library already.
