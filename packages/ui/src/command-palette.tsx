@@ -429,7 +429,8 @@ export function CommandPalette({
             >
               {item.icon !== undefined && <span className="shrink-0 text-muted-foreground">{item.icon}</span>}
               <span className="min-w-0 flex-1 truncate">
-                {item.label}
+                {/* A command is written with its slash first in Arabic too. */}
+                {typeof item.label === "string" && item.label.startsWith("/") ? <bdi dir="ltr">{item.label}</bdi> : item.label}
                 {item.hint !== undefined && (
                   <span className={cn("text-muted-foreground", phone ? "block truncate text-sm" : "ms-2 text-[0.8125rem]")}>{item.hint}</span>
                 )}

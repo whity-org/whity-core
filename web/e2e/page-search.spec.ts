@@ -10,6 +10,8 @@ import { showSampleLists } from './support/sample-lists';
 
 const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 const SIZES = { phone: { width: 390, height: 844 }, computer: { width: 1280, height: 800 } } as const;
+/** A phone is touched, too: the bottom bar steps aside for a keyboard only there. */
+const AS = { phone: { viewport: SIZES.phone, hasTouch: true, isMobile: true }, computer: { viewport: SIZES.computer } };
 const DEVICES = ['phone', 'computer'] as const;
 
 const field = (page: Page) => page.getByTestId('page-search').filter({ visible: true });
@@ -24,15 +26,15 @@ test.describe('One search field on every page', () => {
     await showSampleLists(page);
   });
 
-  for (const device of DEVICES) {
+  for (const device of DEVICES) test.describe(`on a ${device}`, () => {
+    test.use(AS[device]);
     for (const [path, words, stays, goes] of [
       ['/inventory?tab=items', 'flour', 'Rye flour', 'Butter'],
       ['/sales/deals', 'north', 'Cake for Northwind', 'Bread for Learnco'],
       ['/sales/leads', 'north', 'Northwind', 'Learnco'],
       ['/admin/roles', 'bak', 'Baker', 'Cashier'],
     ] as const) {
-      test(`${path} is searched from the one field on a ${device}`, async ({ page }) => {
-        await page.setViewportSize(SIZES[device]);
+      test(`${path} is searched from the one field`, async ({ page }) => {
         await page.goto(path);
         await expect(main(page).getByText(goes).filter({ visible: true }).first()).toBeVisible();
         await expect(field(page)).toHaveCount(1);
@@ -43,8 +45,7 @@ test.describe('One search field on every page', () => {
       });
     }
 
-    test(`Everywhere and back keeps the words and the cursor on a ${device}`, async ({ page }) => {
-      await page.setViewportSize(SIZES[device]);
+    test(`Everywhere and back keeps the words and the cursor`, async ({ page }) => {
       await page.goto('/admin/users');
       await field(page).click();
       await field(page).fill('north');
@@ -57,12 +58,25 @@ test.describe('One search field on every page', () => {
       await expect(field(page)).toBeFocused();
     });
 
-    test(`a list this person may not see says so on a ${device}`, async ({ page }) => {
-      await page.setViewportSize(SIZES[device]);
+    test('a list this person may not see says so', async ({ page }) => {
       await page.goto('/admin/document-templates');
       await expect(main(page).getByText('Access denied')).toBeVisible();
     });
-  }
+  });
+
+  test.describe('over a phone keyboard', () => {
+    test.use(AS.phone);
+    test('typing shows the results, not the page heading', async ({ page }) => {
+      await page.goto('/admin/users');
+      await field(page).tap();
+      await page.setViewportSize({ ...SIZES.phone, height: SIZES.phone.height - 300 });
+      await field(page).fill('north');
+      await expect(main(page).getByText('Awss Haddad')).toHaveCount(0);
+      const found = await main(page).getByText('northwind.desk@example.com').filter({ visible: true }).first().boundingBox();
+      const bar = await page.locator('[data-phone-search]').boundingBox();
+      expect(found!.y + found!.height, 'the result stands above the field').toBeLessThan(bar!.y);
+    });
+  });
 
   test('Ctrl+K is this page, and again is everywhere', async ({ page }) => {
     await page.goto('/admin/users');
@@ -99,16 +113,17 @@ test.describe('Pictures of the search field', { tag: '@pictures' }, () => {
   });
 
   for (const language of ['en', 'ar'] as const) {
-    for (const device of DEVICES) {
-      test(`${device} (${language})`, async ({ page }, testInfo) => {
+    for (const device of DEVICES) test.describe(device, () => {
+      test.use(AS[device]);
+      test(`${language}`, async ({ page }, testInfo) => {
         const shot = (name: string) => picture(page, testInfo, `search-${device}-${language}-${name}`);
         // An open phone keyboard leaves the page this much less height.
         const keyboard = (up: boolean) => page.setViewportSize({ ...SIZES[device], height: SIZES[device].height - (up && device === 'phone' ? 300 : 0) });
         await showSampleLists(page);
-        await keyboard(false);
         await page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: HEADERS });
         await page.goto('/admin/users');
         await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
+        await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(language === 'ar' ? 'المستخدمون' : 'Users');
         await expect(main(page).getByText('Awss Haddad').filter({ visible: true }).first()).toBeVisible();
         await shot('1-at-rest');
 
@@ -127,6 +142,7 @@ test.describe('Pictures of the search field', { tag: '@pictures' }, () => {
         await scope(page, 'page').click();
         await field(page).fill('zzz');
         await expect(main(page).locator('[data-slot=page-search-note]')).toContainText('zzz');
+        await expect(main(page).getByText('Northwind Desk')).toHaveCount(0);
         await shot('5-nothing-found');
 
         await field(page).fill('/');
@@ -138,12 +154,15 @@ test.describe('Pictures of the search field', { tag: '@pictures' }, () => {
           await expect(field(page)).toBeVisible();
           await page.keyboard.press('Control+k');
           await expect(field(page)).toBeFocused();
+          await page.keyboard.type('north');
+          await expect(main(page).getByText('Baker')).toHaveCount(0);
+          await expect(main(page).locator('[data-slot=page-search-note]')).toContainText('north');
           await shot('7-ctrl-k-once');
           await page.keyboard.press('Control+k');
-          await expect(everywhere(page)).toBeVisible();
+          await expect(page.getByTestId('command-palette').getByText('INV-2026-0142 · Northwind')).toBeVisible();
           await shot('8-ctrl-k-twice');
         }
       });
-    }
+    });
   }
 });
