@@ -56,8 +56,6 @@ const NEVER_HIDDEN = (): boolean => false;
 /** Settings stays at the foot with the account row on short windows (PW.10). */
 const PINNED_GROUP_IDS = ['settings'];
 
-/** The installation's name when nobody has renamed it: the header shows the lockup. */
-export const DEFAULT_SITE_NAME = 'Whity';
 // ---------------------------------------------------------------------------
 // TenantSwitcher — uses the shared Switcher primitive from @whity/ui.
 // ---------------------------------------------------------------------------

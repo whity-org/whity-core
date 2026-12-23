@@ -22,7 +22,7 @@ jest.mock('next/navigation', () => ({ usePathname: () => '/admin/x/lab/7', useRo
 jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: mockSession, memberships: mockMemberships, user: { tenant_id: 1 } }) }));
 jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard', useBranding: () => ({ siteName: 'Comet', skin: null }) }));
-jest.mock('@/components/skin/skin-brand', () => ({ SkinBrand: () => <i data-testid="wordmark" /> }));
+jest.mock('@/components/shell/product-brand', () => ({ ProductBrand: () => <i data-testid="wordmark" /> }));
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: mockItems, isLoading: false }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
 jest.mock('@/components/sidebar', () => ({ TenantSwitcher: () => <i data-testid="switcher" /> }));

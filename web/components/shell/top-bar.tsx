@@ -17,9 +17,8 @@ import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
-import { Lockup } from '@whity/ui/lockup';
-import { SkinBrand } from '@/components/skin/skin-brand';
-import { DEFAULT_SITE_NAME, TenantSwitcher } from '@/components/sidebar';
+import { ProductBrand } from './product-brand';
+import { TenantSwitcher } from '@/components/sidebar';
 import { usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
 import { openSearch } from './open-search';
 import { PageSearchField, useSearchName, useSearchShortcut } from './page-search';
@@ -29,7 +28,6 @@ export function TopBar() {
   const { user, memberships } = useAuth();
   const branding = useBranding();
   const homePath = useHomePath();
-  const whity = branding.siteName === DEFAULT_SITE_NAME && !branding.skin && !branding.logoWideUrl;
   const shortcut = useSearchShortcut();
   const page = usePageSearchView();
   const place = useSearchPlace();
@@ -41,9 +39,9 @@ export function TopBar() {
         href={homePath}
         aria-label={t('sidebar.homeLink', '{name}: home').replace('{name}', branding.siteName)}
         data-testid="top-bar-brand"
-        className="flex min-h-11 min-w-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:hidden"
+        className="flex min-h-11 min-w-0 items-center overflow-hidden rounded-control [&_p]:truncate outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:hidden"
       >
-        {whity ? <Lockup size={24} /> : <SkinBrand className="block max-w-full truncate text-lg" />}
+        <ProductBrand />
       </Link>
       {memberships.length > 1 && (
         <div className="ms-auto w-1/2 max-w-60 shrink-0 sm:ms-0 md:hidden" data-testid="top-bar-workspace">
