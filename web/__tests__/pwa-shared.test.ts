@@ -227,6 +227,27 @@ describe('the offline page in a skin (WHIT-1754)', () => {
     expect(offlineSkin(parseSkin(compiled.comet.payload), tokens)!.css).toContain('--control:22px;--corner:6px');
   });
 
+  it('keeps the logo of each language, and the page has both to choose from', async () => {
+    const file = (name: string) => `/api/v1/skins/comet.juniors/${name}.svg?v=1`;
+    const logo = { light: file('logo'), dark: file('logo-dark'), ar: { light: file('logo-ar'), dark: null } };
+    const skin = offlineSkin(parseSkin({ ...compiled.comet.payload, brand: { ...compiled.comet.payload.brand, logo } }), parseTokens(compiled.comet))!;
+    expect(skin.files).toEqual(expect.arrayContaining([file('logo'), file('logo-dark'), file('logo-ar')]));
+    const w = loadWorker(serviceWorkerSource({ version: 'v1', cacheStatic: true, name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' }, themeColor: '#ff5a1f', skin }), async () => {
+      throw new TypeError('offline');
+    });
+    const html = (await (await w.fetchEvent(at('/dashboard'), 'navigate'))?.text()) ?? '';
+    expect(html).toContain(`<picture data-l="en"><source media="(prefers-color-scheme:dark)" srcset="${file('logo-dark')}"><img src="${file('logo')}" alt=""></picture>`);
+    expect(html).toContain(`<picture data-l="ar" hidden><img src="${file('logo-ar')}" alt=""></picture>`);
+  });
+
+  it('names an Arabic icon in the Arabic manifest only, and only when the skin has one', () => {
+    const install = { state: 'on' as const, siteName: 'Comet Juniors', themeColor: '#ff5a1f', logoSquareUrl: '/m.svg', version: 'v1' };
+    const icon = (lang: 'en' | 'ar', more = {}) => (buildManifest({ ...install, ...more }, lang).icons as { src: string }[])[0].src;
+    expect(icon('ar', { arabicLogoSquareUrl: '/m-ar.svg' })).toBe('/app-icon/192?v=v1&lang=ar');
+    expect(icon('en', { arabicLogoSquareUrl: '/m-ar.svg' })).toBe('/app-icon/192?v=v1');
+    expect(icon('ar')).toBe('/app-icon/192?v=v1');
+  });
+
   it('without a skin there is nothing to keep and the page is what it was', () => {
     expect(offlineSkin(null, parseTokens(null))).toBeNull();
     expect(installName('Comet Juniors', 'ar', 'كوميت للناشئين')).toBe('كوميت للناشئين');

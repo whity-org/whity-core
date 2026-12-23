@@ -24,6 +24,7 @@ import { VerifyDocumentDialog } from '@/components/verify-document-dialog';
 import { useBranding } from '@/lib/branding-context';
 import { inLanguage } from '@/lib/skin';
 import { SkinSlot, useSkinSlot } from '@/lib/plugin-web-extensions';
+import { SkinArt } from './skin-art';
 import { SkinBrand } from './skin-brand';
 
 export function SkinSignIn({
@@ -58,10 +59,7 @@ export function SkinSignIn({
       {slot ? (
         <SkinSlot name="sign-in.aside" />
       ) : (
-        <>
-          {artwork && <img src={artwork.light} alt="" data-slot="skin-sign-in-art" className={artwork.dark ? 'dark:hidden' : undefined} />}
-          {artwork?.dark && <img src={artwork.dark} alt="" data-slot="skin-sign-in-art" className="hidden dark:block" />}
-        </>
+        artwork && <SkinArt art={artwork} data-slot="skin-sign-in-art" />
       )}
       <div data-slot="skin-sign-in-words">
         {headline && <p data-slot="skin-sign-in-headline" className="font-heading font-semibold text-balance">{headline}</p>}

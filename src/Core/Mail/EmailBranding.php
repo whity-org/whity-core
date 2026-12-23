@@ -35,7 +35,19 @@ final class EmailBranding
         public readonly string $footerText,
         /** True on plans with white-label: "Sent with Whity" is left out. */
         public readonly bool $whiteLabel = false,
+        /** @var array<string, string>|null The name per language, when it is a skin's (SDK 1.248). */
+        public readonly ?array $names = null,
     ) {
+    }
+
+    /** The same brand with its name in the email's language, where a skin gives one. */
+    public function in(string $language): self
+    {
+        $name = $this->names[$language] ?? $this->names['en'] ?? null;
+
+        return $name === null || $name === $this->siteName
+            ? $this
+            : new self($name, $this->brandColor, $this->supportEmail, $this->footerText, $this->whiteLabel, $this->names);
     }
 
     /**
@@ -74,14 +86,18 @@ final class EmailBranding
     public static function forTenant(SettingsService $settings, BrandingService $branding, int $tenantId, ?WorkspaceName $workspaceName = null, ?string $language = null): self
     {
         $base = self::fromSettings($settings);
-        if ($tenantId <= 0) {
-            return $base;
-        }
-
         try {
-            $effective = $branding->effective($tenantId);
+            $effective = $branding->effective(max(0, $tenantId));
         } catch (\Throwable) {
             return $base;
+        }
+        if ($tenantId <= 0) {
+            // The instance's own emails: the product's name, where a skin gives it.
+            $names = $effective->skinNames();
+
+            return $names === null
+                ? $base
+                : new self($names['en'], $base->brandColor, $base->supportEmail, $base->footerText, names: $names);
         }
 
         $name = trim($effective->siteName);
@@ -99,6 +115,7 @@ final class EmailBranding
             supportEmail: $base->supportEmail,
             footerText: $base->footerText,
             whiteLabel: !$effective->builtOnWhity,
+            names: $name === $effective->siteName ? $effective->skinNames() : null,
         );
     }
 

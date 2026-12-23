@@ -474,6 +474,23 @@ final class TwoFactorRecoveryService
         ];
     }
 
+    /** Whose pending request this is, when `$tenantId` may decide it; otherwise null. */
+    public function pendingProfile(int $requestId, int $tenantId): ?int
+    {
+        // Joins the global two_factor_recovery_requests table to memberships, scoped by the tenant_id predicate below
+        $stmt = $this->db->prepare(
+            "SELECT tfr.profile_id
+             FROM two_factor_recovery_requests tfr
+             " . $this->scopeJoin($tenantId, 'tfr.profile_id') . "
+             WHERE tfr.id = :id AND tfr.status = '" . self::STATUS_PENDING . "' AND tfr.expires_at > :now
+             LIMIT 1"
+        );
+        $stmt->execute($this->scopeParams($tenantId) + [':id' => $requestId, ':now' => gmdate('Y-m-d H:i:s')]);
+        $profileId = $stmt->fetchColumn();
+
+        return $profileId === false ? null : (int) $profileId;
+    }
+
     /**
      * Record a check an admin made that it is really the person (AG.1): "Called
      * him on the number on file", "His manager confirmed he lost his phone".

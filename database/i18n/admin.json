@@ -5769,6 +5769,7 @@
         "proposals.work.onDelivery": "On delivery",
         "proposals.work.shares": "None yet. {percent}% is paid when it is accepted, and the rest when it is delivered.",
         "proposals.work.undeliver": "Not delivered after all",
+        "recovery.moreAccess": "This person has access you don't have, so you can't approve this. An administrator with the same access can, or the people who run this Whity site.",
         "referral.all": "Everyone who was invited",
         "referral.approval.allowed": "Give both perks at once",
         "referral.approval.askFirst": "Ask someone here first",

@@ -32,7 +32,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
  */
 final class PushBranding
 {
-    /** @var array<int, array{name: string, icon: string, badge: string}> */
+    /** @var array<string, array{name: string, icon: string, badge: string}> */
     private array $cache = [];
 
     public function __construct(
@@ -46,23 +46,27 @@ final class PushBranding
         return new self($pdo, new BrandingService(new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo))));
     }
 
-    /** @return array{name: string, icon: string, badge: string} */
-    public function forWorkspace(int $tenantId): array
+    /**
+     * @param string $language The reader's: a skin may have an icon for it.
+     * @return array{name: string, icon: string, badge: string}
+     */
+    public function forWorkspace(int $tenantId, string $language = 'en'): array
     {
-        if (isset($this->cache[$tenantId])) {
-            return $this->cache[$tenantId];
+        $key = "{$tenantId}|{$language}";
+        if (isset($this->cache[$key])) {
+            return $this->cache[$key];
         }
         $tenantName = $this->tenantName($tenantId);
         try {
             $brand = $this->branding->forPublicPage($tenantId, $tenantName);
             $name = trim($brand['name']);
-            $logo = $brand['logo_square_url'];
+            $logo = $brand['skin']['brand']['mark'][$language]['light'] ?? $brand['logo_square_url'];
             $color = $brand['main_color'];
         } catch (\Throwable) {
             [$name, $logo, $color] = [$tenantName, null, null];
         }
 
-        return $this->cache[$tenantId] = [
+        return $this->cache[$key] = [
             'name'  => $name,
             'icon'  => is_string($logo) && PushPayload::isLocalPath($logo) ? $logo : self::drawnIcon($name, $color),
             'badge' => self::badge($name),

@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 import { backendUrl } from '@/lib/backend-url';
 import { getPublicAppInstall } from '@/lib/pwa/app-install';
-import { APP_ICONS, isAppIconName, LAUNCH_BACKGROUND, WHITY_BLUE } from '@/lib/pwa/shared';
+import { APP_ICONS, isAppIconName, LAUNCH_BACKGROUND, manifestLang, WHITY_BLUE } from '@/lib/pwa/shared';
 
 /**
  * `GET /app-icon/{192|512|180|maskable-192|maskable-512}` — the installed
@@ -60,7 +60,7 @@ async function draw(element: React.ReactElement, size: number): Promise<Response
   });
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ icon: string }> }): Promise<Response> {
+export async function GET(request: Request, { params }: { params: Promise<{ icon: string }> }): Promise<Response> {
   const { icon } = await params;
   if (!isAppIconName(icon)) {
     return new Response('Not found', { status: 404 });
@@ -77,8 +77,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ico
     </div>
   );
 
-  if (install.logoSquareUrl) {
-    const logo = await logoDataUri(install.logoSquareUrl);
+  // The Arabic manifest names this address with `lang=ar` when the skin has an icon for it.
+  const arabic = manifestLang(new URL(request.url).searchParams.get('lang')) === 'ar';
+  const logoUrl = (arabic ? install.arabicLogoSquareUrl : null) ?? install.logoSquareUrl;
+  if (logoUrl) {
+    const logo = await logoDataUri(logoUrl);
     if (logo) {
       const side = Math.round(size * (maskable ? 0.56 : 0.72));
       try {

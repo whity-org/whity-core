@@ -10,12 +10,18 @@ import {
   SHELL_LAYOUTS,
   SHELL_TONES,
   SIGN_IN_LAYOUTS,
+  artIn,
+  emptyArtCss,
   skinFontCss,
   type Art,
+  type ArtFiles,
   type Bilingual,
   type SkinMenu,
   type SkinPayload,
 } from '@whity/plugin-sdk/skin';
+
+/** Only a type: branding.ts reads this module. */
+type Branding = import('@/lib/branding').Branding;
 
 const ASSET_RE = /^\/api\/v1\/skins\/[a-z0-9.-]+\/[A-Za-z0-9_-]+\.(?:svg|png|webp|jpg|woff2)\?v=[0-9A-Za-z.+%-]+$/;
 const ATTRIBUTES: Record<string, readonly string[]> = {
@@ -35,9 +41,16 @@ function words(raw: unknown): Bilingual | null {
   return typeof en === 'string' ? { en, ...(typeof ar === 'string' ? { ar } : {}) } : null;
 }
 
-function art(raw: unknown): Art | null {
+function files(raw: unknown): ArtFiles | null {
   const light = url(object(raw).light);
   return light === null ? null : { light, dark: url(object(raw).dark) };
+}
+
+function art(raw: unknown): Art | null {
+  const own = files(raw);
+  const en = files(object(raw).en);
+  const ar = files(object(raw).ar);
+  return own === null ? null : { ...own, ...(en ? { en } : {}), ...(ar ? { ar } : {}) };
 }
 
 const list = (raw: unknown): Raw[] => (Array.isArray(raw) ? raw.map(object) : []);
@@ -77,7 +90,7 @@ export function parseSkin(raw: unknown): SkinPayload | null {
       ),
     },
     signIn: { layout: oneOf(SIGN_IN_LAYOUTS, signIn.layout), artwork: art(signIn.artwork), headline: words(signIn.headline), message: words(signIn.message) },
-    art: { empty: url(object(skin.art).empty) },
+    art: { empty: art(object(skin.art).empty) },
     words: {
       strings: Object.fromEntries(Object.entries(object(object(skin.words).strings)).flatMap(([key, value]) => {
         const text = words(value);
@@ -100,7 +113,7 @@ export function skinAttributes(skin: SkinPayload | null | undefined): Record<str
 /** The skin's own fonts and pictures as CSS. Every address passed {@link parseSkin}. */
 export function skinStyleCss(skin: SkinPayload | null): string {
   if (skin === null) return '';
-  return skinFontCss(skin.fonts) + (skin.art.empty ? `:root{--skin-empty-art:url("${skin.art.empty}")}` : '');
+  return skinFontCss(skin.fonts) + emptyArtCss(skin.art.empty);
 }
 
 /** The menu for a person's roles: one naming a role of theirs, else the `*` one. */
@@ -113,6 +126,28 @@ export function menuForRoles(skin: SkinPayload | null | undefined, roles: readon
 /** A bilingual text in the reading language, falling back to English. */
 export function inLanguage(text: Bilingual | null | undefined, language: string | null): string | null {
   return text ? ((language === 'ar' ? text.ar : undefined) ?? text.en) : null;
+}
+
+/**
+ * The branding with the skin's pictures for one reading language. A logo set
+ * by hand is untouched: the server leaves the skin's out when there is one.
+ */
+export function brandingIn(branding: Branding, language: string | null): Branding {
+  const { skin } = branding;
+  if (!skin) return branding;
+  const logo = artIn(skin.brand.logo, language);
+  const mark = artIn(skin.brand.mark, language);
+  return {
+    ...branding,
+    ...(logo ? { logoWideUrl: logo.light, logoWideDarkUrl: logo.dark } : {}),
+    ...(mark ? { logoSquareUrl: mark.light, logoSquareDarkUrl: mark.dark } : {}),
+    skin: {
+      ...skin,
+      brand: { ...skin.brand, logo, mark },
+      signIn: { ...skin.signIn, artwork: artIn(skin.signIn.artwork, language) },
+      art: { empty: artIn(skin.art.empty, language) },
+    },
+  };
 }
 
 export interface ThemeTokens {

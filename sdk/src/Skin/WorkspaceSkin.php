@@ -30,7 +30,9 @@ interface WorkspaceSkin
     public function word(string $key, string $language): ?string;
 
     /**
-     * Everything at once.
+     * Everything at once. `brand.name`, `logoUrl` and `markUrl` are the default
+     * ones. Since SDK 1.248 `names`, `logo` and `mark` also hold the ones for a
+     * language: use `$logo[$language] ?? $logo`, and `light` where `dark` is null.
      *
      * @return array{
      *   id: string,
@@ -39,7 +41,7 @@ interface WorkspaceSkin
      *   vars: array<string, string>,
      *   charts: array{light: list<string>, dark: list<string>},
      *   attributes: array<string, string>,
-     *   brand: array{name: string, colour: string, logoUrl: ?string, markUrl: ?string}
+     *   brand: array{name: string, colour: string, logoUrl: ?string, markUrl: ?string, names: array<string, string>, logo: array<string, mixed>|null, mark: array<string, mixed>|null}
      * }
      */
     public function current(): array;

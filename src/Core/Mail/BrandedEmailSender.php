@@ -134,12 +134,18 @@ final class BrandedEmailSender
         ];
     }
 
-    /** @param string|null $language the reader's, for a workspace that gave its name in more than one */
+    /**
+     * The workspace's brand, its name in the language its emails are written in.
+     *
+     * @param string|null $language the reader's, where the email is in that one instead
+     */
     public function branding(int $tenantId, ?string $language = null): EmailBranding
     {
-        return $this->branding !== null
+        $brand = $this->branding !== null
             ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId, $this->workspaceName, $language)
             : EmailBranding::fromSettings($this->settings);
+
+        return $brand->names === null ? $brand : $brand->in($language ?? $this->language($tenantId));
     }
 
     /**
@@ -147,7 +153,7 @@ final class BrandedEmailSender
      */
     public function render(int $tenantId, EmailContent $content, ?EmailOptions $options = null): RenderedEmail
     {
-        return $this->layout->render($content, $options->branding ?? $this->branding($tenantId));
+        return $this->layout->render($content, ($options->branding ?? $this->branding($tenantId))->in($content->language));
     }
 
     /**
@@ -191,7 +197,7 @@ final class BrandedEmailSender
         if ($to === '') {
             return;
         }
-        $branding = $options->branding ?? $this->branding($tenantId);
+        $branding = ($options->branding ?? $this->branding($tenantId))->in($content->language);
         $rendered = $this->layout->render($content, $branding);
         // EM.1: from "the workspace, via Whity"; a white-label plan drops "via Whity".
         $fromName = $options->fromName ?? ($tenantId > 0 ? self::fromName($branding, $content->language) : null);

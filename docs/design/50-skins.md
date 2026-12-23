@@ -73,7 +73,7 @@ So a developer had to guess token names from the CSS, copy colours by hand into 
 | --- | --- |
 | `id`, `version`, `name`, `description`, `author` | Who it is. `name` in English and Arabic |
 | `extends` | A base skin's id |
-| `brand` | `colour` (exact), `name`, `logo`, `mark`, each with a light and dark file |
+| `brand` | `colour` (exact), `name`, `logo`, `mark`, each with a light and dark file, and another pair for a language when it has words in it (SDK 1.248) |
 | `theme` | A theme v1 body, unchanged: colour, type, shape, density, elevation, motion |
 | `fonts` | Own faces: files, scripts, licence |
 | `typography` | Face per use and per script; `headingCase`; `headingScale` |

@@ -190,7 +190,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a two-step reset: the first admin's approval is recorded, a second admin's clears the two-step and sends a reset link
-         * @description Two different admins must approve, and the person asking can never approve their own (AG.1). Each approval first confirms the admin is who they say with a code.
+         * @description Two different admins must approve, and the person asking can never approve their own (AG.1). Neither admin may approve for somebody with access they don't have (403 `person_has_more_access`); the platform workspace always can. Each approval first confirms the admin is who they say with a code.
          */
         post: operations["post_api_v1_2fa_recovery_id_approve"];
         delete?: never;
@@ -16529,7 +16529,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Apply the staged password once the approver has confirmed it is them (tenant-scoped) */
+        /**
+         * Apply the staged password once the approver has confirmed it is them (tenant-scoped)
+         * @description Nobody approves for somebody with access they don't have (403 `person_has_more_access`); the platform workspace always can. The person gets an email.
+         */
         post: operations["post_api_v1_password_resets_id_approve"];
         delete?: never;
         options?: never;

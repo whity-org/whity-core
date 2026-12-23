@@ -121,5 +121,5 @@ function make(folder, { product, colour, logo, feel }, deps) {
   if (logo) copyFileSync(logo, join(folder, 'assets', 'logo.svg'));
   writeFileSync(join(folder, 'skin.json'), tools.skinJson(tools.defineSkin(made)));
   deps.log(m.done(m.skinMade(folder)));
-  deps.log(m.skinMadeNext(options.id, readFileSync(join(folder, 'skin.json'), 'utf8').includes('"cover"')));
+  deps.log(m.skinMadeNext(options.id, readFileSync(join(folder, 'skin.json'), 'utf8').includes('"cover"'), Boolean(logo)));
 }

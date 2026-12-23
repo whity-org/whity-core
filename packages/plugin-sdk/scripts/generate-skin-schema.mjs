@@ -27,7 +27,7 @@ const ref = (name) => ({ $ref: `#/$defs/${name}` });
 const variants = object(Object.fromEntries(Object.entries(T.COMPONENT_VARIANTS).map(([k, v]) => [k, { enum: [...v] }])));
 variants.description = 'How each kind of component is drawn. The first value of each is Whity\'s own.';
 const themeKeys = ['colour', 'type', 'shape', 'density', 'elevation', 'motion', 'documents'];
-const art = object({ light: ref('asset'), dark: ref('asset') }, ['light']);
+const art = ref('picture');
 const faces = object({ latin: ref('face'), arabic: ref('face') });
 
 const schema = {
@@ -66,7 +66,7 @@ const schema = {
         menus: { type: 'array', maxItems: 20, items: ref('menu') },
       }),
       signIn: object({ layout: { enum: [...T.SIGN_IN_LAYOUTS] }, artwork: art, headline: ref('bilingual'), message: ref('bilingual') }),
-      art: object({ empty: ref('asset') }),
+      art: object({ empty: { description: 'One file, or a picture with a dark or language version.', anyOf: [ref('asset'), art] } }),
       words: object({
         strings: {
           type: 'object',
@@ -82,6 +82,11 @@ const schema = {
   $defs: {
     ...theme.$defs,
     asset: { type: 'string', pattern: '^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png|webp|jpg|woff2|txt)$', description: 'A file directly inside the skin\'s own assets folder.' },
+    pictureFiles: object({ light: ref('asset'), dark: ref('asset') }, ['light']),
+    picture: {
+      description: 'light and dark are the default. en and ar replace them for that language: use them for a picture with words in it. One without dark shows its light file.',
+      ...object({ light: ref('asset'), dark: ref('asset'), en: ref('pictureFiles'), ar: ref('pictureFiles') }, ['light']),
+    },
     face: { type: 'string', pattern: `^(skin:[a-z0-9]+(-[a-z0-9]+)*|${[...new Set([...T.LATIN_FACES, ...T.ARABIC_FACES])].join('|')})$`, description: 'skin:<font id> for your own font, or a face Whity hosts.' },
     font: object(
       {

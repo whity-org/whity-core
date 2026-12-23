@@ -16930,6 +16930,7 @@ final class CoreApiSchemas
                 // AG.1: approved only by a person who confirms it's them, never by an agent.
                 'mcp' => ['expose' => false],
                 'summary' => 'Apply the staged password once the approver has confirmed it is them (tenant-scoped)',
+                'description' => 'Nobody approves for somebody with access they don\'t have (403 `person_has_more_access`); the platform workspace always can. The person gets an email.',
                 'tags' => ['auth'],
                 'request' => 'GatedApprovalRequest',
                 'responses' => [
@@ -18622,7 +18623,7 @@ final class CoreApiSchemas
                 // AG.1: approved only by a person who confirms it's them, never by an agent.
                 'mcp' => ['expose' => false],
                 'summary' => 'Approve a two-step reset: the first admin\'s approval is recorded, a second admin\'s clears the two-step and sends a reset link',
-                'description' => 'Two different admins must approve, and the person asking can never approve their own (AG.1). Each approval first confirms the admin is who they say with a code.',
+                'description' => 'Two different admins must approve, and the person asking can never approve their own (AG.1). Neither admin may approve for somebody with access they don\'t have (403 `person_has_more_access`); the platform workspace always can. Each approval first confirms the admin is who they say with a code.',
                 'tags' => ['auth'],
                 'request' => 'TwoFactorRecoveryApproveRequest',
                 'responses' => [

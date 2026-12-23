@@ -10,7 +10,7 @@
 import { compileSkin, type ResolvedSkin } from '#skin/compile';
 import { MENU_IDS } from '#skin/names.generated';
 import { SKIN_SCHEMA } from '#skin/schema.generated';
-import { ARABIC_FACES, LATIN_FACES, type Skin, type SkinFont } from '#skin/types';
+import { ARABIC_FACES, LATIN_FACES, type Picture, type PictureFiles, type Skin, type SkinFont } from '#skin/types';
 import type { Adjustment, Mode } from '#skin/theme';
 
 export interface SkinIssue {
@@ -74,7 +74,10 @@ function check(value: unknown, schema0: Schema, path: string, issues: SkinIssue[
       check(value, s, path, found);
       return found;
     });
-    if (!tries.some((t) => t.length === 0)) issues.push(...tries[0]);
+    if (tries.some((t) => t.length === 0)) return;
+    // The problems of the form that was meant: an object's, when an object was given.
+    const meant = tries.findIndex((t) => !t.some((issue) => issue.code === 'type' && issue.path === path));
+    issues.push(...tries[Math.max(0, meant)]);
     return;
   }
   if ('const' in schema && value !== schema.const) {
@@ -191,21 +194,39 @@ function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): voi
     }
   }
   walkBilingual(skin, '', (path) => add('warning', 'no-arabic', path, `${path} has no Arabic.`, 'Add `ar`. Until then Arabic readers see the English.'));
+  const logo = skin.brand?.logo;
+  if (logo && !logo.en && !logo.ar) {
+    add('warning', 'one-language-logo', 'brand.logo', 'The logo is one file for English and Arabic, so if it has letters in it, half of your readers see the other alphabet.', 'Put the other wordmark in `brand.logo.ar` or `brand.logo.en`. If one file is right for both, name the same file there.');
+  }
+  for (const [path, art] of picturesOf(skin)) {
+    for (const lang of ['en', 'ar'] as const) {
+      if (art.dark && art[lang] && !art[lang].dark) add('warning', 'no-dark-version', `${path}.${lang}.dark`, `${path}.${lang} has no dark file, so its light one shows on dark grounds too.`, `Add \`${path}.${lang}.dark\`.`);
+    }
+  }
   if (skin.signIn?.layout === 'cover' && !(skin.signIn.artwork ?? options.base?.signIn?.artwork)) add('warning', 'no-artwork', 'signIn.artwork', 'The cover sign-in has no artwork, so it shows a plain brand colour.', 'Add `signIn.artwork`.');
   if (!skin.brand?.colour && !skin.theme?.colour?.seeds?.primary && !options.base) add('warning', 'no-colour', 'brand.colour', "No colour is set, so the skin keeps Whity's blue.", 'Set `brand.colour`.');
+}
+
+/** Every picture that can have a version for a language, with where it is. */
+function picturesOf(skin: Skin): [string, Picture][] {
+  const empty = skin.art?.empty;
+  const all: [string, Picture | undefined][] = [['brand.logo', skin.brand?.logo], ['brand.mark', skin.brand?.mark], ['signIn.artwork', skin.signIn?.artwork], ['art.empty', typeof empty === 'string' ? undefined : empty]];
+  return all.filter((entry): entry is [string, Picture] => entry[1] !== undefined);
 }
 
 /** Every file a skin names, with where it names it. */
 export function assetsOf(skin: Skin): [string, string][] {
   const out: [string, string][] = [];
-  const pair = (path: string, art?: { light: string; dark?: string }) => {
+  const pair = (path: string, art?: PictureFiles) => {
     if (art?.light) out.push([`${path}.light`, art.light]);
     if (art?.dark) out.push([`${path}.dark`, art.dark]);
   };
-  pair('brand.logo', skin.brand?.logo);
-  pair('brand.mark', skin.brand?.mark);
-  pair('signIn.artwork', skin.signIn?.artwork);
-  if (skin.art?.empty) out.push(['art.empty', skin.art.empty]);
+  for (const [path, art] of picturesOf(skin)) {
+    pair(path, art);
+    pair(`${path}.en`, art.en);
+    pair(`${path}.ar`, art.ar);
+  }
+  if (typeof skin.art?.empty === 'string') out.push(['art.empty', skin.art.empty]);
   (skin.fonts ?? []).forEach((font, i) => {
     font.files.forEach((f, j) => out.push([`fonts[${i}].files[${j}].path`, f.path]));
     if (font.licence.file) out.push([`fonts[${i}].licence.file`, font.licence.file]);

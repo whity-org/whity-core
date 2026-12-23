@@ -41,4 +41,19 @@ final class SkinCompilerTest extends TestCase
         self::assertEquals($expected['dark'], $out['theme']['dark']);
         self::assertEquals($expected['vars'], $out['theme']['vars']);
     }
+
+    /** The answers of the same cases in packages/plugin-sdk/test/skin.test.ts. */
+    public function test_a_picture_carries_its_version_for_a_language(): void
+    {
+        $skin = ['id' => 'orbit.one', 'version' => '1.0.0', 'name' => ['en' => 'Orbit'],
+            'brand' => ['logo' => ['light' => 'assets/logo.svg', 'dark' => 'assets/logo-dark.svg', 'ar' => ['light' => 'assets/logo-ar.svg']]],
+            'art' => ['empty' => 'assets/empty.svg']];
+        $payload = SkinCompiler::compile($skin, static fn (string $path): string => "/{$path}")['payload'];
+
+        self::assertSame(['light' => '/assets/logo.svg', 'dark' => '/assets/logo-dark.svg', 'ar' => ['light' => '/assets/logo-ar.svg', 'dark' => null]], $payload['brand']['logo']);
+        self::assertSame(['light' => '/assets/empty.svg', 'dark' => null], $payload['art']['empty']);
+
+        $child = SkinCompiler::resolve(['brand' => ['logo' => ['light' => 'assets/own.svg']]], $skin);
+        self::assertSame(['light' => 'assets/own.svg'], $child['brand']['logo']);
+    }
 }

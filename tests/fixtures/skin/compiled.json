@@ -101,7 +101,10 @@
         "message": null
       },
       "art": {
-        "empty": "/api/v1/skins/sample.fernlight/empty.svg?v=1.0.0"
+        "empty": {
+          "light": "/api/v1/skins/sample.fernlight/empty.svg?v=1.0.0",
+          "dark": null
+        }
       },
       "words": {
         "strings": {
@@ -338,7 +341,10 @@
         "message": null
       },
       "art": {
-        "empty": "/api/v1/skins/sample.aldermoor/empty.svg?v=1.0.0"
+        "empty": {
+          "light": "/api/v1/skins/sample.aldermoor/empty.svg?v=1.0.0",
+          "dark": null
+        }
       },
       "words": {
         "strings": {
@@ -583,7 +589,10 @@
         "message": null
       },
       "art": {
-        "empty": "/api/v1/skins/comet.juniors/empty.svg?v=1.0.0"
+        "empty": {
+          "light": "/api/v1/skins/comet.juniors/empty.svg?v=1.0.0",
+          "dark": null
+        }
       },
       "words": {
         "strings": {

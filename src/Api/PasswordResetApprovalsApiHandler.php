@@ -6,8 +6,9 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
-use Whity\Core\Identity\PasswordResetMailer;
 use Whity\Core\Identity\PasswordResetService;
+use Whity\Core\Identity\RecoveryAccessRule;
+use Whity\Core\Mail\AccountSecurityMailer;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -49,7 +50,9 @@ final class PasswordResetApprovalsApiHandler
         private readonly PasswordResetService $service,
         private readonly RoleChecker $roleChecker,
         private readonly AuditLogger $audit,
-        private readonly ?PasswordResetMailer $mailer = null,
+        // WHIT-1781: only for somebody with no access the approver doesn't have.
+        private readonly RecoveryAccessRule $access,
+        private readonly ?AccountSecurityMailer $mailer = null,
         // AG.1: applying someone's new password is a gated approval.
         private readonly ?GatedApproval $gate = null,
     ) {}
@@ -95,6 +98,11 @@ final class PasswordResetApprovalsApiHandler
         if ($requestId <= 0) {
             return Response::error('A request_id is required', 422);
         }
+        // Say no before a code is sent, not after it was typed.
+        $refused = $this->refuseMoreAccess($ctx, $requestId);
+        if ($refused !== null) {
+            return $refused;
+        }
 
         return GatedApprovalHttp::start($this->gate, $ctx['tenantId'], $ctx['userId'], GatedApproval::PASSWORD_RESET, (string) $requestId);
     }
@@ -115,6 +123,11 @@ final class PasswordResetApprovalsApiHandler
         $requestId = (int) ($params['id'] ?? 0);
         if ($requestId <= 0) {
             return Response::error('A valid request id is required', 422);
+        }
+
+        $refused = $this->refuseMoreAccess($ctx, $requestId);
+        if ($refused !== null) {
+            return $refused;
         }
 
         $method = GatedApprovalHttp::confirm($this->gate, $ctx['tenantId'], $ctx['userId'], GatedApproval::PASSWORD_RESET, (string) $requestId, JsonBody::parsed($request));
@@ -139,13 +152,7 @@ final class PasswordResetApprovalsApiHandler
                 'metadata'      => ['identity_check' => $method],
             ]);
 
-            if ($this->mailer !== null && $result['email'] !== '') {
-                try {
-                    $this->mailer->sendApprovedNotice($result['email']);
-                } catch (\Throwable $e) {
-                    error_log('[password-reset-approvals] approved-notice dispatch failed: ' . $e->getMessage());
-                }
-            }
+            $this->mailer?->passwordResetApproved($result['profile_id'], $ctx['tenantId']);
 
             return Response::json(['data' => ['id' => $requestId, 'status' => 'approved']], 200);
         } catch (\Throwable $e) {
@@ -190,6 +197,16 @@ final class PasswordResetApprovalsApiHandler
 
             return Response::error('Failed to reject the password-reset request', 500);
         }
+    }
+
+    /** @param array{tenantId:int,userId:int} $ctx */
+    private function refuseMoreAccess(array $ctx, int $requestId): ?Response
+    {
+        $personId = $this->service->awaitingProfile($requestId, $ctx['tenantId']);
+
+        return $personId === null || $this->access->mayHelp($ctx['userId'], $ctx['tenantId'], $personId)
+            ? null
+            : RecoveryAccessRule::refusal();
     }
 
     /**

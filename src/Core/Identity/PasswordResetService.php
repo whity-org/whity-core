@@ -411,6 +411,24 @@ final class PasswordResetService
         return (int) $stmt->fetchColumn();
     }
 
+    /** Whose waiting request this is, when `$tenantId` may decide it; otherwise null. */
+    public function awaitingProfile(int $requestId, int $tenantId): ?int
+    {
+        $platform = $tenantId === self::SYSTEM_TENANT_ID;
+        // Joins the global password_resets table to memberships, scoped by the tenant_id predicate; the platform (system tenant 0) break-glass sees every request
+        $stmt = $this->db->prepare(
+            "SELECT pr.profile_id
+             FROM password_resets pr
+             " . ($platform ? '' : CredentialRecoveryScope::membershipJoin('pr.profile_id')) . "
+             WHERE pr.id = :id AND pr.status = '" . self::STATUS_AWAITING_APPROVAL . "'
+             LIMIT 1"
+        );
+        $stmt->execute([':id' => $requestId] + ($platform ? [] : [':tenant_id' => $tenantId]));
+        $profileId = $stmt->fetchColumn();
+
+        return $profileId === false ? null : (int) $profileId;
+    }
+
     /**
      * Admin-approve a staged password reset: apply the staged hash to
      * `profiles.password_hash`, bump `token_epoch`, and mark the row approved.

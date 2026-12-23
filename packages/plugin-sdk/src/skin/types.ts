@@ -124,6 +124,21 @@ export type FaceRef = `skin:${string}` | OneOf<typeof LATIN_FACES> | OneOf<typeo
 /** One of Whity's menu entries, or `plugin-<feature id>` for a plugin's screen (SDK 1.242). */
 export type MenuId = (typeof MENU_IDS)[number] | `plugin-${string}`;
 
+/** One picture: `dark` is used on dark grounds, else `light`. */
+export interface PictureFiles {
+  light: AssetPath;
+  dark?: AssetPath;
+}
+/**
+ * A picture and, where it carries words, its version for a language (SDK
+ * 1.248). A language without its own shows the default, and a version without
+ * a dark file shows its light one.
+ */
+export interface Picture extends PictureFiles {
+  en?: PictureFiles;
+  ar?: PictureFiles;
+}
+
 export interface SkinMenu {
   /** Role names this menu is for, or `*` for everyone else. */
   roles: readonly string[];
@@ -149,8 +164,9 @@ export interface Skin {
     name?: Bilingual;
     /** The brand colour, kept exactly as given wherever `brand` is used. */
     colour?: Hex;
-    logo?: { light: AssetPath; dark?: AssetPath };
-    mark?: { light: AssetPath; dark?: AssetPath };
+    /** The wide logo. Give an Arabic wordmark as `ar`. */
+    logo?: Picture;
+    mark?: Picture;
   };
   theme?: ThemeChoices;
   fonts?: readonly SkinFont[];
@@ -164,11 +180,12 @@ export interface Skin {
   shell?: { layout?: OneOf<typeof SHELL_LAYOUTS>; tone?: OneOf<typeof SHELL_TONES>; menus?: readonly SkinMenu[] };
   signIn?: {
     layout?: OneOf<typeof SIGN_IN_LAYOUTS>;
-    artwork?: { light: AssetPath; dark?: AssetPath };
+    artwork?: Picture;
     headline?: Bilingual;
     message?: Bilingual;
   };
-  art?: { empty?: AssetPath };
+  /** The drawing on empty lists and error pages: one file, or a picture. */
+  art?: { empty?: AssetPath | Picture };
   words?: { strings?: Readonly<Record<string, Bilingual>> };
 }
 

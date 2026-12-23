@@ -2157,11 +2157,14 @@ $gatedApproval = new \Whity\Core\Security\GatedApproval(
     )
 );
 
+// WHIT-1781: nobody approves a reset for somebody with access they don't have.
+$recoveryAccessRule = new \Whity\Core\Identity\RecoveryAccessRule($roleGrantGuard, new \Whity\Core\Tenant\WorkspaceOwners($db->getPdo()));
 $passwordResetApprovalsHandler = new \Whity\Api\PasswordResetApprovalsApiHandler(
     $passwordResetService,
     $roleChecker,
     $auditLogger,
-    $passwordResetMailer,
+    $recoveryAccessRule,
+    $accountSecurityMailer,
     $gatedApproval
 );
 $router->register('GET',  '/api/password-resets/pending',      [$passwordResetApprovalsHandler, 'listPending'], null, null, CorePermissions::PASSWORD_RESETS_APPROVE);
@@ -2212,9 +2215,11 @@ $twoFactorRecoveryApprovalsHandler = new \Whity\Api\TwoFactorRecoveryApprovalsAp
     $twoFactorRecoveryService,
     $roleChecker,
     $auditLogger,
+    $recoveryAccessRule,
     $passwordResetMailer,
     // AG.1: each approval confirms the admin is who they say first.
-    $gatedApproval
+    $gatedApproval,
+    $accountSecurityMailer
 );
 $router->register('GET',  '/api/2fa-recovery/pending',           [$twoFactorRecoveryApprovalsHandler, 'listPending'], null, null, CorePermissions::TWO_FACTOR_RECOVERY_APPROVE);
 $router->register('POST', '/api/2fa-recovery/{id:\d+}/approve',  [$twoFactorRecoveryApprovalsHandler, 'approve'],     null, null, CorePermissions::TWO_FACTOR_RECOVERY_APPROVE);

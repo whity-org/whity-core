@@ -60,7 +60,7 @@ Everything is optional except `id`, `version` and `name`. An editor that reads
 | `components` | How a button, card, table, field and the open menu entry are drawn |
 | `shell` | The menu at the side or on top, its tone, its order and its labels, by role |
 | `signIn` | Picture beside, picture behind, a card, or a letterhead; artwork and a headline |
-| `art` | The drawing on empty lists |
+| `art` | The drawing on empty lists and error pages |
 | `words` | Your words for Whity's texts: "Patients" for "Contacts" |
 
 Good to know:
@@ -71,6 +71,19 @@ Good to know:
 - **Give every text in English and Arabic.** Without `ar`, Arabic readers see
   the English. A font needs Arabic letters too; name another face for Arabic if
   yours has none.
+- **Give a wordmark in both alphabets.** `logo`, `mark`, `artwork` and `empty`
+  take a version for a language, and every other language shows the default
+  (SDK 1.248):
+
+  ```json
+  "logo": {
+    "light": "assets/logo.svg", "dark": "assets/logo-dark.svg",
+    "ar": { "light": "assets/logo-ar.svg", "dark": "assets/logo-ar-dark.svg" }
+  }
+  ```
+
+  `whity skin check` says so when the logo is one file. If one file is right for
+  both, name it again under `ar`.
 - **A font needs a licence.** Put an open font's licence text in `assets/`. For
   a commercial font say who holds the licence and that it covers web use. You
   are responsible for it, and the file is public.

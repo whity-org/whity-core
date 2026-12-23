@@ -5,9 +5,9 @@
  * sheet, so this shows a skin's choices without running the app; the app
  * itself is the last word.
  */
-import { skinCss } from '#skin/css';
+import { emptyArtCss, skinCss } from '#skin/css';
 import { BASE_COLOURS } from '#skin/base.generated';
-import type { ResolvedSkin } from '#skin/compile';
+import { artIn, type Art, type ResolvedSkin } from '#skin/compile';
 import type { SkinReport } from '#skin/validate';
 import type { Bilingual } from '#skin/types';
 
@@ -37,7 +37,12 @@ function surfaces(resolved: ResolvedSkin, ar: boolean, dark: boolean): string {
   const say = (text: Bilingual | null) => escape((ar ? text?.ar : undefined) ?? text?.en ?? '');
   const t = (en: string, arabic: string) => (ar ? arabic : en);
   const brand = say(payload.brand.name ?? payload.name);
-  const logo = payload.brand.logo ? `<img src="${escape(payload.brand.logo.light)}" alt="${brand}" height="32">` : `<span data-slot="skin-wordmark" style="font:600 28px/1.2 var(--font-heading,var(--font-sans,system-ui))">${brand}</span>`;
+  const file = (a: Art | null) => {
+    const files = artIn(a, ar ? 'ar' : 'en');
+    return files && escape((dark ? files.dark : null) ?? files.light);
+  };
+  const logoFile = file(payload.brand.logo);
+  const logo = logoFile ? `<img src="${logoFile}" alt="${brand}" height="32">` : `<span data-slot="skin-wordmark" style="font:600 28px/1.2 var(--font-heading,var(--font-sans,system-ui))">${brand}</span>`;
   const menu = payload.shell.menus.at(-1)?.items.flatMap((item) => (item.label ? [say(item.label)] : [])) ?? [];
   const items = menu.length > 0 ? menu : [t('Home', 'الرئيسية'), t('Contacts', 'جهات الاتصال'), t('Calendar', 'التقويم')];
   const link = (slot: string) => items.map((label, i) => `<a data-slot="${slot}"${i === 0 ? ' aria-current="page"' : ''}>${label}</a>`).join('');
@@ -45,7 +50,8 @@ function surfaces(resolved: ResolvedSkin, ar: boolean, dark: boolean): string {
   const rows = [['Rana Haddad', 'رنا حداد'], ['Omar Nasser', 'عمر ناصر'], ['Lina Saleh', 'لينا صالح']]
     .map(([en, arabic], i) => `<tr data-slot="table-row"><td data-slot="table-cell">${t(en, arabic)}</td><td data-slot="table-cell" dir="ltr" style="text-align:start">+962 79 000 00${i}0</td><td data-slot="table-cell" class="hide">${12 + i}/12/2026</td></tr>`)
     .join('');
-  const art = payload.signIn.artwork ? `<img data-slot="skin-sign-in-art" src="${escape((dark ? payload.signIn.artwork.dark : null) ?? payload.signIn.artwork.light)}" alt="">` : '';
+  const artwork = file(payload.signIn.artwork);
+  const art = artwork ? `<img data-slot="skin-sign-in-art" src="${artwork}" alt="">` : '';
   const wide = ['split', 'cover'].includes(payload.signIn.layout);
   const palette = ['primary', 'brand', 'tertiary', 'background', 'card', 'foreground', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']
     .map((role) => `<span style="display:grid;gap:4px;font-size:13px"><i style="width:64px;height:40px;background:var(--${role},${colours.light[role]});border:1px solid var(--border)"></i>${role}</span>`)
@@ -67,8 +73,8 @@ export function previewPage(report: SkinReport, variantsCss: string): string {
   if (resolved) {
     const vars = (mode: 'light' | 'dark') => Object.entries(BASE_COLOURS[mode]).map(([k, v]) => `--${k}:${v};`).join('');
     const attributes = Object.entries(resolved.payload.attributes).map(([k, v]) => `data-skin-${k}="${v}"`).join(' ');
-    const emptyArt = resolved.payload.art.empty ? `:root{--skin-empty-art:url("/${resolved.payload.art.empty}")}` : '';
     // Paths in a skin are relative to its folder, which is the server's root here.
+    const emptyArt = emptyArtCss(resolved.payload.art.empty).replaceAll('url("', 'url("/');
     const css = `:root{${vars('light')}--radius-card:var(--wy-radius-card,12px);--radius-dialog:var(--wy-radius-dialog,16px);--text-sm:15px;--text-lg:18px}.dark{${vars('dark')}}${skinCss(resolved)}${emptyArt}`;
     for (const frame of FRAMES) {
       const doc = `<!doctype html><html lang="${frame.lang}" dir="${frame.lang === 'ar' ? 'rtl' : 'ltr'}" class="${frame.dark ? 'dark' : ''}" ${attributes}${emptyArt ? ' data-skin-empty-art' : ''}><base href="/"><style>${BASE}${css}${variantsCss}</style><body>${surfaces(resolved, frame.lang === 'ar', frame.dark === true)}</body></html>`;

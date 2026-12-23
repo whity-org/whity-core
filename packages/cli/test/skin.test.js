@@ -65,6 +65,10 @@ test('a logo gives the colour and is used', async (t) => {
   assert.equal(read(dir).brand.logo.light, 'assets/logo.svg');
   assert.equal(read(dir).signIn.layout, 'letterhead');
   assert.ok(existsSync(join(dir, 'plugin/skin/assets/logo.svg')));
+  assert.match(d.said(), /brand\.logo\.ar/, 'a logo with letters needs the other alphabet too');
+  const checked = deps();
+  assert.equal(await main(['skin', 'check', '--dir', dir], checked), 0, 'a warning only');
+  assert.match(checked.said(), /one file for English and Arabic/);
 });
 
 test('what is wrong is named, with what to do', async (t) => {

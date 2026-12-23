@@ -8,7 +8,8 @@ use PDO;
 use Whity\Core\Identity\ProfileEmailRepository;
 
 /**
- * The two security emails EM.1 added (`new-sign-in`, `two-step-off`).
+ * The security emails: EM.1's `new-sign-in` and `two-step-off`, and WHIT-1781's
+ * two for when administrators reset somebody's two-step or approve their reset.
  *
  * Security emails can't be turned off: no `mail.events.*` toggle and no personal
  * preference gates them. The only way they don't go is an instance with no mail
@@ -40,6 +41,14 @@ final class AccountSecurityMailer
             'off.note' => 'It takes a minute with your phone.',
             'off.cta' => 'Turn it back on',
             'off.after' => "If you didn't do this, sign out everywhere in Settings › Security and change your password straight away.",
+            'reset.subject' => 'Your two-step sign-in was reset',
+            'reset.preheader' => 'Two administrators approved it. Was it you who asked?',
+            'reset.body' => 'On %s, two administrators approved a reset of two-step sign-in for %s. Your account is protected by your password only until you set it up again.',
+            'reset.not_you' => "If you didn't ask for this, choose a new password now with \"Forgot password\" on the sign-in page, and tell your administrator.",
+            'approved.subject' => 'Your password reset was approved',
+            'approved.preheader' => 'Your new password works now. Was it you who asked?',
+            'approved.body' => 'On %s, an administrator approved the password reset for %s. The new password works now, and the old one has stopped working.',
+            'approved.not_you' => "If you didn't ask for this, somebody else chose that password. Choose a new one now with \"Forgot password\" on the sign-in page, and tell your administrator.",
             'notice' => "Security emails can't be turned off. Sent to %s.",
         ],
         'ar' => [
@@ -60,6 +69,14 @@ final class AccountSecurityMailer
             'off.note' => 'يستغرق دقيقة باستخدام هاتفك.',
             'off.cta' => 'أعد تشغيله',
             'off.after' => 'إن لم تفعل ذلك أنت، سجّل الخروج من كل الأجهزة من الإعدادات › الأمان وغيّر كلمة المرور فوراً.',
+            'reset.subject' => 'أُعيد ضبط الدخول بخطوتين لحسابك',
+            'reset.preheader' => 'وافق عليه مسؤولان. هل أنت من طلبه؟',
+            'reset.body' => 'في %s وافق مسؤولان على إعادة ضبط الدخول بخطوتين لـ %s. حسابك محمي بكلمة المرور فقط إلى أن تشغّله من جديد.',
+            'reset.not_you' => 'إن لم تطلب ذلك، اختر كلمة مرور جديدة الآن من «نسيت كلمة المرور» في صفحة تسجيل الدخول، وأخبر المسؤول.',
+            'approved.subject' => 'تمت الموافقة على إعادة تعيين كلمة مرورك',
+            'approved.preheader' => 'كلمة المرور الجديدة تعمل الآن. هل أنت من طلبها؟',
+            'approved.body' => 'في %s وافق أحد المسؤولين على إعادة تعيين كلمة المرور لـ %s. كلمة المرور الجديدة تعمل الآن، والقديمة لم تعد تعمل.',
+            'approved.not_you' => 'إن لم تطلب ذلك، فقد اختار شخص آخر كلمة المرور هذه. اختر كلمة مرور جديدة الآن من «نسيت كلمة المرور» في صفحة تسجيل الدخول، وأخبر المسؤول.',
             'notice' => 'لا يمكن إيقاف رسائل الأمان. أُرسلت إلى %s.',
         ],
     ];
@@ -139,6 +156,43 @@ final class AccountSecurityMailer
         ), new EmailOptions(whileClosing: true));
     }
 
+    /** Two administrators reset this person's two-step sign-in (WHIT-1781). */
+    public function twoStepResetByAdmins(int $profileId, int $tenantId, ?\DateTimeImmutable $at = null): bool
+    {
+        return $this->byAdministrators('reset', $profileId, $tenantId, $at);
+    }
+
+    /** An administrator approved this person's waiting password reset (WHIT-1781). */
+    public function passwordResetApproved(int $profileId, int $tenantId, ?\DateTimeImmutable $at = null): bool
+    {
+        return $this->byAdministrators('approved', $profileId, $tenantId, $at);
+    }
+
+    /**
+     * What happened, when, and what to do if the person didn't ask for it. No
+     * button: they may be signed out, or somebody else may hold the password.
+     *
+     * @param 'reset'|'approved' $what
+     */
+    private function byAdministrators(string $what, int $profileId, int $tenantId, ?\DateTimeImmutable $at): bool
+    {
+        $email = $this->primaryEmail($profileId);
+        if ($email === null) {
+            return false;
+        }
+
+        $lang = $this->ownLanguage($profileId) ?? $this->sender->language($tenantId);
+        $w = self::WORDS[$lang];
+
+        return $this->sender->send($tenantId, $email, $w[$what . '.subject'], new EmailContent(
+            heading: $w[$what . '.subject'],
+            paragraphs: [sprintf($w[$what . '.body'], self::when($at), $email), $w[$what . '.not_you']],
+            preheader: $w[$what . '.preheader'],
+            notice: sprintf($w['notice'], $email),
+            language: $lang,
+        ), new EmailOptions(whileClosing: true));
+    }
+
     private function isNewDevice(int $profileId, ?string $userAgent): bool
     {
         $ua = $userAgent !== null ? substr($userAgent, 0, 512) : null;
@@ -163,6 +217,20 @@ final class AccountSecurityMailer
 
         // The session just recorded is the only one from this browser.
         return (int) $same->fetchColumn() <= 1;
+    }
+
+    /** The language the person chose for themselves, or null when they have not. */
+    private function ownLanguage(int $profileId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT language_code FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+        $code = strtolower(trim((string) $stmt->fetchColumn()));
+
+        return match (true) {
+            str_starts_with($code, 'ar') => 'ar',
+            str_starts_with($code, 'en') => 'en',
+            default => null,
+        };
     }
 
     private function primaryEmail(int $profileId): ?string
