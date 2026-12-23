@@ -6,6 +6,7 @@ namespace Whity\Core\Skin;
 
 use Whity\Core\Branding\TenantTheme;
 use Whity\Core\Theme\ThemeCompiler;
+use Whity\Sdk\Skin\SkinValidator;
 
 /**
  * A checked skin to what the app reads (WHIT-1722, docs/design/50-skins.md).
@@ -16,7 +17,11 @@ use Whity\Core\Theme\ThemeCompiler;
 final class SkinCompiler
 {
     /** The variants of each family; the first is Whity's own. */
-    private const COMPONENTS = ['button' => 'filled', 'card' => 'bordered', 'table' => 'lines', 'field' => 'boxed', 'navigation' => 'tint'];
+    private const COMPONENTS = ['button' => 'filled', 'card' => 'bordered', 'table' => 'lines', 'field' => 'boxed', 'navigation' => 'tint',
+        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line'];
+
+    /** How icons are drawn (SDK 1.257); the first is Whity's own. */
+    private const ICONS = ['weight' => 'standard', 'ends' => 'round', 'fill' => 'outline', 'container' => 'none', 'open' => 'plain'];
 
     /**
      * @param array<string, mixed> $skin A skin that passed SkinValidator.
@@ -108,11 +113,22 @@ final class SkinCompiler
             $stack('font-heading', [...($type['body'] ?? []), ...($type['heading'] ?? [])]);
         }
 
-        // A heading font's own 700, in headings only (docs/design/50-skins.md, question 6).
-        $strong = false;
-        foreach ($skin['fonts'] ?? [] as $font) {
-            $used = in_array('skin:' . $font['id'], [$type['heading']['latin'] ?? $type['body']['latin'] ?? null, $type['heading']['arabic'] ?? $type['body']['arabic'] ?? null], true);
-            $strong = $strong || ($used && in_array(700, array_column($font['files'], 'weight'), true));
+        if (isset($type['labels'])) {
+            $stack('font-label', [...($type['body'] ?? []), ...$type['labels']]);
+        }
+
+        // A heading font's own 700 is used without asking, in headings only (docs/design/50-skins.md, question 6).
+        $headingWeight = $type['headingWeight'] ?? (in_array(700, SkinValidator::weights($skin, 'heading'), true) ? 700 : 600);
+
+        // Half a marker leaves letters half on the page: they must read on both, or the whole line is marked.
+        $light = [...ThemeCompiler::base('light'), ...$compiled['light']];
+        $mark = $type['headingMark'] ?? 'none';
+        if ($mark === 'marker' && TenantTheme::contrast($light['heading'] ?? $light['foreground'], $light['highlighter'] ?? $light['primary-tint']) < 4.5) {
+            $mark = 'block';
+        }
+        $icons = [];
+        foreach (self::ICONS as $name => $own) {
+            $icons["icon-{$name}"] = $skin['icons'][$name] ?? $own;
         }
 
         $shell = ['layout' => $skin['shell']['layout'] ?? 'sidebar', 'tone' => $skin['shell']['tone'] ?? 'page', 'menus' => $skin['shell']['menus'] ?? []];
@@ -129,8 +145,14 @@ final class SkinCompiler
                     'tone' => $shell['tone'],
                     'heading-case' => $type['headingCase'] ?? 'normal',
                     'heading-scale' => $type['headingScale'] ?? 'standard',
-                    'heading-weight' => $strong ? 'bold' : 'standard',
+                    'heading-weight' => match ($headingWeight) {
+                        600 => 'standard', 700 => 'bold', default => (string) $headingWeight,
+                    },
                     'numbers' => $type['numbers'] ?? 'mono',
+                    'label-weight' => (string) ($type['labelWeight'] ?? 'standard'),
+                    'heading-mark' => $mark,
+                    'text-line' => $type['textLine'] ?? 'standard',
+                    ...$icons,
                 ],
                 'fonts' => array_map(static fn (array $font): array => [
                     'variable' => 'font-skin-' . $font['id'],
@@ -141,6 +163,7 @@ final class SkinCompiler
                 'shell' => $shell,
                 'signIn' => ['layout' => $signIn['layout'] ?? 'split', 'artwork' => $art($signIn['artwork'] ?? null), 'headline' => $signIn['headline'] ?? null, 'message' => $signIn['message'] ?? null],
                 'art' => ['empty' => $art($skin['art']['empty'] ?? null), 'error' => $art($skin['art']['error'] ?? null), 'home' => $art($skin['art']['home'] ?? null)],
+                'icons' => array_map($url, $skin['icons']['files'] ?? []),
                 'words' => ['strings' => $skin['words']['strings'] ?? []],
             ],
             'theme' => ['id' => $skin['id'], 'version' => $skin['version'], 'light' => $compiled['light'], 'dark' => $compiled['dark'], 'vars' => $vars, 'fonts' => $compiled['fonts']],

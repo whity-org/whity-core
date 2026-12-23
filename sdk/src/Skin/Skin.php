@@ -24,7 +24,7 @@ final class Skin
 {
     public const SCHEMA = 'https://whity.dev/schema/skin/v1.json';
     /** The key order of the file. */
-    private const ORDER = ['$schema', 'schemaVersion', 'id', 'version', 'name', 'description', 'author', 'extends', 'brand', 'theme', 'fonts', 'typography', 'components', 'shell', 'signIn', 'art', 'words'];
+    private const ORDER = ['$schema', 'schemaVersion', 'id', 'version', 'name', 'description', 'author', 'extends', 'brand', 'theme', 'fonts', 'typography', 'icons', 'components', 'shell', 'signIn', 'art', 'words'];
 
     /** @param array<string, mixed> $data */
     private function __construct(private readonly array $data)
@@ -136,7 +136,7 @@ final class Skin
      * One of the brand's own fonts. Name it in {@see typography()} as `skin:<id>`.
      *
      * @param list<'latin'|'arabic'> $scripts
-     * @param list<array{path: string, weight: 400|500|600|700, script?: 'latin'|'arabic'}> $files
+     * @param list<array{path: string, weight: 300|400|500|600|700|800|900, script?: 'latin'|'arabic'}> $files
      * @param array{id: string, file?: string, holder?: string, webUse?: bool} $licence
      */
     public function font(string $id, string $family, array $scripts, array $files, array $licence): self
@@ -149,16 +149,45 @@ final class Skin
     /**
      * @param array{latin?: string, arabic?: string}|null $body
      * @param array{latin?: string, arabic?: string}|null $heading
-     * @param 'mono'|'text'|null $numbers The face of figures in tables and totals (SDK 1.253).
+     * @param 'mono'|'text'|'heading'|null $numbers The face of figures in tables and totals (SDK 1.253).
+     * @param array{latin?: string, arabic?: string}|null $labels Buttons, the menu, tabs and badges (SDK 1.257).
+     * @param int|null $headingWeight 300 to 900; 300 and 700 up need your own file at that weight (SDK 1.257).
+     * @param int|null $labelWeight 500 to 800 (SDK 1.257).
+     * @param 'none'|'marker'|'block'|null $headingMark A highlighter behind the page's title (SDK 1.257).
+     * @param 'standard'|'open'|null $textLine Room between the lines of running text (SDK 1.257).
      */
-    public function typography(?array $body = null, ?array $heading = null, ?string $headingCase = null, ?string $headingScale = null, ?string $numbers = null): self
+    public function typography(?array $body = null, ?array $heading = null, ?string $headingCase = null, ?string $headingScale = null, ?string $numbers = null, ?array $labels = null, ?int $headingWeight = null, ?int $labelWeight = null, ?string $headingMark = null, ?string $textLine = null): self
     {
-        return $this->merge('typography', self::given(compact('body', 'heading', 'headingCase', 'headingScale', 'numbers')));
+        return $this->merge('typography', self::given(compact('body', 'heading', 'headingCase', 'headingScale', 'numbers', 'labels', 'headingWeight', 'labelWeight', 'headingMark', 'textLine')));
     }
 
-    public function components(?string $button = null, ?string $card = null, ?string $table = null, ?string $field = null, ?string $navigation = null): self
+    /**
+     * How icons are drawn (SDK 1.257). The rest of Whity's icons follow it.
+     *
+     * @param 'standard'|'light'|'bold'|null $weight
+     * @param 'round'|'square'|null $ends
+     * @param 'outline'|'two-tone'|null $fill
+     * @param 'none'|'tile'|'circle'|null $container Behind the icons of the menu.
+     * @param 'plain'|'filled'|null $open The open page's icon.
+     */
+    public function icons(?string $weight = null, ?string $ends = null, ?string $fill = null, ?string $container = null, ?string $open = null): self
     {
-        return $this->merge('components', self::given(compact('button', 'card', 'table', 'field', 'navigation')));
+        return $this->merge('icons', self::given(compact('weight', 'ends', 'fill', 'container', 'open')));
+    }
+
+    /** Your own SVG for one icon, by its name in Whity (`home`) or in Tabler (SDK 1.257). Only its shape is used. */
+    public function iconFile(string $name, string $file): self
+    {
+        $icons = is_array($this->data['icons'] ?? null) ? $this->data['icons'] : [];
+        $files = is_array($icons['files'] ?? null) ? $icons['files'] : [];
+
+        return $this->merge('icons', ['files' => [...$files, $name => $file]]);
+    }
+
+    /** One variant for each family. `stat` to `header` came with SDK 1.257. */
+    public function components(?string $button = null, ?string $card = null, ?string $table = null, ?string $field = null, ?string $navigation = null, ?string $stat = null, ?string $step = null, ?string $tab = null, ?string $badge = null, ?string $avatar = null, ?string $header = null): self
+    {
+        return $this->merge('components', self::given(compact('button', 'card', 'table', 'field', 'navigation', 'stat', 'step', 'tab', 'badge', 'avatar', 'header')));
     }
 
     public function shell(?string $layout = null, ?string $tone = null): self

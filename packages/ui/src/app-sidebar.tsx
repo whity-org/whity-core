@@ -348,7 +348,7 @@ export function AppSidebar({
           collapsed && "mx-auto size-10 shrink-0 justify-center rounded-lg p-0 max-md:min-h-10"
         )}
       >
-        {item.icon && <span className="shrink-0 [&_svg]:size-5" aria-hidden={collapsed || undefined}>{item.icon}</span>}
+        {item.icon && <span data-slot="nav-icon" className="shrink-0 [&_svg]:size-5" aria-hidden={collapsed || undefined}>{item.icon}</span>}
         {collapsed ? (
           <span className="sr-only">{count > 0 ? `${item.label}, ${countText}` : item.label}</span>
         ) : (

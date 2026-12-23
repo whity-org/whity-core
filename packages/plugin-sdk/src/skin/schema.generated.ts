@@ -401,17 +401,118 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
         "headingScale": {
           "enum": [
             "standard",
-            "loud"
+            "loud",
+            "poster"
           ]
+        },
+        "headingWeight": {
+          "enum": [
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900
+          ],
+          "description": "300 and 700 to 900 need a file of your own at that weight (SDK 1.257)."
+        },
+        "headingMark": {
+          "enum": [
+            "none",
+            "marker",
+            "block"
+          ],
+          "description": "A highlighter behind the page's title: marker along the foot of each line, block behind the whole line (SDK 1.257)."
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "latin": {
+              "$ref": "#/$defs/face"
+            },
+            "arabic": {
+              "$ref": "#/$defs/face"
+            }
+          },
+          "description": "Buttons, the menu, tabs and badges (SDK 1.257). Without it, body."
+        },
+        "labelWeight": {
+          "enum": [
+            500,
+            600,
+            700,
+            800
+          ],
+          "description": "700 and 800 need a file of your own at that weight (SDK 1.257)."
+        },
+        "textLine": {
+          "enum": [
+            "standard",
+            "open"
+          ],
+          "description": "open: more room between the lines of running text (SDK 1.257)."
         },
         "numbers": {
           "enum": [
             "mono",
-            "text"
+            "text",
+            "heading"
           ],
-          "description": "Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253)."
+          "description": "Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253), heading your heading face (SDK 1.257)."
         }
       }
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "weight": {
+          "enum": [
+            "standard",
+            "light",
+            "bold"
+          ]
+        },
+        "ends": {
+          "enum": [
+            "round",
+            "square"
+          ]
+        },
+        "fill": {
+          "enum": [
+            "outline",
+            "two-tone"
+          ]
+        },
+        "container": {
+          "enum": [
+            "none",
+            "tile",
+            "circle"
+          ]
+        },
+        "open": {
+          "enum": [
+            "plain",
+            "filled"
+          ]
+        },
+        "files": {
+          "type": "object",
+          "maxProperties": 80,
+          "description": "Your own SVG for an icon, by its name in Whity (home) or in Tabler. Only its shape is used, in the colour of the text beside it.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,60}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/iconSvg"
+          }
+        }
+      },
+      "description": "How every icon is drawn, and what stands behind the menu's (SDK 1.257)."
     },
     "components": {
       "type": "object",
@@ -423,7 +524,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "tonal",
             "poster",
             "ruled",
-            "flat"
+            "flat",
+            "bold"
           ]
         },
         "card": {
@@ -431,7 +533,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "bordered",
             "raised",
             "tinted",
-            "ruled"
+            "ruled",
+            "outlined"
           ]
         },
         "table": {
@@ -446,7 +549,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           "enum": [
             "boxed",
             "filled",
-            "underlined"
+            "underlined",
+            "soft"
           ]
         },
         "navigation": {
@@ -455,7 +559,51 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "pill",
             "bar",
             "underline",
-            "raised"
+            "raised",
+            "icon"
+          ]
+        },
+        "stat": {
+          "enum": [
+            "boxed",
+            "circle",
+            "large",
+            "strip"
+          ]
+        },
+        "step": {
+          "enum": [
+            "dots",
+            "ring",
+            "pill",
+            "line"
+          ]
+        },
+        "tab": {
+          "enum": [
+            "line",
+            "pill",
+            "boxed"
+          ]
+        },
+        "badge": {
+          "enum": [
+            "tint",
+            "outlined",
+            "plain"
+          ]
+        },
+        "avatar": {
+          "enum": [
+            "round",
+            "square"
+          ]
+        },
+        "header": {
+          "enum": [
+            "line",
+            "rule",
+            "plain"
           ]
         }
       },
@@ -640,6 +788,11 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png)$",
       "description": "An SVG or PNG directly inside the skin's own assets folder."
     },
+    "iconSvg": {
+      "type": "string",
+      "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.]svg$",
+      "description": "An SVG directly inside the skin's own assets folder."
+    },
     "pictureFiles": {
       "type": "object",
       "additionalProperties": false,
@@ -715,7 +868,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
         "files": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 12,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -729,10 +882,13 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
               },
               "weight": {
                 "enum": [
+                  300,
                   400,
                   500,
                   600,
-                  700
+                  700,
+                  800,
+                  900
                 ]
               },
               "script": {
