@@ -12,12 +12,13 @@ import { useState } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent } from '@whity/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { EmptyState } from '@whity/ui/empty-state';
 import { Icon } from '@whity/ui/icon';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { useFetch } from '@/hooks/useFetch';
@@ -38,6 +39,7 @@ export default function SplashScreensPage() {
   const { user } = useAuth();
   const operator = user?.tenant_id === SYSTEM_TENANT_ID;
   const words = useSplashWords(operator);
+  const arabic = useLanguageCode() === 'ar';
   const [busy, setBusy] = useState(false);
 
   const { data, loading, error, forbidden, refetch, refetchSilent } = useFetch<{ list: Splash[]; settings: SplashSettings }>(async () => {
@@ -51,9 +53,9 @@ export default function SplashScreensPage() {
     return <AccessDenied description={t('splashes.accessDenied', 'Ask a workspace admin for the permission to make splash screens.')} />;
   }
 
-  const make = async () => {
+  const make = async (from?: string) => {
     setBusy(true);
-    const made = await api.POST('/api/v1/splashes', { body: {} });
+    const made = await api.POST('/api/v1/splashes', { body: from === undefined ? {} : { start_from: from } });
     if (made.data) {
       router.push(`${SPLASHES_HREF}/${made.data.data.id}`);
       return;
@@ -85,12 +87,36 @@ export default function SplashScreensPage() {
     t('splashes.col.shown', 'Shown to'),
     t('splashes.col.opened', 'Opened'),
   ];
-  const newButton = (
-    <Button onClick={make} loading={busy} data-testid="splash-new">
+  const ready = data?.settings.ready ?? [];
+  const button = (
+    <Button onClick={ready.length === 0 ? () => void make() : undefined} loading={busy} data-testid="splash-new">
       <Icon name="plus" size={16} />
       {t('splashes.new', 'New splash screen')}
     </Button>
   );
+  const newButton =
+    ready.length === 0 ? (
+      button
+    ) : (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => void make()}>{t('splashes.new.empty', 'Empty')}</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{t('splashes.new.ready', 'Start from a ready-made one')}</DropdownMenuLabel>
+          {ready.map((one) => (
+            <DropdownMenuItem key={one.id} onSelect={() => void make(one.id)}>
+              <span className="grid">
+                <bdi>{arabic ? one.heading.ar : one.heading.en}</bdi>
+                <span className="text-xs text-muted-foreground">
+                  <bdi>{one.plugin}</bdi>
+                </span>
+              </span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   const list = data?.list ?? [];
 
   return (

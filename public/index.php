@@ -8285,6 +8285,7 @@ $splashesHandler = new \Whity\Api\SplashesApiHandler(
     $operatorNews,
     $storageDriver,
     $auditLogger,
+    static fn (int $tenantId): array => $pluginLoader->getPluginSplashes($tenantId),
 );
 $splashOnly = ['mcp' => ['expose' => false]];
 $router->register('GET',    '/api/me/splash',                  [$splashesHandler, 'waiting'],        null, null, null, $splashOnly);

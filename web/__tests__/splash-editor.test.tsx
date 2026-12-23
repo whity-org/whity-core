@@ -41,7 +41,7 @@ const splash = (more = {}) => ({
   numbers: { shown: 0, opened: 0, dismissed: 0, later: 0 },
   ...more,
 });
-const SETTINGS = { news_hidden: false, may_hide_news: true, roles: [{ id: 3, name: 'Front desk' }] };
+const SETTINGS = { news_hidden: false, may_hide_news: true, roles: [{ id: 3, name: 'Front desk' }], ready: [] as unknown[] };
 const ok = (data: unknown) => ({ data: { data }, response: { status: 200 } });
 
 function serve(list: unknown[], settings = SETTINGS) {
@@ -81,6 +81,16 @@ describe('the list', () => {
     await open(<SplashScreensPage />);
     await userEvent.click(screen.getByTestId('splash-new'));
     expect(mockPush).toHaveBeenCalledWith('/admin/settings/splash-screens/12');
+  });
+
+  it('starts from one a plugin brings', async () => {
+    serve([], { ...SETTINGS, ready: [{ id: 'Exams/are-here', plugin: 'Exams', heading: { en: 'Exams are here', ar: 'الاختبارات وصلت' } }] });
+    mockApi.POST.mockResolvedValue(ok(splash({ id: 12 })));
+    await open(<SplashScreensPage />);
+    await userEvent.click(screen.getByTestId('splash-new'));
+    expect(mockApi.POST).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Exams are here/ }));
+    expect(mockApi.POST).toHaveBeenCalledWith('/api/v1/splashes', { body: { start_from: 'Exams/are-here' } });
   });
 
   it('turns the operator’s news off, and only offers it when the plan has it', async () => {

@@ -143,6 +143,7 @@ final class SplashesApiSchemas
             'SplashNumbers' => self::object(['shown' => self::INT, 'opened' => self::INT, 'dismissed' => self::INT, 'later' => self::INT])
                 + ['description' => 'People, not times. Never who.'],
             'SplashRequest' => self::object([
+                'start_from' => self::STR + ['description' => 'When making one: the id of a ready-made splash screen, from the settings. Gives what you leave out, and the picture.'],
                 'kind' => $kind,
                 'audience' => $audience,
                 'reach' => $reach,
@@ -157,6 +158,11 @@ final class SplashesApiSchemas
                 'news_hidden' => self::BOOL,
                 'may_hide_news' => self::BOOL,
                 'roles' => self::list(self::object(['id' => self::INT, 'name' => self::STR])) + ['description' => 'The roles a splash screen can be for.'],
+                'ready' => self::list(self::object([
+                    'id' => self::STR,
+                    'plugin' => self::STR + ['description' => 'The name of the plugin that brings it.'],
+                    'heading' => self::object(['en' => self::STR, 'ar' => self::STR]),
+                ])) + ['description' => 'Ready-made ones to start from, brought by plugins.'],
             ]),
             'SplashSettingsRequest' => self::object(['news_hidden' => self::BOOL]),
         ];

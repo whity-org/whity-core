@@ -45085,6 +45085,8 @@ export interface components {
             later: number;
         };
         SplashRequest: {
+            /** @description When making one: the id of a ready-made splash screen, from the settings. Gives what you leave out, and the picture. */
+            start_from?: string;
             /**
              * @description `service` is what people need to know; only the operator makes those.
              * @enum {string}
@@ -45145,6 +45147,16 @@ export interface components {
             roles: {
                 id: number;
                 name: string;
+            }[];
+            /** @description Ready-made ones to start from, brought by plugins. */
+            ready: {
+                id: string;
+                /** @description The name of the plugin that brings it. */
+                plugin: string;
+                heading: {
+                    en: string;
+                    ar: string;
+                };
             }[];
         };
         SplashSettingsRequest: {

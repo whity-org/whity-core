@@ -244297,6 +244297,10 @@
             "SplashRequest": {
                 "type": "object",
                 "properties": {
+                    "start_from": {
+                        "type": "string",
+                        "description": "When making one: the id of a ready-made splash screen, from the settings. Gives what you leave out, and the picture."
+                    },
                     "kind": {
                         "type": "string",
                         "enum": [
@@ -244435,12 +244439,49 @@
                             ]
                         },
                         "description": "The roles a splash screen can be for."
+                    },
+                    "ready": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "plugin": {
+                                    "type": "string",
+                                    "description": "The name of the plugin that brings it."
+                                },
+                                "heading": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "en",
+                                        "ar"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "plugin",
+                                "heading"
+                            ]
+                        },
+                        "description": "Ready-made ones to start from, brought by plugins."
                     }
                 },
                 "required": [
                     "news_hidden",
                     "may_hide_news",
-                    "roles"
+                    "roles",
+                    "ready"
                 ]
             },
             "SplashSettingsRequest": {

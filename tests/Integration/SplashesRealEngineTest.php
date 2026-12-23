@@ -21,6 +21,7 @@ use Whity\Core\Splash\OperatorNews;
 use Whity\Core\Splash\Splashes;
 use Whity\Core\Splash\SplashForPerson;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Splash\Splash;
 use Whity\Storage\StorageDriverInterface;
 
 /**
@@ -44,6 +45,8 @@ final class SplashesRealEngineTest extends TestCase
     private int $me = self::AMRO;
     /** @var array<string, string> */
     private array $files = [];
+    /** @var list<array{plugin: string, splash: Splash}> */
+    private array $ready = [];
 
     protected function setUp(): void
     {
@@ -79,6 +82,7 @@ final class SplashesRealEngineTest extends TestCase
             $news,
             $storage,
             new AuditLogger($this->pdo),
+            fn (int $tenantId): array => $tenantId === 1 ? $this->ready : [],
         );
     }
 
@@ -254,6 +258,28 @@ final class SplashesRealEngineTest extends TestCase
             ['splash.created', 'splash.changed', 'splash.published', 'splash.changed', 'splash.ended', 'splash.created', 'splash.published', 'splash.deleted', 'splash.ended', 'splash.deleted'],
             $audited->fetchAll(PDO::FETCH_COLUMN)
         );
+    }
+
+    public function testAReadyMadeOneBecomesADraftOfTheWorkspaceWithItsPicture(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'splash');
+        file_put_contents($file, (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', true));
+        $both = static fn (string $en, string $ar): array => ['en' => $en, 'ar' => $ar];
+        $this->ready = [['plugin' => 'Exams', 'splash' => new Splash('are-here', $both('Exams are here', 'الاختبارات وصلت'), $both('Make one.', 'أنشئ واحدًا.'), $both('Start', 'ابدأ'), $both('A desk', 'مكتب'), '/admin/x/exams', $file)]];
+
+        self::assertSame(
+            [['id' => 'Exams/are-here', 'plugin' => 'Exams', 'heading' => $both('Exams are here', 'الاختبارات وصلت')]],
+            $this->data($this->call('settings'))['ready']
+        );
+        $made = $this->data($this->call('create', [], ['start_from' => 'Exams/are-here', 'link' => '/calendar']));
+        self::assertSame(['draft', 'Exams are here', '/calendar'], [$made['status'], $made['texts']['en']['heading'], $made['link']]);
+        self::assertStringEndsWith('.png', (string) $made['picture_url']);
+        self::assertNull($this->waiting(self::AWSS), 'Nobody sees it until a person publishes it');
+        unlink($file);
+        self::assertSame('published', $this->data($this->call('publish', ['id' => (string) $made['id']]))['status']);
+
+        self::assertSame(['start_from'], array_keys($this->json($this->call('create', [], ['start_from' => 'Exams/other']))['details']['fields']));
+        self::assertCount(1, $this->data($this->call('list')), 'A refused one leaves no draft behind');
     }
 
     /** @param array<string, mixed> $more */
