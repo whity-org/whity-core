@@ -559,23 +559,36 @@
   white-space: normal;
   letter-spacing: 0;
 }
-/* On each line apart, and along its foot, so no letter or dot is covered: the letters are dark on both the page and the mark. */
+/*
+ * A thick underline, not a background: it is measured from the line the letters
+ * stand on, so it sits the same under any font and in both scripts, follows
+ * each line, and is painted behind the letters. Along the foot in the light:
+ * the letters are dark on both the page and the mark.
+ */
 [data-skin-heading-mark="marker"] [data-slot="page-title"]:not([data-skin-calm] *, [data-slot="dialog-content"] *) {
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  padding-inline: 0.12em;
-  background: linear-gradient(var(--skin-mark), var(--skin-mark)) 0 78% / 100% 34% no-repeat;
+  text-decoration: underline var(--skin-mark);
+  text-decoration-thickness: 0.46em;
+  text-underline-offset: -0.37em;
+  text-decoration-skip-ink: none;
 }
-/* Light letters can't cross a bright mark, so in the dark the whole line is marked and its letters are dark. */
+/*
+ * Light letters can't cross a bright mark, so in the dark the whole line is
+ * marked and its letters are dark. The mark reaches below the dots of an
+ * Arabic letter: outside it they would be dark on dark.
+ */
 :is(.dark[data-skin-heading-mark="marker"], [data-skin-heading-mark="block"]) [data-slot="page-title"]:not([data-skin-calm] *, [data-slot="dialog-content"] *) {
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  padding-inline: 0.18em;
-  background: linear-gradient(var(--skin-mark), var(--skin-mark)) 0 55% / 100% 82% no-repeat;
+  text-decoration: underline var(--skin-mark);
+  text-decoration-thickness: 1.25em;
+  text-underline-offset: -0.85em;
+  text-decoration-skip-ink: none;
   color: var(--skin-on-mark);
 }
+:is(.dark[data-skin-heading-mark="marker"], [data-skin-heading-mark="block"]):lang(ar) [data-slot="page-title"]:not([data-skin-calm] *, [data-slot="dialog-content"] *) {
+  text-decoration-thickness: 1.65em;
+  text-underline-offset: -1.1em;
+}
 @media (forced-colors: active) {
-  :root [data-slot="page-title"] { background: none; color: CanvasText; }
+  :root [data-slot="page-title"] { text-decoration: none; color: CanvasText; }
 }
 [data-skin-text-line="open"] :is([data-shell-content], [data-easy-page]) :is(p, li, dd):not([data-slot="table"] *, [data-slot^="kpi"], nav *, h1 *) { line-height: 1.75; }
 
