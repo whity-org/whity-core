@@ -117,7 +117,7 @@ export function EasyTopBar() {
               FOCUS,
             )}
           >
-            <Icon name={place.icon} size={22} className="max-lg:hidden" />
+            <span data-slot="nav-icon" className="max-lg:hidden"><Icon name={place.icon} size={22} /></span>
             {place.label}
           </Link>
         ))}
@@ -158,7 +158,7 @@ export function EasyPhoneBar() {
     >
       {places.map((place) => (
         <Link key={place.id} href={place.href} aria-current={place.active ? 'page' : undefined} className={PHONE_PLACE}>
-          <Icon name={place.icon} size={24} />
+          <span data-slot="nav-icon"><Icon name={place.icon} size={24} /></span>
           {place.label}
         </Link>
       ))}

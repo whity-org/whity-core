@@ -84,7 +84,7 @@ export function SkinSignIn({
           </div>
           {icon}
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold text-heading">{title}</h1>
+            <h1 className="text-2xl font-semibold text-heading"><span data-slot="page-title">{title}</span></h1>
             {subtitle ? <p className="text-muted-foreground">{subtitle}</p> : null}
           </div>
           {children}

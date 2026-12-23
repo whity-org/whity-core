@@ -89,7 +89,7 @@ function FullHome({ greeting }: { greeting: string }) {
     <div className="grid gap-6">
       <header className="flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-3xl font-semibold text-heading">{greeting}</h1>
+          <h1 className="font-heading text-3xl font-semibold text-heading"><span data-slot="page-title">{greeting}</span></h1>
           <p className="mt-1 text-sm text-muted-foreground">{[date, workspace].filter((part) => part).join(' · ')}</p>
         </div>
         {/* SDK 1.256: the brand's own drawing. */}

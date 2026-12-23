@@ -67,7 +67,7 @@ export function EasyPage({
       <header className="grid gap-2">
         {above && <div className="flex items-center gap-2 text-sm font-medium">{above}</div>}
         <h1 ref={heading} tabIndex={-1} className="text-xl leading-snug font-semibold text-balance text-heading outline-none sm:text-2xl">
-          {title}
+          <span data-slot="page-title">{title}</span>
         </h1>
       </header>
       {children}

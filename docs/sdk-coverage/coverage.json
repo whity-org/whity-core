@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.256.0",
+    "sdk_version": "1.257.0",
     "core_version": "0.2.40",
     "updated": "2026-12-22",
     "ratings": {
@@ -1343,6 +1343,10 @@
                 {
                     "what": "Give a skin its app icon, the logo for sign-in and error pages, a loader, and drawings for Home and errors",
                     "since": "1.256"
+                },
+                {
+                    "what": "Choose a skin's icons, own icon files, label and heading fonts and weights, a marked page title, and the shape of numbers, steps, tabs, badges and avatars",
+                    "since": "1.257"
                 },
                 {
                     "what": "Ship theme files a workspace can choose (Contribute\\PluginThemesInterface)",

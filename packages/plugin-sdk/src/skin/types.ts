@@ -74,16 +74,28 @@ export type ColourRole = (typeof COLOUR_ROLES)[number];
 
 /** The variants of each component family. The first of each is Whity's own look. */
 export const COMPONENT_VARIANTS = {
-  /** `tonal`: a soft fill. `poster`: big, heavy, flat. `ruled`: an outline with a double foot. `flat`: a plain fill and a bold label (SDK 1.253). */
-  button: ['filled', 'tonal', 'poster', 'ruled', 'flat'],
-  /** `raised`: a shadow, no border. `tinted`: a fill, no border. `ruled`: a rule on top, no box. */
-  card: ['bordered', 'raised', 'tinted', 'ruled'],
+  /** `tonal`: a soft fill. `poster`: big, heavy, flat. `ruled`: an outline with a double foot. `flat`: a plain fill and a bold label (SDK 1.253). `bold`: the same, taller, and a thick line around the second button (SDK 1.257). */
+  button: ['filled', 'tonal', 'poster', 'ruled', 'flat', 'bold'],
+  /** `raised`: a shadow, no border. `tinted`: a fill, no border. `ruled`: a rule on top, no box. `outlined`: a thick line, thin again around a form, a table or long text (SDK 1.257). */
+  card: ['bordered', 'raised', 'tinted', 'ruled', 'outlined'],
   /** `striped`: every other row filled. `cards`: each row its own card. `ledger`: rules, no box. */
   table: ['lines', 'striped', 'cards', 'ledger'],
-  /** `filled`: a fill and a foot line. `underlined`: a foot line only. */
-  field: ['boxed', 'filled', 'underlined'],
-  /** How the open page is marked in the menu. `raised`: on the card colour, bold, with the highlight at its start (SDK 1.253). */
-  navigation: ['tint', 'pill', 'bar', 'underline', 'raised'],
+  /** `filled`: a fill and a foot line. `underlined`: a foot line only. `soft`: a tint with its own edge (SDK 1.257). */
+  field: ['boxed', 'filled', 'underlined', 'soft'],
+  /** How the open page is marked in the menu. `raised`: on the card colour, bold, with the highlight at its start (SDK 1.253). `icon`: its icon and a strong label say it, with no fill (SDK 1.257). */
+  navigation: ['tint', 'pill', 'bar', 'underline', 'raised', 'icon'],
+  /** Headline numbers (SDK 1.257). `circle`: each in a ring, which grows to a pill from four characters on. `large`: a big figure in the main colour. `strip`: one row between lines. */
+  stat: ['boxed', 'circle', 'large', 'strip'],
+  /** The numbers of steps (SDK 1.257). `ring`: large, in a thick ring. `pill`: each step a pill. `line`: a figure over a line. */
+  step: ['dots', 'ring', 'pill', 'line'],
+  /** SDK 1.257. `pill`: the open tab is filled. `boxed`: the open tab has a line around it. */
+  tab: ['line', 'pill', 'boxed'],
+  /** SDK 1.257. `outlined`: a line around the word. `plain`: a line under it. */
+  badge: ['tint', 'outlined', 'plain'],
+  /** SDK 1.257. */
+  avatar: ['round', 'square'],
+  /** The foot of a page's title (SDK 1.257). `rule`: a thick line. `plain`: none. */
+  header: ['line', 'rule', 'plain'],
 } as const;
 export type ComponentFamily = keyof typeof COMPONENT_VARIANTS;
 export type SkinComponents = { [F in ComponentFamily]?: (typeof COMPONENT_VARIANTS)[F][number] };
@@ -92,9 +104,28 @@ export const SHELL_LAYOUTS = ['sidebar', 'topbar', 'rail'] as const;
 export const SHELL_TONES = ['page', 'ink', 'brand'] as const;
 export const SIGN_IN_LAYOUTS = ['split', 'cover', 'centred', 'letterhead'] as const;
 export const HEADING_CASES = ['normal', 'upper'] as const;
-export const HEADING_SCALES = ['standard', 'loud'] as const;
-/** The face of figures in tables and totals (SDK 1.253). `mono` is Whity's own. */
-export const NUMBER_FACES = ['mono', 'text'] as const;
+export const HEADING_SCALES = ['standard', 'loud', 'poster'] as const;
+/** Behind a page's title (SDK 1.257). `marker`: a highlighter along the foot of each line. `block`: behind the whole line. The dark is always a block, with dark letters on it. */
+export const HEADING_MARKS = ['none', 'marker', 'block'] as const;
+/** 300 and 700 to 900 need a file of your own at that weight (SDK 1.257). */
+export const HEADING_WEIGHTS = [300, 400, 500, 600, 700, 800, 900] as const;
+export const LABEL_WEIGHTS = [500, 600, 700, 800] as const;
+export const FONT_WEIGHTS = [300, 400, 500, 600, 700, 800, 900] as const;
+export const TEXT_LINES = ['standard', 'open'] as const;
+/** The face of figures in tables and totals (SDK 1.253). `mono` is Whity's own, `heading` your heading face (SDK 1.257). */
+export const NUMBER_FACES = ['mono', 'text', 'heading'] as const;
+/** How every icon is drawn (SDK 1.257). The first of each is Whity's own. */
+export const ICON_CHOICES = {
+  weight: ['standard', 'light', 'bold'],
+  ends: ['round', 'square'],
+  /** `two-tone`: the shape is lightly filled in the icon's own colour. */
+  fill: ['outline', 'two-tone'],
+  /** Behind the icons of the menu. */
+  container: ['none', 'tile', 'circle'],
+  /** The open page's icon. `filled`: its tile takes the main colour, its circle the highlighter. */
+  open: ['plain', 'filled'],
+} as const;
+export type IconChoice = keyof typeof ICON_CHOICES;
 
 /** A path inside the skin's own folder, such as `assets/art.svg`. */
 export type AssetPath = string;
@@ -106,8 +137,8 @@ export interface SkinFont {
   family: string;
   /** Which scripts the files cover. A skin needs both between its body faces. */
   scripts: readonly ('latin' | 'arabic')[];
-  /** woff2 only. `weight` is the slot it fills: put the brand's bold at 600 if that is its strong cut. A heading font with a 700 file has its headings at 700 (SDK 1.253); nothing else is. */
-  files: readonly { path: AssetPath; weight: 400 | 500 | 600 | 700; script?: 'latin' | 'arabic' }[];
+  /** woff2 only. `weight` is the slot it fills: put the brand's bold at 600 if that is its strong cut. A heading font with a 700 file has its headings at 700 (SDK 1.253). 300, 800 and 900 are used only where `headingWeight` or `labelWeight` asks for them (SDK 1.257). */
+  files: readonly { path: AssetPath; weight: OneOf<typeof FONT_WEIGHTS>; script?: 'latin' | 'arabic' }[];
   licence: {
     /** `OFL-1.1`, `Apache-2.0`, or `commercial` with `holder`. */
     id: 'OFL-1.1' | 'Apache-2.0' | 'UFL-1.0' | 'commercial';
@@ -196,6 +227,21 @@ export interface Skin {
     headingScale?: OneOf<typeof HEADING_SCALES>;
     /** Figures in tables and totals: Whity's fixed-width face, or your text face (SDK 1.253). */
     numbers?: OneOf<typeof NUMBER_FACES>;
+    /** Buttons, the menu, tabs and badges (SDK 1.257). Without it, `body`. */
+    labels?: { latin?: FaceRef; arabic?: FaceRef };
+    /** SDK 1.257. */
+    headingWeight?: OneOf<typeof HEADING_WEIGHTS>;
+    /** Of buttons, tabs, badges and the open page in the menu (SDK 1.257). */
+    labelWeight?: OneOf<typeof LABEL_WEIGHTS>;
+    /** A highlighter behind the page's title, and only there (SDK 1.257). Its colour is `highlighter`. */
+    headingMark?: OneOf<typeof HEADING_MARKS>;
+    /** `open`: more room between the lines of running text (SDK 1.257). */
+    textLine?: OneOf<typeof TEXT_LINES>;
+  };
+  /** How icons are drawn, and your own (SDK 1.257). */
+  icons?: { [C in IconChoice]?: (typeof ICON_CHOICES)[C][number] } & {
+    /** Your own SVG for an icon, by its name in Whity (`home`) or in Tabler. Only its shape is used: it takes the colour of the text beside it. The rest follow the choices above. */
+    files?: Readonly<Record<string, AssetPath>>;
   };
   components?: SkinComponents;
   shell?: { layout?: OneOf<typeof SHELL_LAYOUTS>; tone?: OneOf<typeof SHELL_TONES>; menus?: readonly SkinMenu[] };
