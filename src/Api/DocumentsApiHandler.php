@@ -10,6 +10,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
 use Whity\Core\Document\DocumentCollectionRepository;
+use Whity\Core\Document\DocumentKeyFacts;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentPresenter;
 use Whity\Core\Document\DocumentRepository;
@@ -647,6 +648,17 @@ final class DocumentsApiHandler
         if (($data['artifacts'] ?? []) === []) {
             $data['pdf_pending'] = $this->pdfPending($tenantId, $callerId, $documentId);
         }
+
+        // WHIT-1807: the amount and main fields, for somebody asked to approve it.
+        $sourceId = $document['document_source_id'] ?? null;
+        $version = $document['document_source_version'] ?? null;
+        $data['key_facts'] = DocumentKeyFacts::of(
+            $sourceId !== null && $version !== null ? $this->issuing->version($tenantId, (int) $sourceId, (int) $version) : null,
+            $document,
+            $this->fields,
+            $tenantId,
+            $this->fieldLabels?->language() ?? 'en',
+        );
 
         // WHIT-922: who has signed the document as it is now, in what capacity,
         // and when. Matched on the hash of its current content, so a signature

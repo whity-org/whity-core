@@ -50,12 +50,10 @@ export function PageTitle({ children }: { children?: React.ReactNode }) {
       measure()
     })
     observer.observe(heading)
-    let gone = false
-    void document.fonts?.ready.then(() => {
-      if (!gone) measure()
-    })
+    // A font that arrives later, such as the heavy one of a title, changes the lines and not the width.
+    document.fonts?.addEventListener?.("loadingdone", measure)
     return () => {
-      gone = true
+      document.fonts?.removeEventListener?.("loadingdone", measure)
       observer.disconnect()
     }
   }, [children])

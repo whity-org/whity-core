@@ -27,18 +27,22 @@ export const WHOLE_PAGE = 'whole=1';
 /**
  * The easy screen in easy mode, the ordinary page otherwise. "See the whole …"
  * opens the same address with {@link WHOLE_PAGE}, which shows the ordinary page.
+ * `unless` names what in the address only the ordinary page can show.
  */
-export function EasyOr({ easy, children }: { easy: ReactNode; children: ReactNode }) {
+export function EasyOr({ easy, unless, children }: { easy: ReactNode; unless?: string[]; children: ReactNode }) {
   if (!useEasyMode()) return <>{children}</>;
   return (
     <Suspense fallback={null}>
-      <EasyUnlessWhole easy={easy}>{children}</EasyUnlessWhole>
+      <EasyUnlessWhole easy={easy} unless={unless}>
+        {children}
+      </EasyUnlessWhole>
     </Suspense>
   );
 }
 
-function EasyUnlessWhole({ easy, children }: { easy: ReactNode; children: ReactNode }) {
-  return <>{useSearchParams().get('whole') === '1' ? children : easy}</>;
+function EasyUnlessWhole({ easy, unless = [], children }: { easy: ReactNode; unless?: string[]; children: ReactNode }) {
+  const params = useSearchParams();
+  return <>{params.get('whole') === '1' || unless.some((name) => params.has(name)) ? children : easy}</>;
 }
 
 /**
@@ -78,6 +82,8 @@ export function EasyPage({
 
 // 60px: the frame's own 48px minimum is stronger than a min-height here, so the padding makes the height.
 const TALL = 'h-auto w-full px-6 py-3.5 text-base whitespace-normal';
+// The filled button keeps room for its plane with a margin; here that would make it smaller than its neighbours and out of line.
+const TALL_MAIN = `${TALL} mb-0 ml-0`;
 
 interface EasyButtonProps {
   label: string;
@@ -92,9 +98,10 @@ interface EasyButtonProps {
 
 export function EasyButton({ label, icon, href, onClick, loading, disabled, main = false }: EasyButtonProps) {
   const variant = main ? 'default' : 'outline';
+  const className = main ? TALL_MAIN : TALL;
   if (href !== undefined) {
     return (
-      <Button asChild variant={variant} className={TALL}>
+      <Button asChild variant={variant} className={className}>
         <Link href={href}>
           {icon && <Icon name={icon} size={24} className="size-6" />}
           {label}
@@ -103,7 +110,7 @@ export function EasyButton({ label, icon, href, onClick, loading, disabled, main
     );
   }
   return (
-    <Button type="button" variant={variant} className={TALL} onClick={onClick} loading={loading} disabled={disabled}>
+    <Button type="button" variant={variant} className={className} onClick={onClick} loading={loading} disabled={disabled}>
       {icon && !loading && <Icon name={icon} size={24} className="size-6" />}
       {label}
     </Button>
