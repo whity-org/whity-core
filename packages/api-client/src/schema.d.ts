@@ -12928,6 +12928,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/look-comparisons/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * See who would take part
+         * @description Before the start: how many workspaces and people, and which workspaces are left out and why. Changes nothing.
+         */
+        post: operations["post_api_v1_look_comparisons_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/look-comparisons/{id}/choose": {
         parameters: {
             query?: never;
@@ -37143,6 +37163,23 @@ export interface components {
             starts_on?: string;
             /** Format: date */
             ends_on: string;
+        };
+        LookPreview: {
+            /** @description Workspaces that take part. */
+            workspaces: number;
+            /** @description People who work in them. Somebody in two counts once. */
+            people: number;
+            left_out: {
+                id: number;
+                name: string;
+                /** @description What the workspace set itself. Empty when nobody works in it. */
+                own: ("name" | "logo" | "look" | "theme" | "colour")[];
+                people: number;
+            }[];
+        };
+        LookPreviewRequest: {
+            /** @description The workspaces that take part; null for every one. */
+            tenant_ids?: number[] | null;
         };
         LoyaltyAdjustRequest: {
             /** @description Below 0 takes away. */
@@ -117170,8 +117207,97 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description One is running already, or the installation has no skin */
+            /** @description One is running already, the installation has no skin, or nobody would take part */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Values that need fixing: `fields` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_look_comparisons_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Who would take part */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LookPreview"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
