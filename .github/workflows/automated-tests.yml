@@ -1059,6 +1059,27 @@ jobs:
           ENCRYPTION_KEY: ci_encryption_key_min_32_chars_bbbbbbbb
         run: vendor/bin/phpunit --testsuite Security
 
+      # Deleting a workspace deletes its files, so it is tried against a real
+      # S3-compatible server too (WHIT-1368). Everywhere else this test skips;
+      # --fail-on-skipped stops it quietly skipping here. A step and not a
+      # service: the image needs a command, and a service can't be given one.
+      - name: Start an S3-compatible server
+        run: |
+          docker run -d --name s3 -p 9000:9000 \
+            -e MINIO_ROOT_USER=ci-only -e MINIO_ROOT_PASSWORD=ci-only-password \
+            quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors http://localhost:9000/minio/health/ready
+
+      - name: Delete a workspace whose files are in a bucket
+        env:
+          PHPUNIT_PG_DSN: "pgsql:host=localhost;port=5432;dbname=whity_core"
+          PHPUNIT_PG_USER: whity
+          PHPUNIT_PG_PASSWORD: whity_dev
+          WHITY_TEST_S3_ENDPOINT: http://localhost:9000
+          WHITY_TEST_S3_ACCESS_KEY: ci-only
+          WHITY_TEST_S3_SECRET_KEY: ci-only-password
+        run: vendor/bin/phpunit --fail-on-skipped --display-skipped tests/Integration/WorkspacePurgeBucketTest.php
+
       # Every step above starts from an empty database. An existing install does
       # not: it starts the new code on the last release's schema and migrates
       # from inside that container, and v0.2.27 crash-looped doing exactly that.
