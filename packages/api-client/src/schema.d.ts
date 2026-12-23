@@ -31409,6 +31409,11 @@ export interface components {
              * @enum {string}
              */
             contrast: "standard" | "high";
+            /**
+             * @description Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app.
+             * @enum {string|null}
+             */
+            appMode: "easy" | "full" | null;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -31424,6 +31429,11 @@ export interface components {
              * @enum {string}
              */
             contrast?: "standard" | "high";
+            /**
+             * @description Easy mode or the full app (WHIT-1800), in every workspace.
+             * @enum {string}
+             */
+            appMode?: "easy" | "full";
         };
         Document: {
             id: number;

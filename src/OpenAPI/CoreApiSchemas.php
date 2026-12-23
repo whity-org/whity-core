@@ -14208,7 +14208,8 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
-            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast']),
+                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app."],
+            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode']),
             'DisplayPreferencesResponse' => self::object([
                 'data' => SchemaBuilder::ref('DisplayPreferences'),
             ], ['data']),
@@ -14217,6 +14218,7 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
+                'appMode' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => 'Easy mode or the full app (WHIT-1800), in every workspace.'],
             ], []),
             'NotificationPreferencesUpdateRequest' => self::object([
                 'preferences' => ['type' => 'array', 'items' => SchemaBuilder::ref('NotificationPreferenceEntry'), 'description' => 'Entries of `{type, channel, enabled}` to set for the signed-in user. Transactional notification types cannot be turned off.'],

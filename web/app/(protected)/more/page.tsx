@@ -23,6 +23,7 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { useCurrentLanguage, useI18nEnabled, useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
+import { useEasyMode } from '@/lib/easy-mode';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { TenantSwitcher } from '@/components/sidebar';
@@ -41,6 +42,8 @@ import { useBranding } from '@/lib/branding-context';
 const NEVER_HIDDEN = (): boolean => false;
 
 const HIDDEN_ITEM_IDS = ['dashboard', 'inbox', 'chat', 'settings-area'];
+/** The easy bar holds only Home, so Inbox and Chat are listed here (WHIT-1800). */
+const HIDDEN_IN_EASY_MODE = ['dashboard', 'settings-area'];
 
 const ROW =
   'flex min-h-12 w-full items-center gap-3 px-4 py-2 text-start text-base text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
@@ -86,9 +89,11 @@ export default function MorePage() {
   const { user, memberships, logout } = useAuth();
   const { items: navItems, isHidden = NEVER_HIDDEN } = useNavigation();
   const { groups: allGroups } = useShellNav();
+  const easy = useEasyMode();
+  const hiddenIds = easy ? HIDDEN_IN_EASY_MODE : HIDDEN_ITEM_IDS;
   // Home, Inbox and Chat are tabs already; More lists everything else.
   const groups = allGroups
-    .map((group) => ({ ...group, items: group.items.filter((item) => !HIDDEN_ITEM_IDS.includes(item.id)) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => !hiddenIds.includes(item.id)) }))
     .filter((group) => group.items.length > 0);
   const { resolved, toggle } = useThemeMode();
   const isI18nEnabled = useI18nEnabled();
@@ -115,7 +120,7 @@ export default function MorePage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5 pb-4">
-      <h1 className="text-2xl font-semibold">{t('phoneNav.more', 'More')}</h1>
+      <h1 className="text-2xl font-semibold">{easy ? t('easy.all', 'All of {product}') : t('phoneNav.more', 'More')}</h1>
 
       {/* #2386: the way back to the product Whity runs beside, as in the sidebar. */}
       {back && (
