@@ -43,7 +43,7 @@ final class CustomerPrivateChats
         $route = $this->router->match(new Request($request->getMethod(), $path));
         // What the address asked for goes along, such as older messages. Routes match without it.
         $query = parse_url($request->getPath(), PHP_URL_QUERY);
-        $inner = new Request($request->getMethod(), $path . (is_string($query) ? '?' . $query : ''), $request->getHeaders(), $request->getBody());
+        $inner = self::withFilesOf($request, $path . (is_string($query) ? '?' . $query : ''));
         $inner->user = (object) $claims;
         // Who calls goes along: an agent is refused behind this door too.
         $inner->setAttribute(Request::ATTR_ACTOR_KIND, $request->getAttribute(Request::ATTR_ACTOR_KIND));
@@ -53,5 +53,24 @@ final class CustomerPrivateChats
         }
 
         return ($route['handler'])($inner, $route['params']);
+    }
+
+    /**
+     * The same call at another address. PHP has taken an upload out of the body
+     * before anyone reads it, so the files are asked of the call that came in.
+     */
+    private static function withFilesOf(Request $request, string $path): Request
+    {
+        $inner = new class ($request->getMethod(), $path, $request->getHeaders(), $request->getBody()) extends Request {
+            public Request $cameIn;
+
+            public function getUploadedFiles(): array
+            {
+                return $this->cameIn->getUploadedFiles();
+            }
+        };
+        $inner->cameIn = $request;
+
+        return $inner;
     }
 }

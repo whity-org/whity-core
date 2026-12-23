@@ -8,8 +8,10 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\CustomerPrivateChats;
 use Whity\Api\OusApiHandler;
 use Whity\Api\PrivateChatSafetyApiHandler;
+use Whity\Api\PrivateChatsApiHandler;
 use Whity\Api\RolesApiHandler;
 use Whity\Api\UsersApiHandler;
 use Whity\Auth\RoleChecker;
@@ -22,6 +24,7 @@ use Whity\Core\Chat\Lists\ChatListCopy;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
 use Whity\Core\Chat\PrivateChats\LastReportHandler;
+use Whity\Core\Chat\PrivateChats\PrivateChatHome;
 use Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob;
 use Whity\Core\Chat\PrivateChats\PrivateChatLines;
 use Whity\Core\Chat\PrivateChats\PrivateChatModerators;
@@ -38,6 +41,7 @@ use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Router;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -1066,7 +1070,116 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
         self::assertSame(403, $edit('', $this->group, $inGroup, 'mcp'));
     }
 
+    // ── Files from the customer area (WHIT-1831) ─────────────────────────────
+
+    public function testACustomerSendsAFileWhereTheyMayWriteAndNowhereElse(): void
+    {
+        $chat = $this->direct();
+        foreach (["{$this->group}", "direct/{$chat}"] as $where) {
+            [$status, $file] = $this->send(self::LINA, $where, self::PNG . 'x', 'image/png', 'page.png');
+            self::assertSame([201, 'page.png'], [$status, $file['filename'] ?? null], $where);
+        }
+        self::assertSame(404, $this->send(self::NOUR, "direct/{$chat}")[0], 'somebody else\'s chat');
+
+        $this->directs->setClosed(self::LEARNCO, self::CARLA, $chat, true);
+        self::assertSame(403, $this->send(self::LINA, "direct/{$chat}")[0], 'a closed chat is read-only');
+        $this->groups->stop(self::LEARNCO, self::CARLA, $this->group, self::NOUR, 'day');
+        self::assertSame(403, $this->send(self::NOUR, "{$this->group}")[0], 'stopped by a manager');
+        $this->groups->change(self::LEARNCO, self::CARLA, $this->group, ['everyone_writes' => false]);
+        self::assertSame(403, $this->send(self::LINA, "{$this->group}")[0], 'only the managers write');
+        $this->groups->change(self::LEARNCO, self::CARLA, $this->group, ['everyone_writes' => true, 'files' => false]);
+        self::assertSame(403, $this->send(self::LINA, "{$this->group}")[0], 'the managers take no files');
+    }
+
+    public function testACustomersFilePassesTheChecksOfTheStaffsAndTheOnesForPrivatePeople(): void
+    {
+        foreach ([['', 'image/png', 'a.png'], ["MZ\x90\x00", 'image/png', 'a.png'], ['<script>1</script>', 'text/html', 'a.html']] as [$bytes, $type, $name]) {
+            $staff = $this->send(self::CARLA, "{$this->group}", $bytes, $type, $name)[0];
+            self::assertSame([422, 422], [$staff, $this->send(self::LINA, "{$this->group}", $bytes, $type, $name)[0]], $name . ' ' . $type);
+        }
+        self::assertSame(201, $this->send(self::CARLA, "{$this->group}", 'a,b', 'text/csv', 'a.csv')[0]);
+        self::assertSame(422, $this->send(self::LINA, "{$this->group}", 'a,b', 'text/csv', 'a.csv')[0], 'private people send fewer kinds');
+        $this->settings->change(self::LEARNCO, self::ADAM, ['file_max_mb' => 1]);
+        self::assertSame(422, $this->send(self::LINA, "{$this->group}", self::PNG . str_repeat('x', 1024 * 1024))[0], 'too large');
+    }
+
+    public function testACustomersFileOpensForThoseInTheChatOnly(): void
+    {
+        $file = $this->send(self::LINA, "{$this->group}")[1]['id'];
+        $at = "{$this->group}/files/{$file}";
+        self::assertSame(404, $this->ask(self::NOUR, $at)->getStatusCode(), 'not sent yet');
+        $this->groups->post(self::LEARNCO, self::LINA, $this->group, '', null, [$file]);
+
+        foreach ([self::LINA, self::NOUR, self::CARLA] as $who) {
+            self::assertSame([200, self::PNG], [$this->ask($who, $at)->getStatusCode(), $this->ask($who, $at)->getBody()]);
+        }
+        self::assertSame(404, $this->ask(self::ADAM, $at)->getStatusCode(), 'an administrator who is not in it');
+        self::assertSame(404, $this->ask(self::NOUR, 'direct/' . $this->direct() . "/files/{$file}")->getStatusCode(), 'by way of another chat');
+
+        $this->pdo->exec("UPDATE memberships SET status = 'removed' WHERE profile_id = " . self::NOUR);
+        self::assertSame([404, 404], [$this->ask(self::NOUR, $at)->getStatusCode(), $this->ask(self::NOUR, "{$this->group}/messages")->getStatusCode()], 'whoever left has neither the messages nor the file');
+    }
+
+    public function testACustomerOfAnotherWorkspaceSendsAndOpensNothing(): void
+    {
+        $file = $this->send(self::LINA, "{$this->group}")[1]['id'];
+        $this->groups->post(self::LEARNCO, self::LINA, $this->group, '', null, [$file]);
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
+                          VALUES (40, 'Badr Baker', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (40, 2, 101, 'active', 'customer', CURRENT_TIMESTAMP)");
+
+        // At the other workspace's address and at their own; and Lina at an address where she is nobody.
+        foreach ([[40, self::LEARNCO], [40, self::BAKERY], [self::LINA, self::BAKERY]] as [$who, $where]) {
+            self::assertSame(404, $this->send($who, "{$this->group}", workspace: $where)[0]);
+            self::assertSame(404, $this->ask($who, "{$this->group}/files/{$file}", $where)->getStatusCode());
+        }
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM chat_attachments'), 'nothing of theirs was kept');
+    }
+
     // ── Learnco ──────────────────────────────────────────────────────────────
+
+    /** A call to the customer area's door, which has let them in. */
+    private function ask(int $who, string $rest, int $workspace = self::LEARNCO, ?Request $request = null): Response
+    {
+        $handler = new PrivateChatSafetyApiHandler($this->groups, $this->directs, $this->reports);
+        $chats = new PrivateChatsApiHandler($this->groups, $this->settings, static fn (): bool => false);
+        $router = new Router();
+        $router->register('GET', '/api/me/private-chats/{id:\d+}/messages', [$chats, 'messages'], null);
+        foreach (['', 'direct/'] as $kind) {
+            $router->register('POST', "/api/me/private-chats/{$kind}{id:\\d+}/files", [$handler, 'upload'], null);
+            $router->register('GET', "/api/me/private-chats/{$kind}{id:\\d+}/files/{file:\\d+}", [$handler, 'file'], null);
+        }
+        $home = (new \ReflectionClass(PrivateChatHome::class))->newInstanceWithoutConstructor();
+        TenantContext::reset();
+        TenantContext::setTenantId($workspace);
+
+        return (new CustomerPrivateChats($router, $home))->answer($request ?? new Request('GET', '/x'), ['profile_id' => $who, 'type' => 'access'], $rest);
+    }
+
+    /**
+     * A file as a browser sends it: PHP has taken it out of the body before anyone reads that.
+     *
+     * @return array{int, array<string, mixed>}
+     */
+    private function send(int $who, string $where, string $bytes = self::PNG, string $type = 'image/png', string $name = 'a.png', int $workspace = self::LEARNCO): array
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'sent');
+        file_put_contents($path, $bytes);
+        [$server, $files] = [$_SERVER, $_FILES];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = "/api/v1/customer-area/learnco/private-chats/{$where}/files";
+        $_SERVER['HTTP_CONTENT_TYPE'] = 'multipart/form-data; boundary=x';
+        $_FILES = ['file' => ['name' => $name, 'type' => $type, 'tmp_name' => $path, 'error' => UPLOAD_ERR_OK, 'size' => strlen($bytes)]];
+        try {
+            $answer = $this->ask($who, "{$where}/files", $workspace, Request::fromGlobals());
+        } finally {
+            [$_SERVER, $_FILES] = [$server, $files];
+            unlink($path);
+        }
+        $data = json_decode($answer->getBody(), true)['data'] ?? [];
+
+        return [$answer->getStatusCode(), is_array($data) ? $data : []];
+    }
 
     private function say(int $who, string $words): int
     {
