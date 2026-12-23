@@ -1441,6 +1441,27 @@ The owner's direction: "accelerate this general use case of plugin devs using wh
 
 Every page before sign-in, every error page, the offline page and the operator's first steps (`/onboarding`) follow the skin (WHIT-1739, WHIT-1754).
 
+## Easy mode (PROPOSED 23 December 2026, waiting for the owner)
+
+Asked for by the owner on 23 December 2026: easy mode "in whity native also", with "a toggle for dark mode/light mode", and to "ask people clearly about easy mode". Specified in section 53 (`53-easy-mode.md`, WHIT-1799). **These rows are proposals, not decisions**, until the owner answers section 53 §12.
+
+| # | Decision | Proposed |
+| --- | --- | --- |
+| EZ.1 | What it is | A mode of the same app, for a person: the same addresses, permissions and data. Leaving it is one visible button away on every page. Full stays the default |
+| EZ.2 | Where it is kept | With the account, for all the person's workspaces and devices. Easy, Full, or not answered yet |
+| EZ.3 | The frame | Replaces the sidebar, search bar and phone tab bar: the workspace's logo and name, Home, All of Whity, Light/Dark, Leave easy mode. On a phone Home, All of Whity and Leave are at the bottom |
+| EZ.4 | Light and dark | Two labelled buttons side by side, the current one filled, always on screen. The same setting as in My settings |
+| EZ.5 | Sizes | Easy screens: 20px text, nothing under 18px, buttons 60px, choices 88px. Ordinary pages in the frame: 18px text, 16px small print, 48px controls. Applies in easy mode only; A.1 stays for the rest |
+| EZ.6 | Home | One thing that is next, with the one filled button, then up to four big actions |
+| EZ.7 | Which actions | Only what the person may do; what they did in the last 90 days first, read from the records. What people press is not recorded |
+| EZ.8 | The first jobs | Answer what waits, reply to a message, today's bookings, find a person, make an invoice, fill a form; in this order |
+| EZ.9 | Undo or ask | What can be undone happens at once, with Undo on the next page. What can't be undone gets a page that says what will happen and who is told |
+| EZ.10 | Other pages | Open at their own address in the easy frame, larger, with a line that says so |
+| EZ.11 | The question | After sign-in: Easy or Full, each with a picture and a line. "Don't ask me again" starts empty; asked at every sign-in until it is ticked, never on a reload |
+| EZ.12 | Its place | First in the one queue after sign-in (WHIT-1798), on Home. A splash may follow it at the same sign-in |
+| EZ.13 | Workspace settings | What people start with (Full, Easy, or Easy for some roles) and whether they are asked. A person's own answer always wins |
+| EZ.14 | Apps | An app adds actions, what is next and its own easy screens through the SDK (1.252), inside core's frame. It may name roles that start in easy mode |
+
 ## Carried forward, to be re-confirmed in their own stage
 
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
