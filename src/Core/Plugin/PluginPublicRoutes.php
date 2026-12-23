@@ -102,7 +102,7 @@ final class PluginPublicRoutes
     /** The most calls a minute from one address a sign-in exchange may allow: an office behind one address, not a guesser. */
     public const TOKEN_MAX_PER_MINUTE = 60;
 
-    /** @var array<string, array{owner: string, name: string, path: string, limit: int}> served path => the sign-in exchange */
+    /** @var array<string, array{owner: string, installed: string, name: string, path: string, limit: int}> served path => the sign-in exchange */
     private static array $tokens = [];
 
     /** @var array<string, array{owner: string, plugin: string, form: string, kind: string}> served path => the keyed route */
@@ -251,17 +251,21 @@ final class PluginPublicRoutes
         return null;
     }
 
-    /** Record a served sign-in exchange (the router's /api/v1/... path). */
-    public static function addToken(string $owner, string $pluginName, string $servedPath, int $limit): void
+    /**
+     * Record a served sign-in exchange (the router's /api/v1/... path).
+     *
+     * @param string $installedAs The folder or file its code is in, which the plugin can't choose at run time.
+     */
+    public static function addToken(string $owner, string $installedAs, string $pluginName, string $servedPath, int $limit): void
     {
-        self::$tokens[$servedPath] = ['owner' => $owner, 'name' => $pluginName, 'path' => $servedPath, 'limit' => $limit];
+        self::$tokens[$servedPath] = ['owner' => $owner, 'installed' => $installedAs, 'name' => $pluginName, 'path' => $servedPath, 'limit' => $limit];
     }
 
     /**
      * The sign-in exchange a request is for, or null (WHIT-1810). Only a POST,
      * and only when the router resolves it to the declaring plugin's own route.
      *
-     * @return array{owner: string, name: string, path: string, limit: int}|null
+     * @return array{owner: string, installed: string, name: string, path: string, limit: int}|null
      */
     public static function tokenFor(\Whity\Sdk\Http\Request $request, ?Router $router): ?array
     {

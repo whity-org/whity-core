@@ -33,16 +33,17 @@ final class SignInExchangeTrust
 
     /**
      * Both names are looked up: the install record holds the name read from the
-     * package, and a plugin chooses what `getName()` answers at run time. A
-     * record under either one counts, so renaming itself gains a plugin nothing.
+     * package, and a plugin chooses what `getName()` answers at run time. The
+     * other is the folder or file its code is in, which it can't choose. A record
+     * under either one counts, so renaming itself gains a plugin nothing.
      *
      * @phpstan-impure
      */
-    public function allows(string $pluginName, string $namespace): bool
+    public function allows(string $pluginName, string $installedAs): bool
     {
         $revoked = PluginTrust::acceptedEntries($this->db);
         $stmt = $this->db->prepare('SELECT source, version FROM plugin_installs WHERE LOWER(plugin_name) = LOWER(?)');
-        foreach (array_unique([$pluginName, trim($namespace, '\\')]) as $name) {
+        foreach (array_unique([$pluginName, $installedAs]) as $name) {
             $stmt->execute([$name]);
             $install = $stmt->fetch(PDO::FETCH_ASSOC);
             $stmt->closeCursor();

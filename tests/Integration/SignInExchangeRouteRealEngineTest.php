@@ -16,6 +16,7 @@ use Whity\Core\Plugin\PluginPublicRoutes;
 use Whity\Core\Plugin\Trust\CodePluginVerification;
 use Whity\Core\Plugin\Trust\SignInExchangeTrust;
 use Whity\Core\PluginLoader;
+use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Router;
@@ -198,6 +199,29 @@ final class SignInExchangeRouteRealEngineTest extends TestCase
         self::assertArrayHasKey('retry-after', array_change_key_case($limited->getHeaders()));
     }
 
+    public function testTheLimitCountsTheAddressTheServerChecked(): void
+    {
+        // The header is believed only from a trusted proxy, so changing it gains nothing.
+        for ($i = 0; $i <= self::LIMIT; $i++) {
+            $request = $this->post('token', [ClientIp::HEADER => '203.0.113.' . $i]);
+            ClientIp::authenticate($request, ['REMOTE_ADDR' => '198.51.100.7'], ['APP_ENV' => 'production']);
+            $GLOBALS['__exchange_seen'] = [];
+            $response = $this->through($request);
+        }
+
+        $this->assertRefused(429, $response);
+    }
+
+    public function testOneIpv6NetworkIsOneVisitor(): void
+    {
+        for ($i = 0; $i < self::LIMIT; $i++) {
+            self::assertSame(200, $this->call('token', [ClientIp::HEADER => '2001:db8:1:1::' . $i])->getStatusCode());
+        }
+        self::assertSame(200, $this->call('token', [ClientIp::HEADER => '2001:db8:1:2::1'])->getStatusCode());
+        $GLOBALS['__exchange_seen'] = [];
+        $this->assertRefused(429, $this->call('token', [ClientIp::HEADER => '2001:db8:1:1:ffff::9']));
+    }
+
     public function testRefusedCallsCountTowardsTheLimit(): void
     {
         for ($i = 0; $i < self::LIMIT; $i++) {
@@ -249,9 +273,35 @@ final class SignInExchangeRouteRealEngineTest extends TestCase
         $this->install('store');
         $trust = new SignInExchangeTrust($this->pdo, new CodePluginVerification($this->pdo));
 
-        self::assertFalse($trust->allows('Whity Sign-in', $this->plugin . '\\'));
-        self::assertFalse($trust->allows($this->plugin, 'Something\\'));
-        self::assertTrue($trust->allows('Shipped', 'Shipped\\'));
+        self::assertFalse($trust->allows('Whity Sign-in', $this->plugin));
+        self::assertFalse($trust->allows($this->plugin, 'Something'));
+        self::assertTrue($trust->allows('Shipped', 'Shipped'));
+    }
+
+    /** A plugin of one file shares its namespace with every other, so the file's name is what identifies it. */
+    public function testAOneFileStorePluginCannotGetInUnderAnotherName(): void
+    {
+        $this->install('store');
+        $renamed = 'Other' . bin2hex(random_bytes(4));
+        $file = $this->dir . '/' . $this->plugin . '.php';
+        $source = str_replace(
+            ['namespace ' . $this->plugin . ';', 'final class Plugin ', "return '" . $this->plugin . "';", '/api/' . $this->slug . '/'],
+            ['namespace Whity\\Plugins;', 'final class ' . $this->plugin . ' ', "return '" . $renamed . "';", '/api/' . strtolower($renamed) . '/'],
+            (string) file_get_contents($this->dir . '/' . $this->plugin . '/Plugin.php')
+        );
+        @unlink($this->dir . '/' . $this->plugin . '/Plugin.php');
+        @rmdir($this->dir . '/' . $this->plugin);
+        file_put_contents($file, $source);
+
+        try {
+            $this->router = new Router('/v1');
+            (new PluginLoader($this->dir, $this->router, new PermissionRegistry(), new HookManager()))->load();
+            $this->slug = strtolower($renamed);
+            self::assertTrue(PluginPublicRoutes::allows('POST', $this->path('token')));
+            $this->assertRefused(403, $this->call());
+        } finally {
+            @unlink($file);
+        }
     }
 
     public function testWhenTheCheckFailsTheCallIsRefused(): void

@@ -22,7 +22,7 @@ All of this must hold, or the route isn't registered and the reason is logged:
 
 - The method is POST.
 - The path is exactly `/api/<your slug>/auth/<name>`, with `<name>` matching `[a-z0-9][a-z0-9-]{0,62}` and no parameters.
-- `rateLimit` is a whole number from 1 to 60. It is required here, and it is per visitor address.
+- `rateLimit` is a whole number from 1 to 60. It is required here, and it is per visitor address (an IPv6 visitor is counted by network, a /64).
 - There is no `requiredPermission`, `requiredRole`, `service` or `customer`.
 
 If another route already answers that path, the first one keeps it and yours isn't opened.

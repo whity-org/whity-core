@@ -698,6 +698,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return explode('\\', ltrim($fqcn, '\\'))[0];
     }
 
+    /**
+     * The name on disk a plugin's class came from, which is the name its install
+     * record has: the folder, or the file for a plugin of one file. Unlike
+     * getName(), the plugin can't answer something else at run time.
+     */
+    private static function installedName(string $fqcn): string
+    {
+        $fqcn = ltrim($fqcn, '\\');
+
+        return str_starts_with($fqcn, 'Whity\\Plugins\\') ? substr($fqcn, strlen('Whity\\Plugins\\')) : self::pluginNameFromFqcn($fqcn);
+    }
+
     /** Switch plugins on and off per workspace (WHIT-1122). */
     public function setWorkspaceActivation(\Whity\Core\Plugin\Workspace\CodePluginActivation $activation): void
     {
@@ -5557,7 +5569,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                                 );
                             }
                         } elseif ($wantsPublicToken) {
-                            \Whity\Core\Plugin\PluginPublicRoutes::addToken($namespacePrefix, $plugin->getName(), (string) $resolved['path'], (int) ($declared['rateLimit'] ?? 1));
+                            \Whity\Core\Plugin\PluginPublicRoutes::addToken($namespacePrefix, self::installedName($pluginKey), $plugin->getName(), (string) $resolved['path'], (int) ($declared['rateLimit'] ?? 1));
                         } else {
                             \Whity\Core\Plugin\PluginPublicRoutes::add($namespacePrefix, 'POST', $served);
                         }

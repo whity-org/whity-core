@@ -58,7 +58,7 @@ final class SignInExchangeGate
     public const MAX_BODY_BYTES = 16384;
 
     /**
-     * @param \Closure(string, string): bool $mayOfferSignIn Asked with the plugin's name and its code's namespace.
+     * @param \Closure(string, string): bool $mayOfferSignIn Asked with the plugin's name and the name it is installed under.
      * @param (\Closure(): list<string>)|null $instanceOrigins
      */
     public function __construct(
@@ -88,7 +88,7 @@ final class SignInExchangeGate
         return self::uncached($response);
     }
 
-    /** @param array{owner: string, name: string, path: string, limit: int} $route */
+    /** @param array{owner: string, installed: string, name: string, path: string, limit: int} $route */
     private function exchange(Request $request, array $route, callable $next): Response
     {
         $host = strtolower(trim((string) $request->getHeader('Host')));
@@ -97,7 +97,7 @@ final class SignInExchangeGate
 
         try {
             $rule = RateLimits::pluginSignInPerAddress($route['limit']);
-            $limited = $rule->hit($this->store, 'pluginsignin:ip:' . hash('sha256', $route['path']) . ':' . (ClientIp::fromRequest($request) ?? 'unknown'));
+            $limited = $rule->hit($this->store, 'pluginsignin:ip:' . hash('sha256', $route['path']) . ':' . (ClientIp::countingKey(ClientIp::fromRequest($request)) ?? 'unknown'));
             if ($limited !== null) {
                 return $limited;
             }
@@ -118,7 +118,7 @@ final class SignInExchangeGate
                 return Response::error('Sign-in cannot be finished from this site', 403);
             }
 
-            if (!($this->mayOfferSignIn)($route['name'], $route['owner'])) {
+            if (!($this->mayOfferSignIn)($route['name'], $route['installed'])) {
                 ScrubbedErrorLog::write('[SignInExchangeGate] refused: ' . $route['name'] . ' came from a store and has no live Verified mark, so it may not offer a sign-in');
 
                 return Response::error('This plugin may not offer sign-in on this server', 403, ['reason' => 'plugin_not_verified']);
