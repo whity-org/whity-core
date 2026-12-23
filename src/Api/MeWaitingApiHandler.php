@@ -22,24 +22,24 @@ use Whity\Sdk\Inbox\InboxItem;
  * What is waiting for the caller, in one list (WHIT-872, design 2.9 H.2): every
  * inbox source and their agent proposals.
  *
- *   GET /api/me/waiting?limit=6         the oldest rows, for easy mode
- *   GET /api/me/waiting?order=newest    the Inbox and Home: every row, a page at a time
+ *   GET /api/me/waiting?limit=6         the oldest rows
+ *   GET /api/me/waiting?order=newest    what the app shows: every row, a page at a time
  *
  * `GET /api/me/inbox` refuses an unsourced request until someone decides the three
  * questions #881 names for an aggregate. This route is that decision, and that
  * endpoint keeps its contract:
  *
  *  1. ORDER: oldest first, across every source, unless the caller asks for
- *     `order=newest`. Easy mode shows one thing at a time and takes what has
- *     waited longest.
+ *     `order=newest`, as every screen of the app does.
  *  2. FAILURE: one source failing doesn't blank the list. Its key is named in
  *     `unavailable` and the rest is served, so a client can say the list is
  *     incomplete rather than show "nothing is waiting".
  *  3. PAGES: none. It answers with the oldest `limit` rows and the real totals. A
  *     person who wants the rest opens Inbox.
  *
- * THE INBOX AND HOME (`order=newest`, WHIT-1816, H.2, M.43)
- * ---------------------------------------------------------
+ * WHAT THE APP SHOWS (`order=newest`, WHIT-1816, H.2, M.43): the Inbox, Home,
+ * easy mode and the command search
+ * ---------------------------------------------------------------------------
  * The same rows, urgent first and then the newest, paged by an opaque `cursor`
  * ({@see InboxAggregate}). `source` keeps one kind; `state=done` lists what the
  * person has dealt with instead. `types` says which kinds the list has and how
