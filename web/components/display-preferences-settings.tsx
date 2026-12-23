@@ -12,7 +12,7 @@ import { useThemeMode } from '@/lib/theme-mode-context';
 /** Text size, Show technical details (W.3) and Animations (LT.4). Moves into the Preferences tab with U04. */
 export function DisplayPreferencesSettings() {
   const t = useTranslation('auth');
-  const { textSize, showTechnicalDetails, animations, contrast, appMode, update } = useDisplayPreferences();
+  const { textSize, showTechnicalDetails, animations, contrast, appMode, appModeStart, appModeAsked, askAppMode, update } = useDisplayPreferences();
   // Light or dark lives in this browser (lib/theme-mode-context.tsx), unlike the
   // rest of this card, which is stored on the account; the card says so.
   const { preference: theme, setPreference: setTheme } = useThemeMode();
@@ -49,7 +49,7 @@ export function DisplayPreferencesSettings() {
           <ToggleGroup
             required
             label={t('settings.display.appMode', 'How you use {product}')}
-            value={appMode ?? 'full'}
+            value={appMode ?? appModeStart ?? 'full'}
             onChange={(value) => update({ appMode: value as AppMode })}
             options={[
               { value: 'easy', label: t('settings.display.appMode.easy', 'Easy') },
@@ -60,6 +60,18 @@ export function DisplayPreferencesSettings() {
             {t('settings.display.appMode.help', 'Easy has large text, fewer buttons and no side menu. The pages and your work stay the same.')}
           </span>
         </div>
+        {/* Only where a workspace asks; anywhere else the switch would do nothing (WHIT-1812). */}
+        {appModeAsked === true && (
+          <label className="flex items-start justify-between gap-4">
+            <span className="grid gap-0.5">
+              <span className="text-sm font-medium">{t('settings.display.askAppMode', 'Ask me after I sign in')}</span>
+              <span className="text-xs text-muted-foreground">
+                {t('settings.display.askAppMode.help', 'Choose Easy or Full each time you sign in.')}
+              </span>
+            </span>
+            <Switch checked={askAppMode !== false} onCheckedChange={(checked) => update({ askAppMode: checked })} />
+          </label>
+        )}
         <div className="grid gap-2" data-testid="display-theme">
           <span className="text-sm font-medium">{t('settings.display.theme', 'Light or dark')}</span>
           <ToggleGroup
