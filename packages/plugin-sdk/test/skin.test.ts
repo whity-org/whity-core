@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  artCss,
   artIn,
   bridgeCss,
   compileSkin,
@@ -184,4 +185,32 @@ test("a child skin's logo replaces its base's whole, with its dark and Arabic fi
   const base = defineSkin({ id: 'orbit.base', version: '1.0.0', name: { en: 'Orbit' }, brand: { logo: TWO_LOGOS } });
   const child = defineSkin({ id: 'orbit.child', version: '1.0.0', name: { en: 'Orbit' }, extends: 'orbit.base', brand: { logo: { light: 'assets/own.svg' } } });
   assert.deepEqual(compileSkin(child, { base }).payload.brand.logo, { light: 'assets/own.svg', dark: null });
+});
+
+test("the app's icon, the standalone logo, a loader and drawings (SDK 1.256)", () => {
+  const icon = { app: 'assets/icon.png', maskable: 'assets/icon-maskable.png' };
+  const base = defineSkin({
+    id: 'orbit.base',
+    version: '1.0.0',
+    name: { en: 'Orbit' },
+    brand: { colour: '#1b5e8c', logo: TWO_LOGOS, mark: { light: 'assets/mark.svg' }, standalone: { light: 'assets/full.svg', ar: { light: 'assets/full-ar.svg' } }, icon, loader: { light: 'assets/loader.svg', dark: 'assets/loader-dark.svg' } },
+    art: { error: 'assets/error.svg', home: { light: 'assets/home.svg' } },
+  });
+  const { brand, art } = compileSkin(base).payload;
+  assert.deepEqual(brand.icon, { ...icon, tab: null });
+  assert.deepEqual(artIn(brand.standalone, 'ar'), { light: 'assets/full-ar.svg', dark: null });
+  assert.deepEqual([art.empty, art.error, art.home], [null, { light: 'assets/error.svg', dark: null }, { light: 'assets/home.svg', dark: null }]);
+  assert.equal(artCss('loader', brand.loader), ':root{--skin-loader:url("assets/loader.svg")}:root.dark{--skin-loader:url("assets/loader-dark.svg")}');
+
+  const lost = validateSkin(base, { hasAsset: () => false }).issues.map((issue) => issue.path);
+  for (const path of ['brand.icon.app', 'brand.icon.maskable', 'brand.standalone.ar.light', 'brand.loader.dark', 'art.error', 'art.home.light']) assert.ok(lost.includes(path), path);
+  const wrong = validateSkin({ ...base, brand: { ...base.brand, icon: { app: 'assets/icon.webp' } } }).issues[0];
+  assert.deepEqual([wrong.code, wrong.path], ['icon-file', 'brand.icon.app']);
+
+  // A child with its own logo and mark is not signed in to, or installed, as its base.
+  const child = (own: Skin['brand']) => compileSkin(defineSkin({ id: 'orbit.child', version: '1.0.0', name: { en: 'Orbit' }, extends: 'orbit.base', brand: own }), { base }).payload.brand;
+  assert.deepEqual([child({ colour: '#123456' }).standalone?.light, child({ colour: '#123456' }).icon?.app], ['assets/full.svg', 'assets/icon.png']);
+  const own = child({ logo: { light: 'assets/own.svg' }, mark: { light: 'assets/own-mark.svg' } });
+  assert.deepEqual([own.standalone, own.icon], [null, null]);
+  assert.deepEqual(child({ icon: { app: 'assets/own.png' } }).icon, { app: 'assets/own.png', maskable: null, tab: null });
 });

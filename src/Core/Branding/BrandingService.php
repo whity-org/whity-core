@@ -140,6 +140,7 @@ final class BrandingService
             $wideDark = $logo(SettingsRegistry::BRANDING_LOGO_WIDE_DARK, $wideDark);
             $square = $logo(SettingsRegistry::BRANDING_LOGO_SQUARE, $square);
             $squareDark = $logo(SettingsRegistry::BRANDING_LOGO_SQUARE_DARK, $squareDark);
+            $favicon = $logo(SettingsRegistry::BRANDING_FAVICON, $favicon);
         }
 
         return new Branding(

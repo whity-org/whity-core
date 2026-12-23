@@ -39,6 +39,7 @@ function Spinner({ className, size, label = "Loading", ...props }: SpinnerProps)
   return (
     <span
       data-slot="spinner"
+      data-size={size ?? "default"}
       role="status"
       // A generic status/region role gets no "name from content" in the
       // accessible-name computation — aria-label is required, a visually-

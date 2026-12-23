@@ -27,8 +27,13 @@ export function skinFontCss(fonts: SkinPayload['fonts']): string {
 
 /** The drawing for empty lists, as the variable skin.css shows, for the page's language and mode. */
 export function emptyArtCss(art: Art | null): string {
+  return artCss('empty-art', art);
+}
+
+/** A picture as `--skin-<name>`, for the page's language and mode. `loader` is what a spinner shows (SDK 1.256). */
+export function artCss(name: 'empty-art' | 'loader', art: Art | null): string {
   if (art === null) return '';
-  const rule = (selector: string, file: string | null) => (file !== null && URL_RE.test(file) ? `${selector}{--skin-empty-art:url("${file}")}` : '');
+  const rule = (selector: string, file: string | null) => (file !== null && URL_RE.test(file) ? `${selector}{--skin-${name}:url("${file}")}` : '');
   const one = (selector: string, files: { light: string; dark: string | null }) => rule(`:root${selector}`, files.light) + rule(`:root.dark${selector}`, files.dark);
   // A language comes after the default's dark file, so its light one wins where it has no dark.
   return one('', art) + (['en', 'ar'] as const).map((lang) => (art[lang] ? one(`:lang(${lang})`, art[lang]) : '')).join('');

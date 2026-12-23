@@ -131,6 +131,7 @@ function pattern(ref: string | undefined, path: string, text: string): [string, 
   const name = ref?.slice(8);
   if (name === 'hex') return ['colour', `${path} is "${text}", not a colour like #0e7c66.`, 'Write six hex digits. For oklch(), hsl() or a token file use themeFromCssVariables or themeFromDesignTokens.'];
   if (name === 'asset') return ['asset-path', `${path} is "${text}", which isn't a file in the skin's assets folder.`, 'Use a path like assets/art.svg. A skin can\'t load anything from another address.'];
+  if (name === 'iconFile') return ['icon-file', `${path} is "${text}", which can't be an app's icon.`, 'Use an SVG or PNG in the skin\'s assets folder, square, with its background to the edges.'];
   if (name === 'face') return ['face', `${path} is "${text}", which isn't a font Whity knows.`, 'Use skin:<id> for a font listed in `fonts`, or a face Whity hosts.'];
   if (name === 'text') return ['text', `${path} has < > { or } in it.`, 'Use plain text.'];
   if (path === 'id' || path === 'extends') return ['id', `${path} is "${text}".`, 'Use vendor.name in lowercase letters, digits and hyphens.'];
@@ -209,8 +210,9 @@ function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): voi
 
 /** Every picture that can have a version for a language, with where it is. */
 function picturesOf(skin: Skin): [string, Picture][] {
-  const empty = skin.art?.empty;
-  const all: [string, Picture | undefined][] = [['brand.logo', skin.brand?.logo], ['brand.mark', skin.brand?.mark], ['signIn.artwork', skin.signIn?.artwork], ['art.empty', typeof empty === 'string' ? undefined : empty]];
+  const drawings = Object.entries(skin.art ?? {}).map(([name, art]): [string, Picture | undefined] => [`art.${name}`, typeof art === 'string' ? undefined : art]);
+  const { logo, mark, standalone, loader } = skin.brand ?? {};
+  const all: [string, Picture | undefined][] = [['brand.logo', logo], ['brand.mark', mark], ['brand.standalone', standalone], ['brand.loader', loader], ['signIn.artwork', skin.signIn?.artwork], ...drawings];
   return all.filter((entry): entry is [string, Picture] => entry[1] !== undefined);
 }
 
@@ -226,7 +228,8 @@ export function assetsOf(skin: Skin): [string, string][] {
     pair(`${path}.en`, art.en);
     pair(`${path}.ar`, art.ar);
   }
-  if (typeof skin.art?.empty === 'string') out.push(['art.empty', skin.art.empty]);
+  for (const [name, art] of Object.entries(skin.art ?? {})) if (typeof art === 'string') out.push([`art.${name}`, art]);
+  for (const [name, file] of Object.entries(skin.brand?.icon ?? {})) out.push([`brand.icon.${name}`, file as string]);
   (skin.fonts ?? []).forEach((font, i) => {
     font.files.forEach((f, j) => out.push([`fonts[${i}].files[${j}].path`, f.path]));
     if (font.licence.file) out.push([`fonts[${i}].licence.file`, font.licence.file]);

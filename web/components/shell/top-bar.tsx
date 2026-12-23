@@ -9,7 +9,8 @@
  *
  * WHIT-1801: where the sidebar is not on screen (under 768px), somebody in
  * more than one workspace finds the switcher here, on every page: which one
- * they are in, and two taps to another. On a phone the logo stands before it.
+ * they are in, and two taps to another. The product's full logo stands before
+ * it (SDK 1.256), and on a phone Whity's own does too.
  */
 
 import Link from 'next/link';
@@ -17,6 +18,8 @@ import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
+import { SkinBrand } from '@/components/skin/skin-brand';
+import { cn } from '@whity/ui/utils';
 import { ProductBrand } from './product-brand';
 import { TenantSwitcher } from '@/components/sidebar';
 import { usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
@@ -39,9 +42,12 @@ export function TopBar() {
         href={homePath}
         aria-label={t('sidebar.homeLink', '{name}: home').replace('{name}', branding.siteName)}
         data-testid="top-bar-brand"
-        className="flex min-h-11 min-w-0 items-center overflow-hidden rounded-control [&_p]:truncate outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:hidden"
+        className={cn(
+          'flex min-h-11 min-w-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:hidden [&_img]:max-w-full [&_p]:truncate',
+          !branding.skin && 'sm:hidden',
+        )}
       >
-        <ProductBrand />
+        {branding.skin ? <SkinBrand className="max-w-full truncate text-lg" /> : <ProductBrand />}
       </Link>
       {memberships.length > 1 && (
         <div className="ms-auto w-1/2 max-w-60 shrink-0 sm:ms-0 md:hidden" data-testid="top-bar-workspace">
