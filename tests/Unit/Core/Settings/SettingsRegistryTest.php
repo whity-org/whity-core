@@ -589,7 +589,8 @@ final class SettingsRegistryTest extends TestCase
         // 207 since WHIT-1744: the outside contact of private chats.
         // 208 since WHIT-1749: private_chats.invitations_per_day.
         // 209 since WHIT-1746: private_chats.emails_per_day.
-        self::assertCount(209, $describe);
+        // 210 since WHIT-1802: splash.hide_news.
+        self::assertCount(210, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

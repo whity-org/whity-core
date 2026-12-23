@@ -279,7 +279,7 @@ final class SplashesApiHandler
 
             return $work($tenantId, is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null);
         } catch (SplashRefused $e) {
-            return Response::error($e->getMessage(), $e->status, $e->fields === [] ? [] : ['fields' => $e->fields]);
+            return Response::error($e->clientMessage, $e->status, $e->fields === [] ? [] : ['fields' => $e->fields]);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[SplashesApiHandler]', $e);
 

@@ -34,10 +34,10 @@ final class Splashes
         $numbers = $this->numbers($tenantId);
         $roles = $this->roles($tenantId);
 
-        return array_map(
+        return array_values(array_map(
             fn (array $row): array => $this->present($row, $roles[(int) $row['id']] ?? [], $numbers[(int) $row['id']] ?? []),
             $stmt->fetchAll(PDO::FETCH_ASSOC)
-        );
+        ));
     }
 
     /** @return array<string, mixed> */
@@ -176,7 +176,12 @@ final class Splashes
         $stmt = $this->db->prepare('SELECT id, name FROM roles WHERE (tenant_id = :tid OR tenant_id IS NULL) AND private_set_by IS NULL ORDER BY name, id');
         $stmt->execute([':tid' => $tenantId]);
 
-        return array_map(static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+        $roles = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $roles[] = ['id' => (int) $row['id'], 'name' => (string) $row['name']];
+        }
+
+        return $roles;
     }
 
     /** The address that serves a picture, or null. */

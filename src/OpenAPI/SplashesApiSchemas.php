@@ -6,7 +6,8 @@ namespace Whity\OpenAPI;
 
 /**
  * API documentation for splash screens after sign-in (WHIT-1802, design
- * section 52). Kept apart from CoreApiSchemas and merged into it.
+ * section 52). Kept apart from CoreApiSchemas and merged into it. None of it is
+ * offered to agents: a person writes and publishes what everybody sees.
  */
 final class SplashesApiSchemas
 {
@@ -169,7 +170,7 @@ final class SplashesApiSchemas
     {
         $schema['responses'] += [401 => self::error('Missing or invalid authentication'), 403 => self::error('Insufficient permissions')];
 
-        return ['method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => $permission, 'schema' => ['tags' => ['splash screens']] + $schema];
+        return ['method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => $permission, 'schema' => ['tags' => ['splash screens'], 'mcp' => ['expose' => false]] + $schema];
     }
 
     /**
