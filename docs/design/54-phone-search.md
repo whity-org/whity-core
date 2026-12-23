@@ -24,9 +24,9 @@ It extends PW.1 (the tab bar), PW.3 (the keyboard), PW.4 (lists) and M.7 (search
 
 - A page with a list hands its search to the field. At rest it says "Search in Inbox". Pressed, it shows **This page** (chosen) and **Everywhere**. Typing filters the page's own list; the switch keeps the words. The chosen side has a tick and bold words, and a screen reader hears it as pressed.
 - A page without a list goes straight to everywhere, with no switch.
-- "/" opens the commands from both. A phone has a "/" button at the end of the open field.
+- "/" opens the commands from both. A phone has a "/" button at the end of the open field. Commands are the same wherever you are, so they show no switch.
 - On a computer the field is in the top bar, and searching everywhere opens in the same place.
-- A list's Filter and + stand beside the field on a phone.
+- A list's Filter and its own main button stand beside the field on a phone. That button is an outline with one word, such as Invite: the filled + on a phone is the app's own. Where they leave no room for "Search in Users", the field says "Search here"; a screen reader still hears the page's name.
 
 **Decided by the coordinator, not by the owner:** Ctrl+K goes to the same field with the same rule, and Ctrl+K once more searches everywhere; the field says so.
 
@@ -35,7 +35,7 @@ It extends PW.1 (the tab bar), PW.3 (the keyboard), PW.4 (lists) and M.7 (search
 The owner's rule is above. **These details are the coordinator's:**
 
 - Text goes along to a screen that has none of its own. A screen that has its own keeps it, and a screen where it was cleared stays empty until somebody types there.
-- A list can open already searched, so the field shows the words and a line above the list says "Showing results for 'flour'", with Clear. When nothing matches it also offers Search everywhere.
+- A list can open already searched, so the field shows the words and a line above the list says "Showing results for 'flour'", with Clear. When nothing matches it also offers Search everywhere, and the list doesn't say it a second time.
 - This page or Everywhere is remembered for each screen. The open panel doesn't follow.
 - A record, a form or a settings page without a list isn't filtered, and passes the text on.
 - A link with its own search or filter wins over text brought along.

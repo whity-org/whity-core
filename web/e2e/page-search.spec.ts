@@ -78,6 +78,10 @@ test.describe('One search field on every page', () => {
       const note = await main(page).locator('[data-slot=page-search-note]').boundingBox();
       expect(note!.y, 'what is searched for is not under the top bar').toBeGreaterThanOrEqual(top!.y + top!.height);
       expect(found!.y + found!.height, 'the result stands above the field').toBeLessThan(bar!.y);
+
+      await field(page).fill('zzz');
+      await expect(main(page).getByRole('button', { name: 'Search everywhere' })).toBeVisible();
+      await expect(main(page).getByText(/zzz/), 'said once').toHaveCount(1);
     });
   });
 

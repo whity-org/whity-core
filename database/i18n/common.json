@@ -615,6 +615,7 @@
         "roles.summary.separator": ", ",
         "search.clear": "Clear",
         "search.everywhere": "Everywhere",
+        "search.here": "Search here",
         "search.in": "Search in",
         "search.inPage": "Search in {name}",
         "search.nothing": "Nothing here matches “{words}”",
