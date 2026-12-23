@@ -54,9 +54,18 @@ final class StockBooksRealEngineTest extends TestCase
     private int $kitchen;
     private string $today;
 
+    /** What SQLite says the time is. */
+    private string $now;
+
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
+        // PostgreSQL has one time for a whole transaction. SQLite reads the clock for each
+        // statement, so a stock move could be a second older than the books it is posted to.
+        $this->now = gmdate('Y-m-d H:i:s');
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $this->pdo->sqliteCreateFunction('current_timestamp', fn (): string => $this->now, 0);
+        }
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
         $this->pdo->exec(
             "INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
@@ -195,8 +204,8 @@ final class StockBooksRealEngineTest extends TestCase
             ['variant_id' => $this->flour, 'location_id' => $this->kitchen, 'change' => '3'],
         ], '', '', null, null);
         self::assertSame(0, $this->entries(), 'nothing in the books before the first change');
-        // The deploy comes later (SQLite keeps seconds only; PostgreSQL's cutover is the first batch's own instant).
-        sleep(1);
+        // The deploy comes a minute later.
+        $this->now = gmdate('Y-m-d H:i:s', (int) strtotime($this->now . ' UTC') + 60);
 
         // The first change after the deploy: two boxes of gloves used.
         $this->booked->post(1, self::AMRO, [[
