@@ -13,7 +13,7 @@ import { labelRequestKey, resolveLabels } from '@/lib/api/resolve-labels';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Button } from '@whity/ui/button';
-import { IconChevronDown, IconFilePlus, IconFolder, IconStar } from '@tabler/icons-react';
+import { IconChevronDown, IconFilePlus, IconFolder } from '@tabler/icons-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
 import {
   Select,
@@ -177,37 +177,6 @@ function storedLayout(): LibraryLayout {
   }
 }
 
-/** A collection as a chip under the Folder button (phone, PwLibrary). */
-function CollectionChip({
-  selected,
-  disabled,
-  onClick,
-  children,
-}: {
-  selected: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-pressed={selected}
-      className={[
-        'flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm transition-colors',
-        selected
-          ? 'border-primary bg-primary-tint text-primary'
-          : 'border-border bg-background text-foreground hover:bg-muted',
-        disabled ? 'cursor-not-allowed opacity-50' : '',
-      ].join(' ')}
-    >
-      {children}
-    </button>
-  );
-}
-
 export default function DocumentLibraryPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -341,17 +310,6 @@ export default function DocumentLibraryPage() {
   // invalidate the two useMemos below (which the lint rule catches, and which
   // would recompute the rail's props on every keystroke in the search box).
   const collectionList = useMemo(() => collections.data ?? [], [collections.data]);
-
-  // The phone's chips: Starred first (it is a folder), then the person's own
-  // collections.
-  const starredView = useMemo(
-    () => (views.data?.data ?? []).find((v) => v.key === 'starred') ?? null,
-    [views.data]
-  );
-  const phoneCollections = useMemo(
-    () => collectionList.filter((c) => c.system_key === null),
-    [collectionList]
-  );
 
   const starredCollection = useMemo(
     () => collectionList.find((c) => c.system_key === 'starred') ?? null,
@@ -713,6 +671,7 @@ export default function DocumentLibraryPage() {
       ]),
       {
         id: 'artifacts',
+        phoneHide: (row) => row.artifacts.length < 2,
         header: t('organizer.table.versions', 'Versions'),
         // More than one artifact means the document has been re-rendered, and
         // every earlier one is still fetchable at its own URL (#947 item 1).
@@ -808,41 +767,6 @@ export default function DocumentLibraryPage() {
             </span>
             <IconChevronDown size={16} aria-hidden className="shrink-0" />
           </Button>
-          {(starredView !== null || phoneCollections.length > 0) && (
-            <ul
-              className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
-              aria-label={t('organizer.chips.label', 'Collections')}
-            >
-              {starredView !== null && (
-                <li className="shrink-0">
-                  <CollectionChip
-                    selected={viewKey === 'starred' && collectionId === null}
-                    disabled={!starredView.available}
-                    onClick={() =>
-                      viewKey === 'starred' ? selectView(DEFAULT_VIEW) : selectView('starred')
-                    }
-                  >
-                    <IconStar size={14} aria-hidden />
-                    {viewLabel(t, starredView)}
-                  </CollectionChip>
-                </li>
-              )}
-              {phoneCollections.map((collection) => (
-                <li key={collection.id} className="shrink-0">
-                  <CollectionChip
-                    selected={collectionId === collection.id}
-                    onClick={() =>
-                      collectionId === collection.id
-                        ? selectView(DEFAULT_VIEW)
-                        : selectCollection(collection.id)
-                    }
-                  >
-                    <span dir="auto">{collection.name}</span>
-                  </CollectionChip>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
         <div className="hidden md:block">
         <ViewRail

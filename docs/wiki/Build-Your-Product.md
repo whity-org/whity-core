@@ -4,7 +4,7 @@ Sign-in, people, roles, files, notifications, settings and the app around them
 are Whity's. You write what makes your product different, in one repository,
 and put your brand on it. You don't fork Whity or check it out.
 
-You need [Docker](https://docs.docker.com/get-docker/) and Node.js 20 or newer.
+You need [Docker](https://docs.docker.com/get-docker/) and Node.js 20 or newer (22.18 or newer to write a skin in TypeScript).
 PHP and Composer are only needed to run the tests outside CI.
 
 ## 1. Make it

@@ -185,6 +185,7 @@
         "compose.label": "Message",
         "compose.mention": "Mention a person or an agent",
         "compose.mentionList": "People and agents in this chat",
+        "compose.placeholderPhone": "Message…",
         "compose.placeholderShort": "Message {name}",
         "compose.replyingTo": "Replying to {name}",
         "compose.save": "Save",

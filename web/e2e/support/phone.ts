@@ -6,6 +6,9 @@ const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 
 export const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } as const;
 
+/** Pictures show the smallest phone in use and a common one. */
+export const PICTURE_PHONES = [320, 390].map((width) => ({ width, use: { ...PHONE, viewport: { width, height: width === 320 ? 640 : 844 }, deviceScaleFactor: 2 } }));
+
 export type Language = 'en' | 'ar';
 export const speak = (page: Page, language: Language) => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: HEADERS });
 
@@ -71,4 +74,15 @@ export async function expectAboveTheBar(page: Page, last: ReturnType<Page['locat
   expect(end).not.toBeNull();
   expect(bar).not.toBeNull();
   expect(end!.y + end!.height).toBeLessThanOrEqual(bar!.y + 1);
+}
+
+/** For a picture: the page's words and records have arrived, so nothing changes any more. */
+export async function still(page: Page): Promise<void> {
+  let before = '';
+  await expect.poll(async () => {
+    const now = await page.locator('main').first().innerText();
+    const same = now === before;
+    before = now;
+    return same;
+  }, { intervals: [600] }).toBe(true);
 }

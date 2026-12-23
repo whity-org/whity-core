@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth-context';
 /**
  * Whether this person may create another workspace now (WHIT-1169), from
  * `GET /api/v1/workspaces/new`: switched on by the operator, and under the
- * limit of workspaces one person may own.
+ * limit of workspaces one person may own (paid ones don't count).
  *
  * Read once per signed-in person and shared by the workspace switcher and
  * Ctrl+K; {@link invalidateWorkspaceCreateState} drops it after creating one.

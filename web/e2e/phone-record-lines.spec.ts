@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, allow, answer, expectAboveTheBar, expectAmountsWhole, expectNothingSideways, speak, withLargerText, type Language } from './support/phone';
+import { PHONE, PICTURE_PHONES, allow, answer, expectAboveTheBar, expectAmountsWhole, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
 
 /**
  * WHIT-1847: on a phone every line of an invoice, a quote, an order and a
@@ -82,18 +82,20 @@ test.describe('Pictures of a record on a phone', { tag: '@pictures' }, () => {
     await speak(page, 'en');
   });
 
-  for (const colorScheme of ['light', 'dark'] as const) test.describe(colorScheme, () => {
-    test.use({ ...PHONE, colorScheme, deviceScaleFactor: 2 });
+  for (const { width, use } of PICTURE_PHONES) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
+    test.use({ ...use, colorScheme });
     for (const language of ['en', 'ar'] as const) for (const text of ['standard', 'larger'] as const) {
       test(`${language} ${text}`, async ({ page }, testInfo) => {
         test.setTimeout(90_000);
         if (text === 'larger') await withLargerText(page);
         for (const [name, path, id] of PAGES) {
           const lines = await open(page, language, path, id);
-          await picture(page, testInfo, `record-${name}-${language}-${colorScheme}-${text}-1`);
+          await still(page);
+          await picture(page, testInfo, `record-${name}-${language}-${colorScheme}-${text}-${width}-1`);
           await lines.scrollIntoViewIfNeeded();
           await lines.evaluate((part) => part.scrollIntoView({ block: 'start' }));
-          await picture(page, testInfo, `record-${name}-${language}-${colorScheme}-${text}-2`);
+          await still(page);
+          await picture(page, testInfo, `record-${name}-${language}-${colorScheme}-${text}-${width}-2`);
         }
       });
     }

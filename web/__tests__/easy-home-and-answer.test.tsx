@@ -138,9 +138,9 @@ describe('Home', () => {
       mockEasy = { ...mockEasy, next: [{ plugin: 'LearncoCourses', source: '/api/v1/learnco/easy-next' }] };
       mockPluginRoute = async () => ({ ok: true, status: 200, json: async () => ({ data: rows }) });
     };
-    const homework = { id: 'h1', title: 'Homework is waiting', line: 'Grade 4', action: 'See the homework', path: '/admin/x/learnco-courses/12', kind: 'waiting', at: '2026-12-23T06:00:00Z' };
+    const homework = { id: 'h1', title: 'Homework is waiting', line: 'Grade 4', action: 'See the homework', path: '/admin/x/learnco-courses/12', kind: 'waiting', at: '2026-12-23T07:30:00Z' };
 
-    it('shows the app’s row when it has waited longest, and counts what core still has', async () => {
+    it('shows the app’s row when it is the newest, and counts what core still has', async () => {
       mockWaiting = waits(requestRow);
       answers(homework);
       render(<EasyHome greeting="Good morning" />);
@@ -149,9 +149,14 @@ describe('Home', () => {
       expect(screen.getByRole('link', { name: '1 more thing is waiting' })).toBeInTheDocument();
     });
 
-    it('keeps core’s request first when that has waited longer', async () => {
+    it('keeps core’s request first when it is newer, or urgent (M.43)', async () => {
       mockWaiting = waits(requestRow);
-      answers({ ...homework, at: '2026-12-23T07:30:00Z' });
+      answers({ ...homework, at: '2026-12-23T06:00:00Z' });
+      const { unmount } = render(<EasyHome greeting="Good morning" />);
+      expect(await screen.findByRole('heading', { name: 'Ahmad Khalil is waiting for you' })).toBeInTheDocument();
+      unmount();
+      mockWaiting = waits({ ...requestRow, item: { ...request, urgent: true } });
+      answers(homework);
       render(<EasyHome greeting="Good morning" />);
       expect(await screen.findByRole('heading', { name: 'Ahmad Khalil is waiting for you' })).toBeInTheDocument();
     });

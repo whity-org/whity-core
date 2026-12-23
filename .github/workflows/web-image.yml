@@ -1,0 +1,38 @@
+# The web image, built and tried on a PR that changes how it is made. The images
+# that are published get the same check in images.yml.
+name: Web image
+
+on:
+  pull_request:
+    paths:
+      - 'web/Dockerfile*'
+      - 'scripts/ci-web-image-check.sh'
+      - '.github/workflows/web-image.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and try the web image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -f web/Dockerfile --target runtime --build-arg WHITY_BUILD_COMMIT="$GITHUB_SHA" -t web-image:pr .
+      - name: Try it
+        run: bash scripts/ci-web-image-check.sh web-image:pr
+      - name: Its size, beside the newest develop image
+        run: |
+          docker pull -q ghcr.io/whity-org/whity-core/web:develop
+          docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E 'web-image|/web:' | tee -a "$GITHUB_STEP_SUMMARY"
+          for image in web-image:pr ghcr.io/whity-org/whity-core/web:develop; do
+            echo "$image: $(docker save "$image" | gzip -1 | wc -c | numfmt --to=si) to download, about" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

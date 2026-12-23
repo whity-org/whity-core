@@ -253,7 +253,7 @@ export function PreferencesDialog({ api, onClose }: { api: PrivateChatApi; onClo
             </label>
             <label className="grid gap-1.5 font-medium">
               {t('private.prefs.note', 'A sentence they read (optional)')}
-              <Textarea value={prefs.note ?? ''} maxLength={280} rows={2} dir="auto" placeholder={t('private.prefs.noteExample', 'For example: ask me at the desk on Mondays')} onChange={(e) => set({ note: e.target.value })} />
+              <Textarea value={prefs.note ?? ''} maxLength={280} rows={2} dir={prefs.note ? 'auto' : undefined} placeholder={t('private.prefs.noteExample', 'For example: ask me at the desk on Mondays')} onChange={(e) => set({ note: e.target.value })} />
             </label>
             <fieldset className="grid gap-2">
               <legend className="mb-1.5 font-medium">{t('private.prefs.days', 'Days you usually answer')}</legend>

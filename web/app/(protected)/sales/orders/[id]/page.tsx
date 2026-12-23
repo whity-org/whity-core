@@ -181,11 +181,11 @@ export default function SalesOrderPage({ params }: { params: Promise<{ id: strin
       ) : (
         <>
           <section className="flex flex-wrap gap-6 rounded-lg border border-border p-4 text-sm" data-testid="order-progress">
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">{t('sales.order.column.delivered', 'Delivered')}</span>
               <Progress percent={order.delivered_percent} label={t('sales.order.column.delivered', 'Delivered')} />
             </span>
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">{t('sales.order.column.invoiced', 'Invoiced')}</span>
               <Money minor={order.invoiced_minor ?? 0} currency={order.currency} />
               <span className="text-muted-foreground">{t('sales.order.ofTotal', 'of')}</span>

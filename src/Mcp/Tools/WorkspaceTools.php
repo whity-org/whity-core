@@ -124,7 +124,7 @@ final class WorkspaceTools
                     return ($this->inner)($params, $bearerToken);
                 }
                 if (!$principal->allWorkspaces) {
-                    WorkspaceTools::mustBeFor($principal->tenantId, $params);
+                    $this->tools->mustBeFor($principal, $params);
                     return $this->tools->named($principal->tenantId, ($this->inner)($params, $bearerToken));
                 }
                 return $this->tools->call($principal, $params, fn (): mixed => ($this->inner)($params, $bearerToken));
@@ -146,7 +146,7 @@ final class WorkspaceTools
                     throw new McpException(ErrorCode::INVALID_PARAMS, 'Choose a workspace first: call list_workspaces, then choose_workspace.');
                 }
                 if ($principal !== null) {
-                    WorkspaceTools::mustBeFor($principal->tenantId, $params);
+                    $this->tools->mustBeFor($principal, $params);
                 }
                 return ($this->inner)($params, $bearerToken);
             }
@@ -161,20 +161,36 @@ final class WorkspaceTools
 
     /**
      * Refuse a request that names another workspace than the one it would act
-     * in, or names one that cannot be read. A request that names none is as
-     * before.
+     * in, or names one that cannot be read, and record that it was refused. A
+     * request that names none is as before.
      *
      * @internal for the wrapped handlers
      * @param array<string, mixed>|null $params
      */
-    public static function mustBeFor(int $tenantId, ?array $params): void
+    public function mustBeFor(McpPrincipal $principal, ?array $params): void
     {
         $meta = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
         if (!array_key_exists(self::META_WORKSPACE, $meta)) {
             return;
         }
         $wanted = $meta[self::META_WORKSPACE];
-        if (!is_array($wanted) || ($wanted['id'] ?? null) !== $tenantId) {
+        $id = is_array($wanted) ? ($wanted['id'] ?? null) : null;
+        if ($id !== $principal->tenantId) {
+            // In the records of the workspace it would have acted in; the
+            // caller's own words are kept only when they are a number or a
+            // tool's name.
+            $tool = $params['name'] ?? null;
+            $this->auditLogger?->record('mcp.workspace.refused', [
+                'tenant_id'     => $principal->tenantId,
+                'actor_user_id' => $principal->userId,
+                'target_type'   => 'workspace',
+                'target_id'     => $principal->tenantId,
+                'metadata'      => [
+                    'principal_kind' => $principal->principalKind,
+                    'meant_for'      => is_int($id) ? $id : null,
+                    'tool'           => is_string($tool) && preg_match('/^[A-Za-z0-9_.-]{1,128}$/', $tool) === 1 ? $tool : null,
+                ],
+            ]);
             throw new McpException(ErrorCode::INVALID_PARAMS, 'This call is for another workspace than the one this connection works in now. Nothing was read or changed.');
         }
     }
@@ -234,7 +250,7 @@ final class WorkspaceTools
             );
         }
 
-        self::mustBeFor($current, $params);
+        $this->mustBeFor($principal, $params);
 
         $result = $next();
         $workspace = self::find($available, $current);

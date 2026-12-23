@@ -9,7 +9,7 @@
  * `SearchField` and `DataTable` do that by themselves.
  */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
@@ -99,6 +99,32 @@ export function useSearchName(): string {
   return name === null ? t('search.thisPageField', 'Search this page') : t('search.inPage', 'Search in {name}', { name });
 }
 
+/**
+ * What a phone's field says at rest: its name, or a short word when the buttons
+ * beside it leave no room for the name. A screen reader always gets the name.
+ */
+export function useRoomFor(box: RefObject<HTMLElement | null>, name: string, short: string): string {
+  const [fits, setFits] = useState(true);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return undefined;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const room = element.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+      const pen = room > 0 ? document.createElement('canvas').getContext('2d') : null;
+      if (!pen) return;
+      pen.font = style.font;
+      setFits(pen.measureText(name).width <= room);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    // The Arabic letters can come after the page.
+    document.fonts?.ready.then(measure).catch(() => undefined);
+    return () => observer.disconnect();
+  }, [box, name]);
+  return fits ? name : short;
+}
+
 const noSubscription = () => () => {};
 
 /** ⌘ on Apple keyboards, Ctrl elsewhere; the server says Ctrl, so hydration agrees. */
@@ -159,6 +185,7 @@ export function PageSearchField({
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const atRest = useRoomFor(input, name, t('search.here', 'Search here'));
 
   const show = (next: boolean) => {
     if (next === open) return;
@@ -226,7 +253,7 @@ export function PageSearchField({
             value={view.words}
             aria-label={name}
             aria-keyshortcuts={phone ? undefined : 'Control+K Meta+K'}
-            placeholder={open ? (view.hint ?? name) : name}
+            placeholder={open ? (view.hint ?? name) : phone ? atRest : name}
             autoComplete="off"
             enterKeyHint="search"
             data-testid="page-search"
@@ -256,7 +283,7 @@ export function PageSearchField({
             }}
             className={cn(
               'h-11 w-full min-w-0 text-ellipsis rounded-control border border-input bg-background text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 [&::-webkit-search-cancel-button]:hidden',
-              phone ? cn('ps-10 text-base', open ? 'pe-22' : 'pe-11') : 'ps-9 pe-10 text-sm md:h-10 md:pe-36',
+              phone ? cn('ps-10 text-base', open ? 'pe-22' : view.words === '' ? 'pe-3' : 'pe-11') : 'ps-9 pe-10 text-sm md:h-10 md:pe-36',
             )}
           />
           <span className="absolute end-0 flex items-center">

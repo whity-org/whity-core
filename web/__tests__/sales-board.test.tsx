@@ -158,3 +158,12 @@ it('lets someone who only reads look but not pick a card up', async () => {
   expect(POST).not.toHaveBeenCalled();
   expect(screen.queryByTestId('deal-row-move-1')).not.toBeInTheDocument();
 });
+
+it('names the open stage on the phone’s button and opens another from it', async () => {
+  await renderBoard();
+  const button = screen.getByTestId('deal-stage-picker');
+  expect(button).toHaveAccessibleName(/^Stage: .* \(2\)$/);
+  fireEvent.keyDown(button, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: /Qualified/ }));
+  expect(screen.getByTestId('deal-stage-picker')).toHaveAccessibleName('Stage: Qualified (1)');
+});
