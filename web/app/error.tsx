@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import { SystemErrorState } from '@/components/system-error-state';
+import { reportBrowserError } from '@/lib/browser-errors';
 
 export default function ErrorPage({
   error,
@@ -9,5 +11,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => reportBrowserError(error), [error]);
+
   return <SystemErrorState digest={error.digest} onRetry={reset} />;
 }

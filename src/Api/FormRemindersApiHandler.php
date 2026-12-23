@@ -28,7 +28,7 @@ final class FormRemindersApiHandler
     {
         try {
             $ip = ClientIp::fromRequest($request);
-            $limited = $ip === null || $ip === '' ? null : RateLimits::formReminderStopPerAddress()->take($this->store, $ip);
+            $limited = $ip === null || $ip === '' ? null : RateLimits::formReminderStopPerAddress()->take($this->store, 'form-reminder:stop:ip:' . $ip);
             if ($limited !== null) {
                 return $limited;
             }

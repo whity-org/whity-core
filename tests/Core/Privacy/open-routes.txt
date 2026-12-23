@@ -75,6 +75,7 @@ POST /api/public/bookings/{token:[a-f0-9]{64}}/coming
 GET /api/public/bookings/{token:[a-f0-9]{64}}/ics
 POST /api/public/bookings/{token:[a-f0-9]{64}}/move
 GET /api/public/bookings/{token:[a-f0-9]{64}}/slots
+POST /api/public/browser-errors
 GET /api/public/calendar/feeds/{token:[a-f0-9]{64}\.ics}
 POST /api/public/chat-webhooks/{secret}
 GET /api/public/chat/{workspace}

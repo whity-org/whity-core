@@ -242,6 +242,17 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
+    public static function browserErrorsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('browser_errors.address', 30, self::HOUR);
+    }
+
+    public static function browserErrorsAltogether(): RateLimitRule
+    {
+        return RateLimitRule::keyed('browser_errors.all', 600, self::HOUR);
+    }
+
     /** Stopping reminders from an email's link, per address (WHIT-1762). */
     public static function formReminderStopPerAddress(): RateLimitRule
     {
