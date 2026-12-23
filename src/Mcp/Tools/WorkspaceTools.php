@@ -28,10 +28,14 @@ use Whity\Mcp\Protocol\McpProtocol;
  * nobody picked. Once chosen, every tool result says which workspace it acted
  * in, in words the model reads and in `_meta`.
  *
+ * A connection to one workspace gets no extra tools and no extra words, but its
+ * results name the workspace in `_meta` too (WHIT-1836), so an app that shows a
+ * workspace can tell whether its connection is really for that one. And an app
+ * may say in a request's own `_meta` which workspace the call is for: one that
+ * would act in another is refused before anything runs.
+ *
  * Wraps the tools/list, tools/call and resources/read handlers of every tool
- * surface (full, default, discover), so a surface cannot miss it. Anything
- * else, every single-workspace token and every MCP token included, passes
- * through untouched.
+ * surface (full, default, discover), so a surface cannot miss it.
  *
  * Membership is not checked here: the principal is re-verified on each call,
  * which checks the active membership of the workspace it acts in, and a choice
@@ -44,7 +48,10 @@ final class WorkspaceTools
     public const LIST   = 'list_workspaces';
     public const CHOOSE = 'choose_workspace';
 
-    /** Where a tool result names the workspace it acted in. */
+    /**
+     * Where a tool result names the workspace it acted in, and where a request
+     * may name the one it is for (`{"id": 7}`).
+     */
     public const META_WORKSPACE = 'whity/workspace';
 
     public function __construct(
@@ -113,8 +120,12 @@ final class WorkspaceTools
             public function __invoke(?array $params, ?string $bearerToken): mixed
             {
                 $principal = $this->tools->principalFor($bearerToken);
-                if ($principal === null || !$principal->allWorkspaces) {
+                if ($principal === null) {
                     return ($this->inner)($params, $bearerToken);
+                }
+                if (!$principal->allWorkspaces) {
+                    WorkspaceTools::mustBeFor($principal->tenantId, $params);
+                    return $this->tools->named($principal->tenantId, ($this->inner)($params, $bearerToken));
                 }
                 return $this->tools->call($principal, $params, fn (): mixed => ($this->inner)($params, $bearerToken));
             }
@@ -134,6 +145,9 @@ final class WorkspaceTools
                 if ($principal !== null && $principal->allWorkspaces && !$principal->workspaceChosen) {
                     throw new McpException(ErrorCode::INVALID_PARAMS, 'Choose a workspace first: call list_workspaces, then choose_workspace.');
                 }
+                if ($principal !== null) {
+                    WorkspaceTools::mustBeFor($principal->tenantId, $params);
+                }
                 return ($this->inner)($params, $bearerToken);
             }
         };
@@ -143,6 +157,53 @@ final class WorkspaceTools
     public function principalFor(?string $bearerToken): ?McpPrincipal
     {
         return $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+    }
+
+    /**
+     * Refuse a request that names another workspace than the one it would act
+     * in, or names one that cannot be read. A request that names none is as
+     * before.
+     *
+     * @internal for the wrapped handlers
+     * @param array<string, mixed>|null $params
+     */
+    public static function mustBeFor(int $tenantId, ?array $params): void
+    {
+        $meta = is_array($params['_meta'] ?? null) ? $params['_meta'] : [];
+        if (!array_key_exists(self::META_WORKSPACE, $meta)) {
+            return;
+        }
+        $wanted = $meta[self::META_WORKSPACE];
+        if (!is_array($wanted) || ($wanted['id'] ?? null) !== $tenantId) {
+            throw new McpException(ErrorCode::INVALID_PARAMS, 'This call is for another workspace than the one this connection works in now. Nothing was read or changed.');
+        }
+    }
+
+    /**
+     * A single-workspace connection's result, naming its workspace in `_meta`.
+     *
+     * @internal for the wrapped handler
+     */
+    public function named(int $tenantId, mixed $result): mixed
+    {
+        if (!is_array($result) || !is_array($result['content'] ?? null)) {
+            return $result;
+        }
+        $workspace = $this->choices->named($tenantId);
+        if ($workspace !== null) {
+            $result['_meta'] = (is_array($result['_meta'] ?? null) ? $result['_meta'] : [])
+                + [self::META_WORKSPACE => self::metaOf($workspace)];
+        }
+        return $result;
+    }
+
+    /**
+     * @param array{id: int, name: string, slug: ?string} $workspace
+     * @return array{id: int, name: string, handle: ?string}
+     */
+    private static function metaOf(array $workspace): array
+    {
+        return ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug']];
     }
 
     /**
@@ -173,6 +234,8 @@ final class WorkspaceTools
             );
         }
 
+        self::mustBeFor($current, $params);
+
         $result = $next();
         $workspace = self::find($available, $current);
         if (!is_array($result) || !is_array($result['content'] ?? null) || $workspace === null) {
@@ -183,7 +246,7 @@ final class WorkspaceTools
         $result  = McpProtocol::withStructuredContentFor($result, $version);
         $result['content'][] = ['type' => 'text', 'text' => sprintf('Workspace: %s', self::label($workspace))];
         $result['_meta'] = (is_array($result['_meta'] ?? null) ? $result['_meta'] : []) + [
-            self::META_WORKSPACE => ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug']],
+            self::META_WORKSPACE => self::metaOf($workspace),
         ];
         return $result;
     }
@@ -215,7 +278,7 @@ final class WorkspaceTools
         return [
             'content'           => [['type' => 'text', 'text' => $text]],
             'structuredContent' => ['current' => self::row($workspace, $workspace['id'])],
-            '_meta'             => [self::META_WORKSPACE => ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug']]],
+            '_meta'             => [self::META_WORKSPACE => self::metaOf($workspace)],
         ];
     }
 

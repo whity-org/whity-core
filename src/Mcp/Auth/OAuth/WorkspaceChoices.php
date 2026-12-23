@@ -50,6 +50,27 @@ final class WorkspaceChoices
     }
 
     /**
+     * One workspace by its id, to name it. Says nothing about who may work
+     * there: only for a principal already verified for it.
+     *
+     * @return array{id: int, name: string, slug: ?string}|null
+     */
+    public function named(int $tenantId): ?array
+    {
+        if ($tenantId <= 0) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT name, slug FROM tenants WHERE id = ?');
+        $stmt->execute([$tenantId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $slug = $row['slug'] ?? null;
+        return ['id' => $tenantId, 'name' => (string) $row['name'], 'slug' => is_string($slug) && $slug !== '' ? $slug : null];
+    }
+
+    /**
      * The workspace the person last chose for this app, if they may still work
      * in it; null when they never chose, or when the last choice is no longer
      * available (the app must then choose again, never fall back silently to an
