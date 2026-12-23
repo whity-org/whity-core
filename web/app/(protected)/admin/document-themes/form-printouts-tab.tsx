@@ -276,7 +276,7 @@ function PlanGate({ quiet }: { quiet: boolean }) {
       <p className="text-sm text-muted-foreground">
         {t(
           'themes.gate.body',
-          'Free workspaces print forms in Whity’s standard layout, with your logo and colour. Paid plans and trials choose every part.'
+          'Free workspaces print forms in {product}’s standard layout, with your logo and colour. Paid plans and trials choose every part.'
         )}
       </p>
       <ul className="grid gap-1.5 text-sm text-foreground">
