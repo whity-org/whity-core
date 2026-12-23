@@ -449,6 +449,10 @@ GET /api/me/private-chats/reports/{id:\d+}
 GET /api/me/private-chats/reports/{id:\d+}/files/{file:\d+}
 POST /api/me/private-chats/reports/{id:\d+}/decide
 POST /api/me/private-chats/reports/{id:\d+}/open-again
+GET /api/me/private-chats/{id:\d+}/invitations
+POST /api/me/private-chats/{id:\d+}/invitations
+DELETE /api/private-chats/invitations
+GET /api/private-chats/invitations
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 

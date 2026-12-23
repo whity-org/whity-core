@@ -180,6 +180,9 @@ final class AuditSentences
      *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
      *   audit.sentence.private_chat_group_created = {actor} made a group from a list
      *   audit.sentence.private_chat_closed = {actor} closed a chat with a private person
+     *   audit.sentence.private_chat_invited = {actor} invited a person on a list
+     *   audit.sentence.private_chat_invites_asked = {actor} asked to invite people on a list
+     *   audit.sentence.private_chat_invites_stopped = {actor} stopped the invitations that waited
      *   audit.sentence.private_chat_message_removed = {actor} removed a message from a group with private people
      *   audit.sentence.private_chat_opened_again = {actor} opened a closed chat with a private person again
      *   audit.sentence.private_chat_person_may_write = {actor} let a person write in a group again
@@ -312,6 +315,9 @@ final class AuditSentences
         'private_chat.group_changed' => '{actor} changed a group with private people',
         'private_chat.group_created' => '{actor} made a group from a list',
         'private_chat.closed' => '{actor} closed a chat with a private person',
+        'private_chat.invited' => '{actor} invited a person on a list',
+        'private_chat.invites_asked' => '{actor} asked to invite people on a list',
+        'private_chat.invites_stopped' => '{actor} stopped the invitations that waited',
         'private_chat.message_removed' => '{actor} removed a message from a group with private people',
         'private_chat.opened_again' => '{actor} opened a closed chat with a private person again',
         'private_chat.person_may_write' => '{actor} let a person write in a group again',

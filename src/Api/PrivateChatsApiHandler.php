@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatException;
+use Whity\Core\Chat\Invites\ChatListInvites;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
 use Whity\Core\Request;
@@ -29,6 +30,7 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         private readonly PrivateChatSettings $settings,
         private readonly \Closure $isAdmin,
         private readonly ?AuditLogger $audit = null,
+        private readonly ?ChatListInvites $invites = null,
     ) {
     }
 
@@ -132,7 +134,7 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         return $this->guard($request, function (int $tenantId, int $me): Response {
             $this->adminsOnly($tenantId, $me);
 
-            return Response::json(['data' => $this->settings->get($tenantId) + $this->besides($tenantId)]);
+            return Response::json(['data' => $this->settings->get($tenantId) + $this->besides($tenantId, $me)]);
         });
     }
 
@@ -155,14 +157,23 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
                 $this->audit?->record('private_chat.settings_changed', ['tenant_id' => $tenantId, 'actor_user_id' => $me, 'metadata' => $changed]);
             }
 
-            return Response::json(['data' => $now + $this->besides($tenantId)]);
+            return Response::json(['data' => $now + $this->besides($tenantId, $me)]);
         });
     }
 
-    /** @return array{outside_contact: string|null, moderators: int} */
-    private function besides(int $tenantId): array
+    /** @return array{outside_contact: string|null, moderators: int, can_invite: bool, invite_roles: list<array{id: int, name: string}>, suggested_domain: string|null} */
+    private function besides(int $tenantId, int $me): array
     {
-        return ['outside_contact' => $this->settings->outsideContact($tenantId), 'moderators' => $this->settings->moderators($tenantId)];
+        $canInvite = $this->invites?->possible($tenantId) ?? false;
+
+        return [
+            'outside_contact' => $this->settings->outsideContact($tenantId),
+            'moderators' => $this->settings->moderators($tenantId),
+            // Whether a plugin here can name the people to invite (WHIT-1749), and the roles they may get.
+            'can_invite' => $canInvite,
+            'invite_roles' => $canInvite ? $this->settings->inviteRoles($tenantId) : [],
+            'suggested_domain' => $canInvite ? $this->settings->suggestedDomain($me) : null,
+        ];
     }
 
     /** Where no plugin supplies a list there is nothing to set, so nothing to find. */

@@ -33,9 +33,13 @@ use Whity\Http\JsonBody;
  * account. That is deliberate and it is safe HERE and nowhere else: the caller
  * holds a valid, unexpired, single-use 256-bit token that was mailed to that
  * address, which is exactly the proof of mailbox control a password-reset link
- * demands before it will do considerably more. A prober without a token gets
- * one answer — the same generic 404 an expired, revoked, superseded or
- * already-used token gets, so none of those four is distinguishable either.
+ * demands before it will do considerably more.
+ *
+ * A LINK THAT DOESN'T WORK SAYS WHY (WHIT-1749): used, expired, replaced by a
+ * newer one, withdrawn, or not a link we know. Only somebody holding a real
+ * token learns any of the first four, and nobody finds one by trying, so a
+ * prober still gets one answer. It used to be one sentence for all of them, and
+ * people wrote to their administrator about a link they had already used.
  *
  * WHY ACCEPTING DOES NOT SIGN YOU IN. It would have to mint a session for a
  * profile whose sole proof of identity is a link that may have been forwarded.
@@ -48,11 +52,15 @@ final class InvitationAcceptHandler
 {
     private const SYSTEM_TENANT_ID = 0;
 
-    /**
-     * One sentence for unknown, expired, revoked, superseded and already-used.
-     * Splitting it would turn the endpoint into an oracle for which links exist.
-     */
-    private const GENERIC_INVALID = 'This invitation link is invalid, has expired, or has already been used';
+    /** What to say about a link that doesn't work, by {@see InvitationService::whyNot()}. */
+    private const LINK = [
+        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it',
+        InvitationService::LINK_USED => 'This invitation has already been accepted. Sign in to continue',
+        InvitationService::LINK_EXPIRED => 'This invitation has expired. Ask whoever invited you for a new one',
+        InvitationService::LINK_REPLACED => 'There is a newer invitation than this one. Use the link in the latest email',
+        InvitationService::LINK_WITHDRAWN => 'This invitation was withdrawn or declined. Ask whoever invited you for a new one',
+        InvitationService::LINK_CLOSED => 'This invitation can\'t be used now. Ask whoever invited you',
+    ];
 
     /** One answer for gone, and for somebody else's (WHIT-1365). */
     private const NOT_WAITING = 'That invitation is no longer waiting for you';
@@ -86,7 +94,7 @@ final class InvitationAcceptHandler
         }
 
         if ($preview === null) {
-            return Response::error(self::GENERIC_INVALID, 404);
+            return $this->linkError($token, 404);
         }
 
         return Response::json(['data' => [
@@ -101,6 +109,7 @@ final class InvitationAcceptHandler
             // WHIT-1428: an invitation to a customer's account, and where it lands.
             'customer_account' => $preview['customer_account'],
             'customer_area_path' => $preview['customer_area_path'],
+            'for_chats' => $preview['for_chats'],
         ]], 200);
     }
 
@@ -149,7 +158,7 @@ final class InvitationAcceptHandler
             return Response::error('Failed to accept the invitation', 500);
         }
 
-        return $this->outcome($request, $result, $passwordAllowed);
+        return $this->outcome($request, $result, $passwordAllowed, $token);
     }
 
     /**
@@ -181,7 +190,7 @@ final class InvitationAcceptHandler
             return Response::error(self::NOT_WAITING, 404, ['code' => 'invitation_gone']);
         }
 
-        return $this->outcome($request, $result, true);
+        return $this->outcome($request, $result, true, '');
     }
 
     /**
@@ -228,7 +237,7 @@ final class InvitationAcceptHandler
     /**
      * @param array{result: string, tenant_id: int|null, profile_id: int|null} $result
      */
-    private function outcome(Request $request, array $result, bool $passwordAllowed): Response
+    private function outcome(Request $request, array $result, bool $passwordAllowed, string $token): Response
     {
         return match ($result['result']) {
             InvitationService::ACCEPT_JOINED,
@@ -257,7 +266,7 @@ final class InvitationAcceptHandler
                 ['code' => 'seat_limit']
             ),
 
-            default => $this->invalid($request),
+            default => $this->invalid($request, $token),
         };
     }
 
@@ -284,14 +293,21 @@ final class InvitationAcceptHandler
         ]], 200);
     }
 
-    private function invalid(Request $request): Response
+    private function invalid(Request $request, string $token): Response
     {
         $this->audit->record('tenant.invitation.accept_failed', [
             'tenant_id' => self::SYSTEM_TENANT_ID,
             'ip_address' => ClientIp::fromRequest($request),
         ]);
 
-        return Response::error(self::GENERIC_INVALID, 400);
+        return $this->linkError($token, 400);
+    }
+
+    private function linkError(string $token, int $status): Response
+    {
+        $why = $this->service->whyNot($token);
+
+        return Response::error(self::LINK[$why], $status, ['code' => $why]);
     }
 
     /**

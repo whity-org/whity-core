@@ -201,8 +201,8 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 A plugin's list can hold people with no account. A manager may invite them where the workspace allows it. Built after step 4, and of no use to anybody before step 5 is live.
 
-- **Who may:** somebody with the new permission `chat:invite-list`, which no role has to begin with, who also manages that open list. The workspace has its own switch, off to begin with.
-- **Who is invited:** only people the plugin names at that moment. Nobody types an address. The workspace can keep invitations to its own domains.
+- **Who may:** somebody with the new permission `chat:invite-list` who also manages that open list. Roles that change settings begin with it, so an administrator can give it to the managers' role; the permission alone invites nobody. The workspace has its own switch, off to begin with.
+- **Who is invited:** only people the plugin names at that moment. Nobody types an address. The workspace writes the domains to invite at, or chooses any address in so many words. An empty box is never a yes.
 - **What they become:** always a customer with a private role that is safe for customers. They accept with the same address, verified.
 - **How often:** one email for each person and list in 7 days, and three in all. A link works for 14 days.
 - **How many, over the last 24 hours:** 600 for each manager, 1,000 for each workspace and 1,000 for the whole installation, which the operator can change. The rest wait, and the screen says how many and until when.
@@ -210,6 +210,14 @@ A plugin's list can hold people with no account. A manager may invite them where
 - **Before sending** the manager confirms the number. A job sends them, and an administrator can stop what is waiting.
 - **What the manager sees** of each person: "has an account here", "invited" or "not invited", and nothing about other workspaces.
 - Every sending is in the audit log. AI apps, agents and API keys are refused.
+
+As built (SDK 1.246, migration 475):
+
+- The plugin's source implements `Chat\ChatListInviteSource`. When somebody accepts, `membership.customer_joined` carries `annotations.chat_list`, and the plugin stores the profile.
+- Settings › Private chats has the switch, the role they get and the domains. The switch needs a role, the customer area, and at least one domain or "any address", on the server too. The page offers the domain of the administrator's own confirmed address, unless it is a public mail service. The operator's limit for the installation is `private_chats.invitations_per_day` in System settings; 0 stops all.
+- The list is asked again just before each email, so whoever left it gets none. After an email that fails, sending rests for 10 minutes; after five tries that person is left out.
+- Somebody who declined, or whose invitation a member of staff withdrew, isn't invited again.
+- The link stops when the workspace turns the switch off or the role is no longer safe for customers, and the accept page says so. **Every link now says why it doesn't work:** unknown, used, expired, replaced, withdrawn or closed. Too many tries and a server that doesn't answer are said apart, because they say nothing about the link. This holds for every invitation, not only these.
 
 ## 12. Screens
 

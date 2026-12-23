@@ -9161,7 +9161,32 @@ final class CoreApiSchemas
             'PrivateChatSettings' => self::object(self::privateChatSettings() + [
                 'outside_contact' => self::str(true) + ['description' => 'Who outside the workspace to turn to when nobody inside can handle a report'],
                 'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
-            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators']),
+                'can_invite' => ['type' => 'boolean', 'description' => 'Whether a plugin here says how to reach the people on its lists'],
+                'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'suggested_domain' => self::str(true) + ['description' => 'The domain of your own confirmed address, unless anybody can open an address there'],
+            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators', 'can_invite', 'invite_roles', 'suggested_domain']),
+            'PrivateChatInviteRequest' => self::object([
+                'who' => ['type' => 'string', 'enum' => ['new', 'again'], 'description' => 'Those never invited, or those invited a week ago or more'],
+                'count' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The number the manager confirmed'],
+            ], ['who', 'count']),
+            'PrivateChatInvitesResponse' => self::dataEnvelope(self::object([
+                'on' => self::bool(),
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['account', 'waiting', 'invited', 'not_invited']],
+                ], ['name', 'state'])],
+                'new' => ['type' => 'integer', 'description' => 'How many can be invited now'],
+                'again' => ['type' => 'integer', 'description' => 'How many can be reminded now'],
+                'not_allowed' => ['type' => 'integer', 'description' => 'Outside the workspace\'s domains, or turned away before'],
+                'waiting' => ['type' => 'integer', 'description' => 'How many emails wait to be sent'],
+                'next_at' => self::str(true) + ['description' => 'When a limit is reached: the time the next one goes'],
+            ], ['on', 'people', 'new', 'again', 'not_allowed', 'waiting', 'next_at'])),
+            'PrivateChatInvitesWaitingResponse' => self::dataEnvelope(self::object([
+                'waiting' => self::int(),
+                'lists' => ['type' => 'array', 'items' => self::object(['name' => SchemaBuilder::ref('PrivateChatName'), 'waiting' => self::int()], ['name', 'waiting'])],
+                'next_at' => self::str(true),
+            ], ['waiting', 'lists', 'next_at'])),
+            'PrivateChatInvitesStoppedResponse' => self::dataEnvelope(self::object(['stopped' => self::int()], ['stopped'])),
             'PrivateChatSettingsRequest' => self::object(self::privateChatSettings() + ['outside_contact' => self::str(true) + ['maxLength' => 200]], []),
             'PrivateChatListResponse' => self::dataEnvelope(self::object([
                 'on' => self::bool(),
@@ -15093,6 +15118,8 @@ final class CoreApiSchemas
                 // WHIT-1428: an invitation to a customer's account, and its Home.
                 'customer_account' => self::bool(),
                 'customer_area_path' => self::str(true),
+                // WHIT-1749: from a plugin's list for private chats.
+                'for_chats' => self::bool(),
             ], ['email', 'tenant_name', 'requires_password', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
@@ -18414,9 +18441,9 @@ final class CoreApiSchemas
      * gated on the same users:read/users:write that adding a user by hand
      * needs, plus the PUBLIC accept pair the emailed link lands on.
      *
-     * The accept pair answers ONE generic 404/400 for unknown, expired,
-     * revoked, superseded and already-used tokens — documented that way here so
-     * a client never grows a branch on a distinction the server does not make.
+     * The accept pair says what became of a link that doesn't work in
+     * `details.code` (WHIT-1749): invitation_unknown, _used, _expired, _replaced,
+     * _withdrawn or _closed.
      *
      * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
      */
@@ -18437,7 +18464,7 @@ final class CoreApiSchemas
                             'The invitation. `requires_password` is false when the address already has an account',
                             'InvitationPreviewResponse'
                         ),
-                        404 => self::errorResponse('The invitation link is invalid, expired, or already used'),
+                        404 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         429 => self::errorResponse('Too many attempts'),
                     ],
                 ],
@@ -18453,7 +18480,7 @@ final class CoreApiSchemas
                     'request' => 'InvitationAcceptRequest',
                     'responses' => [
                         200 => self::jsonResponse('Membership granted — see `data.status`', 'InvitationAcceptResponse'),
-                        400 => self::errorResponse('The invitation link is invalid, expired, or already used'),
+                        400 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         409 => self::errorResponse('The invitee is suspended in this tenant'),
                         422 => self::errorResponse('Missing token, or a password is required and was not supplied'),
                         429 => self::errorResponse('Too many attempts'),
@@ -26833,6 +26860,65 @@ final class CoreApiSchemas
                     ] + $notFound + self::authErrors(),
                 ],
             ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: the people on the list and who can be invited (WHIT-1749). `on` is false when this person may not invite them',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatInvitesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: email an invitation to the people on the list. A job sends them, within the limits of 24 hours',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatInviteRequest',
+                    'responses' => [
+                        202 => self::jsonResponse('They wait to be sent', 'PrivateChatInvitesResponse'),
+                        409 => self::errorResponse('The number is another one by now'),
+                        422 => self::errorResponse('Who, or how many, is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/private-chats/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Administrators: the invitations that wait to be sent',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('What waits', 'PrivateChatInvitesWaitingResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/private-chats/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Administrators: stop the invitations that wait. What went out stays',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('How many were stopped', 'PrivateChatInvitesStoppedResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
         ];
     }
 
@@ -26863,6 +26949,10 @@ final class CoreApiSchemas
             'may_send_files' => self::bool(),
             'private_messages' => self::bool(),
             'file_max_mb' => ['type' => 'integer', 'description' => 'The largest file a private person sends, from 1 to 10'],
+            'may_invite' => ['type' => 'boolean', 'description' => 'Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)'],
+            'invite_role_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The private role invited people get, one of `invite_roles`'],
+            'invite_domains' => ['type' => 'string', 'description' => 'The only domains to invite at, with a space between them'],
+            'invite_any_address' => ['type' => 'boolean', 'description' => 'Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two'],
         ];
     }
 

@@ -90052,7 +90052,7 @@
                         }
                     },
                     "404": {
-                        "description": "The invitation link is invalid, expired, or already used",
+                        "description": "The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90121,7 +90121,7 @@
                         }
                     },
                     "400": {
-                        "description": "The invitation link is invalid, expired, or already used",
+                        "description": "The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -106221,6 +106221,206 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/private-chats/{id}/invitations": {
+            "get": {
+                "operationId": "get_api_v1_me_private_chats_id_invitations",
+                "summary": "Managers: the people on the list and who can be invited (WHIT-1749). `on` is false when this person may not invite them",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The people",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_private_chats_id_invitations",
+                "summary": "Managers: email an invitation to the people on the list. A job sends them, within the limits of 24 hours",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrivateChatInviteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "They wait to be sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The number is another one by now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Who, or how many, is missing",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -128949,6 +129149,146 @@
                         "bearerAuth": []
                     }
                 ]
+            }
+        },
+        "/api/v1/private-chats/invitations": {
+            "delete": {
+                "operationId": "delete_api_v1_private_chats_invitations",
+                "summary": "Administrators: stop the invitations that wait. What went out stays",
+                "tags": [
+                    "chat"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "How many were stopped",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesStoppedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_private_chats_invitations",
+                "summary": "Administrators: the invitations that wait to be sent",
+                "tags": [
+                    "chat"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What waits",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesWaitingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/private-chats/settings": {
@@ -212097,6 +212437,9 @@
                             "customer_area_path": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "for_chats": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
@@ -224755,6 +225098,160 @@
                     "data"
                 ]
             },
+            "PrivateChatInviteRequest": {
+                "type": "object",
+                "properties": {
+                    "who": {
+                        "type": "string",
+                        "enum": [
+                            "new",
+                            "again"
+                        ],
+                        "description": "Those never invited, or those invited a week ago or more"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The number the manager confirmed"
+                    }
+                },
+                "required": [
+                    "who",
+                    "count"
+                ]
+            },
+            "PrivateChatInvitesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "on": {
+                                "type": "boolean"
+                            },
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "account",
+                                                "waiting",
+                                                "invited",
+                                                "not_invited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "state"
+                                    ]
+                                }
+                            },
+                            "new": {
+                                "type": "integer",
+                                "description": "How many can be invited now"
+                            },
+                            "again": {
+                                "type": "integer",
+                                "description": "How many can be reminded now"
+                            },
+                            "not_allowed": {
+                                "type": "integer",
+                                "description": "Outside the workspace's domains, or turned away before"
+                            },
+                            "waiting": {
+                                "type": "integer",
+                                "description": "How many emails wait to be sent"
+                            },
+                            "next_at": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When a limit is reached: the time the next one goes"
+                            }
+                        },
+                        "required": [
+                            "on",
+                            "people",
+                            "new",
+                            "again",
+                            "not_allowed",
+                            "waiting",
+                            "next_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "PrivateChatInvitesStoppedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "stopped": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "stopped"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "PrivateChatInvitesWaitingResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "lists": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "$ref": "#/components/schemas/PrivateChatName"
+                                        },
+                                        "waiting": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "waiting"
+                                    ]
+                                }
+                            },
+                            "next_at": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "waiting",
+                            "lists",
+                            "next_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "PrivateChatListResponse": {
                 "type": "object",
                 "properties": {
@@ -225523,6 +226020,23 @@
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
                     },
+                    "may_invite": {
+                        "type": "boolean",
+                        "description": "Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)"
+                    },
+                    "invite_role_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The private role invited people get, one of `invite_roles`"
+                    },
+                    "invite_domains": {
+                        "type": "string",
+                        "description": "The only domains to invite at, with a space between them"
+                    },
+                    "invite_any_address": {
+                        "type": "boolean",
+                        "description": "Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two"
+                    },
                     "outside_contact": {
                         "type": "string",
                         "nullable": true,
@@ -225531,6 +226045,33 @@
                     "moderators": {
                         "type": "integer",
                         "description": "How many people handle reported messages. Turning private chats on needs two"
+                    },
+                    "can_invite": {
+                        "type": "boolean",
+                        "description": "Whether a plugin here says how to reach the people on its lists"
+                    },
+                    "invite_roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "suggested_domain": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The domain of your own confirmed address, unless anybody can open an address there"
                     }
                 },
                 "required": [
@@ -225542,8 +226083,15 @@
                     "may_send_files",
                     "private_messages",
                     "file_max_mb",
+                    "may_invite",
+                    "invite_role_id",
+                    "invite_domains",
+                    "invite_any_address",
                     "outside_contact",
-                    "moderators"
+                    "moderators",
+                    "can_invite",
+                    "invite_roles",
+                    "suggested_domain"
                 ]
             },
             "PrivateChatSettingsRequest": {
@@ -225577,6 +226125,23 @@
                     "file_max_mb": {
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
+                    },
+                    "may_invite": {
+                        "type": "boolean",
+                        "description": "Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)"
+                    },
+                    "invite_role_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The private role invited people get, one of `invite_roles`"
+                    },
+                    "invite_domains": {
+                        "type": "string",
+                        "description": "The only domains to invite at, with a space between them"
+                    },
+                    "invite_any_address": {
+                        "type": "boolean",
+                        "description": "Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two"
                     },
                     "outside_contact": {
                         "type": "string",

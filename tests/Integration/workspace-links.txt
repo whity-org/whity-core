@@ -3,10 +3,13 @@
 
 # A row of another workspace can be on the left; what happens is in
 # WorkspacePurge::linksFromOthers().
+chat_list_invites.chat_list_id -> chat_lists CASCADE
+invitations.chat_list_id -> chat_lists SET NULL
 platform_applications.form_submission_id -> form_submissions SET NULL
 platform_applications.platform_id -> platforms CASCADE
 platform_subscriptions.platform_id -> platforms CASCADE
 platform_vendors.platform_id -> platforms CASCADE
+private_chat_settings.invite_role_id -> roles SET NULL
 push_subscriptions.session_id -> sessions CASCADE
 remote_pairings.session_id -> sessions CASCADE
 

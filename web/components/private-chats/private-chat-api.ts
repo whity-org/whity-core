@@ -26,6 +26,8 @@ export type ReportReason = Schemas['PrivateChatReportRequest']['reason'];
 export type PrivateReport = Schemas['PrivateChatReport'];
 export type PrivateReportDetail = Schemas['PrivateChatReportDetail'];
 export type ReportAction = Schemas['PrivateChatDecideRequest']['actions'][number];
+export type PrivateInvites = Schemas['PrivateChatInvitesResponse']['data'];
+export type InviteWho = Schemas['PrivateChatInviteRequest']['who'];
 export type StopFor = Schemas['PrivateChatStopRequest']['for'];
 /** A message of a group or of a one to one chat: each has a few things the other lacks. */
 export type PrivateMessage = Omit<Schemas['PrivateChatMessage'], 'kind' | 'event' | 'author' | 'seen_by'> &
@@ -87,6 +89,8 @@ export function privateChatApi(base: string) {
     detail: (type: Kind, id: number) => call<PrivateDetail>(at(type, id)),
     people: (id: number) => call<PrivatePerson[]>(`/${id}/people`),
     change: (id: number, change: PrivateChatChange) => call<PrivateGroupDetail>(`/${id}`, 'PATCH', change),
+    invites: (id: number) => call<PrivateInvites>(`/${id}/invitations`),
+    invite: (id: number, who: InviteWho, count: number) => call<PrivateInvites>(`/${id}/invitations`, 'POST', { who, count }),
     stop: (id: number, profileId: number, how: StopFor) => call<unknown>(`/${id}/stopped`, 'POST', { profile_id: profileId, for: how }),
     unstop: (id: number, profileId: number) => call<unknown>(`/${id}/stopped/${profileId}`, 'DELETE'),
     close: (id: number, closed: boolean) => call<unknown>(`/direct/${id}/closed`, closed ? 'PUT' : 'DELETE'),
