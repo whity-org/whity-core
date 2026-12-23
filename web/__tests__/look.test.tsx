@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { BrandingProvider, useRefreshBranding } from '@/lib/branding-context';
 import { useLookSwitch } from '@/lib/look';
 import { LOOK_COOKIE, parseLook } from '@/lib/look-cookie';
+import { startJob } from '@/lib/look-jobs';
 import { api } from '@/lib/api/client';
 
 jest.mock('@/lib/api/client', () => ({ api: { GET: jest.fn(), POST: jest.fn() } }));
@@ -65,5 +66,19 @@ describe('the person’s look (WHIT-1819)', () => {
   it('takes only a whole answer', () => {
     expect(parseLook({ shown: 'a.b' })).toBeNull();
     expect(parseLook('a.b')).toBeNull();
+  });
+
+  it('times a job only while looks are compared, and ends it once', async () => {
+    startJob(false, 'Learnco:write-question').done();
+    expect(post).not.toHaveBeenCalled();
+    post.mockResolvedValue({ data: { data: { token: 'T' } }, response: { ok: true } });
+    const job = startJob(true, 'Learnco:write-question');
+    job.done();
+    job.done();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls.map(([, { body }]) => body)).toEqual([
+      { event: 'start', job: 'Learnco:write-question' },
+      { event: 'finish', token: 'T' },
+    ]);
   });
 });

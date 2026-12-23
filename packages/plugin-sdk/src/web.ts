@@ -26,7 +26,7 @@
  * internals without breaking a plugin. `react` and `@whity/ui` come from the
  * host's install.
  */
-import { createContext, createElement, useContext, type ComponentType, type ReactNode } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import type { PluginFeature } from './blocks';
 import type { LocalizedText } from './localized';
 
@@ -42,6 +42,12 @@ export interface WhityHostUser {
 
 /** How a toast reads. */
 export type WhityToastTone = 'success' | 'error' | 'warning' | 'info';
+
+/** A job that was started, so its end can be counted (SDK 1.259). */
+export interface WhityJob {
+  /** It is finished: saved, printed or sent. Leaving the page without it counts as not finished. */
+  done: () => void;
+}
 
 /** What the host gives a plugin screen. */
 export interface WhityHost {
@@ -92,6 +98,13 @@ export interface WhityHost {
    * `@whity/ui` follow the skin on their own. Changes with light and dark.
    */
   skin: WhityHostSkin;
+  /**
+   * Starts one of the extension's {@link WebExtension.jobs} (SDK 1.259), such as
+   * writing a question. While the operator compares two looks, it is counted
+   * how long the job takes and whether it is finished, with nobody's name;
+   * otherwise it does nothing. {@link useWhityJob} is the usual way to call it.
+   */
+  job: (id: string) => WhityJob;
 }
 
 /** The live skin, resolved: every colour has a value. */
@@ -113,6 +126,8 @@ export interface WhityHostSkin {
   brandName: string;
   /** Which variant of each component family is on: `variants.button` is `poster`. */
   variants: Readonly<Record<string, string>>;
+  /** True while the operator compares two looks and this person takes part (SDK 1.259). Absent on an older host. */
+  compared?: boolean;
   /** The brand's word for an interface string, or null: `word('common:sidebar.item.contacts')`. */
   word: (key: string) => string | null;
 }
@@ -280,6 +295,17 @@ export interface WebExtensionRecordLink {
   icon?: string;
 }
 
+/**
+ * Something people do with the product that is worth timing when two looks are
+ * compared (SDK 1.259), such as writing a question. Name a few that matter.
+ */
+export interface WebExtensionJob {
+  /** Unique within the plugin, kebab-case: `write-question`. Keep it: results are counted under it. */
+  id: string;
+  /** What the operator reads in the result, in English and Arabic: `{ en: 'Writing a question', ar: 'كتابة سؤال' }`. */
+  label: LocalizedText;
+}
+
 /** A plugin's web extension. */
 export interface WebExtension {
   /** The plugin's name, as its PHP `getName()` answers. */
@@ -296,6 +322,8 @@ export interface WebExtension {
   recordLinks?: readonly WebExtensionRecordLink[];
   /** Components in core's named places, with one of the plugin's skins (optional, SDK 1.238). */
   slots?: readonly WebExtensionSlot[];
+  /** Jobs to time while two looks are compared (optional, SDK 1.259). */
+  jobs?: readonly WebExtensionJob[];
 }
 
 const FEATURE_ID = /^[a-z][a-z0-9-]*$/;
@@ -321,6 +349,21 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
     if (typeof extension.screens[id] !== 'function' && typeof extension.screens[id] !== 'object') {
       throw new Error(`defineWebExtension(${extension.plugin}): screen '${id}' is not a component.`);
+    }
+  }
+
+  const jobs = new Set<string>();
+  for (const job of extension.jobs ?? []) {
+    const where = `defineWebExtension(${extension.plugin}) job '${String(job?.id)}'`;
+    if (!FEATURE_ID.test(job?.id ?? '') || job.id.length > 39) {
+      throw new Error(`${where}: an id is up to 39 lowercase letters, digits and hyphens.`);
+    }
+    if (jobs.has(job.id)) {
+      throw new Error(`${where}: this id is used twice.`);
+    }
+    jobs.add(job.id);
+    if (!job.label?.en || !job.label?.ar) {
+      throw new Error(`${where}: the label needs both English and Arabic.`);
     }
   }
 
@@ -490,4 +533,29 @@ export function ScreenLayout({ width, focus }: ScreenLayoutProps) {
     'data-full-width': width === 'full' || focus ? '' : undefined,
     'data-whity-focus': focus ? '' : undefined,
   });
+}
+
+/**
+ * Times one job on a screen (SDK 1.259): it starts when `started` turns true,
+ * and the function it answers ends it. Call that when the work is saved.
+ *
+ *     const saved = useWhityJob('write-question', text !== '');
+ *     // after the save succeeded:
+ *     saved();
+ */
+export function useWhityJob(id: string, started = true): () => void {
+  const host = useWhityHost();
+  const job = useRef<WhityJob | null>(null);
+  const start = useRef(host.job);
+  useEffect(() => {
+    start.current = host.job;
+  });
+  useEffect(() => {
+    if (started && job.current === null) job.current = start.current(id);
+  }, [id, started]);
+
+  return useCallback(() => {
+    job.current?.done();
+    job.current = null;
+  }, []);
 }

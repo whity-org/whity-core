@@ -390,6 +390,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1819: people's rows in a comparison of looks that ended 30 days ago, once a day.
+        if ($now->format('H:i') === '03:50') {
+            $this->queue->dispatch(\Whity\Core\Look\LookPutAwayJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'looks-put-away-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1761: errors past error_tracking.retention_days, once a day.
         if ($now->format('H:i') === '03:45') {
             $this->queue->dispatch(\Whity\Core\Observability\Jobs\PruneErrorsJob::NAME, [], [

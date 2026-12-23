@@ -16,7 +16,10 @@ use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Look\LookAudience;
 use Whity\Core\Look\LookComparisons;
+use Whity\Core\Look\LookCounts;
 use Whity\Core\Look\LookForPerson;
+use Whity\Core\Look\LookMeasures;
+use Whity\Core\Look\LookResults;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -41,6 +44,7 @@ final class LookComparisonRealEngineTest extends TestCase
     private LooksApiHandler $api;
     private BrandingApiHandler $pages;
     private string $today = '2027-01-10';
+    private int $clock = 1_800_000_000;
 
     protected function setUp(): void
     {
@@ -72,7 +76,7 @@ final class LookComparisonRealEngineTest extends TestCase
         $audience = new LookAudience($this->pdo, $this->settings, $this->branding);
         $person = new LookForPerson($this->pdo, $audience, $today);
         $this->tokens = new JwtParser('a-secret-for-tests-that-is-long-enough');
-        $this->api = new LooksApiHandler($person, new LookComparisons($this->pdo, $skins, $this->settings, $audience, $today), new AuditLogger($this->pdo));
+        $this->api = new LooksApiHandler($person, new LookComparisons($this->pdo, $skins, $this->settings, $audience, $today), new LookMeasures($this->pdo, $person, 'a-secret', $today, fn (): int => $this->clock), new LookResults($this->pdo), new AuditLogger($this->pdo));
         $this->pages = new BrandingApiHandler($this->branding, new HostResolver(new TenantHostRepository($this->pdo), 'whity.test'), null, null, null, $this->tokens, null, null, $skins, $person);
     }
 
@@ -122,7 +126,7 @@ final class LookComparisonRealEngineTest extends TestCase
     public function testTheOperatorSeesWhoTakesPartAndNothingStartsWithNobodyInIt(): void
     {
         $all = $this->data($this->operator('preview'));
-        self::assertSame(['workspaces' => 2, 'people' => 14, 'left_out' => []], $all, 'person 11 is in both and counts once');
+        self::assertSame(['workspaces' => 2, 'people' => 14, 'taking_part' => [['id' => 1, 'name' => 'Example Bakery', 'people' => 10], ['id' => 2, 'name' => 'Northwind', 'people' => 5]], 'left_out' => []], $all, 'person 11 is in both and counts once');
 
         foreach ([1, 2] as $workspace) {
             $this->settings->setTenant($workspace, 'branding_theme', self::SOFT);
@@ -130,7 +134,7 @@ final class LookComparisonRealEngineTest extends TestCase
                 $this->settings->setTenantAsset($workspace, $logo, "tenants/{$workspace}/branding/{$logo}.svg");
             }
         }
-        self::assertSame(['workspaces' => 0, 'people' => 0, 'left_out' => [
+        self::assertSame(['workspaces' => 0, 'people' => 0, 'taking_part' => [], 'left_out' => [
             ['id' => 1, 'name' => 'Example Bakery', 'own' => ['logo', 'theme'], 'people' => 10],
             ['id' => 2, 'name' => 'Northwind', 'own' => ['logo', 'theme'], 'people' => 5],
         ]], $this->data($this->operator('preview')));
@@ -162,7 +166,7 @@ final class LookComparisonRealEngineTest extends TestCase
         $given = $this->page(12)['look']['given'];
         $other = $given === self::BOLD ? self::SOFT : self::BOLD;
         self::assertSame($other, $this->data($this->change(12, 'other'))['shown']);
-        self::assertSame(['shown' => $other, 'given' => $given], array_diff_key($this->page(12)['look'], ['looks' => 1]));
+        self::assertSame(['shown' => $other, 'given' => $given], array_diff_key($this->page(12)['look'], ['looks' => 1, 'ask' => 1]));
         self::assertSame($given, $this->data($this->change(12, 'first'))['shown']);
         self::assertSame('1', $this->values('SELECT tries FROM look_comparison_people WHERE profile_id = 12')[0]);
         self::assertSame(422, $this->change(12, 'third')->getStatusCode());
@@ -219,6 +223,122 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertSame(409, $this->operator('start', [], $this->body())->getStatusCode());
     }
 
+    public function testTheQuestionComesOnceAfterTwoWeeksAndNotNowIsAnAnswer(): void
+    {
+        $this->start();
+        self::assertFalse($this->page(12)['look']['ask']);
+        $this->page(13);
+        $this->today = '2027-01-23';
+        self::assertFalse($this->page(12)['look']['ask'], '13 days');
+        $this->today = '2027-01-24';
+        self::assertTrue($this->page(12)['look']['ask']);
+
+        self::assertSame(422, $this->mine('answer', 12, ['ease' => 6])->getStatusCode());
+        self::assertSame(200, $this->mine('answer', 12, ['ease' => 4, 'note' => " الخط أوضح\n"])->getStatusCode());
+        self::assertSame(200, $this->mine('answer', 13, [])->getStatusCode());
+        self::assertFalse($this->page(12)['look']['ask']);
+        self::assertFalse($this->page(13)['look']['ask']);
+        self::assertSame(200, $this->mine('answer', 12, ['ease' => 1])->getStatusCode());
+        self::assertSame(['4|الخط أوضح', '|'], $this->values("SELECT COALESCE(CAST(ease AS TEXT), '') || '|' || COALESCE(note, '') FROM look_comparison_people WHERE profile_id IN (12, 13) ORDER BY profile_id"), 'the first answer stays');
+        self::assertSame(404, $this->mine('answer', self::LEARNER, ['ease' => 3])->getStatusCode());
+    }
+
+    public function testAJobIsTimedByTheServersClockWithNobodyInIt(): void
+    {
+        self::assertNull($this->data($this->mine('event', 12, ['event' => 'start', 'job' => 'Learnco:write-question']))['token'], 'nothing is compared');
+        $this->start();
+        $look = $this->page(12)['look']['given'];
+        $token = $this->data($this->mine('event', 12, ['event' => 'start', 'job' => 'Learnco:write-question']))['token'];
+        $this->clock += 100;
+        self::assertSame(422, $this->mine('event', 12, ['event' => 'finish', 'token' => $token . '0'])->getStatusCode(), 'a time nobody can make up');
+        self::assertSame(200, $this->mine('event', 12, ['event' => 'finish', 'token' => $token])->getStatusCode());
+        self::assertSame(200, $this->mine('event', 12, ['event' => 'error'])->getStatusCode());
+        self::assertSame(422, $this->mine('event', 12, ['event' => 'start', 'job' => 'Reem Haddad'])->getStatusCode());
+        self::assertSame(422, $this->mine('event', 12, ['event' => 'other'])->getStatusCode());
+        self::assertSame(
+            ["Learnco:write-question|0|1", 'Learnco:write-question|' . LookCounts::band(100) . '|1', '~days|0|1', '~errors|0|1'],
+            $this->values("SELECT job || '|' || band || '|' || total FROM look_comparison_jobs WHERE look = '{$look}' ORDER BY job, band")
+        );
+        self::assertSame(105, LookCounts::usualSeconds([LookCounts::band(100) => 3]), 'the middle of its band');
+    }
+
+    public function testTheResultNeverShowsAGroupOfUnderFive(): void
+    {
+        $id = $this->start();
+        foreach (range(11, 20) as $person) {
+            $this->page($person);
+        }
+        $result = $this->result($id);
+        self::assertSame([10, 0, 'too_few', null], [$result['people'], $result['tried'], $result['verdict'], $result['more_kept']]);
+        self::assertSame([[5, 0, 0, null], [5, 0, 0, null]], array_map(static fn (array $look): array => [$look['people'], $look['tried'], $look['kept'], $look['ease']], $result['looks']));
+
+        // One person tries the other look: that must not show, not even as the rest.
+        $this->change(12, 'other');
+        $result = $this->result($id);
+        self::assertNull($result['tried']);
+        self::assertSame([null, null], array_column($result['looks'], 'tried'));
+        self::assertSame([null, null], array_column($result['looks'], 'kept'));
+
+        // Everybody tries both and all end with the same look: ten people, still too few to name a winner.
+        foreach (range(11, 20) as $person) {
+            while ($this->page($person)['look']['shown'] !== self::SOFT) {
+                $this->change($person, 'other');
+            }
+            $this->pdo->exec("UPDATE look_comparison_people SET tries = 1 WHERE profile_id = {$person}");
+        }
+        $result = $this->result($id);
+        self::assertSame([10, 'too_few', self::SOFT], [$result['tried'], $result['verdict'], $result['more_kept']]);
+        self::assertSame([self::BOLD => 0, self::SOFT => 10], array_column($result['looks'], 'kept', 'skin'));
+
+        // Four of five write something: nothing of it shows. With the fifth it does.
+        $soft = array_values(array_filter(range(11, 20), fn (int $person): bool => $this->page($person)['look']['given'] === self::SOFT));
+        foreach (array_slice($soft, 0, 4) as $person) {
+            $this->mine('answer', $person, ['ease' => 5, 'note' => 'Clear']);
+        }
+        self::assertSame([null, null, null], $this->said($id));
+        $this->mine('answer', $soft[4], ['ease' => 4, 'note' => 'A larger font']);
+        self::assertSame([5, 4.8, ['A larger font', 'Clear', 'Clear', 'Clear', 'Clear']], $this->said($id));
+    }
+
+    public function testAWinnerNeedsEnoughPeopleAndADifference(): void
+    {
+        $id = $this->start();
+        $add = function (string $given, string $shown, int $people): void {
+            static $next = 1000;
+            for ($i = 0; $i < $people; $i++) {
+                $next++;
+                $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at) VALUES ({$next}, 'P', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+                $this->pdo->exec("INSERT INTO look_comparison_people (comparison_id, profile_id, drawn_in, given, shown, tries, given_on, last_seen_on) VALUES ((SELECT MAX(id) FROM look_comparisons), {$next}, 1, '{$given}', '{$shown}', 1, '2027-01-10', '2027-01-10')");
+            }
+        };
+        $add(self::BOLD, self::BOLD, 16);
+        $add(self::BOLD, self::SOFT, 14);
+        $add(self::SOFT, self::SOFT, 15);
+        $add(self::SOFT, self::BOLD, 14);
+        self::assertSame('too_few', $this->result($id)['verdict'], '29 of one look');
+        $add(self::SOFT, self::BOLD, 1);
+        self::assertSame('no_difference', $this->result($id)['verdict']);
+        $add(self::BOLD, self::BOLD, 25);
+        self::assertSame(self::BOLD, $this->result($id)['verdict']);
+    }
+
+    public function testThirtyDaysAfterTheEndTheTotalsStayAndThePeopleGo(): void
+    {
+        $id = $this->start();
+        foreach (range(11, 20) as $person) {
+            $this->page($person);
+        }
+        $before = $this->result($id);
+        $results = new LookResults($this->pdo);
+        self::assertSame(0, $results->putAway(new \DateTimeImmutable('+90 days')), 'it still runs');
+        $this->operator('stop', ['id' => (string) $id]);
+        self::assertSame(0, $results->putAway(new \DateTimeImmutable('+29 days')));
+        self::assertSame(1, $results->putAway(new \DateTimeImmutable('+31 days')));
+        self::assertSame('0', $this->values('SELECT COUNT(*) FROM look_comparison_people')[0]);
+        self::assertEquals($before, $this->result($id));
+        self::assertSame(0, $results->putAway(new \DateTimeImmutable('+31 days')));
+    }
+
     public function testEveryBlockHoldsTheExactShares(): void
     {
         foreach ([['a' => 50, 'b' => 50], ['a' => 80, 'b' => 20], ['a' => 40, 'b' => 40, 'c' => 20]] as $shares) {
@@ -265,6 +385,29 @@ final class LookComparisonRealEngineTest extends TestCase
     private function operator(string $method, array $params = [], array $body = [], int $tenant = 0): Response
     {
         return $this->as($tenant, 11, fn (Request $request): Response => $this->api->{$method}($request, $params), $body);
+    }
+
+    /** @param array<string, mixed> $body */
+    private function mine(string $method, int $person, array $body): Response
+    {
+        return $this->as(1, $person, fn (Request $request): Response => $this->api->{$method}($request), $body);
+    }
+
+    /**
+     * @return array<string, mixed>
+     * @phpstan-impure
+     */
+    private function result(int $id): array
+    {
+        return $this->data($this->operator('result', ['id' => (string) $id]));
+    }
+
+    /** @return array{mixed, mixed, mixed} what people with the soft look answered */
+    private function said(int $id): array
+    {
+        $look = array_column($this->result($id)['looks'], null, 'skin')[self::SOFT];
+
+        return [$look['answers'], $look['ease'], $look['notes']];
     }
 
     private function change(int $person, string $to): Response

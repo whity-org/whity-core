@@ -73,6 +73,7 @@ export default defineWebExtension({
 | `basePath`, `path` | `/admin/x/<feature id>` and the decoded segments after it |
 | `pathname` | The app address showing now. On a screen it starts with `basePath`; an overlay sees every page's |
 | `search` | The address's query as `URLSearchParams`; change it with `navigate('?course=12')` |
+| `job(id)` | Starts a job of the extension's `jobs`; `done()` ends it (see Jobs) |
 | `navigate(to)`, `href(to)` | Go to, or link to, a path relative to `basePath` (`'12'`, `''`), or an app address (`'/inbox'`) |
 
 ## Ctrl+K actions
@@ -98,6 +99,23 @@ export default defineWebExtension({
 ```
 
 A row shows only for people who have its feature (the server's permission-filtered list) and, when it names one, its permission. Its label needs both English and Arabic, and it answers to the words of both.
+
+## Jobs
+
+An operator can compare two looks on real people. Name the few jobs that matter in your product, and the result says how often each is finished and how long it usually takes with each look. Totals only: nothing says who, or what they worked on. Outside a comparison nothing is sent.
+
+```tsx
+export default defineWebExtension({
+  plugin: 'Learnco',
+  screens: { 'learnco-exams': ExamsScreen },
+  jobs: [{ id: 'write-question', label: { en: 'Writing a question', ar: 'كتابة سؤال' } }],
+});
+
+// In the screen: it starts with the first word, and ends when the question is saved.
+const saved = useWhityJob('write-question', text !== '');
+await save();
+saved();
+```
 
 ## Overlays (tours)
 

@@ -74,6 +74,7 @@
     "customer-signup": "/admin/settings/customer-signup",
     "customer-area": "/admin/settings/customer-area",
     "private-chats": "/admin/settings/private-chats",
+    "looks": "/admin/settings/looks",
     "desktop": "/admin/settings/desktop",
     "sso": "/admin/settings/sso",
     "email": "/admin/settings/email",

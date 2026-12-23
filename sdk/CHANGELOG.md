@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.259
+
+JOBS WORTH TIMING (WHIT-1819): while an operator compares two looks, a plugin can say how long its own jobs take with each. A web extension names them, `jobs: [{ id: 'write-question', label: { en: 'Writing a question', ar: 'كتابة سؤال' } }]`, and a screen calls `useWhityJob('write-question', started)` and the function it answers once the work is saved. The host counts totals for each look, never who or what, and sends nothing outside a comparison. `useWhityHost().skin.compared` says whether this person takes part, for a "tell us what went wrong" that should stay open that long.
+
+Additive: one optional key, one hook, `job` on the host and `compared` on its skin. PHP is unchanged.
+
 ## 1.258
 
 A ROLE'S NAME PER LANGUAGE (WHIT-1758): `PluginRolesInterface::getRoles()` takes `'label' => ['en' => 'Lab manager', 'ar' => 'مدير المختبر']` beside `description`. People read it wherever Whity names the role, in their own language: the People and Roles pages, the workspace switcher, invitations and approval routes. English is required, and stands in for a language without a name. A workspace can write its own in Translations (domain `roles`), and that one wins. A manifest's role labels are used the same way. The key stays what the host stores and what permissions refer to.

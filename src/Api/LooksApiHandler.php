@@ -8,7 +8,9 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Look\LookComparisons;
 use Whity\Core\Look\LookForPerson;
+use Whity\Core\Look\LookMeasures;
 use Whity\Core\Look\LookRefused;
+use Whity\Core\Look\LookResults;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsService;
@@ -17,7 +19,8 @@ use Whity\Core\Tenant\TenantContext;
 /**
  * Comparing two looks (WHIT-1819, design section 55).
  *
- * `/api/v1/me/look`: the signed-in person tries the other look, or goes back.
+ * `/api/v1/me/look`: the signed-in person tries the other look, or goes back,
+ * answers the one question, and their browser says when a named job starts and ends.
  * `/api/v1/look-comparisons`: the operator's, from the system workspace only.
  */
 final class LooksApiHandler
@@ -25,6 +28,8 @@ final class LooksApiHandler
     public function __construct(
         private readonly LookForPerson $person,
         private readonly LookComparisons $comparisons,
+        private readonly LookMeasures $measures,
+        private readonly LookResults $results,
         private readonly ?AuditLogger $audit = null,
     ) {
     }
@@ -40,6 +45,47 @@ final class LooksApiHandler
 
             return Response::json(['data' => $this->person->change($tenantId, $me, is_string($to) ? $to : '')]);
         });
+    }
+
+    /** The start or end of a named job, or an error in the browser. @param array<string, string> $params */
+    public function event(Request $request, array $params = []): Response
+    {
+        return $this->run($request, function (int $tenantId, ?int $me) use ($request): Response {
+            $body = self::body($request);
+            $text = static fn (string $key): string => is_string($body[$key] ?? null) ? $body[$key] : '';
+            $token = null;
+            if ($me !== null) {
+                match ($body['event'] ?? null) {
+                    'start' => $token = $this->measures->start($tenantId, $me, $text('job')),
+                    'finish' => $this->measures->finish($tenantId, $me, $text('token')),
+                    'error' => $this->measures->error($tenantId, $me),
+                    default => throw new LookRefused('Use start, finish or error.', 422),
+                };
+            }
+
+            return Response::json(['data' => ['token' => $token]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function answer(Request $request, array $params = []): Response
+    {
+        return $this->run($request, function (int $tenantId, ?int $me) use ($request): Response {
+            $body = self::body($request);
+            $ease = $body['ease'] ?? null;
+            if ($me === null) {
+                throw new LookRefused('There is nothing to answer.', 404);
+            }
+            $this->measures->answer($tenantId, $me, $ease === null ? null : (is_int($ease) ? $ease : 0), is_string($body['note'] ?? null) ? $body['note'] : '');
+
+            return Response::json(['data' => ['kept' => true]]);
+        });
+    }
+
+    /** @param array<string, string> $params */
+    public function result(Request $request, array $params): Response
+    {
+        return $this->operator($request, fn (): Response => Response::json(['data' => $this->results->of((int) $params['id'])]));
     }
 
     /** @param array<string, string> $params */

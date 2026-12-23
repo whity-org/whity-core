@@ -59,6 +59,7 @@ const PERSONAL_GROUPS: readonly GroupId[] = ['mine', 'here'];
 const GROUP_OF: Readonly<Record<string, GroupId>> = {
   general: 'workspace',
   branding: 'workspace',
+  looks: 'workspace',
   owners: 'workspace',
   'document-themes': 'workspace',
   'document-stamps': 'workspace',
@@ -180,6 +181,7 @@ const ROW_ICON: Readonly<Record<string, IconName>> = {
   role: 'role',
   general: 'settings',
   branding: 'branding',
+  looks: 'shuffle',
   owners: 'role',
   security: 'shield',
   sso: 'key',

@@ -40,6 +40,7 @@ import {
   type WhityToastTone,
 } from '@whity/plugin-sdk/web';
 import { useHostSkin } from '@/lib/host-skin';
+import { startJob } from '@/lib/look-jobs';
 import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
 import { useLanguageCode } from '@whity/features/i18n';
@@ -81,7 +82,7 @@ export function registerWebExtension(extension: WebExtension, options: { folder?
       );
     }
     extensionScreens.set(featureId, extension.plugin);
-    registerPluginScreen(featureId, hostedScreen(screen, assets));
+    registerPluginScreen(featureId, hostedScreen(screen, assets, extension.plugin));
   }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
@@ -274,10 +275,10 @@ export function resetWebExtensionsForTests(): void {
  * once per registration, at module level, so the component identity is stable
  * across renders.
  */
-function hostedScreen(Screen: WebExtensionScreen, assets: string): PluginScreenComponent {
+function hostedScreen(Screen: WebExtensionScreen, assets: string, plugin: string): PluginScreenComponent {
   function HostedExtensionScreen({ feature }: { feature: PluginFeature }) {
     return (
-      <ExtensionHost feature={feature} assets={assets}>
+      <ExtensionHost feature={feature} assets={assets} plugin={plugin}>
         <Screen feature={feature} />
       </ExtensionHost>
     );
@@ -321,7 +322,7 @@ export function extensionPath(pathname: string | null, basePath: string): string
     });
 }
 
-function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; assets: string; children: ReactNode }) {
+function ExtensionHost({ feature, assets, plugin, children }: { feature: PluginFeature; assets: string; plugin: string; children: ReactNode }) {
   const { user } = useAuth();
   const { has } = useCapabilitiesContext();
   const { dir } = useDirection();
@@ -360,6 +361,8 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
   );
 
   const skin = useHostSkin();
+  const compared = skin.compared === true;
+  const job = useCallback((id: string) => startJob(compared, `${plugin}:${id}`), [compared, plugin]);
   const host = useMemo<WhityHost>(
     () => ({
       skin,
@@ -385,8 +388,9 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
       navigate,
       href,
       asset,
+      job,
     }),
-    [skin, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
+    [job, skin, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;
@@ -439,7 +443,7 @@ export function WebExtensionOverlays(): ReactNode {
           const name = `${overlay.plugin}/${overlay.id}`;
           return (
             <ExtensionBoundary key={name} name={name}>
-              <ExtensionHost feature={feature} assets={overlay.assets}>
+              <ExtensionHost feature={feature} assets={overlay.assets} plugin={overlay.plugin}>
                 <Overlay feature={feature} />
               </ExtensionHost>
             </ExtensionBoundary>
@@ -500,7 +504,7 @@ export function ExtensionRecordTabContents({
       <TabsContent key={value} value={value} className={className}>
         <ExtensionBoundary name={`${item.plugin}/${item.id}`}>
           <Suspense fallback={null}>
-            <ExtensionHost feature={feature} assets={item.assets}>
+            <ExtensionHost feature={feature} assets={item.assets} plugin={item.plugin}>
               <Tab feature={feature} recordId={recordId} />
             </ExtensionHost>
           </Suspense>
