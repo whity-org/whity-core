@@ -11,12 +11,13 @@ import { useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { keepPrivateDraft, privateDraftKey, readPrivateDraft } from '@/lib/private-chat-drafts';
 import { ComposerBanner } from '@/components/chat/message-parts';
-import type { PrivateChatApi, PrivateMessage, PrivateRow } from './private-chat-api';
-import { privateErrorText } from './words';
+import type { PrivateChatApi, PrivateMessage, PrivateRow, UploadedFile } from './private-chat-api';
+import { privateErrorText, usePrivateName } from './words';
 
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
-type Uploaded = PendingFile & { id?: number };
+/** `ask`: a plugin's question about this file, until it is answered (WHIT-1794). */
+type Uploaded = PendingFile & { id?: number; ask?: UploadedFile['ask'] };
 
 export function PrivateComposer({
   api,
@@ -41,6 +42,7 @@ export function PrivateComposer({
   onStop: () => void;
 }) {
   const t = useTranslation('chat');
+  const nameOf = usePrivateName();
   const { user } = useAuth();
   const key = privateDraftKey(user?.id, api.base, chat.id);
   const [text, setText] = useState(() => editing?.body ?? readPrivateDraft(key));
@@ -67,7 +69,7 @@ export function PrivateComposer({
     put(item.key, { status: 'uploading', progress: 0.5, error: undefined });
     try {
       const file = await api.upload(chat.type, chat.id, item.file as File);
-      put(item.key, { status: 'ready', progress: 1, id: file.id });
+      put(item.key, { status: 'ready', progress: 1, id: file.id, ask: file.ask });
     } catch (e) {
       put(item.key, { status: 'failed', error: privateErrorText(t, e, '') || undefined });
     }
@@ -82,7 +84,8 @@ export function PrivateComposer({
 
   const ready = pending.filter((f) => f.status === 'ready' && f.id !== undefined);
   const waiting = pending.some((f) => f.status === 'uploading');
-  const can = !busy && !waiting && (text.trim() !== '' || (!editing && ready.length > 0));
+  const asked = pending.filter((f) => f.status === 'ready' && f.ask);
+  const can = !busy && !waiting && asked.length === 0 && (text.trim() !== '' || (!editing && ready.length > 0));
 
   const send = async () => {
     if (!can) return;
@@ -130,6 +133,26 @@ export function PrivateComposer({
           }}
         />
       )}
+      {!editing &&
+        asked.map((f) => (
+          <div key={f.key} role="alert" className="grid gap-2 rounded-control border border-warning bg-warning-tint p-3 text-sm" data-testid="private-file-question">
+            <p className="flex items-start gap-1.5">
+              <Icon name="alert" size={16} className="mt-0.5 shrink-0" />
+              <span className="min-w-0">
+                <bdi className="block break-words font-medium">{f.name}</bdi>
+                {nameOf(f.ask!)}
+              </span>
+            </p>
+            <span className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" className="max-sm:min-h-12" aria-label={t('file.remove', 'Remove {name}', { name: f.name })} onClick={() => setPending((all) => all.filter((one) => one.key !== f.key))}>
+                {t('private.file.leave', 'Remove')}
+              </Button>
+              <Button type="button" variant="ghost" className="max-sm:min-h-12" onClick={() => put(f.key, { ask: null })}>
+                {t('private.file.anyway', 'Attach anyway')}
+              </Button>
+            </span>
+          </div>
+        ))}
       {error !== null && (
         <p role="alert" className="flex items-start gap-1.5 text-sm text-error-text">
           <Icon name="error" size={16} className="mt-0.5 shrink-0" />

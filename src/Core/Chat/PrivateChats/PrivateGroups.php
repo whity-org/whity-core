@@ -10,6 +10,7 @@ use Whity\Core\Chat\ChatAttachments;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\Lists\ChatListCopy;
+use Whity\Core\Chat\Lists\ChatListFileQuestions;
 use Whity\Core\Chat\Lists\ChatListRegistry;
 use Whity\Core\Chat\Lists\PrivateChatRule;
 use Whity\Core\Db\DbBool;
@@ -41,6 +42,7 @@ final class PrivateGroups
     private readonly PrivateChatSwitch $switch;
     private readonly PrivateChatLines $lines;
     private readonly PrivateChatStops $stops;
+    private readonly ChatListFileQuestions $questions;
 
     public function __construct(
         private readonly PDO $db,
@@ -57,6 +59,7 @@ final class PrivateGroups
         $this->switch = new PrivateChatSwitch($db, $registry, $settings);
         $this->lines = new PrivateChatLines($db, $repo, $attachments, $changed);
         $this->stops = new PrivateChatStops($db);
+        $this->questions = new ChatListFileQuestions($db, $registry);
     }
 
     /** {@see PrivateChatSwitch::possible()} */
@@ -239,7 +242,8 @@ final class PrivateGroups
     }
 
     /**
-     * Store a file for this group, not yet on a message.
+     * Store a file for this group, not yet on a message. `ask` is what the
+     * list's plugin wants its staff to be asked first, and null to everybody else.
      *
      * @return array<string, mixed>
      */
@@ -248,7 +252,20 @@ final class PrivateGroups
         [$row, $reads] = $this->mustWrite($tenantId, $me, $id);
         $this->mustSendFiles($tenantId, $row, $reads);
 
-        return $this->lines->upload($tenantId, $id, $me, $reads === PrivateChatRule::PERSON ? $this->settings->get($tenantId)['file_max_mb'] : null, $bytes, $type, $filename);
+        $file = $this->lines->upload($tenantId, $id, $me, $reads === PrivateChatRule::PERSON ? $this->settings->get($tenantId)['file_max_mb'] : null, $bytes, $type, $filename);
+
+        return $file + ['ask' => $reads === PrivateChatRule::PERSON ? null : $this->askAbout($tenantId, [(int) $row['chat_list_id']], $bytes)];
+    }
+
+    /**
+     * {@see ChatListFileQuestions::about()}
+     *
+     * @param list<int> $listIds
+     * @return array{en: string, ar: string}|null
+     */
+    public function askAbout(int $tenantId, array $listIds, string $bytes): ?array
+    {
+        return $this->questions->about($tenantId, $listIds, $bytes);
     }
 
     /** @return array{bytes: string, content_type: string, filename: string, inline: bool} */

@@ -39694,7 +39694,18 @@ export interface components {
             filename: string | null;
         };
         PrivateChatFileResponse: {
-            data: components["schemas"]["PrivateChatFile"];
+            data: {
+                id: number;
+                /** @enum {string} */
+                kind: "image" | "video" | "file" | "voice";
+                content_type: string;
+                byte_size: number;
+                filename: string | null;
+                ask: {
+                    en: string;
+                    ar: string;
+                } | null;
+            };
         };
         PrivateChatInviteRequest: {
             /**

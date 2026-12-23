@@ -47,6 +47,7 @@ use Whity\Database\Database;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\OpenAPI\CoreApiSchemas;
 use Whity\Sdk\Chat\ChatList;
+use Whity\Sdk\Chat\ChatListFileQuestion;
 use Whity\Sdk\Chat\ChatListSource;
 use Whity\Sdk\Chat\ChatListStaff;
 use Whity\Storage\LocalStorageDriver;
@@ -81,11 +82,14 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
     private PrivateDirects $directs;
     private PrivateChatReports $reports;
     private int $group;
+    /** @var \ArrayObject<int, mixed> what the plugin was asked about files */
+    private \ArrayObject $asked;
     /** @var list<int> */
     private array $moderators = [self::ADAM, self::MONA];
 
     protected function setUp(): void
     {
+        $this->asked = new \ArrayObject();
         McpCallerScope::reset();
         TenantContext::reset();
         $this->pdo = SchemaFromMigrations::make(true);
@@ -130,6 +134,42 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
             }
             rmdir($this->root);
         }
+    }
+
+    /** WHIT-1794: the plugin asks the staff about a file, and never stops one. */
+    public function testAPluginCanHaveTheStaffAskedAboutAFile(): void
+    {
+        $chat = $this->directs->open(self::LEARNCO, self::CARLA, self::LINA)['id'];
+        $up = fn (string $bytes, int $who = self::CARLA): array => $this->groups->upload(self::LEARNCO, $who, $this->group, $bytes, 'text/csv', 'a.csv');
+        $question = ['en' => 'This is the test of Class 4B.', 'ar' => 'هذا اختبار الصف 4ب.'];
+
+        $file = $up('the test,1');
+        self::assertSame($question, $file['ask']);
+        self::assertSame($question, $this->directs->upload(self::LEARNCO, self::CARLA, $chat, 'the test,1', 'text/csv', 'a.csv')['ask']);
+        self::assertSame([['42', hash('sha256', 'the test,1')], ['42', hash('sha256', 'the test,1')]], $this->asked->getArrayCopy());
+
+        // It is stored, and goes when they say so.
+        $sent = $this->groups->post(self::LEARNCO, self::CARLA, $this->group, '', null, [$file['id']]);
+        self::assertSame([$file['id']], array_column($sent['files'], 'id'));
+        self::assertArrayNotHasKey('ask', $sent['files'][0]);
+
+        self::assertNull($up('names,1')['ask'], 'nothing to ask');
+        $log = (string) tempnam(sys_get_temp_dir(), 'ask');
+        $before = (string) ini_set('error_log', $log);
+        try {
+            self::assertNull($up('broken,1')['ask'], 'a plugin that fails stops nothing');
+            self::assertNull($up('english,1')['ask'], 'nor does half an answer');
+            self::assertSame(2, substr_count((string) file_get_contents($log), 'could not be asked about a file'));
+        } finally {
+            ini_set('error_log', $before);
+            unlink($log);
+        }
+
+        // A private person isn't asked, and the plugin doesn't hear of their file.
+        $this->asked->exchangeArray([]);
+        self::assertNull($this->groups->upload(self::LEARNCO, self::LINA, $this->group, self::PNG, 'image/png', 'a.png')['ask']);
+        self::assertNull($this->directs->upload(self::LEARNCO, self::LINA, $chat, self::PNG, 'image/png', 'a.png')['ask']);
+        self::assertCount(0, $this->asked);
     }
 
     // ── Editing, taking back, files ──────────────────────────────────────────
@@ -1061,8 +1101,9 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
 
     private function source(): ChatListSource
     {
-        return new class (new ChatList(['en' => 'Class 4B'], [new ChatListStaff(self::CARLA), new ChatListStaff(self::OMAR), new ChatListStaff(self::HALA)], [self::LINA, self::NOUR])) implements ChatListSource {
-            public function __construct(private readonly ChatList $class)
+        return new class ($this->asked, new ChatList(['en' => 'Class 4B'], [new ChatListStaff(self::CARLA), new ChatListStaff(self::OMAR), new ChatListStaff(self::HALA)], [self::LINA, self::NOUR])) implements ChatListFileQuestion {
+            /** @param \ArrayObject<int, mixed> $asked */
+            public function __construct(private readonly \ArrayObject $asked, private readonly ChatList $class)
             {
             }
 
@@ -1079,6 +1120,18 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
             public function openIds(): iterable
             {
                 return ['42'];
+            }
+
+            public function askBeforeAttaching(string $id, string $sha256): ?array
+            {
+                $this->asked[] = [$id, $sha256];
+
+                return match ($sha256) {
+                    hash('sha256', 'the test,1') => ['en' => ' This is the test of Class 4B. ', 'ar' => 'هذا اختبار الصف 4ب.'],
+                    hash('sha256', 'english,1') => ['en' => 'Only English', 'ar' => ''],
+                    hash('sha256', 'broken,1') => throw new \RuntimeException('no table'),
+                    default => null,
+                };
             }
         };
     }
