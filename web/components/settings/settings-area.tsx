@@ -59,7 +59,6 @@ const PERSONAL_GROUPS: readonly GroupId[] = ['mine', 'here'];
 const GROUP_OF: Readonly<Record<string, GroupId>> = {
   general: 'workspace',
   branding: 'workspace',
-  looks: 'workspace',
   owners: 'workspace',
   'document-themes': 'workspace',
   'document-stamps': 'workspace',
@@ -143,6 +142,7 @@ export const PLATFORM_SETTINGS_TABS: Readonly<Record<string, string>> = {
   email: '/admin/settings/email',
   storage: '/admin/settings/storage',
   'feature-flags': '/admin/settings/feature-flags',
+  looks: '/admin/settings/looks',
 };
 
 /** Every route prefix that opens inside the Settings area. */
@@ -652,10 +652,12 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           >
             <TenantLogo name={workspaceName} src={logoSquareUrl} size={20} showName={false} />
             <span>
-              {t('settingsArea.workspaceScope', 'Workspace settings for {workspace}. A change here applies to everyone in it.').replace(
-                '{workspace}',
-                workspaceName,
-              )}
+              {current.groupId === 'platform'
+                ? t('settingsArea.platformScope', 'For the whole installation: a change here can reach every workspace.')
+                : t('settingsArea.workspaceScope', 'Workspace settings for {workspace}. A change here applies to everyone in it.').replace(
+                    '{workspace}',
+                    workspaceName,
+                  )}
             </span>
           </p>
         )}

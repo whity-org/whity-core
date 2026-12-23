@@ -25,6 +25,7 @@ export function LookQuestion() {
   const [note, setNote] = useState('');
   // The page is drawn before the look is known. Only somebody who had one last time is worth waiting for.
   const [had] = useState(() => typeof document !== 'undefined' && document.cookie.includes(`${LOOK_COOKIE}=`));
+  const title = t('look.ask.title', 'How easy is {product} to use with this look?');
   const place = useAfterSignIn({ id: 'look', kind: 'question', wants: look ? look.ask : had ? null : false });
 
   if (!place.active) return null;
@@ -38,13 +39,21 @@ export function LookQuestion() {
 
   return (
     <Dialog open onOpenChange={(open) => !open && answer('')}>
-      <DialogContent closeLabel={t('look.ask.notNow', 'Not now')} data-testid="look-question">
+      <DialogContent
+        closeLabel={t('look.ask.notNow', 'Not now')}
+        data-testid="look-question"
+        // On the window, not on "1": a ring there looks like an answer already given.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>{t('look.ask.title', 'How easy is it to use?')}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t('look.ask.lead', 'We are comparing two looks. We ask this once, and the result never shows who answered.')}</DialogDescription>
         </DialogHeader>
         <div>
-          <RadioGroup value={ease} onValueChange={setEase} aria-label={t('look.ask.title', 'How easy is it to use?')} className="grid grid-cols-5 gap-2">
+          <RadioGroup value={ease} onValueChange={setEase} aria-label={title} className="grid grid-cols-5 gap-2">
             {STEPS.map((step) => (
               <label
                 key={step}

@@ -8,6 +8,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import LooksPage from '@/app/(protected)/admin/settings/looks/page';
 import { LookResult, type Comparison, type Result } from '@/components/looks/look-result';
 import { api } from '@/lib/api/client';
+import { registerWebExtension } from '@/lib/plugin-web-extensions';
 
 jest.mock('@/lib/api/client', () => ({ api: { GET: jest.fn(), POST: jest.fn() } }));
 jest.mock('@/lib/branding-context', () => ({ useRefreshBranding: () => jest.fn() }));
@@ -53,6 +54,7 @@ describe('before the start', () => {
           ? ok({
               workspaces: 2,
               people: 14,
+              in_several: 1,
               taking_part: [
                 { id: 1, name: 'Example Bakery', people: 10 },
                 { id: 2, name: 'Northwind', people: 5 },
@@ -63,10 +65,11 @@ describe('before the start', () => {
       )
     );
     render(<LooksPage />);
-    expect(await screen.findByText('Workspaces: 2. People: 14.')).toBeInTheDocument();
+    expect(await screen.findByText(/Workspaces: 2\. People: 14\. 1 person is in more than one/)).toBeInTheDocument();
     expect(screen.getByText('Learnco').closest('li')).toHaveTextContent('Learnco: its own theme · its own logo');
 
     fireEvent.click(screen.getByRole('checkbox', { name: /Northwind/ }));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith('/api/v1/look-comparisons/preview', { body: { tenant_ids: [1] } }));
     fireEvent.click(screen.getByRole('button', { name: 'Start the comparison' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/look-comparisons', expect.anything()));
     expect(post.mock.calls.at(-1)[1].body).toMatchObject({
@@ -79,7 +82,7 @@ describe('before the start', () => {
   });
 
   it('cannot start with nobody in it', async () => {
-    post.mockResolvedValue(ok({ workspaces: 0, people: 0, taking_part: [], left_out: [{ id: 1, name: 'Example Bakery', own: ['theme'], people: 10 }] }));
+    post.mockResolvedValue(ok({ workspaces: 0, people: 0, in_several: 0, taking_part: [], left_out: [{ id: 1, name: 'Example Bakery', own: ['theme'], people: 10 }] }));
     render(<LooksPage />);
     expect(await screen.findByText('Nobody would take part, so this can’t start.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start the comparison' })).toBeDisabled();
@@ -92,6 +95,16 @@ describe('the result', () => {
     expect(screen.getByTestId('look-verdict')).toHaveTextContent('No clear difference yet');
     expect(screen.getByRole('row', { name: /Never tried/ })).toHaveTextContent('55');
     expect(screen.getByRole('row', { name: /Tried both/ })).toHaveTextContent('20 (29%)50 (71%)');
+  });
+
+  it('names a job in plain words, never by its code', () => {
+    registerWebExtension({ plugin: 'Learnco', screens: {}, jobs: [{ id: 'write-question', label: { en: 'Write a question', ar: 'كتابة سؤال' } }] });
+    const job = (name: string) => ({ job: name, started: 20, finished: 10, seconds: 90 });
+    const looks = RESULT.looks.map((one) => ({ ...one, jobs: [job('Learnco:write-question'), job('Gone:old-job')] }));
+    render(<LookResult comparison={COMPARISON} result={{ ...RESULT, looks }} />);
+    expect(screen.getByRole('row', { name: /Write a question/ })).toHaveTextContent('50% · 1.5 minutes');
+    expect(screen.getByRole('row', { name: /Another job, in Gone/ })).toBeInTheDocument();
+    expect(screen.queryByText(/write-question|old-job/)).toBeNull();
   });
 
   it('says it when too few people tried both, and hides small groups', () => {

@@ -5,7 +5,7 @@
  * each, the days, and who takes part. Workspaces with a look of their own are
  * named with the reason, and with nobody in it the button stays off.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { components } from '@whity/api-client';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -46,8 +46,10 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
   const [startsOn, setStartsOn] = useState(() => dayAhead(0));
   const [endsOn, setEndsOn] = useState(() => dayAhead(30));
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [counts, setCounts] = useState<Pick<Preview, 'people' | 'in_several'> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const asked = useRef(0);
   const failed = t('looks.didNot', 'That didn’t work. Try again.');
 
   useEffect(() => {
@@ -56,7 +58,10 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
       .POST('/api/v1/look-comparisons/preview', { body: {} })
       .then(({ data }) => {
         if (left) return;
-        if (data) setPreview(data.data);
+        if (data) {
+          setPreview(data.data);
+          setCounts(data.data);
+        }
         else setProblem(failed);
       })
       .catch(() => !left && setProblem(failed));
@@ -68,6 +73,21 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
   const chosen = Object.entries(shares);
   const total = chosen.reduce((sum, [, share]) => sum + (Number(share) || 0), 0);
   const taking = preview?.taking_part.filter((one) => !without.includes(one.id)) ?? [];
+
+  // Somebody can be in two workspaces, so only the server can count the people again.
+  const choose = (id: number, now: boolean) => {
+    const out = now ? without.filter((one) => one !== id) : [...without, id];
+    const ids = preview?.taking_part.map((one) => one.id).filter((one) => !out.includes(one)) ?? [];
+    setWithout(out);
+    setCounts(ids.length === 0 ? { people: 0, in_several: 0 } : null);
+    asked.current += 1;
+    const mine = asked.current;
+    if (ids.length === 0) return;
+    void api
+      .POST('/api/v1/look-comparisons/preview', { body: { tenant_ids: ids } })
+      .then(({ data }) => mine === asked.current && data && setCounts(data.data))
+      .catch(() => undefined);
+  };
   const ready = chosen.length >= 2 && total === 100 && taking.length > 0;
 
   const start = async () => {
@@ -122,17 +142,16 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
                   {label}
                 </label>
                 {on && (
-                  <div className="w-36">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={99}
-                      inputMode="numeric"
-                      aria-label={t('looks.start.share', 'Share for {look}, in percent', { look: label })}
-                      value={shares[skin.id]}
-                      onChange={(event) => setShares((all) => ({ ...all, [skin.id]: event.target.value }))}
-                    />
-                  </div>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={99}
+                    inputMode="numeric"
+                    className="w-32"
+                    aria-label={t('looks.start.share', 'Share for {look}, in percent', { look: label })}
+                    value={shares[skin.id]}
+                    onChange={(event) => setShares((all) => ({ ...all, [skin.id]: event.target.value }))}
+                  />
                 )}
               </div>
             );
@@ -144,11 +163,11 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
         </fieldset>
 
         <div className="flex flex-wrap gap-4">
-          <label className="grid w-60 gap-1.5 text-sm font-medium">
+          <label className="grid gap-1.5 text-sm font-medium">
             {t('looks.start.from', 'First day')}
             <Input type="date" value={startsOn} min={dayAhead(0)} onChange={(event) => setStartsOn(event.target.value)} />
           </label>
-          <label className="grid w-60 gap-1.5 text-sm font-medium">
+          <label className="grid gap-1.5 text-sm font-medium">
             {t('looks.start.to', 'Last day')}
             <Input type="date" value={endsOn} min={startsOn} onChange={(event) => setEndsOn(event.target.value)} />
           </label>
@@ -161,9 +180,9 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
           ) : (
             <>
               <p className="text-sm">
-                {without.length === 0
-                  ? t('looks.who.all', 'Workspaces: {workspaces}. People: {people}.', { workspaces: String(preview.workspaces), people: String(preview.people) })
-                  : t('looks.who.some', 'Workspaces: {workspaces} of {all}.', { workspaces: String(taking.length), all: String(preview.workspaces) })}
+                {t('looks.who.all', 'Workspaces: {workspaces}. People: {people}.', { workspaces: String(taking.length), people: counts ? String(counts.people) : '…' })}{' '}
+                {counts?.in_several === 1 && t('looks.who.twice', '1 person is in more than one of them and counts once.')}
+                {(counts?.in_several ?? 0) > 1 && t('looks.who.several', '{n} people are in more than one of them and count once.', { n: String(counts?.in_several) })}
               </p>
               {taking.length === 0 && (
                 <Alert variant="destructive">
@@ -174,7 +193,7 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
                 <label key={one.id} className="flex min-h-9 items-center gap-2 text-sm">
                   <Checkbox
                     checked={!without.includes(one.id)}
-                    onCheckedChange={(now) => setWithout((all) => (now === true ? all.filter((id) => id !== one.id) : [...all, one.id]))}
+                    onCheckedChange={(now) => choose(one.id, now === true)}
                   />
                   <bdi>{one.name}</bdi>
                   <span className="text-muted-foreground">{t('looks.who.people', 'People: {n}', { n: String(one.people) })}</span>

@@ -126,7 +126,7 @@ final class LookComparisonRealEngineTest extends TestCase
     public function testTheOperatorSeesWhoTakesPartAndNothingStartsWithNobodyInIt(): void
     {
         $all = $this->data($this->operator('preview'));
-        self::assertSame(['workspaces' => 2, 'people' => 14, 'taking_part' => [['id' => 1, 'name' => 'Example Bakery', 'people' => 10], ['id' => 2, 'name' => 'Northwind', 'people' => 5]], 'left_out' => []], $all, 'person 11 is in both and counts once');
+        self::assertSame(['workspaces' => 2, 'people' => 14, 'in_several' => 1, 'taking_part' => [['id' => 1, 'name' => 'Example Bakery', 'people' => 10], ['id' => 2, 'name' => 'Northwind', 'people' => 5]], 'left_out' => []], $all, 'person 11 is in both and counts once');
 
         foreach ([1, 2] as $workspace) {
             $this->settings->setTenant($workspace, 'branding_theme', self::SOFT);
@@ -134,7 +134,7 @@ final class LookComparisonRealEngineTest extends TestCase
                 $this->settings->setTenantAsset($workspace, $logo, "tenants/{$workspace}/branding/{$logo}.svg");
             }
         }
-        self::assertSame(['workspaces' => 0, 'people' => 0, 'taking_part' => [], 'left_out' => [
+        self::assertSame(['workspaces' => 0, 'people' => 0, 'in_several' => 0, 'taking_part' => [], 'left_out' => [
             ['id' => 1, 'name' => 'Example Bakery', 'own' => ['logo', 'theme'], 'people' => 10],
             ['id' => 2, 'name' => 'Northwind', 'own' => ['logo', 'theme'], 'people' => 5],
         ]], $this->data($this->operator('preview')));
@@ -214,13 +214,24 @@ final class LookComparisonRealEngineTest extends TestCase
 
     public function testOnlyTheOperatorStartsOneAndOnlyWithSoundValues(): void
     {
-        self::assertSame(403, $this->operator('start', [], $this->body(), 1)->getStatusCode());
         $bad = $this->operator('start', [], ['looks' => [['skin' => self::BOLD, 'share' => 60], ['skin' => self::SOFT, 'share' => 60]], 'tenant_ids' => [1, 99], 'starts_on' => '2027-01-01', 'ends_on' => '2027-01-01']);
         self::assertSame(422, $bad->getStatusCode());
         self::assertSame(['looks', 'tenant_ids', 'starts_on', 'ends_on'], array_keys(json_decode($bad->getBody(), true)['details']['fields']));
         self::assertSame(422, $this->operator('start', [], ['looks' => [['skin' => self::BOLD, 'share' => 100]]] + $this->body())->getStatusCode());
         $this->settings->setGlobal('branding_skin', '');
         self::assertSame(409, $this->operator('start', [], $this->body())->getStatusCode());
+    }
+
+    public function testAWorkspacesOwnAdministratorSeesNothingOfIt(): void
+    {
+        $id = ['id' => (string) $this->start()];
+        foreach (['list' => [], 'preview' => [], 'start' => $this->body(), 'result' => [], 'stop' => [], 'choose' => ['skin' => self::SOFT]] as $method => $body) {
+            $answer = $this->operator($method, $id, $body, 1);
+            self::assertSame(403, $answer->getStatusCode(), $method);
+            self::assertStringNotContainsString('Northwind', $answer->getBody(), $method);
+            self::assertArrayNotHasKey('data', json_decode($answer->getBody(), true), $method);
+        }
+        self::assertSame(['running'], $this->values('SELECT status FROM look_comparisons'), 'and it still runs');
     }
 
     public function testTheQuestionComesOnceAfterTwoWeeksAndNotNowIsAnAnswer(): void

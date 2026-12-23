@@ -16,13 +16,13 @@ export type Comparison = components['schemas']['LookComparison'];
 export type Result = components['schemas']['LookResult'];
 type Column = Result['looks'][number];
 
-/** The name a product gave a job, or the job's own id. */
-function jobLabel(job: string, language: string): string {
+/** The name a product gave a job, or null when that product isn't here any more. */
+function jobLabel(job: string, language: string): string | null {
   const at = job.indexOf(':');
   const own = registeredWebExtensions()
     .find((extension) => extension.plugin === job.slice(0, at))
     ?.jobs?.find((item) => item.id === job.slice(at + 1));
-  return own ? (resolveText(own.label, language) ?? job) : job;
+  return own ? resolveText(own.label, language) : null;
 }
 
 export function LookResult({ comparison, result }: { comparison: Comparison; result: Result }) {
@@ -55,7 +55,7 @@ export function LookResult({ comparison, result }: { comparison: Comparison; res
     { id: 'not-now', label: t('looks.row.notNow', 'People who chose “Not now”'), cell: (look) => count(look.not_now) },
     ...jobs.map((job) => ({
       id: job,
-      label: jobLabel(job, language),
+      label: jobLabel(job, language) ?? t('looks.row.otherJob', 'Another job, in {plugin}', { plugin: job.split(':')[0] }),
       hint: t('looks.row.jobHint', 'Finished, and the usual time'),
       cell: (look: Column) => {
         const own = look.jobs.find((item) => item.job === job);

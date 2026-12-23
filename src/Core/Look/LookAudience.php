@@ -73,7 +73,7 @@ final class LookAudience
      * Who would take part, for the operator before the start. A person in two workspaces counts once.
      *
      * @param list<int>|null $tenantIds null for every workspace
-     * @return array{workspaces: int, people: int, taking_part: list<array{id: int, name: string, people: int}>, left_out: list<array{id: int, name: string, own: list<string>, people: int}>}
+     * @return array{workspaces: int, people: int, in_several: int, taking_part: list<array{id: int, name: string, people: int}>, left_out: list<array{id: int, name: string, own: list<string>, people: int}>}
      */
     public function preview(?array $tenantIds): array
     {
@@ -99,9 +99,11 @@ final class LookAudience
                 continue;
             }
             $takingPart[] = ['id' => $id, 'name' => $workspace['name'], 'people' => count($workspace['people'])];
-            $people += $workspace['people'];
+            foreach (array_keys($workspace['people']) as $person) {
+                $people[$person] = ($people[$person] ?? 0) + 1;
+            }
         }
 
-        return ['workspaces' => count($takingPart), 'people' => count($people), 'taking_part' => $takingPart, 'left_out' => $leftOut];
+        return ['workspaces' => count($takingPart), 'people' => count($people), 'in_several' => count(array_filter($people, static fn (int $in): bool => $in > 1)), 'taking_part' => $takingPart, 'left_out' => $leftOut];
     }
 }

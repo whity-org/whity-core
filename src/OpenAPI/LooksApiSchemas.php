@@ -113,6 +113,7 @@ final class LooksApiSchemas
             'LookPreview' => self::object([
                 'workspaces' => self::INT + ['description' => 'Workspaces that take part.'],
                 'people' => self::INT + ['description' => 'People who work in them. Somebody in two counts once.'],
+                'in_several' => self::INT + ['description' => 'People who work in more than one of them.'],
                 'taking_part' => self::list(self::object(['id' => self::INT, 'name' => self::STR, 'people' => self::INT])),
                 'left_out' => self::list(self::object([
                     'id' => self::INT,
