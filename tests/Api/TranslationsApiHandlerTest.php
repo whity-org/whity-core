@@ -87,6 +87,7 @@ final class TranslationsApiHandlerTest extends TestCase
         $names = ['lab_manager' => ['en' => 'Lab manager', 'ar' => 'مدير المختبر'], 'lab_guest' => ['en' => 'Lab guest']];
         $handler = $this->handler(static fn (?int $tenantId): array => $tenantId === 2 ? [] : $names);
         $read = static function (int $tenantId, string $language) use ($handler): array {
+            TenantContext::reset();
             TenantContext::setTenantId($tenantId);
             $body = json_decode($handler->getTranslations(new Request('GET', "/api/translations/{$language}/roles"), ['language_code' => $language, 'domain' => 'roles'])->getBody(), true);
 
