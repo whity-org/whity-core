@@ -30,6 +30,8 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { EasyAnswer } from '@/components/easy/easy-answer';
+import { EasyOr } from '@/components/easy/easy-parts';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
@@ -65,7 +67,16 @@ import {
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
 
+/** In easy mode, what waits comes as one question at a time (docs/design/53-easy-mode.md). */
 export default function ApprovalsPage() {
+  return (
+    <EasyOr easy={<EasyAnswer />}>
+      <Approvals />
+    </EasyOr>
+  );
+}
+
+function Approvals() {
   const t = useTranslation('admin');
   const language = useFormattingLocale();
   const dates = useDateDisplay();

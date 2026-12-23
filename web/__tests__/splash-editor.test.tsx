@@ -28,7 +28,9 @@ const EN = { heading: 'Spring courses', body: 'Four new courses.', button: 'See 
 const splash = (more = {}) => ({
   id: 7,
   status: 'draft',
-  kind: 'news',
+  kind: null as string | null,
+  notice_for: null as string | null,
+  reason: '',
   audience: 'staff',
   reach: 'all',
   role_ids: [] as number[],
@@ -41,7 +43,13 @@ const splash = (more = {}) => ({
   numbers: { shown: 0, opened: 0, dismissed: 0, later: 0 },
   ...more,
 });
-const SETTINGS = { news_hidden: false, may_hide_news: true, roles: [{ id: 3, name: 'Front desk' }], ready: [] as unknown[] };
+const SETTINGS = {
+  shows: { new: true, tips: true, offers: true },
+  may_choose: true,
+  hidden_in: null as Record<string, number> | null,
+  roles: [{ id: 3, name: 'Front desk' }],
+  ready: [] as unknown[],
+};
 const ok = (data: unknown) => ({ data: { data }, response: { status: 200 } });
 
 function serve(list: unknown[], settings = SETTINGS) {
@@ -93,25 +101,75 @@ describe('the list', () => {
     expect(mockApi.POST).toHaveBeenCalledWith('/api/v1/splashes', { body: { start_from: 'Exams/are-here' } });
   });
 
-  it('turns the operator’s news off, and only offers it when the plan has it', async () => {
-    serve([], { ...SETTINGS, may_hide_news: false });
+  it('has a switch for each kind but a required notice, and sends only the one that changed', async () => {
+    serve([], { ...SETTINGS, shows: { new: true, tips: false, offers: true } });
+    mockApi.PUT.mockResolvedValue(ok(SETTINGS));
     await open(<SplashScreensPage />);
-    expect(screen.getByTestId('splash-news')).toBeDisabled();
+    expect(screen.getAllByRole('switch')).toHaveLength(3);
+    expect(screen.getByRole('switch', { name: 'Tips and training' })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('switch', { name: 'Offers and marketing' }));
+    expect(mockApi.PUT).toHaveBeenCalledWith('/api/v1/splashes/settings', { body: { shows: { offers: false } } });
   });
 
-  it('sends the choice about news', async () => {
-    serve([]);
-    mockApi.PUT.mockResolvedValue(ok({ ...SETTINGS, news_hidden: true }));
+  it('shows the switches on and locked on a free plan, and says why', async () => {
+    serve([], { ...SETTINGS, may_choose: false });
     await open(<SplashScreensPage />);
-    await userEvent.click(screen.getByTestId('splash-news'));
-    expect(mockApi.PUT).toHaveBeenCalledWith('/api/v1/splashes/settings', { body: { news_hidden: true } });
+    for (const one of screen.getAllByRole('switch')) {
+      expect(one).toBeChecked();
+      expect(one).toBeDisabled();
+      expect(one).toHaveAccessibleDescription(/Choosing comes with a paid plan/);
+    }
   });
 
-  it('has no news switch in the operator’s own workspace', async () => {
+  it('has no switches in the operator’s own workspace', async () => {
     mockTenant = 0;
     serve([]);
     await open(<SplashScreensPage />);
-    expect(screen.queryByTestId('splash-news')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});
+
+describe('the kind of the operator’s splash', () => {
+  const HIDDEN = { ...SETTINGS, hidden_in: { new: 0, tips: 1, offers: 12 } };
+  beforeEach(() => {
+    mockTenant = 0;
+  });
+
+  it('starts without one, and says where the chosen one is not shown', async () => {
+    serve([splash()], HIDDEN);
+    await open(<SplashScreenPage />);
+    for (const one of screen.getAllByRole('radio')) expect(one).not.toBeChecked();
+    const seen = screen.getByTestId('splash-seen-by');
+    expect(seen).toHaveTextContent('Choose what kind it is');
+    await userEvent.click(screen.getByRole('radio', { name: 'Offers and marketing' }));
+    expect(seen).toHaveTextContent('Not shown in 12 workspaces that turned off “Offers and marketing”.');
+    await userEvent.click(screen.getByRole('radio', { name: 'Tips and training' }));
+    expect(seen).toHaveTextContent('Not shown in 1 workspace that');
+    await userEvent.click(screen.getByRole('radio', { name: 'What’s new' }));
+    expect(seen).toHaveTextContent('No workspace has turned off');
+  });
+
+  it('asks what a required notice is about and why', async () => {
+    serve([splash({ kind: 'required' })], HIDDEN);
+    mockApi.POST.mockResolvedValue({
+      error: { error: 'x', details: { fields: { notice_for: 'x', reason: 'x' } } },
+      response: { status: 422 },
+    });
+    await open(<SplashScreenPage />);
+    expect(screen.getByText(/An offer or a new feature must not go out as a required notice/)).toBeInTheDocument();
+    expect(screen.getByTestId('splash-seen-by')).toHaveTextContent('Shown in every workspace, on every plan');
+    await userEvent.click(screen.getByTestId('splash-publish'));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByText('Choose what it is about.')).toBeInTheDocument();
+    expect(screen.getByText('Say why everybody must see it.')).toBeInTheDocument();
+  });
+
+  it('is not asked of a workspace', async () => {
+    mockTenant = 1;
+    serve([splash()]);
+    await open(<SplashScreenPage />);
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByTestId('splash-seen-by')).toHaveTextContent(/^Seen by: All staff\.$/);
   });
 });
 

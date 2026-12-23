@@ -30,7 +30,7 @@ final class SplashForPerson
         private readonly PDO $db,
         private readonly \Closure $today,
         private readonly \Closure $runsWorkspace,
-        private readonly OperatorNews $news,
+        private readonly OperatorKinds $kinds,
     ) {
     }
 
@@ -41,12 +41,14 @@ final class SplashForPerson
             $this->addressed($tenantId, $profileId),
             static fn (array $row): bool => !in_array($row['outcome'], ['opened', 'dismissed'], true)
         ));
-        if (in_array('news', array_map(self::operatorKind(...), $rows), true) && $this->news->isHidden($tenantId)) {
-            $rows = array_values(array_filter($rows, static fn (array $row): bool => self::operatorKind($row) !== 'news'));
+        // The operator's kinds this workspace turned off. Its own have none, and a required notice has no switch.
+        if (array_intersect(array_map(self::operatorKind(...), $rows), array_keys(OperatorKinds::SWITCHES)) !== []) {
+            $shows = $this->kinds->shows($tenantId);
+            $rows = array_values(array_filter($rows, static fn (array $row): bool => $shows[(string) self::operatorKind($row)] ?? true));
         }
-        // The author's order, then one not seen yet, then the workspace's own, then the newest.
-        usort($rows, static fn (array $a, array $b): int => [(int) $a['place'], $a['shown_at'] !== null, (int) $a['tenant_id'] === Splashes::OPERATOR, -(int) $a['id']]
-            <=> [(int) $b['place'], $b['shown_at'] !== null, (int) $b['tenant_id'] === Splashes::OPERATOR, -(int) $b['id']]);
+        // A required notice, then the author's order, then one not seen yet, then the workspace's own, then the newest.
+        usort($rows, static fn (array $a, array $b): int => [self::operatorKind($a) !== OperatorKinds::REQUIRED, (int) $a['place'], $a['shown_at'] !== null, (int) $a['tenant_id'] === Splashes::OPERATOR, -(int) $a['id']]
+            <=> [self::operatorKind($b) !== OperatorKinds::REQUIRED, (int) $b['place'], $b['shown_at'] !== null, (int) $b['tenant_id'] === Splashes::OPERATOR, -(int) $b['id']]);
         $row = $rows[0] ?? null;
         if ($row === null) {
             return null;
@@ -154,7 +156,7 @@ final class SplashForPerson
      */
     private static function operatorKind(array $row): ?string
     {
-        return (int) $row['tenant_id'] === Splashes::OPERATOR ? (string) $row['kind'] : null;
+        return (int) $row['tenant_id'] === Splashes::OPERATOR && is_string($row['kind']) ? $row['kind'] : null;
     }
 
     /** @return list<int> the staff roles they hold here; none for a customer or somebody private */

@@ -50,13 +50,18 @@ export function Choice<T extends string>({
   value,
   options,
   disabled,
+  placeholder,
+  error,
   onChange,
 }: {
   id: string;
   label: string;
-  value: T;
+  /** Null while nothing is chosen. */
+  value: T | null;
   options: readonly (readonly [T, string])[];
   disabled: boolean;
+  placeholder?: string;
+  error?: string;
   onChange: (value: T) => void;
 }) {
   return (
@@ -64,9 +69,9 @@ export function Choice<T extends string>({
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <Select value={value} onValueChange={(next) => onChange(next as T)} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
+      <Select value={value ?? ''} onValueChange={(next) => onChange(next as T)} disabled={disabled}>
+        <SelectTrigger id={id} className="w-full" aria-invalid={error !== undefined} aria-describedby={error === undefined ? undefined : `${id}-error`}>
+          <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
           {options.map(([option, text]) => (
@@ -76,6 +81,11 @@ export function Choice<T extends string>({
           ))}
         </SelectContent>
       </Select>
+      {error !== undefined && (
+        <p id={`${id}-error`} className="text-xs text-error-text">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

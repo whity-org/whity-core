@@ -17,7 +17,7 @@ final class Splashes
     public const OPERATOR = 0;
 
     private const NEW = [
-        'kind' => 'news', 'reach' => 'all', 'place' => 2, 'texts' => [], 'link' => '',
+        'kind' => null, 'notice_for' => null, 'reason' => '', 'reach' => 'all', 'place' => 2, 'texts' => [], 'link' => '',
         'starts_on' => null, 'ends_on' => null, 'role_ids' => [],
     ];
 
@@ -79,7 +79,7 @@ final class Splashes
 
         $this->together(function () use ($tenantId, $id, $values): void {
             $this->db->prepare(
-                'UPDATE splashes SET kind = :kind, reach = :reach, place = :place, texts = :texts, link = :link,
+                'UPDATE splashes SET kind = :kind, notice_for = :notice_for, reason = :reason, reach = :reach, place = :place, texts = :texts, link = :link,
                         starts_on = :starts_on, ends_on = :ends_on, updated_at = CURRENT_TIMESTAMP
                   WHERE id = :id AND tenant_id = :tid'
             )->execute(self::bind($values) + [':id' => $id, ':tid' => $tenantId]);
@@ -142,14 +142,15 @@ final class Splashes
 
     /**
      * A new draft with the same words, picture and people, and no dates. People
-     * who dismissed the first one see it again.
+     * who dismissed the first one see it again. The reason of a required notice
+     * is not copied: each one needs its own.
      *
      * @return array<string, mixed>
      */
     public function copy(int $tenantId, int $id, ?int $by): array
     {
         $row = $this->row($tenantId, $id);
-        $values = ['starts_on' => null, 'ends_on' => null] + self::values($row, $this->roles($tenantId, $id)[$id] ?? []);
+        $values = ['starts_on' => null, 'ends_on' => null, 'notice_for' => null, 'reason' => ''] + self::values($row, $this->roles($tenantId, $id)[$id] ?? []);
 
         return $this->get($tenantId, $this->insert($tenantId, $values, (string) $row['picture'], $by));
     }
@@ -233,12 +234,14 @@ final class Splashes
     /**
      * @param array<string, mixed> $row
      * @param list<int> $roleIds
-     * @return array{kind: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>}
+     * @return array{kind: ?string, notice_for: ?string, reason: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>}
      */
     private static function values(array $row, array $roleIds): array
     {
         return [
-            'kind' => (string) $row['kind'],
+            'kind' => is_string($row['kind']) ? $row['kind'] : null,
+            'notice_for' => is_string($row['notice_for']) ? $row['notice_for'] : null,
+            'reason' => (string) $row['reason'],
             'reach' => (string) $row['reach'],
             'place' => (int) $row['place'],
             'texts' => self::textsOf($row['texts']),
@@ -292,10 +295,10 @@ final class Splashes
         }
     }
 
-    /** @param array{reach: string, texts: array<string, array<string, string>>, link: string, picture: string, role_ids: list<int>, ends_on: ?string} $splash */
+    /** @param array{kind: ?string, notice_for: ?string, reason: string, reach: string, texts: array<string, array<string, string>>, link: string, picture: string, role_ids: list<int>, ends_on: ?string} $splash */
     private function assertComplete(int $tenantId, array $splash): void
     {
-        $missing = SplashFields::missing($splash, ($this->today)($tenantId));
+        $missing = SplashFields::missing($splash, ($this->today)($tenantId), $tenantId === self::OPERATOR);
         if ($missing !== []) {
             throw new SplashRefused('Something is missing before people can see it.', 422, $missing);
         }
@@ -317,13 +320,13 @@ final class Splashes
         }
     }
 
-    /** @param array{kind: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>} $values */
+    /** @param array{kind: ?string, notice_for: ?string, reason: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>} $values */
     private function insert(int $tenantId, array $values, string $picture, ?int $by): int
     {
         return $this->together(function () use ($tenantId, $values, $picture, $by): int {
             $stmt = $this->db->prepare(
-                'INSERT INTO splashes (tenant_id, kind, reach, place, texts, link, starts_on, ends_on, picture, created_by_profile_id)
-                 VALUES (:tid, :kind, :reach, :place, :texts, :link, :starts_on, :ends_on, :picture, :by) RETURNING id'
+                'INSERT INTO splashes (tenant_id, kind, notice_for, reason, reach, place, texts, link, starts_on, ends_on, picture, created_by_profile_id)
+                 VALUES (:tid, :kind, :notice_for, :reason, :reach, :place, :texts, :link, :starts_on, :ends_on, :picture, :by) RETURNING id'
             );
             $stmt->execute(self::bind($values) + [':tid' => $tenantId, ':picture' => $picture, ':by' => $by]);
             $id = (int) $stmt->fetchColumn();
@@ -335,13 +338,15 @@ final class Splashes
     }
 
     /**
-     * @param array{kind: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>} $values
+     * @param array{kind: ?string, notice_for: ?string, reason: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>} $values
      * @return array<string, int|string|null>
      */
     private static function bind(array $values): array
     {
         return [
             ':kind' => $values['kind'],
+            ':notice_for' => $values['notice_for'],
+            ':reason' => $values['reason'],
             ':reach' => $values['reach'],
             ':place' => $values['place'],
             ':texts' => json_encode($values['texts'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT),

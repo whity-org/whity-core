@@ -28,7 +28,7 @@ final class ReadySplash
         if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $splash->id) !== 1 || strlen($splash->id) > 64) {
             $problems[] = 'id must be lowercase letters, digits and dashes, at most 64';
         }
-        $empty = ['kind' => 'news', 'reach' => 'all', 'place' => SplashFields::PLACES['usual'], 'texts' => [], 'link' => '', 'starts_on' => null, 'ends_on' => null, 'role_ids' => []];
+        $empty = ['kind' => null, 'notice_for' => null, 'reason' => '', 'reach' => 'all', 'place' => SplashFields::PLACES['usual'], 'texts' => [], 'link' => '', 'starts_on' => null, 'ends_on' => null, 'role_ids' => []];
         try {
             $read = SplashFields::read(self::body($splash), $empty, false);
             foreach (SplashFields::missing(['picture' => 'here'] + $read, '') as $field => $why) {

@@ -21898,11 +21898,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read whether news from the operator is off, and the roles to choose from */
+        /** Read which of the operator's splash screens show here, and the roles to choose from */
         get: operations["get_api_v1_splashes_settings"];
         /**
-         * Turn news from the operator on or off
-         * @description Turning it off needs a plan with `splash.hide_news`. What people need to know is always shown.
+         * Choose which of the operator's splash screens show here
+         * @description By kind; what you leave out stays. Needs a plan with `splash.hide_news`: without it every kind shows, and the choice is kept for later. A required notice always shows.
          */
         put: operations["put_api_v1_splashes_settings"];
         post?: never;
@@ -45057,10 +45057,17 @@ export interface components {
              */
             status: "draft" | "published" | "ended";
             /**
-             * @description `service` is what people need to know; only the operator makes those.
-             * @enum {string}
+             * @description What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own.
+             * @enum {string|null}
              */
-            kind: "news" | "service";
+            kind: "required" | "new" | "tips" | "offers" | null;
+            /**
+             * @description What a required notice is about. Null for the others.
+             * @enum {string|null}
+             */
+            notice_for: "security" | "maintenance" | "terms" | "payment" | null;
+            /** @description Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it. */
+            reason: string;
             /** @enum {string} */
             audience: "staff";
             /**
@@ -45102,10 +45109,17 @@ export interface components {
             /** @description When making one: the id of a ready-made splash screen, from the settings. Gives what you leave out, and the picture. */
             start_from?: string;
             /**
-             * @description `service` is what people need to know; only the operator makes those.
-             * @enum {string}
+             * @description What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own.
+             * @enum {string|null}
              */
-            kind?: "news" | "service";
+            kind?: "required" | "new" | "tips" | "offers" | null;
+            /**
+             * @description What a required notice is about. Null for the others.
+             * @enum {string|null}
+             */
+            notice_for?: "security" | "maintenance" | "terms" | "payment" | null;
+            /** @description Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it. */
+            reason?: string;
             /** @enum {string} */
             audience?: "staff";
             /**
@@ -45155,8 +45169,19 @@ export interface components {
             ends_on?: string | null;
         };
         SplashSettings: {
-            news_hidden: boolean;
-            may_hide_news: boolean;
+            shows: {
+                new: boolean;
+                tips: boolean;
+                offers: boolean;
+            };
+            /** @description Whether the plan lets the workspace choose. When not, every kind shows. */
+            may_choose: boolean;
+            /** @description For the operator: how many workspaces turned each kind off. Never which ones. Null for a workspace. */
+            hidden_in: {
+                new: number;
+                tips: number;
+                offers: number;
+            } | null;
             /** @description The roles a splash screen can be for. */
             roles: {
                 id: number;
@@ -45174,7 +45199,11 @@ export interface components {
             }[];
         };
         SplashSettingsRequest: {
-            news_hidden: boolean;
+            shows: {
+                new?: boolean;
+                tips?: boolean;
+                offers?: boolean;
+            };
         };
         SplashTexts: {
             /** @description The heading. */
@@ -165025,7 +165054,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The choice, and whether the plan allows it */
+            /** @description What shows, and whether the plan lets the workspace choose */
             200: {
                 headers: {
                     [name: string]: unknown;

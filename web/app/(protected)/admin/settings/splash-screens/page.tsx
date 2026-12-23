@@ -11,12 +11,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
-import { Card, CardContent } from '@whity/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { EmptyState } from '@whity/ui/empty-state';
 import { Icon } from '@whity/ui/icon';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
-import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
@@ -28,8 +26,9 @@ import { useAuth } from '@/lib/auth-context';
 import { ForbiddenError } from '@/lib/forbidden';
 import { useToast } from '@/lib/toast-context';
 import { SYSTEM_TENANT_ID } from '../settings-shared';
+import { OperatorKindsCard } from './operator-kinds-card';
 import { StateBadge } from './state-badge';
-import { SPLASHES_HREF, splashState, useSplashWords, type Splash, type SplashSettings } from './splash-shared';
+import { SPLASHES_HREF, splashState, useSplashWords, type Splash, type SplashSettings, type SwitchKind } from './splash-shared';
 
 export default function SplashScreensPage() {
   const t = useTranslation('admin');
@@ -64,10 +63,16 @@ export default function SplashScreensPage() {
     addToast(words.refusal(made.error).message, 'error');
   };
 
-  const showNews = async (shown: boolean) => {
-    const { error: refused } = await api.PUT('/api/v1/splashes/settings', { body: { news_hidden: !shown } });
+  const show = async (kind: SwitchKind, on: boolean) => {
+    const { error: refused } = await api.PUT('/api/v1/splashes/settings', { body: { shows: { [kind]: on } } });
     if (refused) addToast(words.refusal(refused).message, 'error');
-    else addToast(shown ? t('splashes.news.on', 'News is on') : t('splashes.news.off', 'News is off'), 'success');
+    else
+      addToast(
+        on
+          ? t('splashes.show.on', '“{kind}” is on', { kind: words.kind(kind) })
+          : t('splashes.show.off', '“{kind}” is off', { kind: words.kind(kind) }),
+        'success'
+      );
     await refetchSilent();
   };
 
@@ -125,7 +130,7 @@ export default function SplashScreensPage() {
         title={t('splashes.title', 'Splash screens')}
         description={
           operator
-            ? t('splashes.descriptionOperator', 'A card the staff of every workspace see once after signing in, for news or something they need to know.')
+            ? t('splashes.descriptionOperator', 'A card the staff of every workspace see once after signing in: a notice, something new, a tip or an offer.')
             : t('splashes.description', 'A card your staff see once after signing in, for news or something they need to know.')
         }
         action={list.length > 0 ? newButton : undefined}
@@ -168,7 +173,7 @@ export default function SplashScreensPage() {
                           <bdi>{words.name(splash)}</bdi>
                         </Link>
                         <StateBadge state={splashState(splash, today)} splash={splash} />
-                        {splash.kind === 'service' && <Badge variant="outline">{t('splashes.kind.service', 'Need to know')}</Badge>}
+                        {splash.kind !== null && <Badge variant="outline">{words.kind(splash.kind)}</Badge>}
                       </span>
                     </td>
                     <td className="px-4 py-2">{days(splash)}</td>
@@ -199,23 +204,7 @@ export default function SplashScreensPage() {
         </>
       )}
 
-      {data && !operator && (
-        <Card>
-          <CardContent>
-            <label className="flex items-center justify-between gap-4">
-              <span className="grid gap-0.5">
-                <span className="text-sm font-medium">{t('splashes.news.title', 'News from {product}')}</span>
-                <span className="text-xs text-muted-foreground">
-                  {data.settings.may_hide_news
-                    ? t('splashes.news.hint', 'Splash screens the operator makes for every workspace. What people need to know is always shown.')
-                    : t('splashes.news.noPlan', 'Splash screens the operator makes for every workspace. Turning them off comes with a paid plan.')}
-                </span>
-              </span>
-              <Switch checked={!data.settings.news_hidden} disabled={!data.settings.may_hide_news} onCheckedChange={showNews} data-testid="splash-news" />
-            </label>
-          </CardContent>
-        </Card>
-      )}
+      {data && !operator && <OperatorKindsCard settings={data.settings} onChange={show} />}
     </div>
   );
 }

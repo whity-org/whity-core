@@ -157,9 +157,9 @@ final class EntitlementRegistry
     public const INVENTORY_ITEMS_MAX = 'inventory.items.max';
 
     /**
-     * Whether a workspace may turn off the operator's news after sign-in
-     * (WHIT-1802, design section 52, SP.9). {@see \Whity\Core\Splash\OperatorNews}
-     * is the one place that reads it.
+     * Whether a workspace may choose which kinds of the operator's splash
+     * screens it shows (WHIT-1804, design section 52, SP.9). A required notice
+     * always shows. {@see \Whity\Core\Splash\OperatorKinds} alone reads it.
      */
     public const SPLASH_HIDE_NEWS = 'splash.hide_news';
 
@@ -258,7 +258,7 @@ final class EntitlementRegistry
         // Neutral like the brand flags below: an install that sells nothing
         // customises its printouts. A hosted free tier sets it to false.
         self::DOCUMENTS_FORM_PRINTOUTS => 'true',
-        // The same: only a hosted free tier keeps the operator's news on.
+        // The same: only a hosted free tier shows every kind of the operator's splash screens.
         self::SPLASH_HIDE_NEWS       => 'true',
         self::MCP_ACCESS             => 'true',
         // Neutral defaults: what an install that sells nothing does today. It
@@ -326,7 +326,7 @@ final class EntitlementRegistry
         self::DOCUMENTS_RENDER_PER_DAY   => 'Documents this workspace may render each day. Resets at midnight (-1 for unlimited).',
         self::DOCUMENTS_RENDER_PER_MONTH => 'Documents this workspace may render each calendar month. Resets on the 1st (-1 for unlimited).',
         self::DOCUMENTS_FORM_PRINTOUTS => 'Allow this workspace to customise how form responses print. Without it they print in the standard layout with its logo, colour and marks.',
-        self::SPLASH_HIDE_NEWS       => 'Allow this workspace to turn off the operator\'s news after sign-in. What people need to know is always shown.',
+        self::SPLASH_HIDE_NEWS       => 'Allow this workspace to choose which of the operator\'s splash screens it shows: what\'s new, tips and training, offers and marketing. Required notices always show.',
         self::MCP_ACCESS             => 'Allow this workspace to use the MCP and AI endpoints.',
         self::CUSTOMERS_PER_MONTH    => 'Customers this workspace may serve each calendar month. Passing it warns and never turns a customer away (-1 for unlimited).',
         self::BRAND_CUSTOM_DOMAIN    => 'Allow this workspace to be reached on its own web address.',
