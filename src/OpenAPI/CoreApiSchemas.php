@@ -192,6 +192,7 @@ final class CoreApiSchemas
             CatalogueApiSchemas::routes(),
             PlatformApiSchemas::routes(),
             CustomerAccountApiSchemas::routes(),
+            LooksApiSchemas::routes(),
             LoyaltyApiSchemas::routes(),
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
@@ -14832,6 +14833,7 @@ final class CoreApiSchemas
                 'logoWideSize' => ['type' => 'string', 'enum' => ['standard', 'large', 'larger'], 'description' => 'How tall the wide logo shows on sign-in (branding_logo_wide_size).'],
                 'productName' => ['type' => 'string', 'description' => 'The installation\'s product name (the instance\'s site_name, else Whity): what {product} reads in every string. Never a workspace\'s own name.'],
                 'skin' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'A skin\'s parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen.'],
+                'look' => ['allOf' => [SchemaBuilder::ref('Look')], 'description' => 'The person\'s look while the operator compares looks (WHIT-1819). Absent otherwise. GET only.'],
                 // WHIT-1597: what the phone and desktop apps need before sign-in.
                 // On GET /api/branding only.
                 'names' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The name per language code, such as {"en": "Example Bakery", "ar": "مخبز المثال"}: the workspace\'s own product name in its main language when it set one, else the workspace\'s name in each language it has. GET only.'],
@@ -15675,7 +15677,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + SplashesApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LooksApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + SplashesApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**

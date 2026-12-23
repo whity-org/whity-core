@@ -86,6 +86,14 @@ final class LookForPerson
         return ['shown' => (string) $row['shown'], 'given' => (string) $row['given'], 'looks' => array_column($looks, 'skin')];
     }
 
+    /** The look, if it is one of those compared now; null otherwise. */
+    public function offered(?string $look): ?string
+    {
+        $comparison = $look === null || $look === '' ? null : $this->running();
+
+        return $comparison !== null && in_array($look, array_column(self::looksOf($comparison), 'skin'), true) ? $look : null;
+    }
+
     /**
      * They try the next look, or go back to their first.
      *

@@ -44,6 +44,8 @@ final class SkinResolver
      * @param array<string, string> $values The workspace's effective settings.
      * @param bool $keepBrand The installation's name and logos stay, whatever the workspace set or chose
      *                        ({@see \Whity\Core\Branding\BrandingService::keepsProductBrand()}); `$values` has the installation's.
+     * @param string|null $look The look this person has while looks are compared (WHIT-1819), in place of the
+     *                          installation's; its name and logos stay the installation's.
      * @return array{
      *   payload: array<string, mixed>,
      *   theme: array<string, mixed>,
@@ -53,7 +55,7 @@ final class SkinResolver
      *   logos: array<string, ?string>
      * }|null
      */
-    public static function resolve(int $tenantId, array $values, SettingsService $settings, SkinLibrary $library, ThemeLibrary $themes, bool $keepBrand = false): ?array
+    public static function resolve(int $tenantId, array $values, SettingsService $settings, SkinLibrary $library, ThemeLibrary $themes, bool $keepBrand = false, ?string $look = null): ?array
     {
         $chosen = trim($values[Keys::BRANDING_SKIN] ?? '');
         if ($chosen === '' && $library->isEmpty()) {
@@ -66,7 +68,8 @@ final class SkinResolver
             $own = $chosen !== '' && $chosen !== $installation && in_array(Keys::BRANDING_SKIN, $overridden, true)
                 ? $library->find($chosen, $tenantId)
                 : null;
-            $skin = $own ?? $product;
+            $given = $look !== null && $own === null && $product !== null && $look !== $installation ? $library->find($look, $tenantId) : null;
+            $skin = $own ?? $given ?? $product;
             if ($skin === null) {
                 return null;
             }
@@ -78,7 +81,7 @@ final class SkinResolver
             }
             $byHand = static fn (string $key): bool => in_array($key, $set, true) && trim($values[$key] ?? '') !== '';
 
-            return self::compile($skin, $product, $values, $byHand, $library, $themes, $tenantId, $keepBrand && $own !== null ? $product : null);
+            return self::compile($skin, $product, $values, $byHand, $library, $themes, $tenantId, $given !== null || ($keepBrand && $own !== null) ? $product : null, $given !== null);
         } catch (\Throwable $e) {
             $library->report("skin {$chosen} can't be used: " . $e->getMessage());
 
@@ -106,9 +109,10 @@ final class SkinResolver
      * @param array<string, string> $values
      * @param \Closure(string): bool $byHand
      * @param array<string, mixed>|null $brandOf The skin whose name and logos show, when not this one's.
+     * @param bool $given It is the person's look in a comparison: the colour of the menu is part of it.
      * @return array{payload: array<string, mixed>, theme: array<string, mixed>, high: array{light: array<string, string>, dark: array<string, string>}, mainColor: ?string, name: ?string, logos: array<string, ?string>}
      */
-    private static function compile(array $skin, ?array $product, array $values, \Closure $byHand, SkinLibrary $library, ThemeLibrary $themes, int $tenantId, ?array $brandOf = null): array
+    private static function compile(array $skin, ?array $product, array $values, \Closure $byHand, SkinLibrary $library, ThemeLibrary $themes, int $tenantId, ?array $brandOf = null, bool $given = false): array
     {
         $files = $skin;
         $theme = $byHand(Keys::BRANDING_THEME) ? $themes->find($tenantId, trim($values[Keys::BRANDING_THEME])) : null;
@@ -128,7 +132,7 @@ final class SkinResolver
         if (isset($overrides['font'])) {
             $skin = self::withoutFaces($skin);
         }
-        $skin['shell'] = $product['shell'] ?? [];
+        $skin['shell'] = ($given ? array_intersect_key($skin['shell'] ?? [], ['tone' => 1]) : []) + ($product['shell'] ?? []);
         unset($skin['extends']); // Merged by the library already.
 
         $url = static fn (string $path): string => $library->url($files, $path);

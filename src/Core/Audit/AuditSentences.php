@@ -212,6 +212,9 @@ final class AuditSentences
      *   audit.sentence.security_2fa_policy_updated = {actor} changed a two-step rule
      *   audit.sentence.settings_changed = {actor} changed settings
      *   audit.sentence.settings_mail_oauth_credentials_changed = {actor} changed the OAuth sign-in for outgoing email
+     *   audit.sentence.look_comparison_chosen = {actor} made one of the compared looks the normal one
+     *   audit.sentence.look_comparison_started = {actor} started comparing looks
+     *   audit.sentence.look_comparison_stopped = {actor} stopped comparing looks
      *   audit.sentence.splash_changed = {actor} changed the splash screen {target}
      *   audit.sentence.splash_created = {actor} made the splash screen {target}
      *   audit.sentence.splash_deleted = {actor} deleted the splash screen {target}
@@ -466,6 +469,10 @@ final class AuditSentences
         'security.2fa_policy.updated' => '{actor} changed a two-step rule',
         'settings.changed' => '{actor} changed settings',
         'settings.mail_oauth_credentials_changed' => '{actor} changed the OAuth sign-in for outgoing email',
+        // WHIT-1819: comparing two looks. Never who has which.
+        'look_comparison.chosen' => '{actor} made one of the compared looks the normal one',
+        'look_comparison.started' => '{actor} started comparing looks',
+        'look_comparison.stopped' => '{actor} stopped comparing looks',
         // WHIT-1802: splash screens after sign-in. Never who saw one.
         'splash.changed' => '{actor} changed the splash screen {target}',
         'splash.created' => '{actor} made the splash screen {target}',

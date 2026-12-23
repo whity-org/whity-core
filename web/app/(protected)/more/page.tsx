@@ -26,6 +26,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import { useEasyMode } from '@/lib/easy-mode';
 import { useThemeMode } from '@/lib/theme-mode-context';
+import { useLookSwitch } from '@/lib/look';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { InstallOffer } from '@/components/pwa/install-offer';
@@ -99,6 +100,7 @@ export default function MorePage() {
     .map((group) => ({ ...group, items: group.items.filter((item) => !hiddenIds.includes(item.id)) }))
     .filter((group) => group.items.length > 0);
   const { resolved, toggle } = useThemeMode();
+  const look = useLookSwitch();
   const isI18nEnabled = useI18nEnabled();
   const { currentLanguage, availableLanguages, setLanguage } = useCurrentLanguage();
 
@@ -205,6 +207,15 @@ export default function MorePage() {
               </span>
             </button>
           </li>
+          {/* WHIT-1819: only while the operator compares two looks. */}
+          {look && (
+            <li>
+              <button type="button" disabled={look.busy} onClick={() => void look.change()} className={ROW} data-testid="more-look">
+                <Icon name="shuffle" size={20} className="text-muted-foreground" />
+                <span className="flex-1">{look.label}</span>
+              </button>
+            </li>
+          )}
           {isI18nEnabled &&
             availableLanguages.length > 1 &&
             availableLanguages

@@ -65,23 +65,26 @@ final class DisplayTenantResolver
      */
     private function tenantFromToken(Request $request): ?int
     {
-        if ($this->jwtParser === null) {
-            return null;
-        }
-
-        $token = $this->bearerOrCookieToken($request);
-        if ($token === null) {
-            return null;
-        }
-
-        $payload = $this->jwtParser->parse($token);
-        if (!is_array($payload)) {
-            return null;
-        }
-
-        $claim = $payload['active_tenant_id'] ?? $payload['tenant_id'] ?? null;
+        $claim = $this->claims($request)['active_tenant_id'] ?? $this->claims($request)['tenant_id'] ?? null;
 
         return is_int($claim) || (is_string($claim) && ctype_digit($claim)) ? (int) $claim : null;
+    }
+
+    /** Who is signed in, for a page that looks different per person (WHIT-1819); null for anybody else, and for any token but a session's. */
+    public function person(Request $request): ?int
+    {
+        $claims = $this->claims($request);
+        $claim = ($claims['type'] ?? null) === 'access' ? ($claims['profile_id'] ?? null) : null;
+
+        return is_int($claim) || (is_string($claim) && ctype_digit($claim)) ? (int) $claim : null;
+    }
+
+    /** @return array<string, mixed> none for a token that can't be read */
+    private function claims(Request $request): array
+    {
+        $token = $this->jwtParser === null ? null : $this->bearerOrCookieToken($request);
+
+        return $token === null ? [] : ($this->jwtParser?->parse($token) ?? []);
     }
 
     /**

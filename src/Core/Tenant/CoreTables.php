@@ -433,6 +433,10 @@ final class CoreTables
         'splashes' => '484_create_splashes.php',
         'splash_roles' => '484_create_splashes.php',
         'splash_answers' => '484_create_splashes.php',
+        // The operator compares two looks (WHIT-1819).
+        'look_comparisons' => '485_create_look_comparisons.php',
+        'look_comparison_people' => '485_create_look_comparisons.php',
+        'look_comparison_jobs' => '485_create_look_comparisons.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
         'device_events' => '442_create_device_events.php',
         // One chat (UC.1): each person's pins and read marks on any conversation.

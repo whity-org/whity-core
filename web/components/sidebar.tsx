@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import type { Membership } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
+import { useLookSwitch } from '@/lib/look';
 import { inLanguage } from '@/lib/skin';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useToast } from '@/lib/toast-context';
@@ -42,6 +43,7 @@ import {
   IconArrowLeft,
   IconBuildingCommunity,
   IconLogout,
+  IconPalette,
   IconUserCog,
   IconBell,
   IconSelector,
@@ -202,6 +204,7 @@ export function AccountMenu({
   const activeRoles = activeMembership ? membershipRoles(activeMembership) : [];
   if (activeRoles.length === 0 && user?.role) activeRoles.push(roleWords(user.role));
   const roleSummaryLabels = useRoleSummaryLabels();
+  const look = useLookSwitch();
   return (
     <DropdownMenu>
       {/* In the rail: a 40px square on the icons' column, like the workspace
@@ -328,6 +331,13 @@ export function AccountMenu({
             ))}
           </span>
         </div>
+        {/* WHIT-1819: only while the operator compares two looks. */}
+        {look && (
+          <DropdownMenuItem disabled={look.busy} onSelect={() => void look.change()} data-testid="account-menu-look">
+            <IconPalette />
+            {look.label}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={handleLogout}>
           <IconLogout className="rtl:-scale-x-100" />

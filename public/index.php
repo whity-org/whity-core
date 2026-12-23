@@ -8273,6 +8273,20 @@ $router->register('GET',  '/api/public/platforms/{handle}', [
     new \Whity\Api\PublicPlatformApiHandler($platforms, $platformCategories, $brandingHostRepo, $hostResolver, new DatabaseSharedStore($db->getPdo()), $brandingService),
     'show',
 ], null);
+// WHIT-1819 (design section 55): the operator compares two looks. Off until one is started.
+$lookToday = static fn (): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) ($settingsService->getGlobal()[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'))))->format('Y-m-d');
+$lookForPerson = new \Whity\Core\Look\LookForPerson($db->getPdo(), $settingsService, $brandingService, $lookToday);
+$looksHandler = new \Whity\Api\LooksApiHandler(
+    $lookForPerson,
+    new \Whity\Core\Look\LookComparisons($db->getPdo(), $skinLibrary, $settingsService, $lookToday),
+    $auditLogger,
+);
+$lookOnly = ['mcp' => ['expose' => false]];
+$router->register('POST', '/api/me/look',                           [$looksHandler, 'change'], null, null, null, $lookOnly);
+$router->register('GET',  '/api/look-comparisons',                  [$looksHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
+$router->register('POST', '/api/look-comparisons',                  [$looksHandler, 'start'],  null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
+$router->register('POST', '/api/look-comparisons/{id:\d+}/stop',    [$looksHandler, 'stop'],   null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
+$router->register('POST', '/api/look-comparisons/{id:\d+}/choose',  [$looksHandler, 'choose'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $brandingHandler = new \Whity\Api\BrandingApiHandler(
     $brandingService,
     $hostResolver,
@@ -8284,6 +8298,7 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
     // WHIT-1597: names per language, the icon and the handle for the phone and desktop apps.
     new \Whity\Core\Branding\AppBrandingFields($db->getPdo(), $brandingService),
     $skinLibrary,
+    $lookForPerson,
 );
 $router->register('GET',    '/api/skins/{skin}/{file}', [$brandingHandler, 'serveSkinAsset'], null, null, null, ['mcp' => ['expose' => false]]);
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
