@@ -34,7 +34,7 @@ The whole identity repeats one picture: **a blank sheet, on the platform beneath
 - **Websites.** Section 29 and the Websites cards: whity.dev (companies first, a door for builders), brand, status, Whity ID and docs, in English and Arabic.
 - **Roadmap.** Section 28: the near-term work (low-hanging fruit) and the long-term plan toward a full ERP, inventory and project tool with low-code customization.
 - **Mobile.** Section 26 and the Mobile cards: the Flutter app for phones and tablets: 17px text, 48px targets, everything frequent under the thumb, themed by each installation.
-- **Easy mode (proposed).** Section 53 and the Easy mode card: one thing at a time, in large text, for people who find business software hard.
+- **Easy mode.** Section 53 and the Easy mode card: one thing at a time, in large text, for people who find business software hard.
 - **Documents.** `Doc` and `DocPages` lay out printed pages for Whity Render. Section 16 and the 15 document cards.
 - **Handoff.** Web CSS variables, TypeScript tokens, a Tailwind v4 theme, the Flutter brand extension, icons and logos in `handoff/` (section 12).
 

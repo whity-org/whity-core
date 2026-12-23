@@ -1,6 +1,6 @@
 # 53 · Easy mode
 
-**Status: proposed on 23 December 2026 (WHIT-1799). Waiting for the owner.** The register rows are EZ.1–EZ.15, marked as proposals. Until they are answered only the stored mode, the frame and the light/dark switch are built (WHIT-1800), and they are off for everybody who hasn't turned them on.
+**Status: approved by the owner on 23 December 2026 (WHIT-1799), from the pictures and the clickable cards: "Yes, build it".** The register rows are EZ.1–EZ.15, each with its status. One question is open: who is asked after sign-in (section 12). Easy mode is off for everybody who has not chosen it.
 
 The owner, 23 December 2026: "In easy mode we need a toggle for dark mode/light mode", "we need the easy mode in whity native also", and about the question: "ask people clearly about easy mode and add a button to don't ask again and keep asking everytime they login unless they tick it".
 
@@ -143,7 +143,7 @@ All of Whity is `/more`, the list the phone already has (PW.2), in large rows wi
 
 ![All of Whity](components/TplEasyMode/pictures/all-computer-en-light.png)
 
-A page without an easy version opens at its own address, unchanged apart from the sizes in section 3. One line above it says so. Wide tables scroll sideways inside their own box, never the whole page. Full-screen pages (the document editor, a screen that asks for focus) stay full-screen and get a **Back to easy mode** button.
+A page without an easy version opens at its own address, unchanged apart from the sizes in section 3. One line above it says so. Wide tables scroll sideways inside their own box, never the whole page. The document editor keeps the whole screen and its own way out. A plugin's screen that asks for focus keeps the whole screen until SDK 1.252, and core's frame from then on (section 9).
 
 ## 7. The question after sign-in
 
@@ -162,12 +162,12 @@ A page without an easy version opens at its own address, unchanged apart from th
 
 ### Its place in the queue
 
-There is one queue for the moment after sign-in (WHIT-1798, section 52). The question uses it and brings no queue of its own. It needs four things from it:
+There is one queue for the moment after sign-in (WHIT-1798, section 52), and the question brings no queue of its own. It joins with `useAfterSignIn({ id: 'easy-mode', kind: 'question', wants })`: `wants` is null while the person's answer is loading, then true or false. The question shows while `place.active`, and calls `place.done()` when it is answered.
 
-1. **It goes first**, before set-up, a splash and a tour.
-2. **It can say "wait" for a moment**, until the person's saved answer has loaded, and then "nothing to ask".
-3. **It gets the whole screen**, not a box over Home, and tells the queue when it is answered.
-4. **An answered question doesn't use up the turn.** It is asked at every sign-in until it is ticked, so if it did, people who never tick would never see a splash or a tour. After the answer at most one splash or tour may follow.
+- It goes first, before set-up, a splash and a tour, on Home only.
+- It gets the whole screen, not a box over Home.
+- After the answer at most one splash or tour may follow at the same sign-in. Otherwise people who never tick the box would never see one.
+- The queue waits three seconds at most. Somebody who has already begun to click or type is asked at the next sign-in instead.
 
 ## 8. Workspace settings
 
@@ -196,7 +196,8 @@ interface PluginEasyModeInterface
      *   actions?: list<array{id: string, label: array{en: string, ar: string}, line?: array{en: string, ar: string},
      *                        icon?: string, permission: string, screen: string, path?: string}>,
      *   next?: array{source: string, permission: string},
-     *   startsEasy?: list<string>
+     *   startsEasy?: list<string>,
+     *   own?: bool
      * }
      */
     public function getEasyMode(): array;
@@ -208,6 +209,7 @@ interface PluginEasyModeInterface
 | `actions` | Up to four big actions, each opening one of the plugin's own screens. Listed only to people with the permission. They compete with core's for the four places; a product's skin may name the four and their order |
 | `next` | One GET route of the plugin that answers what is next for this person: `{"data": [{"id", "title", "line", "action", "path", "kind": "waiting"\|"soon"\|"unanswered"\|"unfinished", "at", "count"?}]}`. Core puts the rows in its own four kinds, oldest first. A slow or failing route is left out |
 | `startsEasy` | The plugin's own roles whose people start in easy mode when the workspace hasn't said otherwise. The person's answer still wins |
+| `own` | True when the plugin brings an easy mode of its own, with its own question. In a workspace where it is on, core asks nothing, starts nobody in its easy mode, doesn't use its own frame, and leaves Easy or Full out of My settings, so nobody meets two easy modes or two questions. What a person chose stays with their account and holds in their other workspaces |
 
 **On the web**, in the plugin's web extension:
 
@@ -224,7 +226,7 @@ export default defineWebExtension({
 - In easy mode `<ScreenLayout focus />` keeps core's frame, so a plugin never has to draw a Home or a Leave button.
 - `Easy\EasyMode::of($profileId)` reads a person's mode on the server. `Easy\EasyMode::adopt($profileId, 'easy' | 'full')` hands over an answer a person already gave the plugin; it is kept only when they have none in core yet.
 
-**A product that already has its own easy frame** moves in four steps, each safe alone: hand over people's answers with `adopt()`; declare `actions`, `next` and `startsEasy`; list its screens under `easyScreens`; remove its own bar, switch and question.
+**A product that already has its own easy frame** says `own` at first, so core stays quiet. It moves in four steps, each safe alone: hand over people's answers with `adopt()`; declare `actions`, `next` and `startsEasy`; list its screens under `easyScreens`; remove its own bar, switch and question together with `own`.
 
 ## 10. How it is stored
 
@@ -246,22 +248,22 @@ Both columns belong to the person, like the text size next to them, and are read
 - Counting what people press.
 - Changing Home's four actions by hand: later.
 
-## 12. Questions for the owner
+## 12. The owner's answers
 
-| # | Question | Recommendation |
+| # | Question | Answer |
 | --- | --- | --- |
-| 1 | The look: the frame, Home and the question as in the cards? | Yes |
-| 2 | The question ships off everywhere. On which installations do you turn it on? | On Whity's own, app.whity.dev, for every workspace: everybody there then sees it at their next sign-in. Other installations stay off until whoever runs them turns it on |
-| 3 | The first six jobs, in the order of section 5? | Yes |
+| 1 | The look: the frame, Home and the question as in the cards? | Yes, 23 December 2026 |
+| 2 | Who is asked after sign-in? | **Open.** Built as: nobody, until a workspace or an installation turns it on. Asking everybody on an installation is one setting there, `easy_mode.ask` |
+| 3 | The first six jobs, in the order of section 5? | Approved with the cards, without a remark on each. The first three are built first, so he can try them |
 
-Two smaller ones are settled for the build, unless the owner says otherwise: after the question at most one splash or tour may show at the same sign-in, and Leave easy mode acts at once with a way back.
+Two smaller choices are the team's, and he can change them: after the question at most one splash or tour may show at the same sign-in, and Leave easy mode acts at once with a way back.
 
 ## 13. Order of work
 
-| Step | What | Waits for |
-| --- | --- | --- |
-| 1 | The stored mode, the frame, light/dark, the switch in My settings (WHIT-1800) | Nothing |
-| 2 | Home and jobs 1 and 2 | The owner |
-| 3 | Jobs 3 to 6, one pull request each | The owner |
-| 4 | The question and the workspace's settings | The owner, and the queue (WHIT-1798) |
-| 5 | SDK 1.252, its web parts and its documentation | Step 2, so the parts are ones that core itself uses |
+| Step | What |
+| --- | --- |
+| 1 | The stored mode, the frame, light/dark, the choice in My settings (WHIT-1800) |
+| 2 | Home, and jobs 1 to 3: answer what waits, reply to a message, today's bookings. Then real screens to the owner |
+| 3 | Jobs 4 to 6, one pull request each |
+| 4 | The question and the workspace's settings, on the queue of WHIT-1798 |
+| 5 | SDK 1.252, its web parts and its documentation, made from the parts core itself uses |
