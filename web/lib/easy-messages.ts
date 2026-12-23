@@ -9,6 +9,7 @@ import { plainChatText } from '@/lib/chat-format';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch } from '@/lib/api/client';
 import type { ChatInbox, ChatInboxItem } from '@/lib/chat-wire';
+import { useCounted } from '@/lib/easy-words';
 
 export interface EasyConversation {
   id: number;
@@ -25,12 +26,15 @@ export interface EasyConversation {
 
 export function useEasyMessages(enabled: boolean) {
   const t = useTranslation('chat');
+  const tCommon = useTranslation('common');
+  const counted = useCounted();
   const chat = useMemo(() => chatApi(apiFetch), []);
   const read = useFetch<ChatInbox | null>(async () => (enabled ? chat.inbox() : null), [enabled, chat]);
   const conversations = useMemo<EasyConversation[]>(
     () =>
       (read.data?.data ?? []).map((item: ChatInboxItem): EasyConversation => {
-        const shared = { id: item.id, unread: item.unread, at: item.last_message_at };
+        // A muted chat asks for nothing, as in Chat's own counts.
+        const shared = { id: item.id, unread: item.muted ? 0 : item.unread, at: item.last_message_at };
         if (item.kind === 'customer') {
           return {
             ...shared,
@@ -52,5 +56,18 @@ export function useEasyMessages(enabled: boolean) {
       }),
     [read.data, t],
   );
-  return { conversations, loading: read.loading && read.data === null, failed: read.error !== null, refetch: read.refetch };
+  const unread = conversations.filter((conversation) => conversation.unread > 0);
+  const n = unread.length;
+  // The same words on Home and over the list, so the two always agree.
+  const line = !read.data
+    ? null
+    : n === 0
+      ? tCommon('easy.action.messages.none', 'No new messages')
+      : counted(n, {
+          one: tCommon('easy.messages.new.one', 'New messages in 1 conversation'),
+          two: tCommon('easy.messages.new.two', 'New messages in 2 conversations'),
+          few: tCommon('easy.messages.new.few', 'New messages in {n} conversations', { n }),
+          other: tCommon('easy.messages.new.other', 'New messages in {n} conversations', { n }),
+        });
+  return { conversations, unread, line, loading: read.loading && read.data === null, failed: read.error !== null, refetch: read.refetch };
 }

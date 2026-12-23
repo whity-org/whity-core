@@ -71,20 +71,22 @@ function toAppMode(value: unknown): AppMode | null {
   return value === 'easy' || value === 'full' ? value : null;
 }
 
-/** What this browser remembers for this person, so the right frame shows before the account answers. */
-function storedAppMode(userId: number): AppMode | null {
+/**
+ * What this browser remembers for this person, so the right frame shows before
+ * the account answers: null when they hadn't chosen, undefined when it doesn't know.
+ */
+function storedAppMode(userId: number): AppMode | null | undefined {
   try {
     const stored = localStorage.getItem(APP_MODE_STORAGE_KEY) ?? '';
-    return stored.startsWith(`${userId}:`) ? toAppMode(stored.slice(`${userId}:`.length)) : null;
+    return stored.startsWith(`${userId}:`) ? toAppMode(stored.slice(`${userId}:`.length)) : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
 function storeAppMode(userId: number, mode: AppMode | null): void {
   try {
-    if (mode === null) localStorage.removeItem(APP_MODE_STORAGE_KEY);
-    else localStorage.setItem(APP_MODE_STORAGE_KEY, `${userId}:${mode}`);
+    localStorage.setItem(APP_MODE_STORAGE_KEY, `${userId}:${mode ?? 'none'}`);
   } catch {
     // As for the text size.
   }
@@ -93,6 +95,9 @@ function storeAppMode(userId: number, mode: AppMode | null): void {
 function toMotion(value: unknown): MotionMode {
   return (MOTION_MODES as readonly unknown[]).includes(value) ? (value as MotionMode) : 'full';
 }
+
+/** On a browser that doesn't know the person yet: longer than this and the full app shows. */
+const MODE_WAIT_MS = 3000;
 
 const INIT_SCRIPT = `try{var d=document.documentElement;if(localStorage.getItem(${JSON.stringify(TEXT_SIZE_STORAGE_KEY)})==='larger')d.dataset.textSize='larger';var m=localStorage.getItem(${JSON.stringify(MOTION_STORAGE_KEY)});if(m==='calm'||m==='off')d.dataset.motion=m;if(localStorage.getItem(${JSON.stringify(CONTRAST_STORAGE_KEY)})==='high')d.dataset.contrast='high'}catch(e){}`;
 
@@ -128,9 +133,12 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   }, []);
 
   const userId = user !== null ? user.id : null;
+  // Whose mode is not worth waiting for any longer: the account didn't answer, or not in time.
+  const [gaveUp, setGaveUp] = useState<number | null>(null);
   useEffect(() => {
     if (userId === null) return;
     let cancelled = false;
+    const timer = setTimeout(() => setGaveUp(userId), MODE_WAIT_MS);
     void (async () => {
       try {
         const { data, response } = await api.GET('/api/v1/me/display-preferences');
@@ -146,10 +154,13 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         acceptMode(userId, toAppMode(body.data.appMode));
       } catch {
         // Offline or a failed request: keep what's showing.
+      } finally {
+        if (!cancelled) setGaveUp(userId);
       }
     })();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [userId, accept, acceptMode]);
 
@@ -169,11 +180,13 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   );
 
   // Read only once somebody is signed in, which is never so on the server.
-  const appMode = useMemo(() => {
+  const found = useMemo(() => {
     if (userId === null) return null;
     return mode?.userId === userId ? mode.value : storedAppMode(userId);
   }, [userId, mode]);
-  const value = useMemo(() => ({ ...preferences, appMode, update }), [preferences, appMode, update]);
+  const appMode = found ?? null;
+  const appModeKnown = found !== undefined || gaveUp === userId;
+  const value = useMemo(() => ({ ...preferences, appMode, appModeKnown, update }), [preferences, appMode, appModeKnown, update]);
 
   return <DisplayPreferencesContextProvider value={value}>{children}</DisplayPreferencesContextProvider>;
 }

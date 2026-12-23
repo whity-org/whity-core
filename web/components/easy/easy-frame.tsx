@@ -18,9 +18,9 @@ import { cn } from '@whity/ui/utils';
 import { useTranslation } from '@whity/features/i18n';
 import { TenantSwitcher } from '@/components/sidebar';
 import { MORE_PATH } from '@/components/shell/phone-nav';
-import { SkinBrand } from '@/components/skin/skin-brand';
+import { ProductBrand } from '@/components/shell/product-brand';
 import { useAuth } from '@/lib/auth-context';
-import { useHomePath } from '@/lib/branding-context';
+import { useBranding, useHomePath } from '@/lib/branding-context';
 import { useLeaveEasyMode } from '@/lib/easy-mode';
 import { useThemeMode } from '@/lib/theme-mode-context';
 
@@ -31,8 +31,11 @@ const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-v
 
 const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-/** Light and Dark side by side, the one in use filled: the same setting as in My settings. */
-export function EasyThemeSwitch() {
+/**
+ * Light and Dark side by side, the one in use filled: the same setting as in
+ * My settings. `compact` leaves the pictures out on a phone; the words stay.
+ */
+export function EasyThemeSwitch({ compact = false }: { compact?: boolean }) {
   const t = useTranslation('common');
   const { resolved, setPreference } = useThemeMode();
   const options: { value: 'light' | 'dark'; icon: IconName; label: string }[] = [
@@ -57,7 +60,7 @@ export function EasyThemeSwitch() {
             checked={resolved === option.value}
             onChange={() => setPreference(option.value)}
           />
-          <Icon name={option.icon} size={20} />
+          <Icon name={option.icon} size={20} className={compact ? 'max-sm:hidden' : undefined} />
           {option.label}
         </label>
       ))}
@@ -79,6 +82,9 @@ function usePlaces() {
 export function EasyTopBar() {
   const t = useTranslation('common');
   const { user, memberships } = useAuth();
+  const { siteName } = useBranding();
+  const home = useHomePath();
+  const several = memberships.length > 1;
   const leave = useLeaveEasyMode();
   const places = usePlaces();
   return (
@@ -97,14 +103,30 @@ export function EasyTopBar() {
       >
         {t('easy.skip', 'Skip to the page')}
       </a>
-      {memberships.length > 1 ? (
+      {/* The product's logo always shows; beside the workspace's name its mark is enough until there is room. */}
+      <Link
+        href={home}
+        aria-label={t('sidebar.homeLink', '{name}: home', { name: siteName })}
+        data-testid="easy-brand"
+        className={cn(
+          'flex min-h-14 items-center rounded-control [&_p]:line-clamp-2 [&_p]:text-lg [&_p]:leading-tight',
+          several ? 'min-w-9 shrink-0 justify-center' : 'max-w-72 min-w-0',
+          FOCUS,
+        )}
+      >
+        {several && (
+          <span className="xl:hidden">
+            <ProductBrand square />
+          </span>
+        )}
+        <span className={cn('min-w-0', several && 'max-w-48 max-xl:hidden')}>
+          <ProductBrand />
+        </span>
+      </Link>
+      {several && (
         <div className="max-w-72 min-w-0 max-sm:flex-1 [&_[data-slot=tenant-switcher]]:min-h-14 max-sm:[&_.truncate]:line-clamp-2 max-sm:[&_.truncate]:text-sm max-sm:[&_.truncate]:leading-tight max-sm:[&_.truncate]:whitespace-normal">
           <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed={false} />
         </div>
-      ) : (
-        <span className="flex max-w-72 min-w-0 items-center">
-          <SkinBrand className="block max-w-full truncate text-lg" />
-        </span>
       )}
       <nav aria-label={t('sidebar.navLabel', 'Main')} className="flex gap-1 max-sm:hidden sm:ms-2">
         {places.map((place) => (
@@ -123,7 +145,7 @@ export function EasyTopBar() {
         ))}
       </nav>
       <div className="ms-auto flex items-center gap-2">
-        <EasyThemeSwitch />
+        <EasyThemeSwitch compact={several} />
         <button
           type="button"
           onClick={leave}

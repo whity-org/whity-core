@@ -28,11 +28,15 @@ jest.mock('@/lib/capabilities-context', () => ({ useCapabilitiesContext: () => (
 
 let mockWaiting: { data: unknown[]; counts: { total: number }; unavailable: string[] };
 let mockRoutes: unknown[];
+let mockDocument: () => { ok: boolean; facts?: unknown };
 const mockPost = jest.fn();
 let mockInbox: unknown[] = [];
 jest.mock('@/lib/api/client', () => ({
   api: {
-    GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? mockWaiting : { data: mockRoutes } }),
+    GET: async (path: string) => {
+      if (path === '/api/v1/documents/{id}') return { response: { ok: mockDocument().ok }, data: { data: { key_facts: mockDocument().facts } } };
+      return { response: { ok: true }, data: path === '/api/v1/me/waiting' ? mockWaiting : { data: mockRoutes } };
+    },
     POST: (...args: unknown[]) => mockPost(...args),
   },
   apiFetch: async () => ({ ok: true, status: 200, json: async () => ({ data: mockInbox, customers: false }) }),
@@ -63,6 +67,7 @@ beforeEach(() => {
   mockInbox = [];
   mockWaiting = waits();
   mockRoutes = [{ id: 5, steps: [{ id: 6, decision: true, kind: 'decide', inputs: [] }] }];
+  mockDocument = () => ({ ok: true, facts: { amounts: [], facts: [] } });
   mockPost.mockReset();
   mockPush.mockReset();
   mockReplace.mockReset();
@@ -93,6 +98,13 @@ describe('Home', () => {
     expect(screen.getByRole('link', { name: 'See the request' })).toHaveAttribute('href', '/admin/inbox?answer=document_routing%3A88');
     expect(screen.getByRole('link', { name: '1 more thing is waiting' })).toHaveAttribute('href', '/admin/inbox');
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('counts what waits as the list does', async () => {
+    mockWaiting = waits(requestRow, proposalRow);
+    render(<EasyAnswer />);
+    // Home: one next and "1 more thing is waiting".
+    expect(await screen.findByRole('heading', { name: '2 things are waiting for you' })).toBeInTheDocument();
   });
 
   it('says so when nothing waits, with no filled button', async () => {
@@ -177,6 +189,23 @@ describe('answering a request', () => {
     expect(mockPost.mock.calls[0][1]).toEqual({ params: { path: { id: 12, routeId: 5 } }, body: { action: 'acknowledged', verdict: 'approved' } });
     expect(await screen.findByRole('heading', { name: 'You approved it.' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('shows the amount first, then what the document is about', async () => {
+    mockDocument = () => ({ ok: true, facts: { amounts: [{ label: 'Total', value: 'JOD 312.000' }], facts: [{ label: 'Supplier', value: 'Northwind' }] } });
+    render(<EasyAnswer />);
+    await screen.findByRole('button', { name: 'Yes, approve' });
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Total', 'Supplier', 'Asked by', 'What it is', 'Asked']);
+    expect(screen.getByText('JOD 312.000')).toBeInTheDocument();
+  });
+
+  it('says so when there is no amount, and when it could not be read', async () => {
+    const { unmount } = render(<EasyAnswer />);
+    expect(await screen.findByText('No amount is given. Read the whole document to be sure.')).toBeInTheDocument();
+    unmount();
+    mockDocument = () => ({ ok: false });
+    render(<EasyAnswer />);
+    expect(await screen.findByText('It did not load. Read the whole document before you answer.')).toBeInTheDocument();
   });
 
   it('says when others still have to answer', async () => {

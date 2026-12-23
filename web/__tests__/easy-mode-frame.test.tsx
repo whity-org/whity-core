@@ -23,8 +23,9 @@ jest.mock('@/lib/api/client', () => ({
   api: { GET: () => mockAnswer(), PUT: async (...args: unknown[]) => mockPut(...args) },
 }));
 
+let mockBrand: Record<string, unknown> = {};
 jest.mock('@/lib/branding-context', () => ({
-  useBranding: () => ({ siteName: 'Example Bakery', skin: null }),
+  useBranding: () => ({ siteName: 'Example Bakery', skin: null, ...mockBrand }),
   useHomePath: () => '/dashboard',
 }));
 jest.mock('@/components/sidebar', () => ({
@@ -93,6 +94,7 @@ beforeEach(() => {
   mockUser = { id: 7, tenant_id: 4 };
   mockMemberships = [{ tenant_id: 4, tenant_name: 'Example Bakery', role: 'owner' }];
   mockStored = { appMode: null };
+  mockBrand = {};
   mockAnswer = () => Promise.resolve({ data: { data: mockStored }, response: { ok: true } });
   mockPut.mockClear();
 });
@@ -151,6 +153,37 @@ it('shows the right frame before the account answers, for that person only', asy
   expect(leaveButtons()).toHaveLength(0);
 });
 
+it('never shows the full app first on a browser that does not know the person, and waits a few seconds at most', async () => {
+  jest.useFakeTimers();
+  try {
+    mockAnswer = () => new Promise(() => {});
+    const { unmount } = render(app);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading...');
+    expect(screen.queryByText('Sidebar')).toBeNull();
+    act(() => void jest.advanceTimersByTime(3000));
+    expect(screen.getByText('Sidebar')).toBeInTheDocument();
+    unmount();
+
+    // A failed answer is not waited for.
+    mockAnswer = () => Promise.reject(new Error('offline'));
+    render(app);
+    await act(async () => {});
+    expect(screen.getByText('Sidebar')).toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it('remembers that somebody has not chosen, so they wait once only', async () => {
+  const { unmount } = render(app);
+  expect(await screen.findByText('Sidebar')).toBeInTheDocument();
+  expect(localStorage.getItem('whity-app-mode')).toBe('7:none');
+  unmount();
+  mockAnswer = () => new Promise(() => {});
+  render(app);
+  expect(screen.getByText('Sidebar')).toBeInTheDocument();
+});
+
 it('changes light and dark with the setting the rest of the app uses', async () => {
   mockStored = { appMode: 'easy' };
   render(app);
@@ -171,6 +204,21 @@ it('offers another workspace only to somebody who has one', async () => {
   mockMemberships = [...mockMemberships, { tenant_id: 5, tenant_name: 'Learnco', role: 'member' }];
   render(app);
   expect(await screen.findByRole('button', { name: 'Change workspace' })).toBeInTheDocument();
+});
+
+it('always shows the product’s logo, beside the workspace’s name too', async () => {
+  mockStored = { appMode: 'easy' };
+  mockBrand = { siteName: 'Whity', logoWideUrl: '/wide.svg', logoSquareUrl: '/mark.svg', logoSquareDarkUrl: '/mark-dark.svg' };
+  const { unmount } = render(app);
+  const alone = await screen.findByTestId('easy-brand');
+  expect(alone).toHaveAccessibleName('Whity: home');
+  expect([...alone.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual(['/wide.svg']);
+  unmount();
+  mockMemberships = [...mockMemberships, { tenant_id: 5, tenant_name: 'Learnco', role: 'member' }];
+  render(app);
+  expect(await screen.findByRole('button', { name: 'Change workspace' })).toBeInTheDocument();
+  // The mark on a phone, the whole logo where there is room; CSS shows one of them.
+  expect([...screen.getByTestId('easy-brand').querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual(['/mark.svg', '/mark-dark.svg', '/wide.svg']);
 });
 
 it('goes to the page itself from the first link', async () => {

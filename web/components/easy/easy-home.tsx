@@ -7,7 +7,6 @@
  * message. The filled button names what it does; with nothing waiting there is
  * none.
  */
-import { useEffect, useState } from 'react';
 import { Icon } from '@whity/ui/icon';
 import { localizedText } from '@whity/ui/localized-text';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -18,9 +17,9 @@ import { useAuth } from '@/lib/auth-context';
 import { CALENDAR_READ } from '@/lib/calendar/api';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
 import { useEasyMessages } from '@/lib/easy-messages';
-import { isAhead, useEasyToday } from '@/lib/easy-today';
+import { useDayLeft, useEasyDay } from '@/lib/easy-today';
 import { EASY_ANSWER_PATH, useEasyWaiting } from '@/lib/easy-waiting';
-import { useCounted } from '@/lib/easy-words';
+import { firstWords, useCounted } from '@/lib/easy-words';
 
 const HOUR = 60 * 60 * 1000;
 const MOST_ACTIONS = 4;
@@ -49,18 +48,12 @@ export function EasyHome({ greeting }: { greeting: string }) {
 
   const waiting = useEasyWaiting(1);
   const messages = useEasyMessages(chatHref !== undefined);
-  const today = useEasyToday(calendarHref !== undefined);
+  const today = useEasyDay(calendarHref !== undefined);
   const time = useDateDisplay({ timeZone: today.data?.timeZone });
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const { left, now, line: bookingsLine } = useDayLeft(today.data);
 
-  const unread = messages.conversations.filter((conversation) => conversation.unread > 0);
-  const bookings = today.data?.bookings.filter((booking) => booking.status === 'confirmed') ?? [];
-  const ahead = bookings.filter((booking) => isAhead(booking, now));
-  const soon = ahead.find((booking) => booking.profile_id === user?.id && Date.parse(booking.starts_at) - now <= HOUR);
+  const { unread } = messages;
+  const soon = left.find((booking) => booking.status === 'confirmed' && booking.profile_id === user?.id && Date.parse(booking.starts_at) - now <= HOUR);
   const wrote = unread.filter((conversation) => conversation.personal).at(-1);
 
   const next = ((): Next | null => {
@@ -105,36 +98,13 @@ export function EasyHome({ greeting }: { greeting: string }) {
   // Nothing says "nothing is waiting" before every list has been read.
   const reading = waiting.loading || (waiting.rows.length === 0 && (messages.loading || (today.loading && today.data === null)));
 
-  const messagesLine = (): string | undefined => {
-    if (messages.loading || messages.failed) return undefined;
-    if (unread.length === 0) return t('easy.action.messages.none', 'No new messages');
-    return counted(unread.length, {
-      one: t('easy.action.messages.one', '1 new conversation'),
-      two: t('easy.action.messages.two', '2 new conversations'),
-      few: t('easy.action.messages.few', '{n} new conversations', { n: unread.length }),
-      other: t('easy.action.messages.other', '{n} new conversations', { n: unread.length }),
-    });
-  };
-  const bookingsLine = (): string | undefined => {
-    if (!today.data) return undefined;
-    if (bookings.length === 0) return t('easy.action.bookings.none', 'None today');
-    const many = counted(bookings.length, {
-      one: t('easy.action.bookings.one', '1 booking'),
-      two: t('easy.action.bookings.two', '2 bookings'),
-      few: t('easy.action.bookings.few', '{n} bookings', { n: bookings.length }),
-      other: t('easy.action.bookings.other', '{n} bookings', { n: bookings.length }),
-    });
-    const at = ahead[0] ? time.time(ahead[0].starts_at) : null;
-    return at ? t('easy.action.bookings.next', '{bookings}, the next at {time}', { bookings: many, time: at }) : many;
-  };
-
   // Each one only where the person's own menu has its page, or they hold its permission.
   const actions: EasyChoice[] = [];
   if (chatHref) {
-    actions.push({ key: 'messages', icon: 'comment', title: t('easy.action.messages', 'Reply to messages'), line: messagesLine(), count: unread.length, href: chatHref });
+    actions.push({ key: 'messages', icon: 'comment', title: t('easy.action.messages', 'Reply to messages'), line: messages.line ?? undefined, count: unread.length, href: chatHref });
   }
   if (calendarHref) {
-    actions.push({ key: 'bookings', icon: 'calendar', title: t('easy.action.bookings', 'See today’s bookings'), line: bookingsLine(), href: calendarHref });
+    actions.push({ key: 'bookings', icon: 'calendar', title: t('easy.action.bookings', 'See today’s bookings'), line: bookingsLine ?? undefined, href: calendarHref });
   }
   if (contactsHref) {
     actions.push({ key: 'person', icon: 'customer', title: t('easy.action.person', 'Find a person'), line: t('easy.action.personLine', 'Call or write to someone'), href: contactsHref });
@@ -165,7 +135,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
               {next.suggestion && <Icon name="robot" size={28} className="mt-1 text-link" />}
               <span className="min-w-0 break-words">{next.title}</span>
             </h2>
-            {next.line && <p className="line-clamp-3 break-words">{next.line}</p>}
+            {next.line && <p className="break-words">{firstWords(next.line, 200)}</p>}
           </div>
           <div className="mt-1 sm:justify-self-start">
             <EasyButton main label={next.button} href={next.href} />

@@ -35,14 +35,19 @@ import {
   WHOLE_PAGE,
 } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
+import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
 import { useHomePath } from '@/lib/branding-context';
+import { useCounted } from '@/lib/easy-words';
 import { EASY_ANSWER_PATH, answersInOneStep, useEasyWaiting, type EasyWaiting } from '@/lib/easy-waiting';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 
 /** More than anybody answers in one sitting; the ordinary Inbox has the rest. */
 const LIST_LIMIT = 50;
 const NOTE_MAX = 500;
+
+/** `key_facts` of a document: what matters in it, as it is printed. */
+type KeyFacts = NonNullable<components['schemas']['Document']['key_facts']>;
 
 /** What the answer did, kept while the list is read again without it. */
 interface Answered {
@@ -58,6 +63,7 @@ export function EasyAnswer() {
   const home = useHomePath();
   const key = params.get('answer');
   const waiting = useEasyWaiting(LIST_LIMIT);
+  const counted = useCounted();
   const [answered, setAnswered] = useState<{ key: string | null; result: Answered } | null>(null);
 
   if (answered !== null && answered.key === key) return <Result result={answered.result} onUndone={(result) => setAnswered({ key, result })} />;
@@ -94,8 +100,16 @@ export function EasyAnswer() {
       </EasyPage>
     );
   }
+  // All of them, as Home counts them: the one it shows and the "more" beside it.
+  const n = Math.max(waiting.total, waiting.rows.length);
+  const title = counted(n, {
+    one: t('easy.answer.list.one', '1 thing is waiting for you'),
+    two: t('easy.answer.list.two', '2 things are waiting for you'),
+    few: t('easy.answer.list.few', '{n} things are waiting for you', { n }),
+    other: t('easy.answer.list.other', '{n} things are waiting for you', { n }),
+  });
   return (
-    <EasyPage key="list" title={t('easy.answer.list', 'Waiting for you')} wide>
+    <EasyPage key="list" title={title} wide>
       <EasyChoices
         label={t('easy.answer.list', 'Waiting for you')}
         choices={waiting.rows.map((row) => ({
@@ -247,6 +261,12 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
     if (!response.ok) throw new Error('route');
     return ((data as unknown as { data: DocumentRoute[] }).data ?? []).find((one) => one.id === decision.route_id) ?? null;
   }, [decision.document_id, decision.route_id]);
+  // What the paper itself says matters: its amount and main fields. The server gives only what this person may read on it.
+  const paper = useFetch<KeyFacts | null>(async () => {
+    const { data, response } = await api.GET('/api/v1/documents/{id}', { params: { path: { id: decision.document_id } } });
+    if (!response.ok) throw new Error('document');
+    return (data as unknown as { data: { key_facts?: KeyFacts } }).data.key_facts ?? null;
+  }, [decision.document_id]);
   const asked = route.data?.steps.find((one) => one.id === decision.step_id);
   const plain = asked !== undefined && asked.decision && (asked.inputs ?? []).length === 0 && (asked.kind === undefined || asked.kind === 'decide' || asked.kind === 'review');
   // Anything more than yes or no, or a step that couldn't be read, is answered on its ordinary page.
@@ -254,7 +274,8 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
   useEffect(() => {
     if (elsewhere) router.replace(ordinary);
   }, [elsewhere, ordinary, router]);
-  if (!plain) return <EasyLoading />;
+  // Never a question whose amount comes in after it.
+  if (!plain || (paper.loading && paper.data === null)) return <EasyLoading />;
 
   const decide = async (verdict: RouteVerdictName) => {
     setBusy(verdict);
@@ -307,6 +328,17 @@ function Request({ row, decision, onDone }: { row: EasyWaiting; decision: NonNul
       <EasyCard>
         <EasyFacts
           facts={[
+            ...(paper.data?.amounts.length
+              ? paper.data.amounts.map((amount) => ({ label: amount.label, value: <bdi className="text-lg">{amount.value}</bdi> }))
+              : [
+                  {
+                    label: t('easy.answer.amount', 'Amount'),
+                    value: paper.data
+                      ? t('easy.answer.noAmount', 'No amount is given. Read the whole document to be sure.')
+                      : t('easy.answer.amountFailed', 'It did not load. Read the whole document before you answer.'),
+                  },
+                ]),
+            ...(paper.data?.facts ?? []).map((fact) => ({ label: fact.label, value: <bdi>{fact.value}</bdi> })),
             { label: t('easy.answer.askedBy', 'Asked by'), value: row.who },
             { label: t('easy.answer.what', 'What it is'), value: row.line },
             { label: t('easy.answer.asked', 'Asked'), value: dates.date(row.at) },

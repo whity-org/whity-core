@@ -6,13 +6,9 @@ import { useAuth } from '@/lib/auth-context';
 import { useNavigation } from '@/lib/navigation-context';
 import type { Membership } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
-import { inLanguage } from '@/lib/skin';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useToast } from '@/lib/toast-context';
 import { Avatar } from '@whity/ui/avatar';
-import { Lockup } from '@whity/ui/lockup';
-import { Mark } from '@whity/ui/mark';
-import { cn } from '@whity/ui/utils';
 import { RailTooltip } from '@whity/ui/tooltip';
 import {
   DropdownMenu,
@@ -50,6 +46,7 @@ import {
   IconLanguage,
 } from '@tabler/icons-react';
 import { useState, useCallback, useMemo } from 'react';
+import { ProductBrand } from '@/components/shell/product-brand';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { localizedText } from '@whity/ui/localized-text';
 import { useCalendarSidebarOpen } from '@/lib/calendar/choices';
@@ -59,8 +56,6 @@ const NEVER_HIDDEN = (): boolean => false;
 /** Settings stays at the foot with the account row on short windows (PW.10). */
 const PINNED_GROUP_IDS = ['settings'];
 
-/** The installation's name when nobody has renamed it: the header shows the lockup. */
-const DEFAULT_SITE_NAME = 'Whity';
 // ---------------------------------------------------------------------------
 // TenantSwitcher — uses the shared Switcher primitive from @whity/ui.
 // ---------------------------------------------------------------------------
@@ -349,7 +344,6 @@ export function AccountMenu({
 export function Sidebar() {
   const { user, memberships } = useAuth();
   const branding = useBranding();
-  const language = useLanguageCode();
   const homePath = useHomePath();
   const t = useTranslation('common');
   const { groups } = useShellNav();
@@ -375,60 +369,6 @@ export function Sidebar() {
     [onCalendar, setCalendarOpen]
   );
 
-  const brand = collapsed ? (
-    branding.logoSquareUrl ? (
-      <>
-        <img
-          src={branding.logoSquareUrl}
-          alt={branding.siteName}
-          data-sidebar-logo={branding.logoSquareDarkUrl ? 'light' : 'only'}
-          className={cn('mx-auto h-8 w-8 object-contain', branding.logoSquareDarkUrl && 'dark:hidden')}
-        />
-        {/* WHIT-1553: the dark-mode logo, when the workspace has one. */}
-        {branding.logoSquareDarkUrl && (
-          <img src={branding.logoSquareDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="mx-auto hidden h-8 w-8 object-contain dark:block" />
-        )}
-      </>
-    ) : (
-      branding.siteName === DEFAULT_SITE_NAME ? (
-        <div className="flex justify-center">
-          <Mark size={24} />
-        </div>
-      ) : (
-        <div className="text-center text-xl font-semibold">
-          {branding.siteName.charAt(0).toUpperCase()}
-        </div>
-      )
-    )
-  ) : (
-    <>
-      {branding.logoWideUrl ? (
-        <>
-          <img
-            src={branding.logoWideUrl}
-            alt={branding.siteName}
-            data-sidebar-logo={branding.logoWideDarkUrl ? 'light' : 'only'}
-            className={cn('h-8 w-auto max-w-[180px] object-contain', branding.logoWideDarkUrl && 'dark:hidden')}
-          />
-          {branding.logoWideDarkUrl && (
-            <img src={branding.logoWideDarkUrl} alt={branding.siteName} data-sidebar-logo="dark" className="hidden h-8 w-auto max-w-[180px] object-contain dark:block" />
-          )}
-        </>
-      ) : branding.siteName === DEFAULT_SITE_NAME ? (
-        // The Whity lockup, as on every 3.3 card; a renamed installation keeps
-        // its own name in text.
-        // Not a heading: each page's own title is its one h1 (WHIT-1202).
-        <p className="m-0" data-slot="sidebar-brand">
-          <Lockup size={24} />
-        </p>
-      ) : (
-        <p className="text-xl font-semibold" data-slot="sidebar-brand">
-          {inLanguage(branding.skin?.brand.name, language) ?? branding.siteName}
-        </p>
-      )}
-    </>
-  );
-
   // #2386: the logo goes home (the instance's home page), and a product that
   // runs Whity beside its own app can add a way back to it.
   const back = branding.backToProduct ?? null;
@@ -443,7 +383,7 @@ export function Sidebar() {
         data-testid="sidebar-home-link"
         onClick={() => setIsMobileOpen(false)}
       >
-        {brand}
+        <ProductBrand square={collapsed} onSidebar />
       </Link>
       </RailTooltip>
       {back && (
