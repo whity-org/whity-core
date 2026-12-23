@@ -1,5 +1,5 @@
 {
-  "contract": 2,
+  "contract": 3,
   "vocabulary": {
     "blockTypes": [
       "heading",
@@ -42,7 +42,11 @@
       "answerStyle",
       "answerColor",
       "fillColor",
-      "grid"
+      "grid",
+      "look",
+      "lookFor",
+      "highlight",
+      "headingFonts"
     ],
     "faces": [
       "sans",
@@ -51,6 +55,25 @@
     "answerStyles": [
       "plain",
       "italic"
+    ],
+    "looks": [
+      "framed",
+      "poster"
+    ],
+    "looksFor": [
+      "paper",
+      "letter",
+      "report"
+    ],
+    "headingScripts": [
+      "latin",
+      "arabic"
+    ],
+    "lookRoles": [
+      "subtitle",
+      "address",
+      "marks-table",
+      "question-part"
     ],
     "titleFaces": [
       "readex",
@@ -150,7 +173,9 @@
       "block.label",
       "block.layout",
       "block.level",
+      "block.lookRole",
       "block.marks",
+      "block.marksLabel",
       "block.name",
       "block.noDrawing",
       "block.notApplicable",

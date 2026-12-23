@@ -710,6 +710,27 @@ a stylesheet. Since editor M4d (document themes, E.44) the greys and rules
 register, not the caller. Core sends the theme resolved for the document (or
 frozen when its template was published). A label sheet takes `accent` only.
 
+**Named looks** (contract 3, WHIT-1827). `theme.look` picks a complete look:
+`framed` (rounded frames, ringed numbers, a highlighted second line) or
+`poster` (very large type, thick rules, a marker's stroke under the title).
+`theme.lookFor` says what it sets: `paper`, `letter` or `report` (the default).
+`theme.highlight` is its one colour (hex; light grey if not given). Both looks
+read without colour and never fill an area with ink. Long titles and names take
+a smaller size. A document without a look prints as before.
+
+`theme.headingFonts` is the caller's own heading font, as `[{script: latin|arabic,
+narrow?, src}]`: one woff2 `data:` file for each script and width, up to 1 MB each.
+It prints at weight 900 in titles, labels and big numbers, never in running text
+(SK.6, `docs/design/50-skins.md`). The service ships no such font: without one,
+Whity's own face stays at 600.
+
+With a look, a block can say what it is with `lookRole`: `subtitle` (the line under
+the title), `address` (a letter's second `letterhead`: whom it is to, and its
+number), `marks-table` (the table a marker fills in) or `question-part` (a
+table, figure or formula of the question above it). Two more keys work without a
+look too: `page.firstTopMm` (5-100) starts the first page higher when it has no
+running head, and a question's `marksLabel` prints a word beside its marks.
+
 A **running head or foot slot** (`start`, `center`, `end`) is still a string with
 `{{page}}`-style tokens, or now an object of parts:
 
@@ -735,7 +756,7 @@ fit fails the render rather than overflowing:
 | `facts` | `items: [{label, value}]` (1–6) | one bordered row of key facts |
 | `fields` | `title?`, `fields: [{label, kind: line\|boxes, boxes?, span: full\|half}]` | a panel of hand-written fields: a writing line, or 1–40 character boxes laid out left to right |
 | `list` | `title?`, `tone: plain\|outline\|tint`, `ordered?`, `items: [string]` (1–30) | a list in a panel |
-| `question` | `number?`, `text`, `marks?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text, image?: {src, heightMm, alt?}}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble; an `image` is an embedded picture, 5–100 mm high, under the choice's words, contract 2), and its answer space |
+| `question` | `number?`, `text`, `marks?`, `marksLabel?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text, image?: {src, heightMm, alt?}}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble; an `image` is an embedded picture, 5–100 mm high, under the choice's words, contract 2), and its answer space |
 | `divider` | `text?` | a rule, with words in the middle if given |
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
 

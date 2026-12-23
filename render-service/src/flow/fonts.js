@@ -96,9 +96,22 @@ function serifFaces(dir = fontDir()) {
   return serifCss.get(dir);
 }
 
+/**
+ * The caller's own heading font (theme.headingFonts, WHIT-1827): files it sends, checked in
+ * document.js. SK.6 (docs/design/50-skins.md): such a font may use its own weight, in headings only;
+ * Whity's own faces keep 400, 500 and 600, so none heavier is shipped here.
+ */
+function headingFontFaces(fonts) {
+  // Latin first, so the Arabic face's unicode-range wins for Arabic text, as above.
+  return [...fonts].sort((a, b) => Number(a.script === 'arabic') - Number(b.script === 'arabic')).map((font) => {
+    const range = font.script === 'arabic' ? ` unicode-range: ${ARABIC_RANGE};` : '';
+    return `@font-face { font-family: 'Look Heading${font.narrow ? ' Narrow' : ''}'; font-weight: 900; font-display: block; src: url(${font.src}) format('woff2');${range} }`;
+  }).join('\n');
+}
+
 const loaded = fontFaces();
 if (loaded.missing.length > 0) {
   console.warn(`[flow] document fonts not found in ${fontDir()}, falling back: ${loaded.missing.join(', ')}`);
 }
 
-module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES };
+module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES, headingFontFaces };

@@ -26,8 +26,11 @@ export function roleNames(membership: Pick<WorkspaceMembershipLike, 'role' | 'ro
 }
 
 /** Every role held here in words, the primary one first, for `RoleSummary` (WHIT-1175). */
-export function roleLabels(membership: Pick<WorkspaceMembershipLike, 'role' | 'roles'>): string[] {
-  return roleNames(membership).map(roleLabel);
+export function roleLabels(
+  membership: Pick<WorkspaceMembershipLike, 'role' | 'roles'>,
+  label: (name: string) => string = roleLabel,
+): string[] {
+  return roleNames(membership).map((name) => label(name));
 }
 
 /**

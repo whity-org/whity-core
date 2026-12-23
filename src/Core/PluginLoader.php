@@ -1224,6 +1224,75 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * What each plugin calls its roles (SDK 1.258), by plugin key and role.
+     *
+     * @var array<string, array<string, array<string, string>>>
+     */
+    private array $roleNames = [];
+
+    /**
+     * The names active plugins give their roles, per language; with a
+     * workspace, only of the plugins that are on there.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function getPluginRoleNames(?int $tenantId = null): array
+    {
+        $out = [];
+        foreach ($this->roleNames as $pluginKey => $names) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (!isset($this->administrativelyDisabled[$pluginKey]) && $lifecycle !== null && $lifecycle->isActive() && ($tenantId === null || !$this->isOffForWorkspace($pluginKey, $tenantId))) {
+                $out += $names;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A name without English, or with nothing in it, is left out: the role
+     * then shows as it does without one.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function collectRoleNames(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\PluginRolesInterface) {
+            return [];
+        }
+        try {
+            $roles = $plugin->getRoles();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getRoles');
+
+            return [];
+        }
+        $out = [];
+        foreach ($roles as $role => $descriptor) {
+            if (!is_array($descriptor) || !isset($descriptor['label'])) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                continue;
+            }
+            $label = $descriptor['label'];
+            $names = [];
+            foreach (is_array($label) ? $label : [] as $language => $name) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                if (is_string($name) && trim($name) !== '' && mb_strlen(trim($name)) <= self::ROLE_NAME_MAX) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                    $names[(string) $language] = trim($name);
+                }
+            }
+            if (!isset($names['en'])) {
+                $this->logWarning("[Plugin:{$pluginKey}] getRoles(): the label of role '{$role}' needs an English name of 1 to " . self::ROLE_NAME_MAX . " letters; left out.");
+                continue;
+            }
+            $out[(string) $role] = $names;
+        }
+
+        return $out;
+    }
+
+    /** The longest name a plugin may give a role. */
+    private const ROLE_NAME_MAX = 60;
+
+    /**
      * Each plugin's checked ready-made splash screens (SDK 1.254, WHIT-1805), by plugin key.
      *
      * @var array<string, list<\Whity\Sdk\Splash\Splash>>
@@ -6362,6 +6431,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // 4d'. Themes (SDK 1.125, WHIT-1225): data only, each checked alone.
         $this->themes[$pluginKey] = $this->collectThemes($plugin, $pluginKey);
         $this->skins[$pluginKey] = $this->collectSkins($plugin, $pluginKey);
+        $this->roleNames[$pluginKey] = $this->collectRoleNames($plugin, $pluginKey);
         $this->splashes[$pluginKey] = $this->collectSplashes($plugin, $pluginKey);
 
         // 4e. Fields on contacts (SDK 1.119, WHIT-1209): data only, each
