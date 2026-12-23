@@ -185,7 +185,7 @@ export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: Gr
       ) : (
         <ScopeGrant
           agent={grant.name}
-          onBehalfOf={t('agentGrant.you', 'you')}
+          onBehalfOf
           groups={grantGroups(grant.permissions, hint)}
           modes={Object.fromEntries(grant.permissions.map((row) => [row.permission, shownMode(row)]))}
           onChange={(permission, mode) => void change(permission, mode)}
@@ -194,7 +194,7 @@ export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: Gr
             off: modeWords.off,
             ask: modeWords.ask,
             allow: modeWords.allow,
-            for: t('agentGrant.for', 'for'),
+            forYou: t('agentGrant.forYou', 'for you'),
             note: t('agentGrant.note', 'The agent can never do more than you can.'),
           }}
         />
