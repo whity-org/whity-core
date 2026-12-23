@@ -88,7 +88,7 @@ The endpoint `https://your-whity-host/mcp` gives the app `init_session`, a few e
 
 ### When a call answers with a proposal
 
-If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved (with the result), declined or expired.
+If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved, declined or expired. Once approved, `result` says whether it is done, which operation it was and a `reference`: the proposal's number, and the record's when there is one. What the operation answered is for the person, in Approvals.
 
 ### Per-app setup, and what is not yet confirmed
 

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.261
+
+WHAT AN APPROVED CALL ANSWERS THE APP (WHIT-1844): once a person approves what an AI app asked for, `get_proposal` tells the app that it is done, which operation it was, and a reference: the proposal's number, and the record's when the answer has a whole number under `id`, at the top or in `data`. The answer itself stays with the person. An operation whose answer holds nothing about people can say so with `'resultAfterApproval' => 'full'`, on a tool in `getMcpTools()` or under `mcp` in a route's schema, and the app then reads all of it. `full` is the only value: a tool with another one is refused, and a route's is ignored.
+
+Additive: one optional key. A tool or route without it now answers "done" where the app used to read the whole answer, so add the key where the app needs more than a reference to go on. An older host ignores the key.
+
 ## 1.259
 
 JOBS WORTH TIMING (WHIT-1819): while an operator compares two looks, a plugin can say how long its own jobs take with each. A web extension names them, `jobs: [{ id: 'write-question', label: { en: 'Writing a question', ar: 'كتابة سؤال' } }]`, and a screen calls `useWhityJob('write-question', started)` and the function it answers once the work is saved. The host counts totals for each look, never who or what, and sends nothing outside a comparison. `useWhityHost().skin.compared` says whether this person takes part, for a "tell us what went wrong" that should stay open that long.

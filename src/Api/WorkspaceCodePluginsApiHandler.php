@@ -11,6 +11,7 @@ use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
 use Whity\Core\PluginState;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -278,7 +279,9 @@ final class WorkspaceCodePluginsApiHandler
             $stmt->execute();
 
             $events = [];
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            /** @var list<array<string, mixed>> $rows */
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            foreach (PrivatePeople::onRecords($this->db, $rows, $tenantId, ['display_name' => 'actor_user_id']) as $row) {
                 $meta = is_string($row['metadata']) ? json_decode($row['metadata'], true) : $row['metadata'];
                 if (!is_array($meta) || ($meta['plugin'] ?? null) !== $name) {
                     continue;

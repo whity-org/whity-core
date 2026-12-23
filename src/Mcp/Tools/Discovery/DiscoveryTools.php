@@ -381,7 +381,7 @@ final class DiscoveryTools
             'name'        => self::GET_PROPOSAL,
             'description' => 'Check on something you asked to do that needs approval: pass the proposal id a call returned. '
                 . 'People see it as your suggestion; it is not a proposal to a customer. '
-                . 'Says whether it is still waiting, was approved (with the result), declined (with the reason, when the person gave one) or expired. Read-only.',
+                . 'Says whether it is still waiting, was approved (whether it is done, with a reference), declined (with the reason, when the person gave one) or expired. Read-only.',
             'inputSchema' => [
                 'type'       => 'object',
                 'properties' => [
@@ -663,6 +663,7 @@ final class DiscoveryTools
         }
 
         [$diff, $kept] = ProposalList::forAgent($proposal['diff']);
+        $full          = $this->toolsCall->answersInFull($proposal['tool']);
 
         return self::result(['proposal' => [
             'id'          => $proposal['id'],
@@ -671,28 +672,35 @@ final class DiscoveryTools
             'summary'     => $proposal['summary'],
             'diff'        => $diff,
             'permissions' => $proposal['permissions'],
-            'result'      => $proposal['result'],
+            // WHIT-1844: that it is done, not what it answered. A list's own result is
+            // core's count of its items, whose answers are kept back below.
+            'result'      => $full || $proposal['item_list'] !== null
+                ? $proposal['result']
+                : ApprovedResult::of($proposal['id'], $proposal['tool'], $proposal['result']),
             'decidedAt'   => $proposal['decided_at'],
             'expiresAt'   => $proposal['expires_at'],
             'createdAt'   => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
-        ] + ($kept ? ['shownToPersonOnly' => true] : []) + self::listOutcome($proposal)]);
+        ] + ($kept ? ['shownToPersonOnly' => true] : []) + self::listOutcome($proposal, $full)]);
     }
 
     /**
      * What became of each item of a list (WHIT-1766).
      *
      * @param array<string, mixed> $proposal
+     * @param bool                 $full     whether the app may read what each item answered
      * @return array<string, mixed>
      */
-    private static function listOutcome(array $proposal): array
+    private static function listOutcome(array $proposal, bool $full): array
     {
         $items = ProposalList::present($proposal);
         if ($items === null) {
             return [];
         }
-        $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1, 'message' => 1])
+        $records = array_map(static fn (array $item): mixed => $item['record'] ?? null, $proposal['item_list']['items']);
+        $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1] + ($full ? ['message' => 1] : []))
+            + (!$full && isset($records[$item['item'] - 1]) ? ['reference' => ['id' => $records[$item['item'] - 1]]] : [])
             // SDK 1.249: that there is something for the person, never what it says.
             + (ProposalList::forAgent($item['diff'])[1] ? ['shownToPersonOnly' => true] : []), $items);
         $with    = static fn (string $status): array => array_column(array_filter($items, static fn (array $item): bool => $item['status'] === $status), 'item');
@@ -700,6 +708,7 @@ final class DiscoveryTools
         $say     = array_keys(array_filter([
             'The person left out the items in leftOut. Do not ask for them again unless they tell you to.' => $leftOut !== [],
             'It is not sure whether the items with status unsure were done: the run was cut short while they ran. Do not repeat them. Check first whether each was done, or tell the person to check.' => $with(ProposalList::UNSURE) !== [],
+            'The items with status refused or failed did not go through. The person can see why in Approvals: ask them before you try again.' => !$full && [...$with(ProposalList::REFUSED), ...$with(ProposalList::FAILED)] !== [],
             'The items with status running are not finished. Do not ask for them again; read this proposal again in a minute.' => $with(ProposalList::RUNNING) !== [],
         ]));
 
