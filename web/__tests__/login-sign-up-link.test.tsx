@@ -44,8 +44,9 @@ jest.mock('@/components/auth/sign-in-brand-panel', () => ({
   SignInBrandPanel: () => null,
 }));
 
+let refusedWith = 401;
 jest.mock('@/lib/api/client', () => {
-  const failed = async () => ({ data: undefined, error: undefined, response: { ok: false, status: 401 } });
+  const failed = async () => ({ data: undefined, error: undefined, response: { ok: false, status: refusedWith } });
   return { api: { GET: failed, POST: failed } };
 });
 
@@ -145,6 +146,65 @@ describe('LoginPage "New here?" link', () => {
     expect(screen.getByRole('button', { name: 'Use my password instead' })).toBeInTheDocument();
     window.history.replaceState(null, '', '/login');
     emailCode = false;
+  });
+
+  describe('from a form that takes a code, when the sign-in is refused (WHIT-1775)', () => {
+    const offer = 'Get a code by email instead';
+    const slug = 'ab12'.repeat(16);
+
+    beforeEach(() => {
+      emailCode = true;
+      signUp = { workspace: false, joinSlug: null };
+      window.history.replaceState(null, '', `/login?form=${slug}&next=/forms/5&join=example-bakery`);
+    });
+    afterEach(() => {
+      emailCode = false;
+      refusedWith = 401;
+      window.history.replaceState(null, '', '/login');
+    });
+
+    const refuse = async (address: string) => {
+      fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: address } });
+      fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'something' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      return screen.findByTestId('login-error');
+    };
+
+    test.each([401, 403, 429, 500])('a %i offers the code, once, and brings the address along', async (status) => {
+      refusedWith = status;
+      renderLogin();
+      fireEvent.click(await screen.findByRole('button', { name: 'Use my password instead' }));
+
+      const error = await refuse('sam@example.com');
+      expect(error).toHaveTextContent(offer);
+      expect(error).not.toHaveTextContent('New here?');
+      expect(screen.getAllByRole('button', { name: offer })).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: offer }));
+      expect(await screen.findByLabelText('Your email address')).toHaveValue('sam@example.com');
+    });
+
+    test('after three it is the main button, and stays so while typing', async () => {
+      renderLogin();
+      fireEvent.click(await screen.findByRole('button', { name: 'Use my password instead' }));
+
+      await refuse('one@example.com');
+      await refuse('two@example.com');
+      expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('data-variant', 'default');
+      await refuse('three@example.com');
+      await waitFor(() => expect(screen.getByRole('button', { name: offer })).toHaveAttribute('data-variant', 'default'));
+      expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('data-variant', 'outline');
+
+      fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'four@example.com' } });
+      expect(screen.getAllByRole('button', { name: offer })).toHaveLength(1);
+    });
+
+    test('not when the form takes no code', async () => {
+      emailCode = false;
+      renderLogin();
+      await screen.findByPlaceholderText('Enter your password');
+      expect(await refuse('sam@example.com')).not.toHaveTextContent(offer);
+    });
   });
 
   test('names the domains the site takes sign-ups from, and catches a near miss', async () => {

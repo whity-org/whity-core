@@ -2366,7 +2366,7 @@ $workspaceHandles = new \Whity\Core\Tenant\Handles(
     $auditLogger,
     $hookManager,
 );
-$tenantsHandler = new TenantsApiHandler($db->getPdo(), $hookManager, $workspaceHandles);
+$tenantsHandler = new TenantsApiHandler($db->getPdo(), $hookManager, $workspaceHandles, $gatedApproval);
 // Tenants are gated on PERMISSION SLUGS, not on the `admin` role name (#990),
 // for the reason the roles block above states: a role is a row a deployment may
 // rename or replace, a slug is a contract. `tenants:read/write/delete` have been
@@ -2385,6 +2385,7 @@ $router->register('PATCH', '/api/tenants/{id:\d+}', [$tenantsHandler, 'update'],
 // vocabulary already exists, `admin` already holds it, and `roles:*`/`users:*`
 // draw the same line.
 $router->register('DELETE', '/api/tenants/{id:\d+}', [$tenantsHandler, 'delete'], null, null, CorePermissions::TENANTS_DELETE);
+$router->register('POST', '/api/tenants/{id:\d+}/deletion/identity-check', [$tenantsHandler, 'deleteIdentityCheck'], null, null, CorePermissions::TENANTS_DELETE);
 
 $permissionsHandler = new PermissionsApiHandler($db->getPdo(), null, $tenantPluginRepository);
 // The permission CATALOGUE, gated on `permissions:read` (#990) — the same slug
@@ -9741,6 +9742,45 @@ $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export',        
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export/identity-check', [$workspaceExportsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/workspaces/{workspaceId:\d+}/export',                [$workspaceExportsHandler, 'request'], null);
 $router->register('GET',  '/api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file',  [$workspaceExportsHandler, 'file'], null);
+
+// WHIT-1368 (MW.6): delete a workspace, and keep it after all, for its owners.
+// The operator's DELETE /api/tenants/{id} goes the same way. No permission slug
+// on the owners' routes, so never on MCP or API keys.
+$workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
+    $db->getPdo(),
+    $settingsService,
+    $queueService,
+    $hookManager,
+    $auditLogger,
+    new \Whity\Core\Tenant\Deletion\WorkspaceRenewal($billingPortal),
+    // The installation's own storage, never the workspace's.
+    new \Whity\Core\Tenant\Deletion\DeletedWorkspaces($defaultStorageDriver),
+);
+$tenantsHandler->useDeletion($workspaceDeletion);
+\Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
+    $db->getPdo(),
+    $brandedEmailSender,
+    $profileEmailRepository,
+    $settingsService,
+    $frontendUrls,
+));
+$workspaceDeletionHandler = new \Whity\Api\WorkspaceDeletionApiHandler(
+    $db->getPdo(),
+    $workspaceFromPath,
+    $workspaceDeletion,
+    static fn (int $tenantId): array => array_values(array_map(
+        static fn (\Whity\Core\Tenant\Export\ExportPlugin $p): string => $p->name,
+        array_filter(
+            (new \Whity\Core\Tenant\Export\ExportPlugins($db->getPdo()))->of($tenantId, $pluginLoader->getPlugins()),
+            static fn (\Whity\Core\Tenant\Export\ExportPlugin $p): bool => $p->part === null
+        )
+    )),
+    $gatedApproval,
+);
+$router->register('GET',    '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'show'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/deletion/identity-check', [$workspaceDeletionHandler, 'identityCheck'], null);
+$router->register('POST',   '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'start'], null);
+$router->register('DELETE', '/api/me/workspaces/{workspaceId:\d+}/deletion',                [$workspaceDeletionHandler, 'keep'], null);
 
 $mcpConnectedApp  = static fn (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName, ?string $split): bool => $mcpConnectedApps->admit($principal, $clientName, $split);
 $mcpRecordSignIn = static function (\Whity\Mcp\Auth\McpPrincipal $principal, ?string $clientName) use ($mcpSignIns): void {

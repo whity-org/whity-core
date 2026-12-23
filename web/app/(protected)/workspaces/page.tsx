@@ -25,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Icon } from '@whity/ui/icon';
 import { Skeleton } from '@whity/ui/skeleton';
 import { TenantLogo } from '@whity/ui/tenant-logo';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 
 export default function MyWorkspacesPage() {
@@ -111,6 +112,8 @@ function WorkspaceRow({ workspace, onLeave }: { workspace: MyWorkspace; onLeave:
   const name = nameOf(workspace);
   const plan = planText(workspace.plan);
   const here = user?.tenant_id === workspace.id;
+  const isClosing = workspace.closes_at !== null;
+  const deletedOn = useDateDisplay().date(workspace.closes_at);
 
   return (
     <li
@@ -127,6 +130,13 @@ function WorkspaceRow({ workspace, onLeave }: { workspace: MyWorkspace; onLeave:
           >
             {name}
           </Link>
+          {isClosing && (
+            <Badge variant="destructive">
+              {deletedOn === null
+                ? t('myWorkspaces.closing.badgeShort', 'Closing')
+                : t('myWorkspaces.closing.badge', 'Closing, deleted on {date}', { date: deletedOn })}
+            </Badge>
+          )}
           {here && <Badge variant="outline">{t('myWorkspaces.here', 'You’re here')}</Badge>}
         </p>
         <div className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
@@ -144,6 +154,7 @@ function WorkspaceRow({ workspace, onLeave }: { workspace: MyWorkspace; onLeave:
           )}
         </div>
       )}
+      {(!isClosing || workspace.is_owner) && (
       <Button
         variant="outline"
         size="sm"
@@ -154,6 +165,8 @@ function WorkspaceRow({ workspace, onLeave }: { workspace: MyWorkspace; onLeave:
       >
         {t('myWorkspaces.open', 'Open')}
       </Button>
+      )}
+      {!isClosing && (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -169,6 +182,7 @@ function WorkspaceRow({ workspace, onLeave }: { workspace: MyWorkspace; onLeave:
           <DropdownMenuItem onClick={onLeave}>{t('myWorkspaces.leave', 'Leave')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      )}
     </li>
   );
 }

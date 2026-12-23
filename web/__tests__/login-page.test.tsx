@@ -441,6 +441,35 @@ describe('LoginPage - 2FA Flow', () => {
     });
   });
 
+  // WHIT-1775: only a value shaped like a form's public link leads to `/f/...`.
+  test.each([
+    ['a1'.repeat(32), `/f/${'a1'.repeat(32)}`],
+    ['ethics-2027', '/f/ethics-2027'],
+    ['../admin/users', '/dashboard'],
+    ['//elsewhere.test', '/dashboard'],
+    ['ethics-2027?next=x', '/dashboard'],
+    ['ethics-2027\n', '/dashboard'],
+    ['a/b', '/dashboard'],
+  ])('signed in, coming from form %j, goes to %s', async (form, to) => {
+    window.history.replaceState(null, '', `/login?form=${encodeURIComponent(form)}`);
+    (global.fetch as jest.Mock).mockReset().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ user: { id: 1, email: 'user@example.com', role: 'user', tenant_id: 1 } }),
+    });
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalled());
+    expect(mockRouter.push.mock.calls.every(([path]: [string]) => path === to)).toBe(true);
+    window.history.replaceState(null, '', '/login');
+  });
+
   // Test 7: 2FA submit button disabled until 6 digits entered
   test('test2FASubmitButtonDisabledUntil6Digits', async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({

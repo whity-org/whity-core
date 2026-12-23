@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Core\Billing\External;
 
 use Whity\Sdk\Billing\BillingPortal as SdkBillingPortal;
+use Whity\Sdk\PluginBillingPortalInterface;
+use Whity\Sdk\PluginInterface;
 
 /**
  * The billing portal this deployment actually uses, decided per call (WHIT-1010).
@@ -26,6 +28,28 @@ final class ResolvingBillingPortal implements BillingPortal
         private readonly BillingPortal $environment,
         private readonly PluginBillingPortals $plugins,
     ) {
+    }
+
+    /**
+     * For the queue worker and the command line, which load plugins and nothing
+     * else of the app.
+     *
+     * @param iterable<object> $plugins those loaded
+     */
+    public static function outsideTheApp(iterable $plugins): self
+    {
+        $slot = new PluginBillingPortals();
+        foreach ($plugins as $plugin) {
+            if ($plugin instanceof PluginInterface && $plugin instanceof PluginBillingPortalInterface) {
+                try {
+                    $slot->offer($plugin->getName(), $plugin->getBillingPortal());
+                } catch (\Throwable) {
+                    continue;
+                }
+            }
+        }
+
+        return new self(BillingPortalFactory::fromEnvironment(), $slot);
     }
 
     /** The plugin's own portal, only when it is the one in use. */

@@ -76,6 +76,29 @@ DB_NAME=whity_restore php public/index.php migrate run     # must be a no-op
 DB_NAME=whity_restore php public/index.php migrate status  # must be clean
 ```
 
+**Then delete again what had been deleted.** A backup from before a workspace was
+deleted has that workspace in it, so restoring it brings the workspace back.
+Before the site opens to people:
+
+```sh
+DB_NAME=whity_restore whity-cli workspace:purge --again        # lists them, changes nothing
+DB_NAME=whity_restore whity-cli workspace:purge --again --yes  # deletes them again
+```
+
+Whity keeps the list outside the database, in the installation's file storage
+under `deleted-workspaces/`, one small file per workspace with its number and
+dates and nothing else. So use the storage as it is now, not an old copy of it.
+A new workspace that was given the same number after the restore is not on the
+list: the date the workspace was made has to match too.
+
+The same command names the workspaces that an owner had **kept** since, and that
+the backup has closed again. They are never deleted, but they stay closed until
+an owner opens My workspaces and chooses "Keep the workspace". Those notes are
+under `kept-workspaces/`. If the operator's activity log says that keeping one
+could not be noted, open that workspace again before the hourly job runs. As a
+last guard, a request whose date is more than two days past waits until you
+delete that workspace again on the Tenants page.
+
 ## Rehearsed drill (RTO/RPO)
 
 `.github/workflows/backup-restore-drill.yml` runs the real backup→restore

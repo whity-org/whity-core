@@ -477,7 +477,7 @@ parameters:
 		-
 			message: '#^Cannot call method fetchColumn\(\) on PDOStatement\|false\.$#'
 			identifier: method.nonObject
-			count: 13
+			count: 12
 			path: tests/Api/TenantsApiHandlerRealEngineTest.php
 
 		-

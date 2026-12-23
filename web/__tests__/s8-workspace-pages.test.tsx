@@ -73,7 +73,7 @@ const tenant = (over: object) => ({
   userCount: 3,
   createdAt: '2026-01-01T00:00:00Z',
   plan: null,
-  status: { state: 'active', daysLeft: null },
+  closesAt: null, status: { state: 'active', daysLeft: null },
   ...over,
 });
 
