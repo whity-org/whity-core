@@ -36,7 +36,7 @@ jest.mock('@/lib/api/client', () => ({
 import { EasyBookings } from '@/components/easy/easy-bookings';
 import { EasyMessages } from '@/components/easy/easy-messages';
 
-const from = (id: number, author: number, body: string) => ({ id, kind: 'message', body, author: { type: 'person', id: author, name: author === 7 ? 'Amro Saleh' : 'Awss Haddad' }, created_at: '2026-12-23 08:00:00', attachments: [], block: null, deleted: false });
+const from = (id: number, author: number, body: string) => ({ id, kind: 'message', body, author: { type: 'person', profile_id: author, name: author === 7 ? 'Amro Saleh' : 'Awss Haddad' }, created_at: '2026-12-23 08:00:00', attachments: [], block: null, deleted: false });
 const booking = (id: number, extra: Record<string, unknown> = {}) => ({
   id, service_id: 1, profile_id: 7, customer: { name: 'Ibrahim Mansour', email: 'ibrahim@example.com', phone: '+962 7 9000 0000' },
   starts_at: new Date(Date.now() - 60_000).toISOString(), ends_at: new Date(Date.now() + 1_800_000).toISOString(), status: 'confirmed', source: 'staff', service_name: { en: 'Cake tasting' }, ...extra,

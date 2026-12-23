@@ -135,7 +135,7 @@ function Conversation({ id, customer }: { id: number; customer: boolean }) {
     return {
       name: detail.title,
       lines: messages.map((message) => {
-        const mine = message.author?.type === 'person' && message.author.id === myId;
+        const mine = message.author?.type === 'person' && message.author.profile_id === myId;
         return {
           id: message.id,
           mine,

@@ -11,7 +11,8 @@ import { test, expect, type Page } from '@playwright/test';
  */
 const LONG = 'A much longer line of text than any card has today, so that it needs several lines on a phone and on a computer too';
 
-async function openEasyHome(page: Page, language: 'en' | 'ar') {
+/** Easy mode in this language, for this page only. */
+async function useEasyMode(page: Page, language: 'en' | 'ar') {
   await page.route('**/api/v1/me/display-preferences', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
@@ -21,6 +22,10 @@ async function openEasyHome(page: Page, language: 'en' | 'ar') {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), language_code: language } });
   });
+}
+
+async function openEasyHome(page: Page, language: 'en' | 'ar') {
+  await useEasyMode(page, language);
   await page.goto('/dashboard');
   await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
   await expect(page.locator('[data-easy-page] ul[data-easy-group] a').first()).toBeVisible();
@@ -72,6 +77,30 @@ for (const language of ['en', 'ar'] as const) {
       const after = await measure(page);
       expectSameSize(after, columns);
       expect(after[0].height).toBeGreaterThan(before[0].height);
+    });
+
+    // Filled and outlined buttons are drawn differently, and a link isn't a button: all three are on this page.
+    test(`a booking's buttons are the same size, ${language}, ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await useEasyMode(page, language);
+      await page.route('**/api/v1/calendar/bookings?*', async (route) => {
+        const start = Date.parse(new URL(route.request().url()).searchParams.get('from') ?? '');
+        const booking = {
+          id: 1, service_id: 1, profile_id: 1, status: 'confirmed', source: 'staff', service_name: { en: 'Cake tasting' },
+          customer: { name: 'Ibrahim Mansour', email: 'ibrahim@example.com', phone: '+962 7 9000 0000' },
+          starts_at: new Date(start).toISOString(), ends_at: new Date(start + 1_800_000).toISOString(),
+        };
+        await route.fulfill({ json: { data: [booking] } });
+      });
+      await page.goto('/calendar?booking=1');
+      const buttons = page.locator('[data-easy-page] [data-easy-group] > *');
+      await expect(buttons).toHaveCount(5);
+      const boxes = await buttons.evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ x, width: w, height: h }) => ({ x, w, h })));
+      for (const box of boxes) {
+        expect(Math.abs(box.x - boxes[0].x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.w - boxes[0].w)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.h - boxes[0].h)).toBeLessThanOrEqual(1);
+      }
     });
   }
 }
