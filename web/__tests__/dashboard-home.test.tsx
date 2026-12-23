@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const mockApiClient = jest.fn();
@@ -150,6 +150,22 @@ describe('WaitingForYou', () => {
     await waitFor(() =>
       expect(mockApiClient).toHaveBeenCalledWith('/api/v1/me/agent-proposals/1/approve', expect.objectContaining({ method: 'POST' })),
     );
+  });
+
+  it('names the record a proposal acts on beside Approve, and opens it when core cannot name it (WHIT-1641)', async () => {
+    const change = { tier: 1, arguments: { id: 5, phone: '06 555 0142' } };
+    serve([
+      { key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), ...change, subject: 'Example Bakery · Amman' } },
+      { key: 'proposal:2', kind: 'proposal', at: '2026-11-02 09:00:00', proposal: { ...proposal(2, '2026-11-02 09:00:00'), ...change, subject: null } },
+    ]);
+    render(<WaitingForYou />);
+
+    expect((await screen.findByText('Example Bakery')).tagName).toBe('BDI');
+    const [named, unnamed] = screen.getAllByRole('listitem');
+    expect(named).toHaveTextContent('Example Bakery · Amman');
+    expect(within(named).getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+    expect(within(unnamed).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(within(unnamed).getByRole('button', { name: 'Open' })).toBeInTheDocument();
   });
 
   it('opens a reply to a customer instead of approving it here, as the Inbox does (WHIT-1816)', async () => {

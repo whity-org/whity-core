@@ -39,12 +39,12 @@ function shown(value: unknown): string | null {
   return (typeof text === 'string' || typeof text === 'number') && String(text).length <= LONGEST ? String(text) : null;
 }
 
-/** What approving it would change, all of it; null when the person has to open it to decide. */
-export function changesInRow(proposal: AgentProposal): RowChange[] | null {
-  const staysInside = proposal.permissions.length > 0 && proposal.permissions.every((permission) => STAYS_INSIDE.includes(permission.split(':')[0]));
-  if (proposal.status !== 'waiting' || opensAlone(proposal) || proposal.agentPaused || impactPlanOf(proposal) !== null) return null;
-  if (!staysInside || !proposal.undoWindowSeconds) return null;
-
+/**
+ * What approving it would change, all of it, for a row that also shows its
+ * subject. Null when that is not the whole story: the record has no name here,
+ * or a change has no plain word, or there are too many. Then it is opened.
+ */
+export function changesInFull(proposal: AgentProposal): RowChange[] | null {
   const previewed = proposal.diff as unknown;
   if (previewed !== null && previewed !== undefined && !Array.isArray(previewed)) return null;
   const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;
@@ -64,6 +64,14 @@ export function changesInRow(proposal: AgentProposal): RowChange[] | null {
     changes.push({ field, before, after });
   }
   return changes;
+}
+
+/** The changes of a proposal a row may decide by itself; null when the person has to open it. */
+export function changesInRow(proposal: AgentProposal): RowChange[] | null {
+  const staysInside = proposal.permissions.length > 0 && proposal.permissions.every((permission) => STAYS_INSIDE.includes(permission.split(':')[0]));
+  if (proposal.status !== 'waiting' || opensAlone(proposal) || proposal.agentPaused || impactPlanOf(proposal) !== null) return null;
+  if (!staysInside || !proposal.undoWindowSeconds) return null;
+  return changesInFull(proposal);
 }
 
 /** The changes under a row's title, every one in full. */

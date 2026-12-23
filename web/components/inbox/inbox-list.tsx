@@ -18,6 +18,7 @@ import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { RowChanges } from '@/components/agents/decide-in-row';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useWhen } from '@/lib/use-when';
 import { cn } from '@/lib/utils';
@@ -166,13 +167,7 @@ function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: Row
                 </Badge>
               )}
               {words.state !== null && <span className={cn(words.action !== null && 'text-foreground')}>{words.state}</span>}
-              {/* Each part apart, so the dots between them stay in order in Arabic too. */}
-              {(words.detail ?? '').split(' · ').filter(Boolean).map((part, index) => (
-                <span key={index}>
-                  {(index > 0 || words.state !== null) && ' · '}
-                  <bdi>{part}</bdi>
-                </span>
-              ))}
+              <SubjectParts subject={words.detail} after={words.state !== null} />
             </p>
           )}
           <RowChanges changes={words.changes} />

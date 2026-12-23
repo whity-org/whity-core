@@ -20,9 +20,14 @@ import { Icon } from '@whity/ui/icon';
 import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
 import { EmptyState } from '@whity/ui/empty-state';
 import { useTranslation } from '@whity/features/i18n';
+import { changesInFull, RowChanges } from '@/components/agents/decide-in-row';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, opensAlone, plainSummary, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { proposalAmount, proposalMoney, waitedWords, type WaitedWords } from './list-helpers';
 import { moneyText } from '@whity/ui/money/currency';
+
+/** Not Ordinary, or the list can't say in full what it would do: it is opened, never ticked. */
+const opens = (proposal: AgentProposal): boolean => opensAlone(proposal) || changesInFull(proposal) === null;
 
 export interface ApprovalsListProps {
   proposals: AgentProposal[];
@@ -42,7 +47,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const byId = useMemo(() => new Map(proposals.map((p) => [String(p.id), p])), [proposals]);
-  const chosen = [...selected].map((id) => byId.get(id)).filter((p): p is AgentProposal => p !== undefined && !opensAlone(p));
+  const chosen = [...selected].map((id) => byId.get(id)).filter((p): p is AgentProposal => p !== undefined && !opens(p));
 
   const waited: WaitedWords = {
     minutes: t('approvals.list.waited.minutes', '{n} min'),
@@ -77,6 +82,12 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
           </span>
           <div className="min-w-0">
             <div className="truncate">{plainSummary(proposal, words)}</div>
+            {proposal.subject && (
+              <div className="text-sm break-words">
+                <SubjectParts subject={proposal.subject} />
+              </div>
+            )}
+            <RowChanges changes={changesInFull(proposal) ?? []} />
             <div className="truncate text-sm text-muted-foreground">
               {agentName(proposal, words)} · {t('approvals.list.forYou', 'for you')}
             </div>
@@ -105,7 +116,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
       header: <span className="sr-only">{t('approvals.list.open', 'Open')}</span>,
       enableHiding: false,
       cell: (proposal) =>
-        !opensAlone(proposal) ? null : (
+        !opens(proposal) ? null : (
           <Button variant="outline" size="sm" onClick={() => onOpen(proposal)}>
             {t('approvals.list.open', 'Open')}
           </Button>
@@ -141,7 +152,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
         <AlertDescription>
           {t(
             'approvals.list.onlyOrdinaryDescription',
-            'Anything to check first, or that needs verifying, opens on its own so you see its details.',
+            'Anything to check first, that needs verifying, or that doesn’t fit here in full opens on its own so you see its details.',
           )}
         </AlertDescription>
       </Alert>
@@ -153,7 +164,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
         selection={{
           selected,
           onSelectedChange: setSelected,
-          canSelect: (proposal) => !opensAlone(proposal),
+          canSelect: (proposal) => !opens(proposal),
           summary: () =>
             total.currency !== null && !total.mixed ? (
               <span className="font-mono">

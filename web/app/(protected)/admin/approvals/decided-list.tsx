@@ -22,6 +22,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { FilterMenu } from '@/components/admin/filter-menu';
 import { ListItems } from './list-items';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, plainSummary, undoSecondsLeft, type AgentAction, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { decidedCsv, filterDecided, groupByDay, settledAt, type DecidedFilters, type DecidedOutcome } from './list-helpers';
 
@@ -189,6 +190,11 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
                     </span>
                     <div className="min-w-0">
                       <div className="truncate">{plainSummary(proposal, words)}</div>
+                      {proposal.subject && (
+                        <div className="text-sm break-words">
+                          <SubjectParts subject={proposal.subject} />
+                        </div>
+                      )}
                       <div className="truncate text-sm text-muted-foreground">
                         {agentOf(proposal)} · {detail(proposal)}
                       </div>
