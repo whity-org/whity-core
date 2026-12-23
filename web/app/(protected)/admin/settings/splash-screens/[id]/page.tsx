@@ -245,7 +245,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
     <div className="@container/page space-y-6 pb-16">
       <PageHeader
         title={<bdi>{say.name(splash)}</bdi>}
-        badge={<StateBadge state={state} startsOn={splash.starts_on} />}
+        badge={<StateBadge state={state} splash={splash} />}
         breadcrumb={
           <Link href={SPLASHES_HREF} className="text-sm text-link hover:underline">
             {t('splashes.title', 'Splash screens')}
