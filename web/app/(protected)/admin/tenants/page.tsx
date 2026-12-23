@@ -27,6 +27,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { CreateTenantModal } from './create-modal';
 import { DeleteTenantModal } from './delete-modal';
+import { WaitingDeletions, type WaitingDeletion } from './waiting-deletions';
 
 /**
  * The tenant row shape.
@@ -99,10 +100,10 @@ export default function TenantsPage() {
     const response = await apiFetch(`/api/v1/tenants?${params.toString()}`);
     throwUnlessOk(response, t('tenants.error.load', 'Failed to fetch tenants'));
     const data = await response.json();
-    return (data.data ?? []) as Tenant[];
+    return { tenants: (data.data ?? []) as Tenant[], waiting: (data.waitingDeletions ?? []) as WaitingDeletion[] };
   }, [searched]);
 
-  const tenants = data ?? [];
+  const tenants = data?.tenants ?? [];
 
   /**
    * #882: open the workspace's RECORD PAGE.
@@ -236,6 +237,8 @@ export default function TenantsPage() {
           ) : undefined
         }
       />
+
+      <WaitingDeletions waiting={data?.waiting ?? []} />
 
       <SearchField
         value={query}

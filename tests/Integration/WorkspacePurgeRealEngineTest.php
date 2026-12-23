@@ -18,6 +18,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\CoreTables;
 use Whity\Core\Tenant\Deletion\DeletedWorkspaces;
+use Whity\Core\Tenant\Deletion\DeletionProgress;
 use Whity\Core\Tenant\Deletion\PurgeRefused;
 use Whity\Core\Tenant\Deletion\PurgeResult;
 use Whity\Core\Tenant\Deletion\PurgeTables;
@@ -403,6 +404,57 @@ final class WorkspacePurgeRealEngineTest extends TestCase
         self::assertSame(1, $this->scalar('SELECT COUNT(*) FROM error_references WHERE tenant_id = ' . self::STAYS));
     }
 
+    /** For the Tenants page: why, about which table, and since when. */
+    public function testItRemembersWhyItWaitsAndSinceWhen(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_orders (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL)');
+        $this->pdo->exec('INSERT INTO acme_orders (id, tenant_id) VALUES (1, ' . self::GONE . ')');
+        $this->fillBoth(['pay_refunds' => ['state' => 'pending']]);
+        self::assertSame([], DeletionProgress::waiting($this->pdo));
+
+        $this->purge()->run(self::GONE);
+        $waiting = DeletionProgress::waiting($this->pdo);
+        self::assertSame([self::GONE], array_column($waiting, 'id'));
+        self::assertFalse($waiting[0]['waits']['ahead']);
+        self::assertSame([
+            ['code' => 'plugin_table', 'details' => ['acme_orders'], 'more' => 0],
+            ['code' => 'refund', 'details' => [], 'more' => 0],
+        ], $waiting[0]['waits']['reasons']);
+
+        // The refund ends; it has waited for the table since yesterday all the same.
+        $progress = DeletionProgress::of($this->pdo, self::GONE);
+        self::assertNotNull($progress->waits);
+        $yesterday = $progress->waits['since'] - 86400;
+        $progress->waits['since'] = $yesterday;
+        $progress->save($this->pdo, self::GONE);
+        $this->pdo->exec("UPDATE pay_refunds SET state = 'succeeded' WHERE tenant_id = " . self::GONE);
+        $this->purge()->run(self::GONE);
+        $waits = DeletionProgress::waiting($this->pdo)[0]['waits'];
+        self::assertSame([$yesterday, ['plugin_table']], [$waits['since'], array_column($waits['reasons'], 'code')]);
+
+        $this->described = ['acme_orders'];
+        self::assertSame(PurgeResult::CHECKING, $this->purge(3600)->run(self::GONE)->state);
+        self::assertSame([], DeletionProgress::waiting($this->pdo), 'It goes on, so it waits for nothing.');
+    }
+
+    /** In the 14 days: the operator hears of a table while there is time. */
+    public function testItLooksAheadForTablesNobodyHasDescribed(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_orders (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL)');
+        $this->pdo->exec('INSERT INTO acme_orders (id, tenant_id) VALUES (1, ' . self::GONE . ')');
+        $this->fillBoth(['tenants' => ['deletion_purge_at' => gmdate('Y-m-d H:i:s', time() + 5 * 86400)]]);
+
+        $this->purge()->lookAhead();
+        $waiting = DeletionProgress::waiting($this->pdo);
+        self::assertSame([self::GONE], array_column($waiting, 'id'), 'The other one is open.');
+        self::assertTrue($waiting[0]['waits']['ahead']);
+        self::assertSame([['code' => 'plugin_table', 'details' => ['acme_orders'], 'more' => 0]], $waiting[0]['waits']['reasons']);
+
+        $this->described = ['acme_orders'];
+        $this->purge()->lookAhead();
+        self::assertSame([], DeletionProgress::waiting($this->pdo));
+    }
+
     public function testTheOperatorIsToldOnceAndNotEveryHour(): void
     {
         $this->fillBoth(['pay_refunds' => ['state' => 'pending']]);
@@ -543,7 +595,7 @@ final class WorkspacePurgeRealEngineTest extends TestCase
     public function testWaitingLongForSomethingElseIsNotLate(): void
     {
         $this->fillBoth(['pay_refunds' => ['state' => 'pending'], 'tenants' => ['deletion_purge_at' => gmdate('Y-m-d H:i:s', time() - 5 * 86400), 'deletion_progress' => (string) json_encode(['lookedAt' => time() - 5 * 86400 + 600])]]);
-        self::assertSame(['A refund is still in progress.'], $this->purge()->heldBy(self::GONE));
+        self::assertSame('A refund is still in progress.', implode(' ', $this->purge()->heldBy(self::GONE)));
     }
 
     private function deletion(?DeletedWorkspaces $list = null): WorkspaceDeletion

@@ -22,7 +22,6 @@ use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Hooks\HookVetoException;
 use Whity\Sdk\PluginInterface;
-use Whity\Sdk\Tenant\PluginTablesInterface;
 use Whity\Storage\StorageDriverFactory;
 use Whity\Storage\StorageDriverInterface;
 
@@ -148,16 +147,7 @@ final class WorkspacePurge
             getenv('STORAGE_ROOT') ?: dirname(__DIR__, 4) . '/storage',
         );
 
-        return new self($db, $files, static function () use ($plugins): array {
-            $tables = [];
-            foreach ($plugins() as $plugin) {
-                if ($plugin instanceof PluginTablesInterface) {
-                    $tables = [...$tables, ...array_map('strtolower', array_keys($plugin->getOwnedTables()))];
-                }
-            }
-
-            return $tables;
-        }, $hooks, $audit, $alert, $lookAgain, $notifier, new WorkspaceRenewal(ResolvingBillingPortal::outsideTheApp($plugins())));
+        return new self($db, $files, static fn (): array => PurgeTables::describedBy($plugins()), $hooks, $audit, $alert, $lookAgain, $notifier, new WorkspaceRenewal(ResolvingBillingPortal::outsideTheApp($plugins())));
     }
 
     /** @return list<int> the workspaces whose time has come, and those begun */
@@ -181,7 +171,7 @@ final class WorkspacePurge
     {
         $this->until = $seconds === null ? null : microtime(true) + $seconds;
         if (!$this->lock()) {
-            return new PurgeResult(PurgeResult::WORKING, ['Another worker is deleting a workspace.']);
+            return new PurgeResult(PurgeResult::WORKING, [new DeletionWait(DeletionWait::BUSY, 'Another worker is deleting a workspace.')]);
         }
         try {
             $result = $this->step($tenantId);
@@ -190,8 +180,8 @@ final class WorkspacePurge
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[workspace-purge] workspace ' . $tenantId, $e);
             $result = $this->row($tenantId)['lifecycle'] === WorkspaceLifecycle::PURGING
-                ? new PurgeResult(PurgeResult::STUCK, ['It stopped with an error. The details are in the log.'])
-                : new PurgeResult(PurgeResult::HELD, ['It could not begin because of an error. Nothing was deleted. The details are in the log.']);
+                ? new PurgeResult(PurgeResult::STUCK, [new DeletionWait(DeletionWait::ERROR, 'It stopped with an error. The details are in the log.')])
+                : new PurgeResult(PurgeResult::HELD, [new DeletionWait(DeletionWait::ERROR, 'It could not begin because of an error. Nothing was deleted. The details are in the log.')]);
         } finally {
             $this->unlock();
         }
@@ -267,7 +257,7 @@ final class WorkspacePurge
             try {
                 $this->begin($tenantId);
             } catch (HookVetoException $e) {
-                return new PurgeResult(PurgeResult::HELD, ['A plugin asks to wait: ' . $e->reason()]);
+                return new PurgeResult(PurgeResult::HELD, [new DeletionWait(DeletionWait::PLUGIN, 'A plugin asks to wait: ' . $e->reason(), [$e->reason()])]);
             }
         } elseif ($row['lifecycle'] !== WorkspaceLifecycle::PURGING) {
             throw new PurgeRefused('Only a workspace that is closing can be deleted.');
@@ -282,32 +272,29 @@ final class WorkspacePurge
     /**
      * What stands in the way, asked before anything changes.
      *
-     * @return list<string>
+     * @return list<DeletionWait>
      */
     public function heldBy(int $tenantId): array
     {
         $held = $this->heldByItsAge($tenantId);
-        $described = ($this->described)();
-        foreach ($this->tables->undescribed($tenantId, $described) as $table) {
-            $held[] = "The table {$table} has data of this workspace, and no installed plugin has described it.";
-        }
-        foreach ($this->tables->unknown($described) as $table) {
-            $held[] = "The table {$table} doesn't say which workspace its rows belong to, and no installed plugin has described it.";
-        }
+        $held = [...$held, ...$this->tables->nobodyDescribed($tenantId, ($this->described)())];
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
             if (self::answerFor($table, $column) === self::WAIT && ($count = $this->tables->countOfOthers($table, $column, $tenantId)) > 0) {
-                $held[] = "{$count} rows in {$table} name this workspace in {$column}, and nobody has said what happens to them.";
+                $held[] = new DeletionWait(DeletionWait::LINKED, "{$count} rows in {$table} name this workspace in {$column}, and nobody has said what happens to them.", ["{$table}.{$column} ({$count})"]);
             }
         }
         foreach (array_diff_key($this->tables->pointingAt($tenantId), self::linksFromOthers()) as $key => $count) {
-            $held[] = "{$count} rows of another workspace belong to rows of this one ({$key}), and would go or change with it.";
+            $held[] = new DeletionWait(DeletionWait::LINKED, "{$count} rows of another workspace belong to rows of this one ({$key}), and would go or change with it.", ["{$key} ({$count})"]);
         }
-        $held = [...$held, ...array_values((new DeletionBlocks($this->db))->of($tenantId)), ...$this->heldByItsSubscription($tenantId)];
+        foreach ((new DeletionBlocks($this->db))->of($tenantId) as $code => $says) {
+            $held[] = new DeletionWait($code, $says);
+        }
+        $held = [...$held, ...$this->heldByItsSubscription($tenantId)];
         try {
             $this->filesOf($tenantId);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[workspace-purge] files of workspace ' . $tenantId, $e);
-            $held[] = 'The file storage does not answer.';
+            $held[] = new DeletionWait(DeletionWait::STORAGE, 'The file storage does not answer.');
         }
 
         return $held;
@@ -318,7 +305,7 @@ final class WorkspacePurge
      * provider since it closed. A payment plugin that can stop renewals ends
      * the subscription itself, or refuses, on `tenant.deleting`.
      *
-     * @return list<string>
+     * @return list<DeletionWait>
      */
     private function heldByItsSubscription(int $tenantId): array
     {
@@ -327,12 +314,12 @@ final class WorkspacePurge
         }
         try {
             return $this->renewal?->isTheOwnersToEnd($tenantId) === true
-                ? ['Something it pays for would be charged again. An owner ends it at the payment provider first.']
+                ? [new DeletionWait(DeletionBlocks::RENEWAL, 'Something it pays for would be charged again. An owner ends it at the payment provider first.')]
                 : [];
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[workspace-purge] renewal of workspace ' . $tenantId, $e);
 
-            return ['The payment service does not answer.'];
+            return [new DeletionWait(DeletionWait::PAYMENT_SERVICE, 'The payment service does not answer.')];
         }
     }
 
@@ -340,7 +327,7 @@ final class WorkspacePurge
      * Restoring a backup brings old requests back, and by then their date is
      * over: without this, a workspace its owner kept would be deleted at once.
      *
-     * @return list<string>
+     * @return list<DeletionWait>
      */
     private function heldByItsAge(int $tenantId): array
     {
@@ -350,18 +337,18 @@ final class WorkspacePurge
         }
         try {
             if ($this->deleted->wasKept($tenantId, (string) $row['created_at'], (string) $row['deletion_requested_at'])) {
-                return ['An owner kept this workspace, and a restored backup has brought the old request back. It is not deleted. An owner opens it again with "Keep the workspace" in My workspaces.'];
+                return [new DeletionWait(DeletionWait::KEPT, 'An owner kept this workspace, and a restored backup has brought the old request back. It is not deleted. An owner opens it again with "Keep the workspace" in My workspaces.')];
             }
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[workspace-purge] the kept workspaces, for workspace ' . $tenantId, $e);
 
-            return ['Whether an owner kept this workspace can not be read from the file storage.'];
+            return [new DeletionWait(DeletionWait::STORAGE, 'Whether an owner kept this workspace can not be read from the file storage.')];
         }
         $looked = DeletionProgress::of($this->db, $tenantId)->lookedAt ?? time();
         $late = $row['deletion_purge_at'] === null ? 0 : $looked - (int) strtotime($row['deletion_purge_at'] . ' UTC');
 
         return $late <= self::LATE ? [] : [
-            'Its date had passed ' . intdiv($late, 86400) . ' days before anybody looked, as after a restored backup or a worker that stood still. If it should still go, delete it again on the Tenants page.',
+            new DeletionWait(DeletionWait::LATE, 'Its date had passed ' . intdiv($late, 86400) . ' days before anybody looked, as after a restored backup or a worker that stood still. If it should still go, delete it again on the Tenants page.'),
         ];
     }
 
@@ -506,21 +493,46 @@ final class WorkspacePurge
     }
 
     /**
+     * For those whose 14 days are not over: tables they would wait for then, so
+     * the operator has the days to see to them.
+     */
+    public function lookAhead(): void
+    {
+        $stmt = $this->db->prepare("SELECT id FROM tenants WHERE id > 0 AND lifecycle = 'closing' AND deletion_purge_at > :now ORDER BY id");
+        $stmt->execute([':now' => gmdate('Y-m-d H:i:s')]);
+        $described = null;
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
+            try {
+                $described ??= ($this->described)();
+                $progress = DeletionProgress::of($this->db, (int) $id);
+                if ($progress->waitsFor($this->tables->nobodyDescribed((int) $id, $described), true)) {
+                    $progress->save($this->db, (int) $id);
+                }
+            } catch (\Throwable $e) {
+                // Only a warning ahead of time: it never holds up the deletions that are due.
+                ScrubbedErrorLog::failure('[workspace-purge] looking ahead for workspace ' . $id, $e);
+            }
+        }
+    }
+
+    /**
      * Delete what is still there. A file or a table that refuses doesn't keep
      * the rest; the workspace isn't deleted until it is gone too.
      *
-     * @return ?list<string> what refused to go; null when the time is up
+     * @return ?list<DeletionWait> what refused to go; null when the time is up
      */
     private function empty(int $tenantId, DeletionProgress $progress): ?array
     {
         $failed = [];
+        $stuck = [];
         $inARow = 0;
         foreach ($this->filesOf($tenantId) as $key) {
             try {
                 $this->files->delete($key);
             } catch (\Throwable $e) {
                 ScrubbedErrorLog::failure("[workspace-purge] a file of workspace {$tenantId}", $e);
-                $failed = ["Files can't be deleted from the file storage."];
+                $stuck[] = $key;
+                $failed = [new DeletionWait(DeletionWait::FILES, "Files can't be deleted from the file storage.", $stuck)];
                 if (++$inARow === self::GIVE_UP || $this->timeIsUp()) {
                     break;
                 }
@@ -550,7 +562,7 @@ final class WorkspacePurge
             } catch (\PDOException $e) {
                 // Another round may do: what held it may go in this one.
                 ScrubbedErrorLog::failure("[workspace-purge] {$table} of workspace {$tenantId}", $e);
-                $failed[] = "The rows in {$table} can't be deleted.";
+                $failed[] = new DeletionWait(DeletionWait::ROWS, "The rows in {$table} can't be deleted.", [$table]);
                 continue;
             }
             if ($gone > 0) {
@@ -567,14 +579,14 @@ final class WorkspacePurge
     /**
      * What is still there, from the database and the storage themselves.
      *
-     * @return list<string>
+     * @return list<DeletionWait>
      */
     private function left(int $tenantId): array
     {
         $left = [];
         foreach (array_diff($this->tables->withTenantId(), array_keys(WorkspaceData::kept())) as $table) {
             if (($count = $this->tables->count($table, 'tenant_id', $tenantId)) > 0) {
-                $left[] = "{$count} rows in {$table}";
+                $left[] = new DeletionWait(DeletionWait::ROWS, "{$count} rows in {$table}", ["{$table} ({$count})"]);
             }
         }
         foreach ($this->tables->namedElsewhere() as [$table, $column]) {
@@ -584,7 +596,7 @@ final class WorkspacePurge
                 default => $this->tables->count($table, $column, $tenantId),
             };
             if ($count > 0) {
-                $left[] = "{$count} rows in {$table} ({$column})";
+                $left[] = new DeletionWait(DeletionWait::ROWS, "{$count} rows in {$table} ({$column})", ["{$table}.{$column} ({$count})"]);
             }
         }
         foreach (array_keys(IndirectlyScopedTables::through()) as $table) {
@@ -595,11 +607,11 @@ final class WorkspacePurge
             $stmt = $this->db->prepare('SELECT COUNT(*) FROM ' . PurgeTables::name($table) . " t WHERE {$owner} = :t");
             $stmt->execute([':t' => $tenantId]);
             if (($count = (int) $stmt->fetchColumn()) > 0) {
-                $left[] = "{$count} rows in {$table}";
+                $left[] = new DeletionWait(DeletionWait::ROWS, "{$count} rows in {$table}", ["{$table} ({$count})"]);
             }
         }
         if (($count = count($this->filesOf($tenantId))) > 0) {
-            $left[] = "{$count} files";
+            $left[] = new DeletionWait(DeletionWait::FILES, "{$count} files");
         }
 
         return $left;
@@ -735,13 +747,18 @@ final class WorkspacePurge
         $waits = in_array($result->state, [PurgeResult::HELD, PurgeResult::STUCK], true);
         $progress = DeletionProgress::of($this->db, $tenantId);
         $says = $waits ? hash('sha256', $result->state . implode('|', $result->reasons)) : null;
+        $changed = $progress->waitsFor($waits ? $result->reasons : []);
         if ($says === $progress->said) {
+            if ($changed) {
+                $progress->save($this->db, $tenantId);
+            }
+
             return;
         }
         $progress->said = $says;
         $progress->save($this->db, $tenantId);
         if ($waits) {
-            $this->audit?->record('workspace.purge_waiting', $this->about($tenantId, ['state' => $result->state, 'reasons' => $result->reasons]));
+            $this->audit?->record('workspace.purge_waiting', $this->about($tenantId, ['state' => $result->state, 'reasons' => array_map(static fn (DeletionWait $r): string => (string) $r, $result->reasons)]));
             if ($this->alert !== null) {
                 ($this->alert)($tenantId, $result);
             }

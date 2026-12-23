@@ -11051,7 +11051,25 @@ final class CoreApiSchemas
             'RoleSummaryListResponse' => self::listEnvelope('RoleSummary'),
 
             'Tenant' => $tenant,
-            'TenantListResponse' => self::paginatedListEnvelope('Tenant'),
+            'TenantListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Tenant')],
+                'pagination' => SchemaBuilder::ref('Pagination'),
+                'waitingDeletions' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingDeletion'), 'description' => 'For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else.'],
+            ], ['data', 'pagination', 'waitingDeletions']),
+            'WaitingDeletion' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'nameLanguage' => self::str(),
+                'names' => self::localizedText(),
+                'closesAt' => self::str(true),
+                'since' => self::str() + ['description' => 'When it began to wait, or when that was noticed.'],
+                'ahead' => self::bool() + ['description' => 'Its 14 days are not over yet, and it will wait then.'],
+                'reasons' => ['type' => 'array', 'items' => self::object([
+                    'code' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionWait::SHOWN],
+                    'details' => ['type' => 'array', 'items' => self::str(), 'description' => 'Which tables or files, or what a plugin said. File names are left out for a connected AI app.'],
+                    'more' => self::int() + ['description' => 'How many more there are than the details name.'],
+                ], ['code', 'details', 'more'])],
+            ], ['id', 'name', 'nameLanguage', 'names', 'closesAt', 'since', 'ahead', 'reasons']),
             'TenantResponse' => self::dataEnvelope(SchemaBuilder::ref('Tenant')),
             // Create echoes the administrator it provisioned, so the caller can
             // report who now owns the tenant without a second round trip. Absent
