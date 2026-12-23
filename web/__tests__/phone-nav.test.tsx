@@ -77,6 +77,7 @@ jest.mock('@whity/features/i18n', () => ({
   }),
 }));
 
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/components/sidebar', () => ({ TenantSwitcher: () => null }));
 
 import { PhoneNav } from '@/components/shell/phone-nav';

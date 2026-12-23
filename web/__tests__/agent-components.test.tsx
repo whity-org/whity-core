@@ -153,6 +153,19 @@ describe('UndoBar and AgentActivity', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
+  it('shows an operation code only with Show technical details', () => {
+    const activity = <AgentActivity items={[{ id: 'a', kind: 'propose', actor: 'Sales agent', text: 'Asked: Add a contact', timeLabel: '10:18', tool: 'post_api_contacts' }]} />;
+    const { rerender } = render(activity);
+    expect(screen.getByText('Asked: Add a contact')).toBeInTheDocument();
+    expect(screen.queryByText('post_api_contacts')).not.toBeInTheDocument();
+    rerender(
+      <DisplayPreferencesContextProvider value={{ textSize: 'standard', showTechnicalDetails: true, update: () => {} }}>
+        {activity}
+      </DisplayPreferencesContextProvider>,
+    );
+    expect(screen.getByText('post_api_contacts')).toBeInTheDocument();
+  });
+
   it('filters to one agent', async () => {
     render(
       <AgentActivity

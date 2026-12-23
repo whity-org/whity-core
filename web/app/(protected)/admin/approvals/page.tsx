@@ -15,7 +15,9 @@
  * decision that did not land.
  *
  * AQ.1 (`TplApprovalsList`): a List view beside One at a time lets Ordinary
- * (tier-1) proposals be approved together; the rest open on their own.
+ * (tier-1) proposals be approved together; the rest open on their own. The
+ * choice stands at the end of the tabs, on Waiting, the only one it changes
+ * (WHIT-1824).
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -53,7 +55,8 @@ import {
   type AgentProposal,
   type ProposalWords,
 } from '@/components/agents/proposals';
-import { ViewToggle } from '@whity/ui/view-toggle';
+import { Icon } from '@whity/ui/icon';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
@@ -509,18 +512,6 @@ function Approvals() {
       <AdminHeader
         title={t('approvals.title', 'Approvals')}
         description={t('approvals.description.askFirst', 'Agents ask here before they do anything you set to “Ask first”.')}
-        action={
-          <ViewToggle<'one' | 'list'>
-            label={t('approvals.view', 'How to review')}
-            value={view}
-            onChange={setView}
-            showLabels
-            options={[
-              { value: 'one', label: t('approvals.view.one', 'One at a time') },
-              { value: 'list', label: t('approvals.view.list', 'List') },
-            ]}
-          />
-        }
       />
 
       {proposals.error ? (
@@ -531,16 +522,21 @@ function Approvals() {
         />
       ) : (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList variant="line">
-            <TabsTrigger value="waiting">
-              {t('approvals.tab.waiting', 'Waiting')}
-              {waiting.length > 0 && (
-                <span className="ms-1.5 text-xs text-muted-foreground tabular-nums">{waiting.length}</span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="decided">{t('approvals.tab.decided', 'Decided')}</TabsTrigger>
-            <TabsTrigger value="activity">{t('approvals.tab.activity', 'All activity')}</TabsTrigger>
-          </TabsList>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+            <div className="min-w-0">
+              <TabsList variant="line">
+                <TabsTrigger value="waiting">
+                  {t('approvals.tab.waiting', 'Waiting')}
+                  {waiting.length > 0 && (
+                    <span className="ms-1.5 text-xs text-muted-foreground tabular-nums">{waiting.length}</span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger value="decided">{t('approvals.tab.decided', 'Decided')}</TabsTrigger>
+                <TabsTrigger value="activity">{t('approvals.tab.activity', 'All activity')}</TabsTrigger>
+              </TabsList>
+            </div>
+            {tab === 'waiting' && (waiting.length > 0 || view === 'list') && <ReviewChoice value={view} onChange={setView} />}
+          </div>
 
           <TabsContent value="waiting" className="mt-6">
             {proposals.loading && !proposals.data ? (
@@ -660,5 +656,33 @@ function Approvals() {
         }}
       />
     </div>
+  );
+}
+
+/** One at a time, or a list. A phone has room for the icon only. */
+function ReviewChoice({ value, onChange }: { value: 'one' | 'list'; onChange: (value: 'one' | 'list') => void }) {
+  const t = useTranslation('admin');
+  const label = { one: t('approvals.view.one', 'One at a time'), list: t('approvals.view.list', 'List') };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="inline-flex h-10 items-center gap-2 rounded-control px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11 max-sm:w-11 max-sm:justify-center max-sm:px-0"
+        aria-label={`${t('approvals.view', 'How to review')}: ${label[value]}`}
+        data-testid="approvals-view"
+      >
+        <Icon name="view" size={16} />
+        <span className="max-sm:hidden">{label[value]}</span>
+        <Icon name="chevron-down" size={16} className="max-sm:hidden" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => onChange(next === 'list' ? 'list' : 'one')}>
+          {(['one', 'list'] as const).map((view) => (
+            <DropdownMenuRadioItem key={view} value={view} className="min-h-10 max-sm:min-h-11">
+              {label[view]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -76,6 +76,8 @@ final class EveryTableHasATenantScopeTest extends TestCase
         // most new tables should carry a tenant_id instead.
         // 20: app_versions (WHIT-1606), the newest and minimum version of each
         // app build, the same for every workspace like desktop_app_releases.
-        self::assertLessThanOrEqual(20, count(IndirectlyScopedTables::installWide()));
+        // 22: look_comparisons and its totals, look_comparison_jobs (WHIT-1819):
+        // the operator's test of two looks, across workspaces, with no person in it.
+        self::assertLessThanOrEqual(22, count(IndirectlyScopedTables::installWide()));
     }
 }
