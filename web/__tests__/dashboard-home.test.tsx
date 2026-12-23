@@ -85,6 +85,10 @@ const item = (id: string, timestamp: string) => ({
 });
 
 const proposal = (id: number, createdAt: string) => ({
+  permissions: ['contacts:write'],
+  undoWindowSeconds: 1800,
+  arguments: { name: 'Learnco' },
+  diff: null,
   id,
   status: 'waiting',
   summary: `Reorder ${id}`,
@@ -111,7 +115,7 @@ describe('WaitingForYou', () => {
     expect(order[0]).toContain('Reorder 1');
     expect(order[1]).toContain('Document 2');
     expect(order[2]).toContain('Reorder 2');
-    expect(screen.getByText('Open Inbox (1)')).toBeInTheDocument();
+    expect(screen.getByText('Open Inbox (3)')).toBeInTheDocument();
     expect(screen.getByText('Open Approvals (2)')).toBeInTheDocument();
   });
 
@@ -135,13 +139,21 @@ describe('WaitingForYou', () => {
     );
   });
 
+  it('opens a reply to a customer instead of approving it here, as the Inbox does (WHIT-1816)', async () => {
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1, permissions: ['messages:reply'], arguments: { id: 5, body: 'Yes' } } }]);
+    render(<WaitingForYou />);
+
+    expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+  });
+
   it.each([2, 3])('opens a tier %i proposal on Approvals instead of approving it here (AG.1)', async (tier) => {
     serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier } }]);
     render(<WaitingForYou />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(mockPush).toHaveBeenCalledWith('/admin/approvals');
+    expect(mockPush).toHaveBeenCalledWith('/admin/approvals?proposal=1');
     expect(mockApiClient).not.toHaveBeenCalledWith('/api/v1/me/agent-proposals/1/approve', expect.anything());
   });
 

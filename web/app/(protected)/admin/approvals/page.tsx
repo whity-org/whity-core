@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
 import { Card } from '@whity/ui/card';
 import type { ActionProposalLabels } from '@whity/ui/action-proposal';
@@ -86,7 +87,9 @@ function Approvals() {
   const { addToast } = useToast();
   const { user } = useAuth();
   const [tab, setTab] = useState('waiting');
-  const [currentId, setCurrentId] = useState<string | undefined>(undefined);
+  // The Inbox opens the very proposal its row is about (WHIT-1816).
+  const asked = useSearchParams()?.get('proposal') ?? null;
+  const [currentId, setCurrentId] = useState<string | undefined>(asked ?? undefined);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editing, setEditing] = useState<AgentProposal | null>(null);
   const [undoingId, setUndoingId] = useState<number | null>(null);

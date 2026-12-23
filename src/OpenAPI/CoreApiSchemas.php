@@ -9474,6 +9474,14 @@ final class CoreApiSchemas
                     'total' => self::int(),
                 ], ['inbox', 'proposals', 'total']),
                 'unavailable' => ['type' => 'array', 'items' => self::str()],
+                // Only with `order=newest` (WHIT-1816).
+                'types' => ['type' => 'array', 'items' => self::object([
+                    'key' => self::str(),
+                    'label' => self::str(),
+                    'count' => self::int(),
+                ], ['key', 'label', 'count'])],
+                'next_cursor' => self::str(true),
+                'truncated' => ['type' => 'array', 'items' => self::str()],
             ], ['data', 'counts', 'unavailable']),
             'InboxSource' => self::object([
                 'key' => self::str(),
@@ -20981,13 +20989,19 @@ final class CoreApiSchemas
                 'schema' => [
                     'summary' => "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
                     'description' => 'At most `limit` rows, with the real totals in `counts`. A source that fails is named in '
-                        . '`unavailable` and the rest is still served. There are no pages: the rest is on Inbox and Approvals.',
+                        . '`unavailable` and the rest is still served. With `order=newest`, the Inbox\'s list: urgent first, then '
+                        . 'the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.',
                     'tags' => ['inbox'],
                     'parameters' => [
-                        self::queryParam('limit', 'integer', 'How many rows (default 6, max 200: the Inbox reads the whole list)'),
+                        self::queryParam('limit', 'integer', 'How many rows (default 6, max 200; with `order=newest` default 25, max 100)'),
+                        self::queryParam('order', 'string', '`newest` for the Inbox\'s list; omit for the oldest first'),
+                        self::queryParam('state', 'string', 'With `order=newest`: `done` for what the caller has dealt with instead'),
+                        self::queryParam('source', 'string', 'With `order=newest`: only this kind, a key from `types`'),
+                        self::queryParam('cursor', 'string', 'With `order=newest`: the next_cursor of the previous page'),
                     ],
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
+                        422 => self::errorResponse("'cursor' or 'source' is not one this endpoint knows"),
                     ] + self::authErrors(),
                 ],
             ],
@@ -21691,6 +21705,23 @@ final class CoreApiSchemas
                     'Nothing runs. The agent can ask again, and reads the reason when you give one.',
                     false,
                 ),
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-proposals/{id:\d+}/decline/undo',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Undo declining an agent\'s proposal',
+                    'description' => 'The proposal waits for you again. Only just after you declined it.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the proposal.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The proposal, waiting again', 'AgentProposalResponse'),
+                        404 => self::errorResponse('No such proposal made on your behalf'),
+                        409 => self::errorResponse('It was not declined by you just now, or it has run out of time'),
+                    ] + self::authErrors(),
+                ],
             ],
             [
                 'method' => 'POST',

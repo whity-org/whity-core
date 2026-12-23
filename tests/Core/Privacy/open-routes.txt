@@ -192,6 +192,7 @@ GET /api/me/agent-proposals
 POST /api/me/agent-proposals/bulk-approve
 POST /api/me/agent-proposals/{id:\d+}/approve
 POST /api/me/agent-proposals/{id:\d+}/decline
+POST /api/me/agent-proposals/{id:\d+}/decline/undo
 POST /api/me/agent-proposals/{id:\d+}/identity-check
 GET /api/me/agent-toolsets
 DELETE /api/me/agents/{id:\d+}/assignment
