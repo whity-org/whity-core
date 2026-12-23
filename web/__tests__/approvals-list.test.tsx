@@ -53,7 +53,7 @@ beforeEach(() => {
 });
 
 it('says each kind and lets only ordinary items be ticked', async () => {
-  const list = [proposal(1, 1), proposal(2, 2), proposal(3, 3)];
+  const list = [proposal(1, 1, { subject: 'INV-2026-0002 · $522.00 · Example Bakery', arguments: { id: 9 } }), proposal(2, 2), proposal(3, 3)];
   const sent: unknown[] = [];
   mockApiClient.mockImplementation((url: string, init?: RequestInit) => {
     if (url === '/api/v1/me/agent-proposals') return jsonResponse(200, { data: list });
@@ -81,6 +81,36 @@ it('says each kind and lets only ordinary items be ticked', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Approve 1' }));
 
   await waitFor(() => expect(sent).toEqual([{ ids: [1] }]));
+});
+
+it('says what each one is about, and opens an ordinary one it cannot show in full (WHIT-1641)', async () => {
+  const list = [
+    proposal(1, 1, { subject: 'INV-2026-0002 · $522.00 · Example Bakery', arguments: { id: 9 } }),
+    proposal(2, 1, { summary: 'Add a contact', arguments: { name: 'Learnco' } }),
+    // Acts on a record nobody can name here.
+    proposal(3, 1, { summary: 'Change a contact', subject: null, arguments: { id: 5, phone: '06 555 0142' } }),
+    // Named, but it also changes something this list has no word for.
+    proposal(4, 1, { subject: 'INV-2026-0003 · $10.00 · Example Bakery', arguments: { id: 10, due_date: '2027-01-01' } }),
+  ];
+  mockApiClient.mockImplementation((url: string) => {
+    if (url === '/api/v1/me/agent-proposals') return jsonResponse(200, { data: list });
+    if (url === '/api/v1/me/agent-actions') return jsonResponse(200, { data: [] });
+    return jsonResponse(404, {});
+  });
+
+  render(<ApprovalsPage />);
+  // One at a time: under the title.
+  expect((await screen.findByText('INV-2026-0002')).tagName).toBe('BDI');
+
+  await userEvent.click(await screen.findByRole('button', { name: 'How to review: One at a time' }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'List' }));
+  await screen.findByRole('checkbox', { name: 'Select all ordinary items' });
+
+  expect(screen.getByText('INV-2026-0002')).toBeInTheDocument();
+  expect(screen.getByText('Learnco')).toBeInTheDocument();
+  const boxes = screen.getAllByRole('checkbox', { name: 'Select' });
+  expect(boxes.map((box) => box.hasAttribute('disabled') || box.getAttribute('aria-disabled') === 'true')).toEqual([false, false, true, true]);
+  expect(screen.getAllByRole('button', { name: 'Open' })).toHaveLength(2);
 });
 
 it('helpers: amount in normal units, and how long it waited', () => {

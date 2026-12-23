@@ -58,6 +58,7 @@ import {
 import { Icon } from '@whity/ui/icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { useImpactPlanCard } from '@/components/agents/impact-plan';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { EditProposalDialog } from './edit-proposal-dialog';
 import { ApprovalsList } from './approvals-list';
 import { DecidedList } from './decided-list';
@@ -224,6 +225,8 @@ function Approvals() {
     agent: agentName(proposal, words),
     onBehalfOf: true as const,
     title: plainSummary(proposal, words),
+    // What it is about, under the title, as the Inbox row says it (WHIT-1641).
+    summary: proposal.subject ? <SubjectParts subject={proposal.subject} /> : undefined,
     changes: proposalChanges(proposal),
     scope: proposal.permissions,
     // No undo window means the server will not undo it. Once run, only while

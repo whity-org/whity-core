@@ -69,6 +69,14 @@ test.describe('The Inbox', () => {
     const waiting = main(page).getByRole('listitem').filter({ hasText: 'Northwind' }).first();
     await expect(waiting).toContainText('Urgent');
     await expect(main(page).getByText(/Urgent first, then newest/)).toBeVisible();
+    // An invoice to send says which one, in both themes, and opens instead of going out from here.
+    const invoice = main(page).getByRole('listitem').filter({ hasText: 'INV-2026-0142 · $312.00 · Northwind' });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(invoice.getByText('INV-2026-0142')).toBeVisible();
+    }
+    await expect(invoice.getByRole('button', { name: 'Open' })).toBeVisible();
+    await expect(invoice.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   });
 });
 

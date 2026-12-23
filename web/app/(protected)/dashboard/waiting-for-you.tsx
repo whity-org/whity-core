@@ -24,6 +24,7 @@ import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { changesInRow, RowChanges } from '@/components/agents/decide-in-row';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
+import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { waitingHref } from '@/lib/waiting-href';
@@ -201,6 +202,11 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{row.title}</p>
+              {row.proposal?.subject && (
+                <p className="text-sm break-words text-foreground">
+                  <SubjectParts subject={row.proposal.subject} />
+                </p>
+              )}
               <p className="text-sm text-muted-foreground">
                 {row.urgent && (
                   <Badge variant="destructive" className="me-2">

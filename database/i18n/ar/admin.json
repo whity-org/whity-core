@@ -608,7 +608,7 @@
         "approvals.list.forYou": "نيابةً عنك",
         "approvals.list.kind": "النوع",
         "approvals.list.onlyOrdinary": "يمكن الموافقة معاً على البنود العادية فقط",
-        "approvals.list.onlyOrdinaryDescription": "ما يحتاج إلى مراجعة أو تحقق يُفتح وحده لترى تفاصيله.",
+        "approvals.list.onlyOrdinaryDescription": "ما يحتاج إلى مراجعة أو تحقق، أو لا يظهر هنا كاملًا، يُفتح وحده لترى تفاصيله.",
         "approvals.list.open": "فتح",
         "approvals.list.proposal": "الاقتراح",
         "approvals.list.selectAll": "تحديد كل البنود العادية",

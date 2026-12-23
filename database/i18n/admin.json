@@ -607,7 +607,7 @@
         "approvals.list.forYou": "for you",
         "approvals.list.kind": "Kind",
         "approvals.list.onlyOrdinary": "Only ordinary items can be approved together",
-        "approvals.list.onlyOrdinaryDescription": "Anything to check first, or that needs verifying, opens on its own so you see its details.",
+        "approvals.list.onlyOrdinaryDescription": "Anything to check first, that needs verifying, or that doesn’t fit here in full opens on its own so you see its details.",
         "approvals.list.open": "Open",
         "approvals.list.proposal": "Suggestion",
         "approvals.list.selectAll": "Select all ordinary items",
