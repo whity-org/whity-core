@@ -33,7 +33,8 @@ function useFonts(id: string): WhityHostSkin['fonts'] {
 }
 
 export function useHostSkin(): WhityHostSkin {
-  const { skin, tokens, siteName } = useBranding();
+  const { skin, tokens, siteName, look } = useBranding();
+  const compared = Boolean(look);
   const mode = useResolvedMode();
   const language = useLanguageCode();
   const fonts = useFonts(skin?.id ?? '');
@@ -53,7 +54,8 @@ export function useHostSkin(): WhityHostSkin {
       radius: parseInt(tokens?.vars['wy-radius-control'] ?? '10', 10),
       brandName: inLanguage(skin?.brand.name, language) ?? siteName,
       variants: skin?.attributes ?? {},
+      compared,
       word: (key: string) => inLanguage(skin?.words.strings[key], language),
     };
-  }, [skin, tokens, siteName, mode, language, fonts]);
+  }, [skin, tokens, siteName, mode, language, fonts, compared]);
 }

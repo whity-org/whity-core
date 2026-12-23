@@ -3182,6 +3182,8 @@ $settingsHandler = new \Whity\Api\SettingsApiHandler(
     // WHIT-1745: made further down.
     ['private-chats-possible' => static function (int $tenantId) use (&$privateGroups): bool {
         return $privateGroups instanceof \Whity\Core\Chat\PrivateChats\PrivateGroups && $privateGroups->possible($tenantId);
+    }, 'two-looks' => static function () use (&$skinLibrary): bool {
+        return $skinLibrary instanceof \Whity\Core\Skin\SkinLibrary && count($skinLibrary->available()) >= 2;
     }],
 );
 $router->register('GET',   '/api/settings',        [$settingsHandler, 'get'],         null, null, CorePermissions::SETTINGS_READ);
@@ -8284,10 +8286,15 @@ $lookForPerson = new \Whity\Core\Look\LookForPerson($db->getPdo(), $lookAudience
 $looksHandler = new \Whity\Api\LooksApiHandler(
     $lookForPerson,
     new \Whity\Core\Look\LookComparisons($db->getPdo(), $skinLibrary, $settingsService, $lookAudience, $lookToday),
+    new \Whity\Core\Look\LookMeasures($db->getPdo(), $lookForPerson, $jwtSecret, $lookToday, time(...)),
+    new \Whity\Core\Look\LookResults($db->getPdo()),
     $auditLogger,
 );
 $lookOnly = ['mcp' => ['expose' => false]];
 $router->register('POST', '/api/me/look',                           [$looksHandler, 'change'], null, null, null, $lookOnly);
+$router->register('POST', '/api/me/look/events',                    [$looksHandler, 'event'],  null, null, null, $lookOnly);
+$router->register('POST', '/api/me/look/answer',                    [$looksHandler, 'answer'], null, null, null, $lookOnly);
+$router->register('GET',  '/api/look-comparisons/{id:\d+}/result',  [$looksHandler, 'result'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('GET',  '/api/look-comparisons',                  [$looksHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons',                  [$looksHandler, 'start'],  null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons/preview',          [$looksHandler, 'preview'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);

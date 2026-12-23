@@ -51,6 +51,7 @@ export const SETTING_KEYWORDS: Readonly<Record<string, string>> = {
   'document-stamps': 'company stamps stamp seal holders legal name أختام الشركة ختم الشركة حاملو الختم الاسم القانوني',
   billing: 'billing plan subscription invoices payment upgrade الباقة الفوترة الاشتراك فواتير دفع ترقية',
   plugins: 'plugins apps store extensions add-ons الإضافات المتجر تطبيقات',
+  looks: 'compare looks skins test brand which مقارنة الأشكال المظهر تجربة',
   owners: 'owners owner co-owner hand over transfer ownership shareholders المالكون المالك شريك نقل الملكية تسليم',
   security: 'security password rules policy two-step required الأمان سياسة كلمة المرور إلزامي',
   sso: 'single sign-on sso google microsoft oidc saml الدخول الموحد',

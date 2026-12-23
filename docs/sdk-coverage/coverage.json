@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.258.0",
+    "sdk_version": "1.259.0",
     "core_version": "0.2.40",
     "updated": "2026-12-22",
     "ratings": {
@@ -1351,6 +1351,10 @@
                 {
                     "what": "Choose a skin's icons, own icon files, label and heading fonts and weights, a marked page title, and the shape of numbers, steps, tabs, badges and avatars",
                     "since": "1.257"
+                },
+                {
+                    "what": "Jobs worth timing while the operator compares two looks: `jobs` in defineWebExtension, useWhityJob() on the screen, and useWhityHost().skin.compared; totals only",
+                    "since": "1.259"
                 },
                 {
                     "what": "Ship theme files a workspace can choose (Contribute\\PluginThemesInterface)",

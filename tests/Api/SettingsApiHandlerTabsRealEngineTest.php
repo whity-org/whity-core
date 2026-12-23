@@ -224,6 +224,24 @@ final class SettingsApiHandlerTabsRealEngineTest extends TestCase
         self::assertNotContains('private-chats', $tabs($changes));
     }
 
+    /** WHIT-1819: comparing looks names other workspaces, so it is the operator's page only. */
+    public function testComparingLooksIsATabForTheOperatorOnlyAndOnlyWithTwoLooks(): void
+    {
+        $manage = [CorePermissions::SETTINGS_READ, CorePermissions::SETTINGS_WRITE, CorePermissions::SETTINGS_MANAGE];
+        $admin = $this->seedProfileWithPermissions($this->tenantId, $manage);
+        $operator = $this->seedProfileWithPermissions(0, $manage);
+        $tabs = function (int $profileId, int $tenantId): array {
+            TenantContext::reset();
+
+            return $this->tabIds($this->handler->tabs($this->requestAs($profileId, $tenantId)));
+        };
+        self::assertNotContains('looks', $tabs($operator, 0), 'one look');
+
+        $this->handler = $this->handlerWith(['two-looks' => static fn (): bool => true]);
+        self::assertContains('looks', $tabs($operator, 0));
+        self::assertNotContains('looks', $tabs($admin, $this->tenantId));
+    }
+
     public function testASettingsPageTheOperatorHidIsNotATab(): void
     {
         // #2386: settings.<id> hides a Settings page; a bare id is a menu item

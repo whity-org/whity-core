@@ -82,6 +82,8 @@ export interface LanguageProviderProps {
    * product's own name. Defaults to Whity.
    */
   productName?: string
+  /** The same name by language, for a product that writes it in more than one script. */
+  productNames?: Readonly<Record<string, string | undefined>>
   /**
    * The brand's own words, by `domain:key` and language (a skin's vocabulary,
    * WHIT-1722). They win over the catalogue, in the languages they cover.
@@ -115,7 +117,8 @@ export function LanguageProvider({
   children,
   defaultLanguage = 'en',
   identityKey = null,
-  productName = DEFAULT_PRODUCT_NAME,
+  productName: givenName = DEFAULT_PRODUCT_NAME,
+  productNames,
   words = NO_WORDS,
   startInBrowserLanguage = false,
 }: LanguageProviderProps) {
@@ -392,6 +395,8 @@ export function LanguageProvider({
     i18nEnabled === true
       ? availableLanguages.find((l) => l.code === currentLanguage)?.direction ?? FALLBACK_DIRECTION
       : FALLBACK_DIRECTION
+
+  const productName = productNames?.[currentLanguage ?? 'en'] || givenName
 
   const value = useMemo<LanguageContextValue>(
     () => ({
