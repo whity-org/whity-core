@@ -18,6 +18,7 @@ use Whity\Core\Response;
 use Whity\Core\Seat\SeatService;
 use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
+use Whity\Core\Tenant\WorkspaceLifecycle;
 use Whity\Core\Tenant\WorkspaceOwnership;
 use Whity\Core\i18n\LocalizedTexts;
 use Whity\Http\JsonBody;
@@ -172,6 +173,7 @@ final class MeWorkspacesApiHandler
             $hidesOwners = $isPrivate && $this->pause->stateFor($tenantId) !== null;
             $handle = is_string($m['tenant_slug'] ?? null) ? $m['tenant_slug'] : null;
             [$logo, $logoDark] = $this->branding->squareLogo($tenantId);
+            $lifecycle = (new WorkspaceLifecycle($this->db))->stateOf($tenantId);
             $out[] = [
                 'id'               => $tenantId,
                 'name'             => $m['tenant_name'],
@@ -193,6 +195,10 @@ final class MeWorkspacesApiHandler
                 // The plan and the size of the staff are the business's own.
                 'plan'             => $isOutside ? null : $this->planOf($tenantId),
                 'staff_count'      => $isOutside ? null : ($staff[$tenantId] ?? 0),
+                // Being deleted: when, unless an owner keeps it.
+                'closes_at'        => $lifecycle['state'] === WorkspaceLifecycle::CLOSING && $lifecycle['purge_at'] !== null
+                    ? gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($lifecycle['purge_at'] . ' UTC'))
+                    : null,
                 'can_invite'       => !$isOutside && $this->roles->hasPermissionForProfile($profileId, CorePermissions::USERS_WRITE, $tenantId),
             ];
         }

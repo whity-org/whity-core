@@ -19,6 +19,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { fetchMyWorkspace, MY_WORKSPACES_HREF, type MyWorkspace } from '@/lib/workspaces/my-workspaces';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { InviteLinkDialog, InviteModal, useReportDelivery } from '@/components/invitations/invite-dialogs';
+import { ClosingWorkspace, DeleteWorkspace } from '@/components/workspaces/delete-workspace';
 import { DownloadEverything } from '@/components/workspaces/download-everything';
 import { useLeaveWorkspace } from '@/components/workspaces/leave-workspace';
 import { WorkspaceNameCard } from '@/components/workspaces/workspace-name-card';
@@ -113,6 +114,7 @@ function WorkspacePage({
   const reportDelivery = useReportDelivery(setHandOver);
   const name = nameOf(workspace);
   const plan = planText(workspace.plan);
+  const isClosing = workspace.closes_at !== null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6" data-testid="my-workspace">
@@ -121,17 +123,28 @@ function WorkspacePage({
         breadcrumb={back}
         action={
           <>
-            {workspace.can_invite && (
+            {workspace.can_invite && !isClosing && (
               <Button variant="outline" onClick={() => setInviting(true)}>
                 {t('myWorkspaces.invite', 'Invite people')}
               </Button>
             )}
-            <Button loading={opening !== null} onClick={() => void open(workspace.id)}>
-              {t('myWorkspaces.open', 'Open')}
-            </Button>
+            {(!isClosing || workspace.is_owner) && (
+              <Button variant={isClosing ? 'outline' : 'default'} loading={opening !== null} onClick={() => void open(workspace.id)}>
+                {t('myWorkspaces.open', 'Open')}
+              </Button>
+            )}
           </>
         }
       />
+
+      {isClosing && workspace.is_owner && <ClosingWorkspace workspaceId={workspace.id} name={name} onKept={onChanged} />}
+      {isClosing && !workspace.is_owner && (
+        <Alert data-testid="my-workspace-closed">
+          <AlertDescription>
+            {t('myWorkspaces.closing.member', 'This workspace is closed and will be deleted. If you still need something from it, ask its owners.')}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* What it is to me, for everyone; owners get the forms below as well. */}
       <Card>
@@ -157,8 +170,12 @@ function WorkspacePage({
 
       {workspace.is_owner && (
         <>
-          <WorkspaceNameCard key={workspace.id} workspace={workspace} onSaved={onSaved} />
-          <WorkspaceOwners workspaceId={workspace.id} onOwnershipChanged={onChanged} />
+          {!isClosing && (
+            <>
+              <WorkspaceNameCard key={workspace.id} workspace={workspace} onSaved={onSaved} />
+              <WorkspaceOwners workspaceId={workspace.id} onOwnershipChanged={onChanged} />
+            </>
+          )}
           {plan && (
             <Card data-testid="my-workspace-plan">
               <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
@@ -176,6 +193,7 @@ function WorkspacePage({
         </>
       )}
 
+      {!isClosing && (
       <Card data-testid="my-workspace-leave">
         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-48 space-y-1">
@@ -196,6 +214,8 @@ function WorkspacePage({
           </Button>
         </CardHeader>
       </Card>
+      )}
+      {workspace.is_owner && !isClosing && <DeleteWorkspace key={`delete-${workspace.id}`} workspaceId={workspace.id} name={name} onChanged={onChanged} />}
       {leaveDialogs}
 
       <InviteModal

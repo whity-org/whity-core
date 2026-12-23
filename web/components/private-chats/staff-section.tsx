@@ -125,7 +125,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
                 {chats.lists.map((l) => (
                   <button key={`${l.type}/${l.id}`} type="button" disabled={busy} className={row} onClick={() => void start(() => api.makeGroup(l.type, l.id))}>
                     <Icon name="users" size={18} />
-                    <bdi className="min-w-0 flex-1 truncate">{nameOf(l.name)}</bdi>
+                    <span className="min-w-0 flex-1 truncate"><bdi>{nameOf(l.name)}</bdi></span>
                     <span className="text-primary">{t('private.start.make', 'Make group')}</span>
                   </button>
                 ))}
@@ -137,7 +137,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
                 {chats.contacts.lists.map((l) => (
                   <button key={l.id} type="button" disabled={busy} className={row} onClick={() => pick(l.id, nameOf(l.name))}>
                     <Icon name="user" size={18} />
-                    <bdi className="min-w-0 flex-1 truncate">{nameOf(l.name)}</bdi>
+                    <span className="min-w-0 flex-1 truncate"><bdi>{nameOf(l.name)}</bdi></span>
                     <span className="text-muted-foreground">{t('private.group.count', '{count} people', { count: String(l.people) })}</span>
                     <Icon name="chevron-right" size={16} />
                   </button>

@@ -441,6 +441,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'The most workspaces one person may own, counting ones they co-own. 0 means no limit.'
       ),
     },
+    'workspaces.self_delete': {
+      label: t('settings.meta.workspaces.self_delete.label', 'Owners delete their workspaces'),
+      help: t(
+        'settings.meta.workspaces.self_delete.help',
+        'An owner can delete a workspace from My workspaces. It closes for 14 days first, and any owner can keep it until then.'
+      ),
+    },
+    'workspaces.backup_days': {
+      label: t('settings.meta.workspaces.backup_days.label', 'Days until backups are gone'),
+      help: t(
+        'settings.meta.workspaces.backup_days.help',
+        'After how many days no backup of this site holds a deleted workspace any more, all copies counted. Owners read it before they delete. 0 means no number is shown.'
+      ),
+    },
     'handles.reserved': {
       label: t('settings.meta.handles.reserved.label', 'Handles nobody may take'),
       help: t(
@@ -751,6 +765,9 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         // Creating more workspaces while signed in (WHIT-1169).
         'workspaces.self_create_enabled',
         'workspaces.max_owned_per_person',
+        // Deleting them (WHIT-1368).
+        'workspaces.self_delete',
+        'workspaces.backup_days',
         // Workspace @handles (WHIT-1363, design section 36).
         'handles.reserved',
         // Each further owned workspace pays (WHIT-1203).

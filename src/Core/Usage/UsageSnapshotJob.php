@@ -38,7 +38,8 @@ final class UsageSnapshotJob implements JobInterface
     public static function workspaceIds(PDO $db): array
     {
         // Every workspace, across tenants by design: the daily snapshot of each.
-        $stmt = $db->prepare('SELECT id FROM tenants WHERE id > :system ORDER BY id');
+        // Not those being deleted: its reading would only have to go again.
+        $stmt = $db->prepare("SELECT id FROM tenants WHERE id > :system AND lifecycle IN ('active', 'closing') ORDER BY id");
         $stmt->execute([':system' => 0]);
 
         return array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
