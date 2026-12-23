@@ -803,7 +803,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
 
         // Every published route of the area, so a new one can't miss the gate's list.
         $spec = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/public/openapi.json'), true);
-        $locked = array_filter(array_keys($spec['paths']), static fn (string $path): bool => str_starts_with($path, '/api/v1/customer-area/')
+        $locked = array_filter(array_map('strval', array_keys($spec['paths'])), static fn (string $path): bool => str_starts_with($path, '/api/v1/customer-area/')
             && !\Whity\Http\Middleware\EnforceTenantIsolation::pathBypassesTenantResolution(strtr($path, ['{handle}' => 'example-bakery', '{id}' => '5', '{phaseId}' => '6', '{rest}' => '7', '{screen}' => 'courses'])));
         self::assertSame([], array_values($locked));
     }
