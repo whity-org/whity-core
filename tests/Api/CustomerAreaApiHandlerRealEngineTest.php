@@ -780,6 +780,34 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         self::assertSame(200, $this->call('screenToken', 'example-bakery', ['screen' => 'courses'], 'POST', bearer: $this->token(31))['status']);
     }
 
+    /**
+     * The workspace is the address's, not the one the session is in. A route
+     * the gate locks to the session's workspace first can't enter it.
+     */
+    public function testEveryRouteOpensWithASessionThatIsInAnotherWorkspace(): void
+    {
+        $this->realSessions();
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (31, 2, 901, 'active', 'customer', CURRENT_TIMESTAMP)");
+        $this->pdo->exec(
+            "INSERT INTO sales_orders (id, tenant_id, number, status, contact_id, order_date, expected_on, currency, subtotal_minor, tax_minor, total_minor, customer_ref, notes)
+             VALUES (111, 1, 'SO-0001', 'open', 61, '2026-11-20', NULL, 'JOD', 45000, 0, 45000, '', '')"
+        );
+        $gate = new \Whity\Http\Middleware\EnforceTenantIsolation($this->jwt());
+        $token = $this->token(31, ['active_tenant_id' => 2]);
+        foreach (['home' => 'home', 'bills/orders/111' => 'order', 'bills/invoices/81' => 'invoice', 'bills/quotes/71' => 'quote', 'bookings/101' => 'booking'] as $path => $method) {
+            TenantContext::reset();
+            $request = new Request('GET', '/api/v1/customer-area/example-bakery/' . $path, ['Authorization' => 'Bearer ' . $token], '');
+            $params = ['handle' => 'example-bakery', 'id' => basename($path)];
+            self::assertSame(200, $gate->handle($request, fn (Request $r): \Whity\Core\Response => $this->handler->{$method}($r, $params))->getStatusCode(), $path);
+        }
+
+        // Every published route of the area, so a new one can't miss the gate's list.
+        $spec = json_decode((string) file_get_contents(dirname(__DIR__, 2) . '/public/openapi.json'), true);
+        $locked = array_filter(array_keys($spec['paths']), static fn (string $path): bool => str_starts_with($path, '/api/v1/customer-area/')
+            && !\Whity\Http\Middleware\EnforceTenantIsolation::pathBypassesTenantResolution(strtr($path, ['{handle}' => 'example-bakery', '{id}' => '5', '{phaseId}' => '6', '{rest}' => '7', '{screen}' => 'courses'])));
+        self::assertSame([], array_values($locked));
+    }
+
     /** From here on, who is signed in is read from the request, with real tokens. */
     private function realSessions(): void
     {
