@@ -25,6 +25,7 @@ import { PageSearchHost } from '@/components/shell/page-search';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
+import { LookQuestion } from '@/components/looks/look-question';
 import { SplashAfterSignIn } from '@/components/splash/splash-after-sign-in';
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
 import { CustomerAreaReturn } from '@/components/customer-area/customer-area-return';
@@ -157,6 +158,8 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       <WebExtensionOverlays />
       {/* WHIT-1803: the splash waiting for this person, at most one for each sign-in. */}
       <SplashAfterSignIn easy={easy} />
+      {/* WHIT-1819: one question about the look, only while two are compared. */}
+      <LookQuestion />
       {easy ? <EasyPhoneBar /> : <PhoneNav />}
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
       {!easy && <AppSwitchSheet />}

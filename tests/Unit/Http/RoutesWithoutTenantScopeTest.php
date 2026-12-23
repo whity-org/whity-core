@@ -133,7 +133,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                 [
                     'GET /api/v1/customer-area/{handle}', 'GET /api/v1/customer-area/{handle}/account',
                     'GET /api/v1/customer-area/{handle}/bills', 'GET /api/v1/customer-area/{handle}/bills/invoices/{id}',
-                    'GET /api/v1/customer-area/{handle}/bills/invoices/{id}/pdf', 'GET /api/v1/customer-area/{handle}/bills/proposals/{id}',
+                    'GET /api/v1/customer-area/{handle}/bills/invoices/{id}/pdf', 'GET /api/v1/customer-area/{handle}/bills/orders/{id}',
+                    'GET /api/v1/customer-area/{handle}/bills/proposals/{id}',
                     'GET /api/v1/customer-area/{handle}/bills/proposals/{id}/pdf',
                     'POST /api/v1/customer-area/{handle}/bills/proposals/{id}/phases/{phaseId}/accept',
                     'POST /api/v1/customer-area/{handle}/bills/proposals/{id}/phases/{phaseId}/decline',
@@ -187,7 +188,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 121: stopping reminders about one form, from the link in the email (WHIT-1762).
         // 122: an error in somebody's browser, signed in or not (WHIT-1765).
         // 127: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
-        self::assertLessThanOrEqual(127, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 128: a customer's sales order, which was left out when the other bills were let through (WHIT-1834).
+        self::assertLessThanOrEqual(128, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

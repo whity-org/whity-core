@@ -2095,6 +2095,8 @@ $router->register('POST', '/api/auth/switch-tenant', [$authHandler, 'handleSwitc
 $dbWrapper = new \Whity\Auth\DatabaseQueryWrapper($db->getPdo());
 $backupCodesService = new BackupCodesService($dbWrapper);
 $tokenValidator = new TokenValidator($jwtParser, $db->getPdo());
+// WHIT-1834: the web's cookie or an app's bearer token, for customers' own routes.
+$requestSession = new \Whity\Auth\RequestSession($tokenValidator);
 
 // 10a-bis. Device (native-client) enrollment + credential exchange (WC-b-device-tokens).
 // Management endpoints (register/list/revoke) are session-gated in-handler (cookie
@@ -3182,6 +3184,8 @@ $settingsHandler = new \Whity\Api\SettingsApiHandler(
     // WHIT-1745: made further down.
     ['private-chats-possible' => static function (int $tenantId) use (&$privateGroups): bool {
         return $privateGroups instanceof \Whity\Core\Chat\PrivateChats\PrivateGroups && $privateGroups->possible($tenantId);
+    }, 'two-looks' => static function () use (&$skinLibrary): bool {
+        return $skinLibrary instanceof \Whity\Core\Skin\SkinLibrary && count($skinLibrary->available()) >= 2;
     }],
 );
 $router->register('GET',   '/api/settings',        [$settingsHandler, 'get'],         null, null, CorePermissions::SETTINGS_READ);
@@ -8234,9 +8238,9 @@ $publicBookingHandler = new \Whity\Api\PublicBookingApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $brandingService,
     // WHIT-1179: the signed-in visitor's own name and email, from their
-    // session cookie and profile only.
+    // session and profile only.
     new \Whity\Core\Calendar\BookingVisitor(
-        static fn (): ?array => $tokenValidator->validateAccessToken(),
+        $requestSession->claims(...),
         $db->getPdo(),
     ),
     // WHIT-1535: prices as each workspace shows them to its customers.
@@ -8284,10 +8288,15 @@ $lookForPerson = new \Whity\Core\Look\LookForPerson($db->getPdo(), $lookAudience
 $looksHandler = new \Whity\Api\LooksApiHandler(
     $lookForPerson,
     new \Whity\Core\Look\LookComparisons($db->getPdo(), $skinLibrary, $settingsService, $lookAudience, $lookToday),
+    new \Whity\Core\Look\LookMeasures($db->getPdo(), $lookForPerson, $jwtSecret, $lookToday, time(...)),
+    new \Whity\Core\Look\LookResults($db->getPdo()),
     $auditLogger,
 );
 $lookOnly = ['mcp' => ['expose' => false]];
 $router->register('POST', '/api/me/look',                           [$looksHandler, 'change'], null, null, null, $lookOnly);
+$router->register('POST', '/api/me/look/events',                    [$looksHandler, 'event'],  null, null, null, $lookOnly);
+$router->register('POST', '/api/me/look/answer',                    [$looksHandler, 'answer'], null, null, null, $lookOnly);
+$router->register('GET',  '/api/look-comparisons/{id:\d+}/result',  [$looksHandler, 'result'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('GET',  '/api/look-comparisons',                  [$looksHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons',                  [$looksHandler, 'start'],  null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons/preview',          [$looksHandler, 'preview'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
@@ -8762,7 +8771,7 @@ $router->register('POST', '/api/me/messages/{id:\d+}',   [$meMessagesHandler, 's
 // membership in that workspace and confinement itself. Unpermissioned:
 // every query is bound to the caller's own contacts (CustomerRecords).
 $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
-    static fn (): ?array => $tokenValidator->validateAccessToken(),
+    $requestSession->claims(...),
     $db->getPdo(),
     new \Whity\Core\CustomerArea\CustomerRecords($db->getPdo()),
     $brandingHostRepo,
@@ -8866,7 +8875,7 @@ $customerConsents = new \Whity\Core\Customers\CustomerConsents(
 (new \Whity\Core\Customers\PlatformCustomerJoiner($platformCustomers, $hookManager))->register();
 \Whity\register_service(\Whity\Sdk\Customers\Consents::class, new \Whity\Core\Customers\Host\HostConsents($customerConsents, $platformCustomers)); // @phpstan-ignore-line
 $meCustomerHandler = new \Whity\Api\MeCustomerApiHandler(
-    static fn (): ?array => $tokenValidator->validateAccessToken(),
+    $requestSession->claims(...),
     $customerReach,
     new \Whity\Core\Customers\MyOrders($customerReach, $customerRecords),
     $customerConsents,
@@ -9609,10 +9618,18 @@ $router->register('GET',  '/api/me/agent-proposals',                    [$agentP
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/identity-check', [$agentProposalsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/approve',  [$agentProposalsHandler, 'approve'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline',  [$agentProposalsHandler, 'decline'], null);
+$router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$agentProposalsHandler, 'takeBack'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
-// WHIT-872 (H.2): every inbox source and the caller's proposals in one list, oldest
-// first. Session-gated and self-scoped like the two surfaces it reads.
-$meWaitingHandler = new \Whity\Api\MeWaitingApiHandler($inboxSourceRegistry, $agentProposals, $agentAssignments, $agentProposalSubjects);
+// WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
+// oldest first for Home, urgent and newest first for the Inbox. Session-gated and self-scoped like the two surfaces it reads.
+$meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
+    $inboxSourceRegistry,
+    $agentProposals,
+    $agentAssignments,
+    $agentProposalSubjects,
+    static fn (): array => \Whity\Core\Navigation\HiddenNavIds::all($settingsService),
+    $mcpToolCatalogue,
+);
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only
 // what the caller holds the permission for, and each card's data is its own route.

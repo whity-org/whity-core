@@ -1,4 +1,4 @@
-<!-- @dsCard group="Mobile" height=954 width=1880 subtitle="M.43, M.7: Waiting for me, Mentions and Updates, with search and filters at the bottom" -->
+<!-- @dsCard group="Mobile" height=954 width=1880 subtitle="M.43, M.7: To do, Mentions, Updates and Done, one filter beside them, search at the bottom" -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Mobile inbox</title><style>html,body{height:100%;margin:0} #root{min-height:100%} </style></head>
@@ -45,20 +45,20 @@
   function ac(ic, tone, t, sub, extra) { return h('div', { className: 'wm-act' }, typeof ic === 'string' ? h('span', { className: 'wm-set__ic' + (tone ? ' is-' + tone : '') }, I(ic, 18)) : ic, h('div', null, t, h('small', null, sub), extra || null)); }
   function badge(v, t) { return h(W.Badge, { variant: v }, t); }
 
-  var waiting = h(F, null, head('Inbox'), segs([['Waiting for me', 5], ['Mentions', 2], ['Updates']], 0), scroll(
-    h('div', { className: 'wm-list' }, li('robot', 'Reminder, Example Café', 'Billing assistant · for you', h(F, null, h('strong', null, '$312.00'), '2 d'), true), li('document', 'PO-0142', 'Ahmad Khalil · to sign', h(F, null, h('strong', null, '$1,240.00'), '1 d')), li('robot', 'Reorder flour, butter', 'Stock assistant · for Ahmad', h(F, null, h('strong', null, '$412.50'), '5 h'), true), li('calendar', 'Leave, 3–5 November', 'Awss Haddad', '2 h'), li('user', 'Emad Nasser wants to join', 'From your sign-up link', '1 h')),
-    h('div', { className: 'wm-cap' }, h('b', null, 'Oldest first.'), ' Swipe right to mark read, left to archive, as set in Preferences.')), bottom({ active: 'inbox', search: search('Search your inbox', 'Filter') }));
+  function tabRow(on) { return h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 44px', alignItems: 'center' } }, segs([['To do', 5], ['Mentions', 2], ['Updates'], ['Done']], on), h('button', { type: 'button', 'aria-label': 'All types', style: { height: 44, border: 0, background: 'none', color: 'inherit' } }, I('filter', 20))); }
+  var waiting = h(F, null, head('Inbox'), tabRow(0), scroll(
+    h('div', { className: 'wm-list' }, li('money', 'Payment from Northwind', 'Urgent · not the amount asked for', h(F, null, h('strong', null, '$120.00'), '40 min')), li('user', 'Emad Nasser wants to join', 'From your sign-up link', '1 h'), li('calendar', 'Leave, 3–5 November', 'Awss Haddad', '2 h'), li('robot', 'Reorder flour, butter', 'Stock assistant · for Ahmad', h(F, null, h('strong', null, '$412.50'), '5 h'), true), li('document', 'PO-0142', 'Ahmad Khalil · to sign', h(F, null, h('strong', null, '$1,240.00'), '1 d'))),
+    h('div', { className: 'wm-cap' }, h('b', null, 'Urgent first, then newest.'), ' Swipe right to mark read, left to archive, as set in Preferences.')), bottom({ active: 'inbox', search: search('Search in Inbox') }));
   function mention(seed, name, where, text, time) { return h('div', { className: 'wm-act', style: { gridTemplateColumns: '40px 1fr' } }, pav(seed, name, 40), h('div', null, h('b', { style: { fontWeight: 600 } }, name), ' in ', where, h('small', { style: { fontSize: 16, color: 'var(--foreground)', margin: '4px 0' } }, text), h('small', null, time))); }
-  var mentions = h(F, null, head('Inbox'), segs([['Waiting for me', 5], ['Mentions', 2], ['Updates']], 1), scroll(
+  var mentions = h(F, null, head('Inbox'), tabRow(1), scroll(
     h('div', { className: 'wm-group' }, mention('ahmad.k@examplebakery.jo', 'Ahmad Khalil', 'PO-0142', '“@Amro can you check the butter price before you sign? It went up 8%.”', '40 min ago · tap to open at the comment'), mention('ibrahim.m@examplebakery.jo', 'Ibrahim Mansour', 'Ramadan boxes note', '“@Amro I added the supplier list, see the last section.”', 'Yesterday · read')),
-    h('div', { className: 'wm-cap' }, 'Mentions open the document at the comment, with the reply box under your thumb.')), bottom({ active: 'inbox', search: search('Search your inbox', 'Filter') }));
-  var updates = h(F, null, head('Inbox'), segs([['Waiting for me', 5], ['Mentions', 2], ['Updates']], 2), scroll(gl('Today'),
+    h('div', { className: 'wm-cap' }, 'Mentions open the document at the comment, with the reply box under your thumb.')), bottom({ active: 'inbox', search: search('Search in Inbox') }));
+  var updates = h(F, null, head('Inbox'), tabRow(2), scroll(gl('Today'),
     h('div', { className: 'wm-group' }, ac('check', 'green', 'You approved the reminder to Example Café', 'Billing assistant sent it by WhatsApp · 09:12', h('span', { className: 'wm-act__undo' }, I('undo', 16), 'Undo · 8 min left')), ac('signature', 'blue', 'Awss Haddad signed his employment letter', '08:40'), ac('robot', 'blue', 'Stock assistant counted shelf A', 'For Ahmad · 3 items low · 08:15')), gl('Yesterday'),
-    h('div', { className: 'wm-group' }, ac('money', null, 'Example Mart paid INV-1038', '$96.00 · by CliQ'))), bottom({ active: 'inbox', search: search('Search your inbox', 'Filter') }));
-  var filter = h(F, null, head('Inbox'), segs([['Waiting for me', 5], ['Mentions', 2], ['Updates']], 0), h('div', { className: 'wm-body' }), sheet('Filter', h(F, null,
-    gl('What'), chips(['Payments', 'Documents', 'Leave', 'People', 'Orders'], [0, 1]), gl('From'), chips(['Anyone', 'People', 'Agents'], [0]), gl('Waiting'), chips(['Any time', 'Over a day', 'Over a week'], [1]), gl('Order'), segs([['Oldest'], ['Newest'], ['Largest']], 0, 'in-card'),
-    h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1.6fr', gap: 10, paddingTop: 4 } }, h(W.Button, { variant: 'outline' }, 'Clear'), h(W.Button, null, 'Show 2')))));
-  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'wm-row' }, phone('Waiting for me', waiting), phone('Mentions', mentions), phone('Updates', updates), phone('Filters in a bottom sheet', filter)));
+    h('div', { className: 'wm-group' }, ac('money', null, 'Example Mart paid INV-1038', '$96.00 · by CliQ'))), bottom({ active: 'inbox', search: search('Search in Inbox') }));
+  var filter = h(F, null, head('Inbox'), tabRow(0), h('div', { className: 'wm-body' }), sheet('Show', h(F, null,
+    choice('All types', '5 waiting', true), choice('Payments', '1 waiting', false, 'money'), choice('Documents', '1 waiting', false, 'document'), choice('Leave', '1 waiting', false, 'calendar'), choice('People', '1 waiting', false, 'user'), choice('Agents', '1 waiting', false, 'robot'))));
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { className: 'wm-row' }, phone('To do', waiting), phone('Mentions', mentions), phone('Updates', updates), phone('One filter, in a bottom sheet', filter)));
 </script>
 </body>
 </html>

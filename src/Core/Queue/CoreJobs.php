@@ -480,6 +480,8 @@ final class CoreJobs
             );
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
+            // WHIT-1819: what a comparison of looks showed stays, the people in it don't. Internal: daily.
+            $registry->register(\Whity\Core\Look\LookPutAwayJob::NAME, new \Whity\Core\Look\LookPutAwayJob(new \Whity\Core\Look\LookResults($pdo)), false);
             // WHIT-1761: errors and their references past the retention setting. Internal: daily.
             $registry->register(
                 \Whity\Core\Observability\Jobs\PruneErrorsJob::NAME,

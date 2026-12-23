@@ -41,7 +41,7 @@ final class LookComparisons
      * Who would take part, before the start.
      *
      * @param array<array-key, mixed> $body
-     * @return array{workspaces: int, people: int, left_out: list<array{id: int, name: string, own: list<string>, people: int}>}
+     * @return array{workspaces: int, people: int, in_several: int, taking_part: list<array{id: int, name: string, people: int}>, left_out: list<array{id: int, name: string, own: list<string>, people: int}>}
      */
     public function preview(array $body): array
     {

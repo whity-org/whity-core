@@ -6,6 +6,8 @@
  * typed, and never the address, which can hold a token.
  */
 import { api } from '@/lib/api/client';
+import { LOOK_COOKIE } from '@/lib/look-cookie';
+import { send } from '@/lib/look-jobs';
 
 type Params = Record<string, string | string[] | undefined>;
 
@@ -71,6 +73,8 @@ export function reportBrowserError(error: unknown): void {
     if (sent.has(key) || sent.size >= MAX_PER_VISIT) return;
     sent.add(key);
 
+    // WHIT-1819: a look that breaks more often shows in the comparison. The report itself stays without a person.
+    if (document.cookie.includes(`${LOOK_COOKIE}=`)) void send({ event: 'error' });
     const react = /^Minified React error #(\d{1,4});/.exec(error.message);
     void api
       .POST('/api/v1/public/browser-errors', {

@@ -45,11 +45,15 @@ final class InboxAggregate
     private const MAX_SCAN = 1000;
     private const CHUNK = 100;
 
-    public function __construct(private readonly InboxSourceRegistry $sources)
+    /** @param array<string, InboxSource> $sources by key: the ones the caller sees ({@see VisibleInboxSources}) */
+    public function __construct(private readonly array $sources)
     {
     }
 
     /**
+     * `$doneOnly` is what the person has dealt with: a source's history without
+     * what still waits. It reads the history whatever `$openOnly` says.
+     *
      * @return array{
      *     items: list<array{source: string, item: InboxItem}>,
      *     next: ?string,
@@ -57,7 +61,7 @@ final class InboxAggregate
      *     truncated: list<string>
      * }
      */
-    public function page(int $tenantId, int $profileId, bool $openOnly, ?InboxCursor $after, int $limit): array
+    public function page(int $tenantId, int $profileId, bool $openOnly, ?InboxCursor $after, int $limit, bool $doneOnly = false): array
     {
         $limit = max(1, min($limit, self::MAX_LIMIT));
 
@@ -65,13 +69,9 @@ final class InboxAggregate
         $unavailable = [];
         $truncated = [];
 
-        foreach ($this->sources->keys() as $key) {
-            $source = $this->sources->get($key);
-            if ($source === null) {
-                continue;
-            }
+        foreach ($this->sources as $key => $source) {
             try {
-                [$items, $cut] = $this->after($source, $key, $tenantId, $profileId, $openOnly, $after, $limit);
+                [$items, $cut] = $this->after($source, $key, $tenantId, $profileId, $openOnly, $after, $limit, $doneOnly);
             } catch (Throwable $e) {
                 error_log("[InboxAggregate] inbox source {$key} failed: " . $e->getMessage());
                 $unavailable[] = $key;
@@ -115,10 +115,13 @@ final class InboxAggregate
         bool $openOnly,
         ?InboxCursor $after,
         int $limit,
+        bool $doneOnly,
     ): array {
         $want = $limit + 1;
+        $waiting = $doneOnly ? self::waitingIds($source, $tenantId, $profileId) : [];
+        $openOnly = $openOnly && !$doneOnly;
 
-        if ($source instanceof KeysetInboxSource) {
+        if ($source instanceof KeysetInboxSource && !$doneOnly) {
             $items = $source->listAfter($tenantId, $profileId, $openOnly, $after, $want);
 
             return [self::onlyAfter($key, self::items($items), $after, $want), false];
@@ -129,7 +132,9 @@ final class InboxAggregate
         while ($offset < self::MAX_SCAN) {
             $chunk = self::items($source->list($tenantId, $profileId, $openOnly, self::CHUNK, $offset));
             foreach (self::onlyAfter($key, $chunk, $after, PHP_INT_MAX) as $item) {
-                $kept[] = $item;
+                if (!isset($waiting[$item->id])) {
+                    $kept[] = $item;
+                }
             }
             if (count($kept) >= $want || count($chunk) < self::CHUNK) {
                 return [self::onlyAfter($key, $kept, null, $want), false];
@@ -138,6 +143,27 @@ final class InboxAggregate
         }
 
         return [self::onlyAfter($key, $kept, null, $want), true];
+    }
+
+    /**
+     * The ids that still wait for the person, to leave out of what is done.
+     *
+     * @return array<string, true>
+     */
+    private static function waitingIds(InboxSource $source, int $tenantId, int $profileId): array
+    {
+        $ids = [];
+        for ($offset = 0; $offset < self::MAX_SCAN; $offset += self::CHUNK) {
+            $chunk = self::items($source->list($tenantId, $profileId, true, self::CHUNK, $offset));
+            foreach ($chunk as $item) {
+                $ids[$item->id] = true;
+            }
+            if (count($chunk) < self::CHUNK) {
+                break;
+            }
+        }
+
+        return $ids;
     }
 
     /**

@@ -75,6 +75,7 @@
     "customer-area": "/admin/settings/customer-area",
     "splash-screens": "/admin/settings/splash-screens",
     "private-chats": "/admin/settings/private-chats",
+    "looks": "/admin/settings/looks",
     "desktop": "/admin/settings/desktop",
     "sso": "/admin/settings/sso",
     "email": "/admin/settings/email",

@@ -283,15 +283,43 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         self::assertStringContainsString('Choose a workspace first', $out['error']['message']);
     }
 
-    public function testASingleWorkspaceTokenPassesStraightThrough(): void
+    public function testASingleWorkspaceTokenGetsNoExtraWordsButItsResultNamesTheWorkspace(): void
     {
-        $this->member($this->linkedProfile('sub-1'), 7);
+        $this->member($this->linkedProfile('sub-1'), 7, name: 'Example Bakery', slug: 'example-bakery');
 
         $result = $this->rpc('tools/call', ['name' => 'get_customers'], $this->token())['result'];
 
         self::assertSame(1, $this->innerCalls);
         self::assertCount(1, $result['content'], 'no workspace line added');
-        self::assertArrayNotHasKey('_meta', $result);
+        self::assertSame(['id' => 7, 'name' => 'Example Bakery', 'handle' => 'example-bakery'], $result['_meta'][WorkspaceTools::META_WORKSPACE]);
+    }
+
+    /** One person in two workspaces, with a connection to one of them. */
+    public function testACallForAnotherWorkspaceIsRefusedBeforeItRuns(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+        $one  = $this->token(['tenant_id' => 7]);
+        $for  = static fn (mixed $workspace): array => ['_meta' => [WorkspaceTools::META_WORKSPACE => $workspace]];
+        $call = fn (string $token, mixed $workspace): array => $this->rpc('tools/call', ['name' => 'get_customers'] + $for($workspace), $token);
+
+        self::assertArrayHasKey('result', $call($one, ['id' => 7]));
+        self::assertSame(1, $this->innerCalls);
+        foreach ([['id' => 8], ['id' => '7'], ['id' => null], [], 7, null] as $other) {
+            self::assertStringContainsString('another workspace', $call($one, $other)['error']['message'], var_export($other, true));
+        }
+        self::assertStringContainsString('another workspace', $this->rpc('resources/read', ['uri' => 'whity://customers'] + $for(['id' => 8]), $one)['error']['message']);
+
+        // A connection to all of them, moved by the person's other computer.
+        $all = $this->token();
+        $choose = fn (int $id): array => $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => $id]] + $for(['id' => 7]), $all);
+        $choose(7);
+        self::assertArrayHasKey('result', $call($all, ['id' => 7]));
+        self::assertSame(2, $this->innerCalls);
+        self::assertArrayHasKey('result', $choose(8), 'choosing is how the app moves it back');
+        self::assertStringContainsString('another workspace', $call($all, ['id' => 7])['error']['message']);
+        self::assertSame(2, $this->innerCalls, 'nothing ran');
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

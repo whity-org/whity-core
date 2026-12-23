@@ -46,6 +46,7 @@ import {
 import { EasyOr } from '@/components/easy/easy-parts';
 import { useEasyMode } from '@/lib/easy-mode';
 import { useHostSkin } from '@/lib/host-skin';
+import { startJob } from '@/lib/look-jobs';
 import { useOptionalThemeMode } from '@/lib/theme-mode-context';
 import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
@@ -89,7 +90,7 @@ export function registerWebExtension(extension: WebExtension, options: { folder?
       );
     }
     extensionScreens.set(featureId, extension.plugin);
-    registerPluginScreen(featureId, hostedScreen(screen, assets, extension.easyScreens?.[featureId]));
+    registerPluginScreen(featureId, hostedScreen(screen, assets, extension.plugin, extension.easyScreens?.[featureId]));
   }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
@@ -282,10 +283,10 @@ export function resetWebExtensionsForTests(): void {
  * once per registration, at module level, so the component identity is stable
  * across renders.
  */
-function hostedScreen(Screen: WebExtensionScreen, assets: string, Easy?: WebExtensionScreen): PluginScreenComponent {
+function hostedScreen(Screen: WebExtensionScreen, assets: string, plugin: string, Easy?: WebExtensionScreen): PluginScreenComponent {
   function HostedExtensionScreen({ feature }: { feature: PluginFeature }) {
     return (
-      <ExtensionHost feature={feature} assets={assets}>
+      <ExtensionHost feature={feature} assets={assets} plugin={plugin}>
         {Easy ? (
           <EasyOr easy={<Easy feature={feature} />}>
             <Screen feature={feature} />
@@ -335,7 +336,7 @@ export function extensionPath(pathname: string | null, basePath: string): string
     });
 }
 
-function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; assets: string; children: ReactNode }) {
+function ExtensionHost({ feature, assets, plugin, children }: { feature: PluginFeature; assets: string; plugin: string; children: ReactNode }) {
   const { user } = useAuth();
   const { has } = useCapabilitiesContext();
   const { dir } = useDirection();
@@ -374,6 +375,8 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
   );
 
   const skin = useHostSkin();
+  const compared = skin.compared === true;
+  const job = useCallback((id: string) => startJob(compared, `${plugin}:${id}`), [compared, plugin]);
   const easy = useEasyMode();
   const themeMode = useOptionalThemeMode();
   const theme = useMemo<WhityHostTheme>(
@@ -407,8 +410,9 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
       navigate,
       href,
       asset,
+      job,
     }),
-    [skin, easy, theme, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
+    [job, skin, easy, theme, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;
@@ -490,7 +494,7 @@ export function WebExtensionOverlays(): ReactNode {
           const name = `${overlay.plugin}/${overlay.id}`;
           return (
             <ExtensionBoundary key={name} name={name}>
-              <ExtensionHost feature={feature} assets={overlay.assets}>
+              <ExtensionHost feature={feature} assets={overlay.assets} plugin={overlay.plugin}>
                 <OverlayName.Provider value={name}>
                   <AfterSignInHost use={useOverlayPlace}>
                     <Overlay feature={feature} />
@@ -555,7 +559,7 @@ export function ExtensionRecordTabContents({
       <TabsContent key={value} value={value} className={className}>
         <ExtensionBoundary name={`${item.plugin}/${item.id}`}>
           <Suspense fallback={null}>
-            <ExtensionHost feature={feature} assets={item.assets}>
+            <ExtensionHost feature={feature} assets={item.assets} plugin={item.plugin}>
               <Tab feature={feature} recordId={recordId} />
             </ExtensionHost>
           </Suspense>
