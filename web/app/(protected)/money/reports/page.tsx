@@ -87,6 +87,7 @@ export default function ReportsPage() {
       branchList.length > 1 ? (
         <ChoiceMenu
           label={t('money.report.branch', 'Branch')}
+          plain
           value={branch === null ? 'all' : String(branch)}
           options={[{ value: 'all', label: t('money.report.allBranches', 'All branches') }, ...branchList.map((b) => ({ value: String(b.id), label: b.name }))]}
           onChange={(v) => setBranch(v === 'all' ? null : Number(v))}
@@ -121,7 +122,8 @@ function ReportBar({ picker, children, save }: { picker: ReactNode; children: Re
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="report-bar">
       {picker}
-      {children}
+      {/* On a phone the report and Save share the first line, and these the next. */}
+      <div className="flex flex-wrap items-center gap-2 max-sm:order-1 max-sm:w-full sm:contents">{children}</div>
       {save}
     </div>
   );
@@ -141,7 +143,7 @@ function ReportPicker({ value }: { value: Report }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className="inline-flex h-10 items-center gap-2 rounded-control pe-2 text-lg font-semibold outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11 max-sm:w-full"
+        className="inline-flex h-10 items-center gap-2 rounded-control pe-2 text-lg font-semibold outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11"
         aria-label={t('money.report.pick', 'Report: {name}', { name: label[value] })}
         data-testid="report-picker"
       >
@@ -185,7 +187,8 @@ function DatesButton({ text, children }: { text: string | null; children: ReactN
 
 function RangeButton({ range, onChange }: { range: { from: string; to: string }; onChange: (range: { from: string; to: string }) => void }) {
   const dates = useDateDisplay();
-  const from = dates.date(range.from);
+  // The year once, when both dates are in it.
+  const from = range.from.slice(0, 4) === range.to.slice(0, 4) ? dates.calendarLabel(`${range.from}T12:00:00Z`, 'dayMonth') : dates.date(range.from);
   const to = dates.date(range.to);
   return (
     <DatesButton text={from !== null && to !== null ? `${from} – ${to}` : null}>
@@ -219,7 +222,7 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
           options={[
             { value: 'previous_period', label: t('money.report.previousPeriod', 'The period before') },
             { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier') },
-            { value: 'none', label: t('money.report.noCompare', 'Nothing') },
+            { value: 'none', label: t('money.report.noCompare', 'Nothing'), alone: t('money.report.noCompareAlone', 'No comparison') },
           ]}
           onChange={(v) => setCompare(v as Compare)}
           testId="report-compare"
@@ -277,7 +280,7 @@ function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls:
           value={compare ? 'previous_year' : 'none'}
           options={[
             { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier') },
-            { value: 'none', label: t('money.report.noCompare', 'Nothing') },
+            { value: 'none', label: t('money.report.noCompare', 'Nothing'), alone: t('money.report.noCompareAlone', 'No comparison') },
           ]}
           onChange={(v) => setCompare(v === 'previous_year')}
           testId="report-compare"
@@ -708,7 +711,7 @@ function SaveMenu({ report, query, books }: { report: MoneyReportKey; query: Mon
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <p role="status" className={note === null ? 'sr-only' : `w-full text-sm ${note.problem ? 'text-destructive' : 'text-muted-foreground'}`}>
+      <p role="status" className={note === null ? 'sr-only' : `order-2 w-full text-sm ${note.problem ? 'text-destructive' : 'text-muted-foreground'}`}>
         {note?.text}
       </p>
     </>

@@ -16,23 +16,28 @@ export const CHOICE_BUTTON =
   'inline-flex h-10 min-w-0 max-w-full items-center gap-2 rounded-control border border-input bg-card px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11';
 
 interface ChoiceMenuProps {
-  /** What is being chosen: "Compare with". Written before the choice, and read out. */
+  /** What is being chosen: "Compare with". Read out, and written before the choice where there is room. */
   label: string;
+  /** The choices say by themselves what they are ("All branches"): the label is only read out. */
+  plain?: boolean;
   value: string;
-  options: { value: string; label: string }[];
+  /** `alone`: the words on a phone's button, where the label isn't written. */
+  options: { value: string; label: string; alone?: string }[];
   onChange: (value: string) => void;
   /** This choice leaves something out. */
   narrowed?: boolean;
   testId?: string;
 }
 
-export function ChoiceMenu({ label, value, options, onChange, narrowed = false, testId }: ChoiceMenuProps): ReactNode {
-  const chosen = options.find((option) => option.value === value)?.label ?? '';
+export function ChoiceMenu({ label, plain = false, value, options, onChange, narrowed = false, testId }: ChoiceMenuProps): ReactNode {
+  const option = options.find((one) => one.value === value);
+  const chosen = option?.label ?? '';
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className={cn(CHOICE_BUTTON, narrowed && 'border-transparent bg-primary-tint text-primary-tint-foreground')} data-testid={testId}>
-        <span className="shrink-0 font-normal text-muted-foreground">{label}</span>
-        <span className="truncate">{chosen}</span>
+      <DropdownMenuTrigger className={cn(CHOICE_BUTTON, narrowed && 'border-transparent bg-primary-tint text-primary-tint-foreground')} aria-label={`${label}: ${chosen}`} data-testid={testId}>
+        {!plain && <span className="shrink-0 font-normal text-muted-foreground max-sm:hidden">{label}</span>}
+        <span className="truncate max-sm:hidden">{chosen}</span>
+        <span className="truncate sm:hidden">{option?.alone ?? chosen}</span>
         <Icon name="chevron-down" size={16} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
