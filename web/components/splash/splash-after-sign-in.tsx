@@ -15,12 +15,15 @@ import { DialogOverlay, DialogPortal } from '@whity/ui/dialog';
 import { cn, useIsDarkMode } from '@whity/ui/utils';
 import { DEFAULT_PRODUCT_NAME } from '@whity/features/i18n';
 import { SplashCard } from '@/components/splash/splash-card';
-import { useAfterSignIn, useAfterSignInState } from '@/lib/after-sign-in';
+import { AFTER_SIGN_IN_WAIT_MS, useAfterSignIn, useAfterSignInState } from '@/lib/after-sign-in';
 import { api } from '@/lib/api/client';
 import { useBranding } from '@/lib/branding-context';
 
 type Waiting = components['schemas']['SplashWaiting'];
 type Answer = components['schemas']['SplashAnswerRequest']['answer'];
+
+/** The picture may take what is left of this, so waiting for it never costs the splash its turn. */
+const PICTURE_WAIT_MS = AFTER_SIGN_IN_WAIT_MS - 700;
 
 export function SplashAfterSignIn({ easy = false }: { easy?: boolean }) {
   const { siteName, productName = DEFAULT_PRODUCT_NAME } = useBranding();
@@ -33,12 +36,14 @@ export function SplashAfterSignIn({ easy = false }: { easy?: boolean }) {
   useEffect(() => {
     if (!undecided || asked.current) return;
     asked.current = true;
+    const started = performance.now();
     void (async () => {
       try {
         const { data } = await api.GET('/api/v1/me/splash');
         const waiting = data?.data ?? null;
-        // Start on the picture now, so it is there when the card opens.
-        if (waiting?.picture_url) new Image().src = waiting.picture_url;
+        // Open with the picture in place, not with an empty box, but never wait long for it.
+        const left = PICTURE_WAIT_MS - (performance.now() - started);
+        if (waiting?.picture_url && left > 0) await Promise.race([ready(waiting.picture_url), new Promise((go) => setTimeout(go, left))]);
         setSplash(waiting);
       } catch {
         setSplash(null);
@@ -97,6 +102,13 @@ export function SplashAfterSignIn({ easy = false }: { easy?: boolean }) {
       </DialogPortal>
     </DialogPrimitive.Root>
   );
+}
+
+async function ready(url: string): Promise<void> {
+  const picture = new Image();
+  picture.src = url;
+  // A broken picture still opens: its box stays plain and the words say everything.
+  await picture.decode?.().catch(() => undefined);
 }
 
 async function keep(id: number, answer: Answer): Promise<void> {
