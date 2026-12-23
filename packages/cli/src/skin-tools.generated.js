@@ -708,7 +708,7 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 /* The colours of a state stay: only its line changes. */
 [data-skin-badge="outlined"] [data-slot="badge"]:not([data-variant="default"]) { border: 2px solid currentColor; background: transparent; }
 [data-skin-badge="outlined"] [data-slot="badge"]:is([data-variant="outline"], [data-variant="secondary"]) { color: var(--foreground); }
-[data-skin-badge="outlined"] :is([data-slot="table"], [data-skin-calm]) [data-slot="badge"] { border-width: 1px; }
+[data-skin-badge="outlined"] :is([data-slot="table"], [data-skin-calm], form, [data-slot="card"]:has(form, textarea, [data-slot="input"])) [data-slot="badge"] { border-width: 1px; }
 [data-skin-badge="plain"] [data-slot="badge"]:not([data-variant="default"]) { padding-inline: 0; border: 0; border-bottom: 2px solid currentColor; border-radius: 0; background: transparent; }
 
 [data-skin-avatar="square"] [data-slot="avatar"], [data-skin-avatar="square"] [data-slot="avatar"] > :is(img, svg[data-slot]) { border-radius: var(--radius-control-sm); }
