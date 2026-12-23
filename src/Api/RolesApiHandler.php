@@ -16,6 +16,7 @@ use Whity\Core\RBAC\PermissionCompanions;
 use Whity\Core\RBAC\RecordSectionRequirement;
 use Whity\Core\RBAC\RecordSectionResolver;
 use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Http\InputLimits;
 use Whity\Http\JsonBody;
 use Whity\Http\ListQuery;
@@ -627,6 +628,8 @@ class RolesApiHandler
             $role['builtIn'] = $role['global'];
             unset($role['tenant_id']);
             $role = self::withPrivacy($role);
+            // WHIT-1778: false while it, or a role it builds on, opens visit records.
+            $role['mayBePrivate'] = !(new StaffOnlyPermissions($this->db))->has((int)$id);
 
             // Same rule as the list: this tenant's holders, or everyone for system.
             if ($tenantId === 0) {
@@ -794,6 +797,13 @@ class RolesApiHandler
             $refused = $this->refuseUnheldPermissions($request, $permissions, null);
             if ($refused !== null) {
                 return $refused;
+            }
+
+            // WHIT-1778: a private role never opens visit records, not even
+            // when the caller may give them.
+            $staffOnly = new StaffOnlyPermissions($this->db);
+            if (($body['private'] ?? false) === true && $staffOnly->among($this->resolvePermissionIds($permissions)) !== []) {
+                return StaffOnlyPermissions::refusal();
             }
 
             // Insert the role, stamping it with the owning tenant so it is visible
@@ -1006,6 +1016,16 @@ class RolesApiHandler
                 if ($refused !== null) {
                     return $refused;
                 }
+            }
+
+            // WHIT-1778: no private role opens visit records, whichever comes first.
+            $newPermissions = is_array($body['permissions'] ?? null)
+                ? $this->resolvePermissionIds($this->normalizePermissionRefs($body['permissions']))
+                : null;
+            $private = is_bool($body['private'] ?? null) ? $body['private'] : ($role['private_set_by'] ?? null) !== null;
+            $asksForEither = $newPermissions !== null || is_bool($body['private'] ?? null);
+            if ($asksForEither && (new StaffOnlyPermissions($this->db))->wouldReachPrivate((int)$id, $private, $newPermissions)) {
+                return StaffOnlyPermissions::refusal();
             }
 
             // Filter hook before update.
@@ -1595,6 +1615,11 @@ class RolesApiHandler
                 $refused = $this->refuseUnheldPermissions($request, $permissionIds, (int)$id);
                 if ($refused !== null) {
                     return $refused;
+                }
+                // WHIT-1778: no private role opens visit records.
+                $staffOnly = new StaffOnlyPermissions($this->db);
+                if ($staffOnly->among($permissionIds) !== [] && $staffOnly->reachesPrivate((int)$id)) {
+                    return StaffOnlyPermissions::refusal();
                 }
             }
 

@@ -68,6 +68,8 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer accepting a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/accept'];
         yield 'a customer declining a phase' => ['/api/v1/public/proposals/' . str_repeat('a', 64) . '/phases/12/decline'];
         yield 'anyone scanning a printed proposal' => ['/api/v1/public/proposal-scopes/' . str_repeat('a', 64)];
+        yield 'an error in somebody\'s browser' => ['/api/v1/public/browser-errors'];
+        yield 'stopping reminders about a form' => ['/api/v1/public/form-reminders/' . str_repeat('a', 64) . '/stop'];
         yield 'a customer answering questions for a proposal' => ['/api/v1/public/proposal-questions/' . str_repeat('a', 64)];
         yield 'an operator who cannot sign in opening their one-time link' => ['/api/v1/auth/operator-link'];    }
 

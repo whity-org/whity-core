@@ -27,6 +27,7 @@ jest.mock('@whity/features/datetime', () => {
 });
 
 import { areaBase, privateChatApi, SESSION_BASE } from '@/components/private-chats/private-chat-api';
+import { GroupPanel } from '@/components/private-chats/group-panel';
 import { PrivateChatsHome } from '@/components/private-chats/private-chats-home';
 import { PrivateStaffSection } from '@/components/private-chats/staff-section';
 import { usePrivateChats } from '@/components/private-chats/use-private-chats';
@@ -95,7 +96,7 @@ test('a customer reads and answers in the workspace of the address', async () =>
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   await waitFor(() => expect(asked(`POST ${AREA}/4/read`)).toHaveLength(1));
 
-  answers['GET /direct'] = { data: [direct] };
+  // The list leaves out a chat nobody has written in, as the server does.
   await userEvent.click(screen.getByRole('button', { name: 'Actions for this message' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Reply privately' }));
 
@@ -255,4 +256,54 @@ test('a plugin’s own words name the staff section and the people to write to',
   render(<Section onOpen={jest.fn()} />);
   expect(await screen.findByRole('region', { name: 'Class chats' })).toBeInTheDocument();
   expect(screen.queryByText('Private chats')).not.toBeInTheDocument();
+});
+
+const invites = { on: true, people: [{ name: 'Lina Learner', state: 'account' }, { name: 'Nour Learner', state: 'not_invited' }, { name: 'Omar Learner', state: 'invited' }], new: 1, again: 1, not_allowed: 0, waiting: 0, next_at: null as string | null };
+
+test('a manager invites the people with no account, and a number that changed is shown before sending again', async () => {
+  serve(SESSION_BASE);
+  answers['GET /4'] = { data: { ...groupDetail, my_role: 'manager' } };
+  answers['GET /4/people'] = { data: [] };
+  answers['GET /4/invitations'] = { data: invites };
+  render(<GroupPanel api={privateChatApi(SESSION_BASE)} chat={{ ...groupDetail, my_role: 'manager' } as never} onClose={jest.fn()} onChat={jest.fn()} onChanged={jest.fn()} />);
+
+  const section = await screen.findByTestId('invite-people');
+  expect(section).toHaveTextContent('Nour LearnerNot invited');
+  expect(section).not.toHaveTextContent('Lina Learner');
+  await userEvent.click(within(section).getByRole('button', { name: 'Invite 1' }));
+  expect(asked(`POST ${SESSION_BASE}/4/invitations`)).toHaveLength(0);
+
+  answers['POST /4/invitations'] = { status: 409, error: 'The list changed.' };
+  answers['GET /4/invitations'] = { data: { ...invites, new: 2 } };
+  const dialog = await screen.findByRole('dialog', { name: /Send an invitation to 1/ });
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The list just changed');
+  const again = await screen.findByRole('dialog', { name: /Send an invitation to 2/ });
+
+  answers['POST /4/invitations'] = { status: 202, data: { ...invites, new: 0, waiting: 2, next_at: '2026-12-24T09:00:00Z' } };
+  await userEvent.click(within(again).getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(section).toHaveTextContent('Emails waiting to go: 2. Today’s limit is reached; the next goes after 2026-12-24T09:00:00Z.'));
+  expect(asked(`POST ${SESSION_BASE}/4/invitations`).map(([, init]) => JSON.parse(init.body))).toEqual([{ who: 'new', count: 1 }, { who: 'new', count: 2 }]);
+});
+
+test('nothing about inviting shows to a manager who may not, or to somebody who only reads', async () => {
+  serve(SESSION_BASE);
+  answers['GET /4/people'] = { data: [] };
+  answers['GET /4/invitations'] = { data: { ...invites, on: false, people: [] } };
+  const panel = (role: string) => <GroupPanel api={privateChatApi(SESSION_BASE)} chat={{ ...groupDetail, my_role: role } as never} onClose={jest.fn()} onChat={jest.fn()} onChanged={jest.fn()} />;
+  const { unmount } = render(panel('manager'));
+  await waitFor(() => expect(asked(`GET ${SESSION_BASE}/4/invitations`)).toHaveLength(1));
+  expect(screen.queryByTestId('invite-people')).not.toBeInTheDocument();
+  unmount();
+  render(panel('helper'));
+  await waitFor(() => expect(asked(`GET ${SESSION_BASE}/4/people`)).toHaveLength(2));
+  expect(asked(`GET ${SESSION_BASE}/4/invitations`)).toHaveLength(1);
+});
+
+test('an address of a chat that is gone says so', async () => {
+  serve(AREA);
+  answers['GET /direct/77'] = { status: 404, error: 'Not found' };
+  answers['GET /direct/77/messages'] = { status: 404, error: 'Not found' };
+  render(<Home start={77} />);
+  expect(await screen.findByText('You can’t open this chat any more')).toBeInTheDocument();
 });

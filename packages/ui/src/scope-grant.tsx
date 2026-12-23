@@ -38,11 +38,13 @@ export interface ScopeGrantLabels {
   allow?: string
   note?: string
   for?: string
+  /** The whole phrase when `onBehalfOf` is `true`. */
+  forYou?: string
 }
 
 export interface ScopeGrantProps {
   agent: string
-  onBehalfOf?: string
+  onBehalfOf?: string | true
   groups: ScopeGrantGroup[]
   modes: Record<string, ScopeGrantMode>
   onChange?: (permission: string, mode: ScopeGrantMode) => void
@@ -59,6 +61,7 @@ const DEFAULT_LABELS: Required<ScopeGrantLabels> = {
   allow: "Allowed",
   note: "The agent can never do more than the person who granted it.",
   for: "for",
+  forYou: "for you",
 }
 
 function ScopeGrant({ agent, onBehalfOf, groups, modes, onChange, disabled = false, labels, className }: ScopeGrantProps) {
@@ -67,7 +70,7 @@ function ScopeGrant({ agent, onBehalfOf, groups, modes, onChange, disabled = fal
   return (
     <div data-slot="scope-grant" className={cn("grid max-w-[640px] gap-3 rounded-card border border-border bg-card p-4", className)}>
       <div className="flex flex-wrap items-center gap-3">
-        <ActorChip kind="agent" name={agent} onBehalfOf={onBehalfOf} labels={{ for: L.for }} />
+        <ActorChip kind="agent" name={agent} onBehalfOf={onBehalfOf} labels={{ for: L.for, forYou: L.forYou }} />
         <span className="text-muted-foreground">{L.note}</span>
       </div>
       <table className="w-full border-collapse">

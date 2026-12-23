@@ -33,6 +33,7 @@ final class InternalErrorTracker implements ErrorTracker
         private readonly ?string $environment = null,
         /** Invoked with the group id when operators should be alerted; null disables alerting. */
         private readonly mixed $alerter = null,
+        private readonly ?ErrorReferenceRepository $references = null,
     ) {
     }
 
@@ -42,18 +43,46 @@ final class InternalErrorTracker implements ErrorTracker
     public function captureException(Throwable $e, array $context = []): void
     {
         try {
-            $scrubbedMessage = $this->scrubber->text($e->getMessage());
+            // The place to look is where it broke, not the route that answered.
+            $at = $e instanceof HandledServerError ? ($e->getPrevious() ?? $e) : $e;
+            $scrubbedMessage = $this->scrubber->message($e->getMessage());
+            if ($at !== $e) {
+                $scrubbedMessage .= ' (' . $this->scrubber->message($at->getMessage()) . ')';
+            }
+
+            // From the cleaned message, so one bug met with many values stays one entry.
+            $fingerprint = ErrorFingerprint::fromParts($at::class, $scrubbedMessage, $at->getFile(), $at->getLine());
+            if ($e instanceof BrowserError && $this->browserErrorsAreFull($fingerprint)) {
+                return;
+            }
 
             $outcome = $this->groups->record(
-                ErrorFingerprint::of($e),
-                $e::class,
+                $fingerprint,
+                $this->scrubber->text($at::class),
                 $scrubbedMessage,
-                $this->scrubber->text($e->getFile()),
-                $e->getLine(),
-                $this->scrubber->text($e->getTraceAsString()),
+                $this->scrubber->text($at->getFile()),
+                $at->getLine() > 0 ? $at->getLine() : null,
+                $this->scrubber->trace($at),
                 $this->scrubber->context($context),
                 $this->environment,
             );
+
+            $reference = $context['request_id'] ?? null;
+            if ($this->references !== null && is_string($reference)) {
+                $tenantId = $context['tenant_id'] ?? null;
+                $this->references->add($outcome['id'], $reference, is_int($tenantId) ? $tenantId : null);
+            }
+
+            // Anyone can send one of these, so none of them sends mail (WHIT-1765).
+            if ($e instanceof BrowserError) {
+                return;
+            }
+
+            // A 503 is often an answer on purpose: not set up, or down for
+            // upkeep. It is on the list, and nobody is emailed about it.
+            if ($e instanceof HandledServerError && $e->status !== 500) {
+                return;
+            }
 
             // Only the transitions a human needs to know about. A repeat of a
             // known, still-open error emails nobody: alert fatigue is how real
@@ -62,10 +91,33 @@ final class InternalErrorTracker implements ErrorTracker
                 ($this->alerter)($outcome['id'], $outcome['outcome']);
             }
         } catch (Throwable $inner) {
-            error_log(
+            \Whity\Core\Log\ScrubbedErrorLog::write(
                 '[error-tracker] internal capture failed: ' . $inner->getMessage()
                 . ' (while handling: ' . $e::class . ')'
             );
         }
+    }
+
+    /**
+     * Whether this is a new kind of browser error and the list has no room for one
+     * (WHIT-1765). The operator then sees one entry that says so, counting what was left out.
+     */
+    private function browserErrorsAreFull(string $fingerprint): bool
+    {
+        if ($this->groups->findByFingerprint($fingerprint) !== null || $this->groups->countOfType(BrowserError::class) < BrowserError::MAX_ENTRIES) {
+            return false;
+        }
+        $this->groups->record(
+            hash('sha256', BrowserError::LIMIT_TYPE),
+            BrowserError::LIMIT_TYPE,
+            'The list already holds ' . BrowserError::MAX_ENTRIES . ' different browser errors. New ones are left out until older ones expire; the ones listed are still counted.',
+            null,
+            null,
+            null,
+            [],
+            $this->environment,
+        );
+
+        return true;
     }
 }

@@ -177,7 +177,7 @@ final class WorkspaceExportColumns
         'forms' => 'id form_key name description status version route_template_id created_by_profile_id created_at updated_at public_enabled public_slug '
             . 'public_opens_at public_closes_at public_enabled_at public_enabled_by_profile_id sections submit_label reference_format open_to_members '
             . 'members_opened_at members_opened_by_profile_id title banner public_requires_sign_in final_template_id final_document_to_applicant '
-            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email',
+            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since',
         'goal_snapshots' => 'id goal_id on_date progress verdict created_at',
         'goal_updates' => 'id goal_id kind author_profile_id person_view body hand_progress counted_verdict field old_value new_value created_at',
         'goals' => 'id title reason level ou_id person_profile_id owner_profile_id parent_id period_from period_to progress_from kpi_id start_amount '
@@ -213,7 +213,7 @@ final class WorkspaceExportColumns
         'inv_supplier_items' => 'id variant_id contact_id supplier_sku unit_id price_minor currency min_quantity lead_days is_preferred created_at updated_at',
         'inv_units' => 'id code name names dimension decimals to_base_num to_base_den is_seeded archived_at created_at updated_at',
         'inv_variants' => 'id item_id sku options sale_price_minor purchase_price_minor sort_order archived_at created_at updated_at',
-        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id',
+        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id',
         'invoice_lines' => 'id invoice_id position description quantity unit_amount_minor subtotal_minor discount_minor tax_rate_bp tax_minor total_minor created_at',
         'invoices' => 'id profile_id number series status currency subtotal_minor discount_minor tax_minor total_minor tax_rate_bp tax_label tax_inclusive '
             . 'seller_name seller_address seller_tax_id buyer_name buyer_address buyer_tax_id plan_id promotion_id period_start period_end issued_at due_at '
@@ -368,7 +368,7 @@ final class WorkspaceExportColumns
     private const WITHHELD = [
         'acc_entries' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'agent_actions' => ['arguments' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'inverse' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'undo_result' => 'what an agent was about to do, in full; it may quote what the owner cannot read'],
-        'agent_proposals' => ['arguments' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'arguments_hash' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'diff' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'result' => 'what an agent was about to do, in full; it may quote what the owner cannot read'],
+        'agent_proposals' => ['item_version' => 'a check value that means nothing outside the workspace', 'item_list' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'arguments' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'arguments_hash' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'diff' => 'what an agent was about to do, in full; it may quote what the owner cannot read', 'result' => 'what an agent was about to do, in full; it may quote what the owner cannot read'],
         'calendar_bookings' => ['manage_token_hash' => 'secret'],
         'calendar_staff' => ['feed_token_hash' => 'secret'],
         'calendar_waitlist_offers' => ['token_hash' => 'secret'],

@@ -434,11 +434,32 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'Let anyone signed in create another workspace from the workspace switcher and own it. It starts on the default plan, unless a plan for each further workspace is set below.'
       ),
     },
+    'private_chats.invitations_per_day': {
+      label: t('settings.meta.private_chats.invitations_per_day.label', 'Invitations from lists in 24 hours'),
+      help: t(
+        'settings.meta.private_chats.invitations_per_day.help',
+        'The most invitations to the people on plugins’ lists that this whole installation emails in 24 hours. The rest wait, so sign-in email always gets through. 0 stops them.'
+      ),
+    },
     'workspaces.max_owned_per_person': {
       label: t('settings.meta.workspaces.max_owned_per_person.label', 'Workspaces one person may own'),
       help: t(
         'settings.meta.workspaces.max_owned_per_person.help',
         'The most workspaces one person may own, counting ones they co-own. 0 means no limit.'
+      ),
+    },
+    'workspaces.self_delete': {
+      label: t('settings.meta.workspaces.self_delete.label', 'Owners delete their workspaces'),
+      help: t(
+        'settings.meta.workspaces.self_delete.help',
+        'An owner can delete a workspace from My workspaces. It closes for 14 days first, and any owner can keep it until then.'
+      ),
+    },
+    'workspaces.backup_days': {
+      label: t('settings.meta.workspaces.backup_days.label', 'Days until backups are gone'),
+      help: t(
+        'settings.meta.workspaces.backup_days.help',
+        'After how many days no backup of this site holds a deleted workspace any more, all copies counted. Owners read it before they delete. 0 means no number is shown.'
       ),
     },
     'handles.reserved': {
@@ -751,6 +772,11 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         // Creating more workspaces while signed in (WHIT-1169).
         'workspaces.self_create_enabled',
         'workspaces.max_owned_per_person',
+        // Invitations to the people on plugins' lists (WHIT-1749).
+        'private_chats.invitations_per_day',
+        // Deleting them (WHIT-1368).
+        'workspaces.self_delete',
+        'workspaces.backup_days',
         // Workspace @handles (WHIT-1363, design section 36).
         'handles.reserved',
         // Each further owned workspace pays (WHIT-1203).

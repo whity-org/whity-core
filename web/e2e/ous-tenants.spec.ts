@@ -143,7 +143,7 @@ test.describe('Tenants (admin)', () => {
     const deleteDialog = page.getByRole('alertdialog');
     await expect(deleteDialog.getByRole('heading', { name: 'Delete Default Tenant?' })).toBeVisible();
 
-    // WC-122: the modal's "this tenant has N associated users" warning now
+    // WC-122: the modal's warning that people are still in it now
     // renders. The list API previously returned the count as `usercount` (the
     // database folds the unquoted `userCount` SQL alias to lowercase) while the
     // modal reads `tenant.userCount` (camelCase), so the warning never appeared.
@@ -151,10 +151,10 @@ test.describe('Tenants (admin)', () => {
     // occupied Default Tenant surfaces its associated-user count (>= 1: it is
     // seeded with the admin user, so the delete guard below also rejects it).
     await expect(
-      deleteDialog.getByText(/This tenant has \d+ associated users?\. Deleting it may impact those users\./)
+      deleteDialog.getByText(/(1 person is still in it|People still in it: \d+)\./)
     ).toBeVisible();
 
-    const confirm = deleteDialog.getByRole('button', { name: 'Delete Tenant' });
+    const confirm = deleteDialog.getByRole('button', { name: 'Delete workspace' });
     await expect(confirm).toBeDisabled();
     await deleteDialog.getByLabel('Type Default Tenant to confirm').fill('Default Tenant');
     await confirm.click();

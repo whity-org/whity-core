@@ -14,6 +14,7 @@ export type {
   RoleScopeSeam,
   RoleTenantOption,
   RolesScreenProps,
+  RoleAccessPanelProps,
   RoleRecordScreenProps,
   Role,
   RoleListQuery,

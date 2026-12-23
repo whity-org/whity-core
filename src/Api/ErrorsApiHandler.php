@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Throwable;
 use Whity\Core\Observability\ErrorGroupRepository;
+use Whity\Core\Observability\ErrorReferenceRepository;
 use Whity\Core\Observability\ErrorTrackerConfig;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -42,14 +43,27 @@ final class ErrorsApiHandler
         private readonly GlobalSettingsRepository $globals,
         private readonly EncryptedSecretStore $secrets,
         private readonly RoleChecker $roleChecker,
+        private readonly ErrorReferenceRepository $references,
     ) {
     }
 
-    /** GET /api/v1/errors?status=unresolved&limit=&offset= */
+    /**
+     * GET /api/v1/errors?status=unresolved&limit=&offset=, or
+     * GET /api/v1/errors?reference=7f3a-91c2 for the one entry somebody was
+     * shown that reference for, whatever its status (WHIT-1761).
+     */
     public function list(Request $request): Response
     {
         if (($denied = $this->authorize($request)) !== null) {
             return $denied;
+        }
+
+        $reference = $this->query($request, 'reference');
+        if ($reference !== null) {
+            $id = $this->references->groupId($reference);
+            $group = $id === null ? null : $this->groups->summary($id);
+
+            return Response::json(['data' => $group === null ? [] : [$group]], 200);
         }
 
         $status = $this->query($request, 'status');

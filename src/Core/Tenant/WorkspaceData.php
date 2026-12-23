@@ -40,6 +40,9 @@ final class WorkspaceData
         "Core's copy of what a plugin holds; the plugin exports its own." => [
             'chat_list_people', 'chat_lists',
         ],
+        "Invitations to a plugin's list that waited or went out: a hash of each address. The invitations themselves are exported." => [
+            'chat_list_invites',
+        ],
         'Counters Whity keeps to run the service.' => [
             'api_key_usage_daily', 'document_qr_scans', 'feed_usage_daily', 'tenant_monthly_customers', 'tenant_storage_usage',
             'usage_ledger',
@@ -47,7 +50,7 @@ final class WorkspaceData
         "One person's own, which nobody else in the workspace sees." => [
             'assistant_tasks', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
-            'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
+            'form_draft_reminders', 'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
         "Chats with private people: an owner can't read them in Whity either." => [
             'private_chat_people', 'private_chat_settings', 'private_chat_staff', 'private_chat_stopped', 'private_chats',
@@ -59,7 +62,7 @@ final class WorkspaceData
             'route_opinion_notes',
         ],
         "Whity's own, about the installation or its sales, not the workspace's." => [
-            'affiliate_referrals', 'app_messages', 'audit_log_seals', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
+            'affiliate_referrals', 'app_messages', 'audit_log_seals', 'error_references', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
             'plugin_role_approvals', 'promotion_redemptions', 'tenant_plugin_permissions',
         ],
     ];

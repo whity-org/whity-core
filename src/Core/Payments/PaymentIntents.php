@@ -953,13 +953,13 @@ final class PaymentIntents
             return $work();
         }
         TenantContext::reset();
-        TenantContext::setTenantId($tenantId);
+        TenantContext::setTenantId($tenantId, askGate: false);
         try {
             return $work();
         } finally {
             TenantContext::reset();
             if ($was !== null) {
-                TenantContext::setTenantId($was);
+                TenantContext::setTenantId($was, askGate: false);
             }
         }
     }

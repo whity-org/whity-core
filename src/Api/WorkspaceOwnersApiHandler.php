@@ -255,6 +255,8 @@ final class WorkspaceOwnersApiHandler
         if ($offer['status'] !== WorkspaceOwnership::STATUS_OPEN) {
             return Response::error('That offer is no longer open', 409, ['code' => OwnershipException::NOT_OPEN]);
         }
+        // A workspace that is closing takes no new owner (WHIT-1368).
+        \Whity\Core\Tenant\TenantContext::assertOpen((int) $offer['tenant_id']);
         $method = GatedApprovalHttp::confirm(
             $this->gate,
             (int) $offer['tenant_id'],

@@ -756,4 +756,36 @@ class HttpKernelTest extends TestCase
 
         $this->assertSame([7, 3, '42'], $asked);
     }
+
+    /** WHIT-1761: the error list gets the route and the reference, never the address asked for. */
+    public function testAFailureAHandlerAnsweredItselfIsRecorded(): void
+    {
+        $seen = [];
+        $this->kernel->recordServerErrors(static function (\Whity\Core\Observability\HandledServerError $error, string $reference) use (&$seen): void {
+            $seen[] = [$error->getMessage(), $error->status, $reference];
+        });
+        $this->router->register('GET', '/links/{token}', static fn (Request $req) => Response::error('Failed to open the link', 500));
+        $this->router->register('GET', '/fine', static fn (Request $req) => Response::json([]));
+
+        $response = $this->kernel->handle(new Request('GET', '/links/private-token?email=x'));
+        $this->kernel->handle(new Request('GET', '/fine'));
+        $this->kernel->handle(new Request('GET', '/unknown'));
+
+        self::assertSame([['GET /links/{token} answered 500: Failed to open the link', 500, json_decode($response->getBody(), true)['reference']]], $seen);
+    }
+
+    public function testTheWorkspaceOfARequestThatThrewIsStillKnown(): void
+    {
+        $this->router->register('GET', '/boom', static function (Request $req): Response {
+            TenantContext::setTenantId(7);
+            throw new \RuntimeException('boom');
+        });
+        try {
+            $this->kernel->handle(new Request('GET', '/boom'));
+            self::fail('The caller answers what nobody caught.');
+        } catch (\RuntimeException) {
+            self::assertNull(TenantContext::getTenantId());
+            self::assertSame(7, $this->kernel->failedInWorkspace());
+        }
+    }
 }

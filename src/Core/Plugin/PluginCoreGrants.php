@@ -6,6 +6,8 @@ namespace Whity\Core\Plugin;
 
 use PDO;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Sdk\Contribute\CorePermissionRequestsInterface;
 use Whity\Sdk\PluginInterface;
 
@@ -135,6 +137,7 @@ final class PluginCoreGrants
      *
      * @throws \InvalidArgumentException When the role isn't asked for, doesn't
      *         exist there, or a listed permission wasn't asked for.
+     * @throws \DomainException When a private role would open visit records (WHIT-1778).
      */
     public function approve(PluginInterface $plugin, string $role, int $tenantId, ?int $approvedBy, ?array $permissions = null): array
     {
@@ -155,6 +158,10 @@ final class PluginCoreGrants
         $extra = array_values(array_diff($wanted, $requested));
         if ($extra !== []) {
             throw new \InvalidArgumentException('Not asked for by the plugin: ' . implode(', ', $extra));
+        }
+
+        if (array_intersect($wanted, RoleGrantGuard::GIVEN_ON_PURPOSE) !== [] && (new StaffOnlyPermissions($this->db))->reachesPrivate($roleId)) {
+            throw new \DomainException("Role {$role} is private, or the base of a private one, so it can't open visit records");
         }
 
         $insertApproval = $this->db->prepare(

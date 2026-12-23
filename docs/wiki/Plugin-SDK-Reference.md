@@ -193,7 +193,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `PluginRolesInterface`, `PluginCustomerPermissionsInterface` | Roles and their permissions; what customers may do | Plugin-Development |
 | `PluginCustomerScreensInterface` (1.174) | Screens in the customer area at /@handle, on routes declared `customer` | Plugin-Development |
 | `PluginFrontendInterface` | Screens: crud, action, blocks, embed | [Plugin-UI-Blocks](Plugin-UI-Blocks.md) |
-| `Contribute\PluginChatListsInterface` (1.243) | Who is on a class, a course or a club, as `Chat\ChatListSource`s, so its private people and its staff may chat; core keeps a copy and owns the chats | [design section 51](../design/51-chats-with-private-people.md) |
+| `Contribute\PluginChatListsInterface` (1.243) | Who is on a class, a course or a club, as `Chat\ChatListSource`s, so its private people and its staff may chat; core keeps a copy and owns the chats. A source that is a `Chat\ChatListInviteSource` (1.246) also lets managers invite those with no account | [design section 51](../design/51-chats-with-private-people.md) |
 | `Contribute\PluginChatListLabelsInterface` (1.247) | The plugin's own words for "Private chats" and "People you can write to", in English and Arabic; Whity's own show without them |
 | `Contribute\PluginLiveTopicsInterface` (1.223) | Live-updates topics and the permission needed to hear each; blocks follow them with `liveTopic` | [Plugin-UI-Blocks](Plugin-UI-Blocks.md#live-data-livetopic-refreshseconds-and-how-old-the-data-is-sdk-1223-2862) |
 | `PluginDashboardInterface`, `PluginHomeCardInterface` | Dashboard setup points and widgets; the older single home card (deprecated 1.124, D5: use a `stat` widget) | [Plugin-Dashboard](Plugin-Dashboard.md) |
@@ -238,7 +238,7 @@ A plugin hands the host an object that does the work. The host decides when to c
 
 | Interface | Contributed through | Does |
 |---|---|---|
-| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `SellerCheckout`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. `SellerCheckout` (1.200) sells for a workspace, such as a platform's plan to a vendor: without it the host shows no payment step, so the money never reaches the wrong seller. |
+| `Billing\BillingPortal` (+ `TrialCheckout`, `QuantityCheckout`, `SellerCheckout`, `RenewalControl`, `HostedCheckoutPage`, `ProvidedBy`) | `PluginBillingPortalInterface` | A billing provider. `HostedCheckoutPage` gives it a public `GET /api/billing/checkout-page` for providers whose checkout must run on the seller's own page. That page is unauthenticated, so it shows only what the provider's checkout shows and checks every reference with the provider. `SellerCheckout` (1.200) sells for a workspace, such as a platform's plan to a vendor: without it the host shows no payment step, so the money never reaches the wrong seller. |
 | `Billing\LicenceSales` | `PluginLicenceSalesInterface` | Sells store licences |
 | `Mail\BillingEmails` purpose | `PluginBillingEmailsInterface` | Billing emails |
 | `Calendar\BookingPaymentStep` | `PluginBookingPaymentInterface` | Payment before a booking is confirmed |

@@ -41,6 +41,7 @@
  *   roles.record.readOnly.systemRole = This is a global base role. Only the system tenant can change it.
  *   roles.record.private.hint = Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.
  *   roles.record.private.label = Keep these people private
+ *   roles.record.private.visitRecords = A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access.
  *   roles.record.private.locked = The plugin that made this role keeps it private.
  *   roles.record.save = Save changes
  *   roles.record.stat.scope.global = Global base role
@@ -59,6 +60,7 @@
  *   roles.record.history.deleted = Role deleted
  *   roles.record.history.other = Something changed
  *   roles.record.history.updated = Role changed
+ *   roles.record.history.visitRecords = Allowed to read visit records
  *   roles.record.tab.access = Access
  *   roles.record.tab.history = History
  *   roles.record.tab.overview = Overview
@@ -249,6 +251,8 @@ export function RoleRecordScreen({
   t: injectedT,
   onNotify,
   onBack,
+  accessPanel,
+  startOnAccess = false,
   className,
 }: RoleRecordScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
@@ -409,6 +413,15 @@ export function RoleRecordScreen({
   }, [current, form, canEditDetails, canEditPermissions]);
   const isDirty = changes.details || changes.permissions;
 
+  // Given outside this form: into the saved record and the draft alike, so other
+  // unsaved changes stay and the next save doesn't take it away again.
+  const handleGiven = (name: string) => {
+    const given = catalogue.find((p) => p.name === name);
+    if (!current || !given) return;
+    setSaved({ ...current, mayBePrivate: false, permissions: [...(current.permissions ?? []).filter((p) => p.id !== given.id), given] });
+    setDraft((was) => was && { ...was, permissionIds: [...was.permissionIds.filter((id) => id !== given.id), given.id] });
+  };
+
   const back = { label: t('roles.record.back', 'Back to roles'), onBack };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -456,6 +469,11 @@ export function RoleRecordScreen({
         );
         return;
       }
+      if (result === 'private-role') {
+        setFieldError(privateRefused);
+        onNotify?.(privateRefused, 'error');
+        return;
+      }
       if (result === 'last-report-handler') {
         onNotify?.(
           t(
@@ -475,6 +493,8 @@ export function RoleRecordScreen({
         ...(canEditPermissions
           ? {
               permissions: catalogue.filter((p) => form.permissionIds.includes(p.id)),
+              // Not known until the page is read again; the server decides meanwhile.
+              mayBePrivate: changes.permissions ? undefined : current.mayBePrivate,
             }
           : {}),
       };
@@ -539,6 +559,10 @@ export function RoleRecordScreen({
   //
   // The `key` is the same string the server keyed its verdict by. One name, so a
   // region and the ruling that governs it cannot drift apart.
+  const privateRefused = t(
+    'roles.record.private.visitRecords',
+    "A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access."
+  );
   const privateHint = t(
     'roles.record.private.hint',
     "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them."
@@ -584,7 +608,7 @@ export function RoleRecordScreen({
           <Switch
             id="role-record-private"
             checked={form.private}
-            disabled={current.privateLocked === true}
+            disabled={current.privateLocked === true || (current.mayBePrivate === false && !form.private)}
             aria-describedby="role-record-private-hint"
             onCheckedChange={(checked) => setDraft({ ...form, private: checked === true })}
           />
@@ -596,7 +620,9 @@ export function RoleRecordScreen({
               {privateHint}
               {current.privateLocked === true
                 ? ` ${t('roles.record.private.locked', 'The plugin that made this role keeps it private.')}`
-                : ''}
+                : current.mayBePrivate === false
+                  ? ` ${privateRefused}`
+                  : ''}
             </p>
           </div>
         </div>
@@ -719,6 +745,8 @@ export function RoleRecordScreen({
         return t('roles.record.history.created', 'Role created');
       case 'role.updated':
         return t('roles.record.history.updated', 'Role changed');
+      case 'role.permission_given':
+        return t('roles.record.history.visitRecords', 'Allowed to read visit records');
       case 'role.deleted':
       case 'role.deleted.async':
         return t('roles.record.history.deleted', 'Role deleted');
@@ -812,12 +840,18 @@ export function RoleRecordScreen({
         // the regions themselves. The two therefore cannot disagree.
         sections={[detailsSection]}
         tabs={{
+          initial: startOnAccess ? 'access' : undefined,
           overviewLabel: t('roles.record.tab.overview', 'Overview'),
           items: [
             {
               key: 'access',
               label: t('roles.record.tab.access', 'Access'),
               sections: [permissionsSection],
+              content: accessPanel?.({
+                roleId: current.id,
+                permissions: (current.permissions ?? []).map((p) => p.name),
+                onGiven: handleGiven,
+              }),
             },
             { key: 'people', label: t('roles.record.tab.people', 'People'), content: holdersPanel },
             { key: 'history', label: t('roles.record.tab.history', 'History'), content: historyPanel },

@@ -74,6 +74,7 @@ final class ScheduleRunCommand implements CliCommand
      * @param \Closure(int): void|null $sleeper Idle sleeper (seconds); default sleep(), a no-op in tests.
      * @param (\Closure(): void)|null $syncPluginSchedules Reconciles plugins' declared schedules (WHIT-1031).
      * @param (\Closure(): bool)|null $chatLaterDue Whether a chat reminder or scheduled message is due (WHIT-1500).
+     * @param (\Closure(): bool)|null $chatInvitesWaiting Whether an invitation to a plugin's list waits to be sent (WHIT-1749).
      * @param SchedulerHeartbeat|null $heartbeat Where each completed tick is recorded (WHIT-1013).
      */
     public function __construct(
@@ -87,7 +88,8 @@ final class ScheduleRunCommand implements CliCommand
         ?\Closure $syncPluginSchedules = null,
         ?SchedulerHeartbeat $heartbeat = null,
         ?GlobalSettingsRepository $globals = null,
-        private ?\Closure $chatLaterDue = null
+        private ?\Closure $chatLaterDue = null,
+        private ?\Closure $chatInvitesWaiting = null
     ) {
         $this->logger = $logger ?? new NullLogger();
         if ($schedules === null || $queue === null || $store === null || $jobs === null) {
@@ -95,6 +97,7 @@ final class ScheduleRunCommand implements CliCommand
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             $this->chatLaterDue ??= static fn (): bool => \Whity\Core\Chat\ChatLater::anythingDue($pdo);
+            $this->chatInvitesWaiting ??= static fn (): bool => \Whity\Core\Chat\Invites\ChatListInviteSending::anyWaiting($pdo);
             $this->pluginRecords ??= new \Whity\Core\Plugin\PluginRecords($pdo);
             $schedules ??= new ScheduledJobRepository($pdo);
             $syncPluginSchedules ??= $this->pluginScheduleSync($schedules);
@@ -293,6 +296,15 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1762: reminders about unfinished forms, once an hour; the job sends only
+        // in the workspace's daytime.
+        if ((int) $now->format('i') === 0) {
+            $this->queue->dispatch(\Whity\Core\Form\FormDraftRemindersJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'forms-unfinished-' . $bucket,
+            ]);
+        }
+
         // WHIT-1427 (AP.4): end-of-day marking, once an hour; each workspace
         // that turned it on marks only its own ended days.
         if ((int) $now->format('i') === 0) {
@@ -361,6 +373,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-1761: errors past error_tracking.retention_days, once a day.
+        if ($now->format('H:i') === '03:45') {
+            $this->queue->dispatch(\Whity\Core\Observability\Jobs\PruneErrorsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'errors-prune-' . $now->format('Ymd'),
+            ]);
+        }
+
         // WHIT-1583: the sync log of connected products older than 30 days, once a day.
         if ($now->format('H:i') === '03:40') {
             $this->queue->dispatch(\Whity\Core\Connectors\ConnectorsPruneJob::NAME, [], [
@@ -425,6 +445,11 @@ final class ScheduleRunCommand implements CliCommand
                 'tenant_id' => 0,
                 'idempotency_key' => 'workspace-exports-sweep-' . $bucket,
             ]);
+            // WHIT-1368: workspaces whose 14 days are over, and those half done.
+            $this->queue->dispatch(\Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'workspace-purge-' . $bucket,
+            ]);
         }
 
         // Section 33 §5: the usage ledger's snapshot meters, once a day. Every
@@ -487,6 +512,20 @@ final class ScheduleRunCommand implements CliCommand
             }
         } catch (\Throwable $e) {
             $this->logger->error('[schedule:run] could not look for chat messages put off', ['error' => $e->getMessage()]);
+        }
+
+        // WHIT-1749: invitations to the people on plugins' lists, a few a minute
+        // and behind every other job; most minutes have none.
+        try {
+            if ($this->chatInvitesWaiting !== null && ($this->chatInvitesWaiting)()) {
+                $this->queue->dispatch(\Whity\Core\Chat\Invites\ChatListInvitesJob::NAME, [], [
+                    'tenant_id' => 0,
+                    'priority' => \Whity\Core\Chat\Invites\ChatListInvitesJob::PRIORITY,
+                    'idempotency_key' => 'chat-invites-' . $bucket,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            $this->logger->error('[schedule:run] could not look for invitations that wait', ['error' => $e->getMessage()]);
         }
 
         // WHIT-1013: proof of life, due or not. A failed write must not fail the tick.

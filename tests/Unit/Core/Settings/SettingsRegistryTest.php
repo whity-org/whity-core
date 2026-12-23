@@ -33,7 +33,7 @@ final class SettingsRegistryTest extends TestCase
              'auth.password_reset_approval_required',
              'auth.self_2fa_recovery_enabled',
              'auth.sso_enabled', 'auth.sso_self_provision_workspace',
-             'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'handles.reserved',
+             'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'workspaces.self_delete', 'workspaces.backup_days', 'handles.reserved',
              'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in',
              'auth.desktop_login_max_hours',
              'storage.driver', 'storage.s3.endpoint', 'storage.s3.region', 'storage.s3.bucket',
@@ -192,7 +192,7 @@ final class SettingsRegistryTest extends TestCase
              'accounting.bill_route_template_id',
              'feed.enabled',
              // WHIT-1416: the customer area.
-             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'private_chats.outside_contact',
+             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'private_chats.outside_contact', 'private_chats.invitations_per_day',
              // WHIT-1438: plugin customer screens turned off.
              'customer_area.hidden_screens',
              'desktop.module_defaults',
@@ -585,7 +585,10 @@ final class SettingsRegistryTest extends TestCase
         // 202 since WHIT-1688: forms.guided_mode.
         // 203 since WHIT-1699: desktop.module_defaults.
         // 204 since WHIT-1722: branding_skin.
-        self::assertCount(205, $describe);
+        // 206 since WHIT-1368: workspaces.self_delete and workspaces.backup_days.
+        // 207 since WHIT-1744: the outside contact of private chats.
+        // 208 since WHIT-1749: private_chats.invitations_per_day.
+        self::assertCount(208, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

@@ -245,7 +245,7 @@ The workspace export, which BM.11 promises and the deletion needs.
 
 ### 4.6 Deleting a workspace (MW.6)
 
-**Who.** Any owner (question 1). The other owners are told at once and can cancel. On a self-hosted installation the operator can switch owner deletion off with `workspaces.self_delete_enabled` (default on).
+**Who.** Any owner (question 1). The other owners are told at once and can cancel. On a self-hosted installation the operator can switch owner deletion off with `workspaces.self_delete` (off in the first release; `auto` turns it on where people create their own workspaces).
 
 **The steps, on one page:**
 
@@ -277,10 +277,10 @@ The workspace export, which BM.11 promises and the deletion needs.
 
 **Data and backups**, as the page says it:
 - "Your workspace's data is deleted on 6 December."
-- "Copies stay in our encrypted backups until those are replaced, at most 30 days later (question 5). We don't restore a single workspace from backups."
+- "Backup copies may still hold this workspace until whoever runs this site deletes them." The screens name a number only when the operator has set one (`workspaces.backup_days`).
 - "Whity keeps its own invoices to you and the record of who did what (the audit log), as the law requires."
 
-A self-hosted installation shows its own retention, from `BACKUP_RETENTION_DAYS` or an operator setting, instead of 30.
+On app.whity.dev, backups can hold a deleted workspace's data for up to 36 days after it is deleted. On a self-hosted server, the operator's own backup rules apply. (Owner, 22 December 2026.)
 
 **The data.** New columns on `tenants`:
 - `lifecycle` (`active`, `closing`, `deleted`);
@@ -375,7 +375,7 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 | MW.3 | Owners | Rename, change the handle, co-owners, hand over (also to an email), step down, download everything, delete; through `/api/me/workspaces`, the same services as Settings › Owners |
 | MW.4 | Leaving | Anyone but the last owner leaves; what they hold is listed first and handed back to the admins; what they made stays under their name; confirmed by a plain dialog |
 | MW.5 | Export | Download everything: a ZIP of JSON, CSV, files and issued PDFs with a bilingual README, for owners, link valid 7 days, plugins add parts; no secrets |
-| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; backups age out within 30 days; Whity's invoices and the audit log stay |
+| MW.6 | Deleting | Any owner, after an export or a ticked "I don't need a copy", the typed handle and an identity check; 14 days Closing (owners only, read-only, Keep the workspace); then purged with a tombstone row; renewal off at once, cancelled at the end, no refund; on app.whity.dev, backups can hold its data for up to 36 days after that, and on a self-hosted server the operator's own backup rules apply; Whity's invoices and the audit log stay |
 | MW.7 | Switcher | Manage workspaces as the last item; @handle under each name; Closing shown and only owners may enter |
 | MW.8 | Join (asked for by the owner, 22 December 2026) | Invitations waiting for you are on top of the list, beside ownership offers, with Accept and Decline. Only for addresses your account has confirmed; accepting follows the same rules as the emailed link; the workspace sees Declined and can invite again |
 | MW.9 | Invite (asked for by the owner, 22 December 2026) | Invite people from a workspace's page, for whoever may invite there (`users:write`), through the same invitations, limits and roles as Users › Invite people, without switching in |
@@ -388,7 +388,7 @@ In the register as "My workspaces and @handles (decided 22 November 2026)".
 2. **The waiting period.** *Recommended: 14 days, closed to everyone but the owners, who can cancel or export.* (Alternatives: 7 or 30.)
 3. **Export before deleting.** *Recommended: offered and waited for, but skippable with a ticked "I don't need a copy".* (Alternative: required.)
 4. **Billing on delete.** *Recommended: renewal off at once; cancelled at the end; no refund for the current period; unpaid invoices stay owed and don't block.*
-5. **Backups wording.** *Recommended: "at most 30 days".* Is 30 right, and should we promise never to restore a single workspace?
+5. **Backups wording.** *Decided 22 December 2026: up to 36 days on app.whity.dev; on a self-hosted server, the operator's own rules.* Should we promise never to restore a single workspace?
 6. **Old handles.** *Recommended: redirect 90 days, kept for the same workspace meanwhile, then free; a deleted workspace's handle is also held 90 days, then free.* (Alternative: never free a handle once used.)
 7. **How often a handle can change.** *Recommended: once every 30 days.* (Alternative: no limit.)
 8. **"whity" in handles.** *Recommended: reserved for any handle containing it; an operator can grant one.*

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { SystemErrorState } from '@/components/system-error-state';
 import { api } from '@/lib/api/client';
 import { BrandingProvider, parseBrandingResponse } from '@/lib/branding-context';
+import { reportBrowserError } from '@/lib/browser-errors';
 
 /**
  * The root layout's branding is gone with it, so the skin is asked for again
@@ -34,6 +35,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => reportBrowserError(error), [error]);
+
   return (
     <html lang="en">
       <body className="min-h-full">

@@ -72,6 +72,11 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                     'GET /api/v1/app-versions',
                 ],
             ],
+            'reports about the installation' => [
+                'Written to the operator\'s error list in a fixed shape, and nothing is read back. The error is in our own '
+                . 'script, so it belongs to no workspace.',
+                ['POST /api/v1/public/browser-errors'],
+            ],
             'signed webhooks' => [
                 'Called by a payment or chat provider. The signature (or the secret in the path) names the account, and the '
                 . 'workspace comes from the stored record it matches, never from the request.',
@@ -91,13 +96,14 @@ final class RoutesWithoutTenantScopeTest extends TestCase
             ],
             'token links' => [
                 'Whoever holds the long random token was sent the link: a document to verify, a quote, a proposal, a '
-                . 'booking, a waitlist offer, a calendar feed. The token decides the workspace and the one record.',
+                . 'booking, a waitlist offer, a calendar feed, a reminder to stop. The token decides the workspace and the one record.',
                 [
                     'GET /api/v1/document-verifications/{token}',
                     'GET /api/v1/public/bookings/{token}', 'POST /api/v1/public/bookings/{token}/accept',
                     'POST /api/v1/public/bookings/{token}/cancel', 'POST /api/v1/public/bookings/{token}/coming',
                     'GET /api/v1/public/bookings/{token}/ics', 'POST /api/v1/public/bookings/{token}/move',
                     'GET /api/v1/public/bookings/{token}/slots', 'GET /api/v1/public/calendar/feeds/{token}',
+                    'POST /api/v1/public/form-reminders/{token}/stop',
                     'GET /api/v1/public/proposal-questions/{token}', 'POST /api/v1/public/proposal-questions/{token}',
                     'GET /api/v1/public/proposal-scopes/{token}', 'GET /api/v1/public/proposals/{token}',
                     'GET /api/v1/public/proposals/{token}/pdf', 'POST /api/v1/public/proposals/{token}/phases/{phaseId}/accept',
@@ -178,8 +184,10 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 117: the apps' in-app messages and their two anonymous counters (WHIT-1605).
         // 119: asking for and using an emailed sign-in code, before anybody is signed in (WHIT-1617).
         // 120: which version of a public form a visitor is given while it is tested (WHIT-1707).
-        // 125: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
-        self::assertLessThanOrEqual(125, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 121: stopping reminders about one form, from the link in the email (WHIT-1762).
+        // 122: an error in somebody's browser, signed in or not (WHIT-1765).
+        // 127: a customer's private chats, in the workspace of the handle as the rest of their area (WHIT-1745).
+        self::assertLessThanOrEqual(127, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

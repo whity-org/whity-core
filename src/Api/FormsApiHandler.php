@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Form\FormBanner;
+use Whity\Core\Form\FormDraftReminders;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormReferenceAssign;
 use Whity\Core\Form\FormReferenceFormat;
@@ -17,6 +18,7 @@ use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\PublicFormView;
+use Whity\Core\Form\UnfinishedForms;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -93,6 +95,8 @@ final class FormsApiHandler
         // Deletes an uploaded banner a PATCH replaces (WHIT-944). Optional so a
         // handler built without storage still edits everything else.
         private readonly ?StorageDriverInterface $storage = null,
+        // WHIT-1762: turns the reminders about unfinished forms on and off.
+        private readonly ?\PDO $db = null,
     ) {
     }
 
@@ -417,11 +421,24 @@ final class FormsApiHandler
                 $changes['guided_share'] = $body['guided_share'];
             }
 
-            if ($changes === []) {
+            // WHIT-1762: reminders to people who started the form and did not send it.
+            $reminders = $body['draft_reminders'] ?? null;
+            $includeStarted = $body['remind_started'] ?? false;
+            if (array_key_exists('draft_reminders', $body) && !is_bool($reminders)) {
+                return Response::error('draft_reminders must be true or false', 422);
+            }
+            if (!is_bool($includeStarted) || ($includeStarted && $reminders !== true)) {
+                return Response::error('remind_started must be true or false, and goes with draft_reminders true', 422);
+            }
+
+            if ($changes === [] && !is_bool($reminders)) {
                 return Response::error('No updatable fields supplied', 422);
             }
 
             $this->forms->update($tenantId, $id, $changes);
+            if (is_bool($reminders) && $this->db !== null) {
+                FormDraftReminders::turn($this->db, $tenantId, $id, $reminders, $includeStarted, new UnfinishedForms($this->db, $this->fields));
+            }
             FormBannerApiHandler::forget($this->storage, $tenantId, $replacedBanner);
 
             return Response::json(['data' => $this->presentFresh($tenantId, $id)]);

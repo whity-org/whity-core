@@ -78313,6 +78313,93 @@
                 ]
             }
         },
+        "/api/v1/forms/{id}/unfinished": {
+            "get": {
+                "operationId": "get_api_v1_forms_id_unfinished",
+                "summary": "How many started a form and have not sent it",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Numbers only: how many people have answers saved and nothing sent, at which step they stopped, and how many of them can still be reminded (`can_remind`). No names and no answers.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The numbers",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormUnfinishedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Form not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/forms/{id}/uploads": {
             "post": {
                 "operationId": "post_api_v1_forms_id_uploads",
@@ -89965,7 +90052,7 @@
                         }
                     },
                     "404": {
-                        "description": "The invitation link is invalid, expired, or already used",
+                        "description": "The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -90034,7 +90121,7 @@
                         }
                     },
                     "400": {
-                        "description": "The invitation link is invalid, expired, or already used",
+                        "description": "The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -96170,6 +96257,16 @@
                                     "code": {
                                         "type": "string",
                                         "description": "For a Needs verifying (tier 3) proposal: the code from the person's authenticator, or the one emailed after identity-check."
+                                    },
+                                    "items": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 50,
+                                        "description": "Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out."
                                     },
                                     "acknowledgedDestructive": {
                                         "type": "boolean",
@@ -106145,6 +106242,206 @@
                 }
             }
         },
+        "/api/v1/me/private-chats/{id}/invitations": {
+            "get": {
+                "operationId": "get_api_v1_me_private_chats_id_invitations",
+                "summary": "Managers: the people on the list and who can be invited (WHIT-1749). `on` is false when this person may not invite them",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The people",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_private_chats_id_invitations",
+                "summary": "Managers: email an invitation to the people on the list. A job sends them, within the limits of 24 hours",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrivateChatInviteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "They wait to be sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The number is another one by now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Who, or how many, is missing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/private-chats/{id}/messages": {
             "get": {
                 "operationId": "get_api_v1_me_private_chats_id_messages",
@@ -108893,6 +109190,532 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/workspaces/{workspaceId}/deletion": {
+            "delete": {
+                "operationId": "delete_api_v1_me_workspaces_workspaceid_deletion",
+                "summary": "Keep a workspace that is closing, with everything in it",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "It is open again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceKeptResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is not closing (`not_closing`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_me_workspaces_workspaceid_deletion",
+                "summary": "What deleting a workspace I own takes, or when it is deleted",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What goes, and what stands in the way",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceDeletionStateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_workspaces_workspaceid_deletion",
+                "summary": "Close a workspace I own; everything in it is deleted 14 days later unless an owner keeps it",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceDeletionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "It is closing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WorkspaceDeletionStateResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this, workspaces are not deleted here, or the identity check failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many wrong codes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available, or the renewal could not be stopped (`billing_unavailable`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/workspaces/{workspaceId}/deletion/identity-check": {
+            "post": {
+                "operationId": "post_api_v1_me_workspaces_workspaceid_deletion_identity_check",
+                "summary": "Start \"confirm it is you\" before deleting a workspace",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of your workspaces.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WorkspaceDeletionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The check to make",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdentityCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "402": {
+                        "description": "That workspace is paused until it is paid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only an owner can do this, or workspaces are not deleted here (`deletion_not_available`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such workspace of yours",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes were sent lately",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -127340,6 +128163,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "A private role would open visit records (`private_role`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "The plugin does not ask for this, or the role does not exist there",
                         "content": {
@@ -128316,6 +129149,146 @@
                         "bearerAuth": []
                     }
                 ]
+            }
+        },
+        "/api/v1/private-chats/invitations": {
+            "delete": {
+                "operationId": "delete_api_v1_private_chats_invitations",
+                "summary": "Administrators: stop the invitations that wait. What went out stays",
+                "tags": [
+                    "chat"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "How many were stopped",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesStoppedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_private_chats_invitations",
+                "summary": "Administrators: the invitations that wait to be sent",
+                "tags": [
+                    "chat"
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What waits",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatInvitesWaitingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not yours to see",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/private-chats/settings": {
@@ -138640,6 +139613,91 @@
                 }
             }
         },
+        "/api/v1/public/browser-errors": {
+            "post": {
+                "operationId": "post_api_v1_public_browser_errors",
+                "summary": "Report an error in the browser (PUBLIC, unauthenticated, rate-limited)",
+                "tags": [
+                    "errors"
+                ],
+                "description": "Sent by the web app itself, for the operator's error list: the kind of error, the places in the app's own scripts and the page as a pattern. Never the error's message or the address.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BrowserErrorReport"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Received"
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not an error report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many reports",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/public/calendar/feeds/{token}": {
             "get": {
                 "operationId": "get_api_v1_public_calendar_feeds_token",
@@ -139325,6 +140383,78 @@
                     },
                     "503": {
                         "description": "The contact form is not set up",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/public/form-reminders/{token}/stop": {
+            "post": {
+                "operationId": "post_api_v1_public_form_reminders_token_stop",
+                "summary": "Stop reminders about one form, from the link in the email (PUBLIC, unauthenticated, rate-limited)",
+                "tags": [
+                    "forms"
+                ],
+                "description": "The token names one person and one form, and stopping those reminders is all it does. `language` is the one they read, or null.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Stopped",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormReminderStoppedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The link is not valid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many attempts from this address",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -145173,7 +146303,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists",
+                        "description": "Role name already exists, or a private role would open visit records (`private_role`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -145477,7 +146607,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists, or a plugin keeps the role private",
+                        "description": "Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -145643,6 +146773,374 @@
                         "bearerAuth": []
                     }
                 ]
+            }
+        },
+        "/api/v1/roles/{id}/given-permissions": {
+            "get": {
+                "operationId": "get_api_v1_roles_id_given_permissions",
+                "summary": "The permissions an administrator may give this role without holding them",
+                "tags": [
+                    "roles"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of this workspace's own roles.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GivenPermissionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_roles_id_given_permissions",
+                "summary": "Give the role a permission the caller does not hold, with the code",
+                "tags": [
+                    "roles"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of this workspace's own roles.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GivePermissionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The permissions as they are now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GivenPermissionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The role, or one that inherits from it, is for people who do not work here (`private_role`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many wrong codes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/roles/{id}/given-permissions/identity-check": {
+            "post": {
+                "operationId": "post_api_v1_roles_id_given_permissions_identity_check",
+                "summary": "Start \"confirm it is you\" before giving one",
+                "tags": [
+                    "roles"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "One of this workspace's own roles.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GivePermissionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The check to make",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdentityCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such role in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The role, or one that inherits from it, is for people who do not work here (`private_role`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes were sent lately",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         "/api/v1/roles/{id}/permissions": {
@@ -145913,6 +147411,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A private role would open visit records (`private_role`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -157769,7 +159277,7 @@
         "/api/v1/tenants/{id}": {
             "delete": {
                 "operationId": "delete_api_v1_tenants_id",
-                "summary": "Delete a tenant (the system tenant is protected)",
+                "summary": "Delete a tenant, from the System workspace and after \"confirm it is you\" (the system tenant is protected). It closes for 14 days first; asked again while it is closing, it is deleted now.",
                 "tags": [
                     "tenants"
                 ],
@@ -157783,6 +159291,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GatedApprovalRequest"
+                            }
+                        }
+                    }
+                },
                 "responses": {
                     "200": {
                         "description": "Deletion confirmation",
@@ -157815,7 +159333,7 @@
                         }
                     },
                     "403": {
-                        "description": "Insufficient permissions",
+                        "description": "Only the System workspace can do this, or the identity check failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -157845,7 +159363,7 @@
                         }
                     },
                     "409": {
-                        "description": "Tenant still has users",
+                        "description": "Tenant still has users, or something has to end first (`deletion_blocked`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -158297,6 +159815,132 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/tenants/{id}/deletion/identity-check": {
+            "post": {
+                "operationId": "post_api_v1_tenants_id_deletion_identity_check",
+                "summary": "Start \"confirm it is you\" before deleting a tenant, or before ending the 14 days of one that is closing",
+                "tags": [
+                    "tenants"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The check to make",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/IdentityCheckResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The system tenant cannot be deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Only the System workspace can do this",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Tenant not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Tenant still has users",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many codes were sent lately",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Confirming it is you is not available",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -177011,6 +178655,14 @@
                         ],
                         "nullable": true
                     },
+                    "items": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "$ref": "#/components/schemas/AgentProposalItem"
+                        },
+                        "description": "For a list: the calls it holds. Null for a proposal of one call"
+                    },
                     "agentPaused": {
                         "type": "boolean",
                         "description": "The agent is paused, so this can be declined but not approved until it is resumed"
@@ -177087,6 +178739,54 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "AgentProposalItem": {
+                "type": "object",
+                "properties": {
+                    "item": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it acts on, or null: show its number and arguments then"
+                    },
+                    "arguments": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "What the call carries, with secret-looking values covered"
+                    },
+                    "diff": {
+                        "nullable": true,
+                        "description": "What would change, when the operation can preview it"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "done",
+                            "refused",
+                            "failed",
+                            "not_run",
+                            "left_out",
+                            "running",
+                            "unsure"
+                        ]
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What the operation answered when it ran"
+                    }
+                },
+                "required": [
+                    "item",
+                    "name",
+                    "arguments",
+                    "diff",
+                    "status",
+                    "message"
                 ]
             },
             "AgentProposalListResponse": {
@@ -179573,6 +181273,35 @@
                 "required": [
                     "key",
                     "count"
+                ]
+            },
+            "BrowserErrorReport": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "The kind of error, such as `TypeError`."
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "The page as a pattern, such as `/forms/[id]`."
+                    },
+                    "calls": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Places in the app's own scripts, `/file.js:line:column`, nearest first."
+                    },
+                    "react": {
+                        "type": "integer",
+                        "description": "React's own error number, when it has one."
+                    }
+                },
+                "required": [
+                    "kind",
+                    "page",
+                    "calls"
                 ]
             },
             "BuildIdentityResponse": {
@@ -201476,6 +203205,9 @@
                     "sent_back_email": {
                         "type": "boolean"
                     },
+                    "draft_reminders": {
+                        "type": "boolean"
+                    },
                     "approved_email": {
                         "type": "object",
                         "x-whity-localized-text": true,
@@ -202822,6 +204554,30 @@
                 },
                 "description": "A text or a date, with an optional short label."
             },
+            "FormReminderStoppedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "stopped": {
+                                "type": "boolean"
+                            },
+                            "language": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "stopped",
+                            "language"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "FormRenderResponse": {
                 "type": "object",
                 "properties": {
@@ -203813,6 +205569,68 @@
                     "data"
                 ]
             },
+            "FormUnfinishedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "total": {
+                                "type": "integer"
+                            },
+                            "steps": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "title": {
+                                            "type": "object",
+                                            "x-whity-localized-text": true,
+                                            "properties": {
+                                                "ar": {
+                                                    "type": "string"
+                                                },
+                                                "en": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "nullable": true
+                                        },
+                                        "count": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "key",
+                                        "title",
+                                        "count"
+                                    ]
+                                }
+                            },
+                            "review": {
+                                "type": "integer",
+                                "description": "Stopped at the last step, before sending."
+                            },
+                            "can_remind": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "total",
+                            "steps",
+                            "review",
+                            "can_remind"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "FormUpdateRequest": {
                 "type": "object",
                 "properties": {
@@ -203908,6 +205726,14 @@
                     "sent_back_email": {
                         "type": "boolean",
                         "description": "Email the person who sent the form the note and a link to change it when it is sent back. Off by default."
+                    },
+                    "draft_reminders": {
+                        "type": "boolean",
+                        "description": "Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default."
+                    },
+                    "remind_started": {
+                        "type": "boolean",
+                        "description": "With `draft_reminders` true: also remind, once, the people who already have an unfinished form."
                     },
                     "approved_email": {
                         "type": "object",
@@ -204247,6 +206073,67 @@
                         },
                         "required": [
                             "message"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "GivePermissionRequest": {
+                "type": "object",
+                "properties": {
+                    "permission": {
+                        "type": "string",
+                        "description": "One of the names from the list."
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "From their authenticator, or the one emailed by the identity check. Not sent when starting that."
+                    }
+                },
+                "required": [
+                    "permission"
+                ]
+            },
+            "GivenPermissionsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "permissions": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "has": {
+                                            "type": "boolean",
+                                            "description": "The role has it already."
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "has"
+                                    ]
+                                }
+                            },
+                            "yours": {
+                                "type": "boolean",
+                                "description": "It is one of your own roles, so you would get the permission too."
+                            },
+                            "private": {
+                                "type": "boolean",
+                                "description": "It, or a role that inherits from it, is for people who do not work here. It can't get these."
+                            }
+                        },
+                        "required": [
+                            "permissions",
+                            "yours",
+                            "private"
                         ]
                     }
                 },
@@ -210186,6 +212073,9 @@
                             "customer_area_path": {
                                 "type": "string",
                                 "nullable": true
+                            },
+                            "for_chats": {
+                                "type": "boolean"
                             }
                         },
                         "required": [
@@ -216153,6 +218043,11 @@
                     "can_invite": {
                         "type": "boolean"
                     },
+                    "closes_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise."
+                    },
                     "handle_change_allowed_at": {
                         "type": "string",
                         "nullable": true,
@@ -216194,7 +218089,8 @@
                     "owners",
                     "plan",
                     "staff_count",
-                    "can_invite"
+                    "can_invite",
+                    "closes_at"
                 ]
             },
             "MyWorkspaceResponse": {
@@ -222838,6 +224734,160 @@
                     "data"
                 ]
             },
+            "PrivateChatInviteRequest": {
+                "type": "object",
+                "properties": {
+                    "who": {
+                        "type": "string",
+                        "enum": [
+                            "new",
+                            "again"
+                        ],
+                        "description": "Those never invited, or those invited a week ago or more"
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "The number the manager confirmed"
+                    }
+                },
+                "required": [
+                    "who",
+                    "count"
+                ]
+            },
+            "PrivateChatInvitesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "on": {
+                                "type": "boolean"
+                            },
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "account",
+                                                "waiting",
+                                                "invited",
+                                                "not_invited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "state"
+                                    ]
+                                }
+                            },
+                            "new": {
+                                "type": "integer",
+                                "description": "How many can be invited now"
+                            },
+                            "again": {
+                                "type": "integer",
+                                "description": "How many can be reminded now"
+                            },
+                            "not_allowed": {
+                                "type": "integer",
+                                "description": "Outside the workspace's domains, or turned away before"
+                            },
+                            "waiting": {
+                                "type": "integer",
+                                "description": "How many emails wait to be sent"
+                            },
+                            "next_at": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "When a limit is reached: the time the next one goes"
+                            }
+                        },
+                        "required": [
+                            "on",
+                            "people",
+                            "new",
+                            "again",
+                            "not_allowed",
+                            "waiting",
+                            "next_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "PrivateChatInvitesStoppedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "stopped": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "stopped"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "PrivateChatInvitesWaitingResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "waiting": {
+                                "type": "integer"
+                            },
+                            "lists": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "$ref": "#/components/schemas/PrivateChatName"
+                                        },
+                                        "waiting": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "waiting"
+                                    ]
+                                }
+                            },
+                            "next_at": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "waiting",
+                            "lists",
+                            "next_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "PrivateChatListResponse": {
                 "type": "object",
                 "properties": {
@@ -223634,6 +225684,23 @@
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
                     },
+                    "may_invite": {
+                        "type": "boolean",
+                        "description": "Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)"
+                    },
+                    "invite_role_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The private role invited people get, one of `invite_roles`"
+                    },
+                    "invite_domains": {
+                        "type": "string",
+                        "description": "The only domains to invite at, with a space between them"
+                    },
+                    "invite_any_address": {
+                        "type": "boolean",
+                        "description": "Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two"
+                    },
                     "outside_contact": {
                         "type": "string",
                         "nullable": true,
@@ -223642,6 +225709,33 @@
                     "moderators": {
                         "type": "integer",
                         "description": "How many people handle reported messages. Turning private chats on needs two"
+                    },
+                    "can_invite": {
+                        "type": "boolean",
+                        "description": "Whether a plugin here says how to reach the people on its lists"
+                    },
+                    "invite_roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "suggested_domain": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The domain of your own confirmed address, unless anybody can open an address there"
                     }
                 },
                 "required": [
@@ -223653,8 +225747,15 @@
                     "may_send_files",
                     "private_messages",
                     "file_max_mb",
+                    "may_invite",
+                    "invite_role_id",
+                    "invite_domains",
+                    "invite_any_address",
                     "outside_contact",
-                    "moderators"
+                    "moderators",
+                    "can_invite",
+                    "invite_roles",
+                    "suggested_domain"
                 ]
             },
             "PrivateChatSettingsRequest": {
@@ -223688,6 +225789,23 @@
                     "file_max_mb": {
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
+                    },
+                    "may_invite": {
+                        "type": "boolean",
+                        "description": "Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)"
+                    },
+                    "invite_role_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The private role invited people get, one of `invite_roles`"
+                    },
+                    "invite_domains": {
+                        "type": "string",
+                        "description": "The only domains to invite at, with a space between them"
+                    },
+                    "invite_any_address": {
+                        "type": "boolean",
+                        "description": "Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two"
                     },
                     "outside_contact": {
                         "type": "string",
@@ -234757,6 +236875,9 @@
                     "privateLocked": {
                         "type": "boolean"
                     },
+                    "mayBePrivate": {
+                        "type": "boolean"
+                    },
                     "manageable": {
                         "type": "boolean"
                     },
@@ -242110,6 +244231,11 @@
                         "type": "string",
                         "nullable": true
                     },
+                    "closesAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "It is being deleted: when everything in it goes. Null otherwise."
+                    },
                     "plan": {
                         "type": "object",
                         "nullable": true,
@@ -242157,6 +244283,7 @@
                     "slug",
                     "userCount",
                     "createdAt",
+                    "closesAt",
                     "plan",
                     "status"
                 ]
@@ -242539,11 +244666,19 @@
                     },
                     "pagination": {
                         "$ref": "#/components/schemas/Pagination"
+                    },
+                    "waitingDeletions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WaitingDeletion"
+                        },
+                        "description": "For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else."
                     }
                 },
                 "required": [
                     "data",
-                    "pagination"
+                    "pagination",
+                    "waitingDeletions"
                 ]
             },
             "TenantNotificationSettingsEntry": {
@@ -246040,6 +248175,98 @@
                     "targets"
                 ]
             },
+            "WaitingDeletion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "nameLanguage": {
+                        "type": "string"
+                    },
+                    "names": {
+                        "type": "object",
+                        "x-whity-localized-text": true,
+                        "properties": {
+                            "ar": {
+                                "type": "string"
+                            },
+                            "en": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "closesAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "since": {
+                        "type": "string",
+                        "description": "When it began to wait, or when that was noticed."
+                    },
+                    "ahead": {
+                        "type": "boolean",
+                        "description": "Its 14 days are not over yet, and it will wait then."
+                    },
+                    "reasons": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "code": {
+                                    "type": "string",
+                                    "enum": [
+                                        "platform",
+                                        "payment",
+                                        "refund",
+                                        "tax_invoice",
+                                        "renewal",
+                                        "plugin_table",
+                                        "linked_rows",
+                                        "kept",
+                                        "late",
+                                        "payment_service",
+                                        "storage",
+                                        "plugin",
+                                        "files",
+                                        "rows",
+                                        "error"
+                                    ]
+                                },
+                                "details": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "description": "Which tables or files, or what a plugin said. File names are left out for a connected AI app."
+                                },
+                                "more": {
+                                    "type": "integer",
+                                    "description": "How many more there are than the details name."
+                                }
+                            },
+                            "required": [
+                                "code",
+                                "details",
+                                "more"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "name",
+                    "nameLanguage",
+                    "names",
+                    "closesAt",
+                    "since",
+                    "ahead",
+                    "reasons"
+                ]
+            },
             "WaitingInvitation": {
                 "type": "object",
                 "properties": {
@@ -246998,6 +249225,207 @@
                     "data"
                 ]
             },
+            "WorkspaceDeletionRequest": {
+                "type": "object",
+                "properties": {
+                    "handle": {
+                        "type": "string",
+                        "description": "Typed by the owner: `type_to_confirm`."
+                    },
+                    "without_copy": {
+                        "type": "boolean",
+                        "description": "The owner says they need no copy."
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "From their authenticator, or the one emailed by the identity check. Not sent when starting that."
+                    }
+                },
+                "required": [
+                    "handle"
+                ]
+            },
+            "WorkspaceDeletionState": {
+                "type": "object",
+                "properties": {
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether owners may delete workspaces on this installation."
+                    },
+                    "closing": {
+                        "type": "object",
+                        "nullable": true,
+                        "description": "Null unless it is being deleted.",
+                        "properties": {
+                            "requested_by": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "requested_at": {
+                                "type": "string"
+                            },
+                            "purge_at": {
+                                "type": "string",
+                                "description": "Until then any owner can keep it."
+                            },
+                            "is_late": {
+                                "type": "boolean",
+                                "description": "Its time has come, and something still stands in the way. It can still be kept."
+                            }
+                        },
+                        "required": [
+                            "requested_by",
+                            "requested_at",
+                            "purge_at",
+                            "is_late"
+                        ]
+                    },
+                    "days": {
+                        "type": "integer",
+                        "description": "How long it stays closed before it is deleted."
+                    },
+                    "type_to_confirm": {
+                        "type": "string",
+                        "description": "The handle, or the name when it has none."
+                    },
+                    "blocks": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "platform",
+                                "payment",
+                                "refund",
+                                "tax_invoice",
+                                "renewal"
+                            ]
+                        },
+                        "description": "What has to end first."
+                    },
+                    "has_copy": {
+                        "type": "boolean",
+                        "description": "A copy of it was downloaded in the last 7 days."
+                    },
+                    "counts": {
+                        "type": "object",
+                        "properties": {
+                            "members": {
+                                "type": "integer"
+                            },
+                            "contacts": {
+                                "type": "integer"
+                            },
+                            "documents": {
+                                "type": "integer"
+                            },
+                            "conversations": {
+                                "type": "integer"
+                            },
+                            "invoices": {
+                                "type": "integer"
+                            },
+                            "bookings": {
+                                "type": "integer"
+                            },
+                            "file_bytes": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "members",
+                            "contacts",
+                            "documents",
+                            "conversations",
+                            "invoices",
+                            "bookings",
+                            "file_bytes"
+                        ]
+                    },
+                    "bookings": {
+                        "type": "object",
+                        "properties": {
+                            "count": {
+                                "type": "integer"
+                            },
+                            "first": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "starts_at": {
+                                            "type": "string"
+                                        },
+                                        "customer_name": {
+                                            "type": "string"
+                                        },
+                                        "service_name": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "description": "Language code => text."
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "starts_at",
+                                        "customer_name",
+                                        "service_name"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "count",
+                            "first"
+                        ],
+                        "description": "Bookings before it is deleted; the first 20 in full."
+                    },
+                    "plugins_without_copy": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Plugins whose data \"Download everything\" does not hold."
+                    },
+                    "own_storage": {
+                        "type": "boolean",
+                        "description": "Its files are in its own storage, where they stay."
+                    },
+                    "backup_days": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "After how many days no backup holds it any more. Null when the operator has not said."
+                    }
+                },
+                "required": [
+                    "available",
+                    "closing",
+                    "days",
+                    "backup_days",
+                    "type_to_confirm",
+                    "blocks",
+                    "has_copy",
+                    "counts",
+                    "bookings",
+                    "plugins_without_copy",
+                    "own_storage"
+                ]
+            },
+            "WorkspaceDeletionStateResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/WorkspaceDeletionState"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "WorkspaceExport": {
                 "type": "object",
                 "properties": {
@@ -247120,6 +249548,31 @@
                         "required": [
                             "export",
                             "next_allowed_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "WorkspaceKeptResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "renewal": {
+                                "type": "string",
+                                "enum": [
+                                    "on",
+                                    "off",
+                                    "untouched"
+                                ],
+                                "description": "`off`: the subscription could not be renewed again, so subscribe again."
+                            }
+                        },
+                        "required": [
+                            "renewal"
                         ]
                     }
                 },

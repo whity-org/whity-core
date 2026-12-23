@@ -75,6 +75,7 @@ POST /api/public/bookings/{token:[a-f0-9]{64}}/coming
 GET /api/public/bookings/{token:[a-f0-9]{64}}/ics
 POST /api/public/bookings/{token:[a-f0-9]{64}}/move
 GET /api/public/bookings/{token:[a-f0-9]{64}}/slots
+POST /api/public/browser-errors
 GET /api/public/calendar/feeds/{token:[a-f0-9]{64}\.ics}
 POST /api/public/chat-webhooks/{secret}
 GET /api/public/chat/{workspace}
@@ -82,6 +83,7 @@ POST /api/public/chat/{workspace}/conversations
 GET /api/public/chat/{workspace}/messages
 POST /api/public/chat/{workspace}/messages
 POST /api/public/contact
+POST /api/public/form-reminders/{token:[a-f0-9]{64}}/stop
 GET /api/public/forms/{slug}
 POST /api/public/forms/{slug}/guided-test
 POST /api/public/forms/{slug}/submissions
@@ -338,6 +340,10 @@ POST /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies
 GET /api/imports/kinds
 POST /api/labels/resolve
 PATCH /api/me/workspaces/{workspaceId:\d+}
+DELETE /api/me/workspaces/{workspaceId:\d+}/deletion
+GET /api/me/workspaces/{workspaceId:\d+}/deletion
+POST /api/me/workspaces/{workspaceId:\d+}/deletion
+POST /api/me/workspaces/{workspaceId:\d+}/deletion/identity-check
 GET /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export/identity-check
@@ -357,6 +363,9 @@ PUT /api/plugin-secrets/{plugin}/{key}
 GET /api/reports/{source:[a-z][a-z0-9_]*}/rows
 GET /api/reports/{source:[a-z][a-z0-9_]*}/spreadsheet
 GET /api/resource-role-grants
+GET /api/roles/{id:\d+}/given-permissions
+POST /api/roles/{id:\d+}/given-permissions
+POST /api/roles/{id:\d+}/given-permissions/identity-check
 POST /api/route-opinions/{id:\d+}/answer
 POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note
@@ -438,6 +447,10 @@ GET /api/me/private-chats/reports/{id:\d+}
 GET /api/me/private-chats/reports/{id:\d+}/files/{file:\d+}
 POST /api/me/private-chats/reports/{id:\d+}/decide
 POST /api/me/private-chats/reports/{id:\d+}/open-again
+GET /api/me/private-chats/{id:\d+}/invitations
+POST /api/me/private-chats/{id:\d+}/invitations
+DELETE /api/private-chats/invitations
+GET /api/private-chats/invitations
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 

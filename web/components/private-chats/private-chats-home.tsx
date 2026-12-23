@@ -125,34 +125,31 @@ export function PrivateChatsHome({
         )}
       </nav>
       <div className={cn('min-w-0 flex-1', selected === null ? 'hidden md:flex' : 'flex')}>
-        {row !== null ? (
+        {selected !== null && rows !== null ? (
           <PrivateThread
-            key={row.id}
+            key={selected}
             api={api}
-            type={row.type}
-            id={row.id}
-            quote={quote?.chat === row.id ? quote.quote : null}
+            // The list leaves out a one to one chat nobody has written in yet. If
+            // it is another chat's number, the thread says it can't be opened.
+            type={row?.type ?? 'direct'}
+            id={selected}
+            quote={quote?.chat === selected ? quote.quote : null}
             onBack={() => onSelect(null)}
             onOpen={(id, answers) => void open(id, answers)}
             onRead={(id) => {
-              if (row.unread > 0) onUnread?.();
+              if (row !== null && row.unread > 0) onUnread?.();
               seen(id);
             }}
             onChanged={() => void reload()}
           />
         ) : (
           <div className="grid flex-1 place-items-center p-8">
-            {selected !== null && rows === null ? (
+            {selected !== null ? (
               <Skeleton className="h-40 w-full" />
             ) : (
               <div className="grid justify-items-center gap-2 text-center text-muted-foreground">
                 <Icon name="comment" size={28} />
-                <p>{selected !== null ? t('private.gone', 'You can’t open this chat any more') : t('private.home.choose', 'Choose a chat to read it')}</p>
-                {selected !== null && (
-                  <button type="button" className="min-h-10 text-link underline underline-offset-2 max-sm:min-h-12" onClick={() => onSelect(null)}>
-                    {t('action.back', 'Back to chats')}
-                  </button>
-                )}
+                <p>{t('private.home.choose', 'Choose a chat to read it')}</p>
               </div>
             )}
           </div>

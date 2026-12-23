@@ -960,7 +960,7 @@ final class CoreApiSchemas
                     400 => self::errorResponse('Validation failed, or tenant_id and global both sent'),
                     403 => self::errorResponse('Only the system tenant may name a target tenant or create a global role'),
                     404 => self::errorResponse('The named target tenant does not exist'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -979,7 +979,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Update confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role name already exists, or a plugin keeps the role private'),
+                    409 => self::errorResponse('Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -1032,6 +1032,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The grants added and the resulting set', 'RolePermissionsGrantResponse'),
                     400 => self::errorResponse('permissions missing or not an array'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/roles/{id:\d+}/permissions', CorePermissions::ROLES_MANAGE, [
@@ -1107,13 +1108,31 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/tenants/{id:\d+}', CorePermissions::TENANTS_DELETE, [
-                'summary' => 'Delete a tenant (the system tenant is protected)',
+                'summary' => 'Delete a tenant, from the System workspace and after "confirm it is you" (the system tenant is protected). It closes for 14 days first; asked again while it is closing, it is deleted now.',
                 'tags' => ['tenants'],
+                // A person confirms it is them, so never an agent or a connected app.
+                'mcp' => ['expose' => false],
+                'request' => 'GatedApprovalRequest',
                 'responses' => [
                     200 => self::jsonResponse('Deletion confirmation', 'MutationResponse'),
                     400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this, or the identity check failed'),
+                    404 => self::errorResponse('Tenant not found'),
+                    409 => self::errorResponse('Tenant still has users, or something has to end first (`deletion_blocked`)'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tenants/{id:\d+}/deletion/identity-check', CorePermissions::TENANTS_DELETE, [
+                'summary' => 'Start "confirm it is you" before deleting a tenant, or before ending the 14 days of one that is closing',
+                'tags' => ['tenants'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this'),
                     404 => self::errorResponse('Tenant not found'),
                     409 => self::errorResponse('Tenant still has users'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -1646,6 +1665,16 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Form not found'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('GET', '/api/forms/{id:\d+}/unfinished', 'forms:read', [
+                'summary' => 'How many started a form and have not sent it',
+                'description' => 'Numbers only: how many people have answers saved and nothing sent, at which step '
+                    . 'they stopped, and how many of them can still be reminded (`can_remind`). No names and no answers.',
+                'tags' => ['forms'],
+                'responses' => [
+                    200 => self::jsonResponse('The numbers', 'FormUnfinishedResponse'),
+                    404 => self::errorResponse('Form not found'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/forms/{id:\d+}/responses/export', 'forms:read', [
                 'summary' => 'Download a form\'s responses as a CSV file',
                 'description' => 'At most 20,000 rows, and `X-Whity-Rows-Truncated` says if it stopped there. '
@@ -2140,6 +2169,41 @@ final class CoreApiSchemas
                         404 => self::errorResponse('No publicly-open form is served at this address'),
                         429 => self::errorResponse('Too many attempts from this address'),
                         503 => self::errorResponse('Temporarily unavailable'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/public/browser-errors',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Report an error in the browser (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'Sent by the web app itself, for the operator\'s error list: the kind of error, the places in the '
+                        . 'app\'s own scripts and the page as a pattern. Never the error\'s message or the address.',
+                    'tags' => ['errors'],
+                    'request' => 'BrowserErrorReport',
+                    'responses' => [
+                        204 => ['description' => 'Received'],
+                        422 => self::errorResponse('Not an error report'),
+                        429 => self::errorResponse('Too many reports'),
+                    ],
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/public/form-reminders/{token:[a-f0-9]{64}}/stop',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Stop reminders about one form, from the link in the email (PUBLIC, unauthenticated, rate-limited)',
+                    'description' => 'The token names one person and one form, and stopping those reminders is all it does. '
+                        . '`language` is the one they read, or null.',
+                    'tags' => ['forms'],
+                    'responses' => [
+                        200 => self::jsonResponse('Stopped', 'FormReminderStoppedResponse'),
+                        404 => self::errorResponse('The link is not valid'),
+                        429 => self::errorResponse('Too many attempts from this address'),
                     ],
                 ],
             ],
@@ -4101,6 +4165,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Approved', 'PluginCoreGrantChangeResponse'),
                     403 => self::errorResponse('Not the platform operator, or a permission the operator does not hold'),
                     404 => self::errorResponse('Plugin not loaded'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('The plugin does not ask for this, or the role does not exist there'),
                 ],
             ]),
@@ -5163,6 +5228,8 @@ final class CoreApiSchemas
             'private' => self::bool(),
             // A plugin keeps it private; it can't be turned off here.
             'privateLocked' => self::bool(),
+            // One role only: false while it, or a role it builds on, opens visit records (WHIT-1778).
+            'mayBePrivate' => self::bool(),
             // True when the current tenant may update/delete this role. A global
             // NULL-tenant base role is visible but not manageable by a regular
             // tenant (only the SYSTEM tenant may manage it); the admin UI gates
@@ -5188,6 +5255,7 @@ final class CoreApiSchemas
             'slug' => self::str(true),
             'userCount' => self::int(),
             'createdAt' => self::str(true),
+            'closesAt' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes. Null otherwise.'],
             'plan' => ['type' => 'object', 'nullable' => true, 'properties' => [
                 'key' => self::str(),
                 'name' => self::str(),
@@ -5196,7 +5264,7 @@ final class CoreApiSchemas
                 'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'overdue', 'suspended']],
                 'daysLeft' => self::int(true),
             ], ['state', 'daysLeft']),
-        ], ['id', 'name', 'nameLanguage', 'names', 'slug', 'userCount', 'createdAt', 'plan', 'status']);
+        ], ['id', 'name', 'nameLanguage', 'names', 'slug', 'userCount', 'createdAt', 'closesAt', 'plan', 'status']);
 
         // #822: a unit's KIND travels with it as both the per-tenant id and the
         // stable key a consumer's rule is written against. All three are nullable
@@ -6100,9 +6168,10 @@ final class CoreApiSchemas
                 ], 'required' => ['name', 'state', 'trial_ends_at']],
                 'staff_count' => self::int(true) + ['description' => 'Null for a customer or a private person.'],
                 'can_invite' => self::bool(),
+                'closes_at' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise.'],
                 'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
-            ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite']),
+            ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite', 'closes_at']),
             'MyWorkspaceResponse' => self::dataEnvelope(SchemaBuilder::ref('MyWorkspace')),
             'WaitingInvitation' => self::object([
                 'id' => self::int(),
@@ -6147,6 +6216,55 @@ final class CoreApiSchemas
                 'export' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceExport')], 'description' => 'The newest copy, or null.'],
                 'next_allowed_at' => self::str(true) + ['description' => 'One copy a day: when the next may be asked for, or null for now.'],
             ], ['export', 'next_allowed_at'])),
+            // Deleting a workspace (WHIT-1368).
+            'WorkspaceDeletionState' => self::object([
+                'available' => self::bool() + ['description' => 'Whether owners may delete workspaces on this installation.'],
+                'closing' => ['type' => 'object', 'nullable' => true, 'description' => 'Null unless it is being deleted.', 'properties' => [
+                    'requested_by' => self::str(true),
+                    'requested_at' => self::str(),
+                    'purge_at' => self::str() + ['description' => 'Until then any owner can keep it.'],
+                    'is_late' => self::bool() + ['description' => 'Its time has come, and something still stands in the way. It can still be kept.'],
+                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late']],
+                'days' => self::int() + ['description' => 'How long it stays closed before it is deleted.'],
+                'type_to_confirm' => self::str() + ['description' => 'The handle, or the name when it has none.'],
+                'blocks' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionBlocks::ALL], 'description' => 'What has to end first.'],
+                'has_copy' => self::bool() + ['description' => 'A copy of it was downloaded in the last 7 days.'],
+                'counts' => self::object(array_fill_keys(['members', 'contacts', 'documents', 'conversations', 'invoices', 'bookings', 'file_bytes'], self::int()), ['members', 'contacts', 'documents', 'conversations', 'invoices', 'bookings', 'file_bytes']),
+                'bookings' => self::object([
+                    'count' => self::int(),
+                    'first' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::int(),
+                        'starts_at' => self::str(),
+                        'customer_name' => self::str(),
+                        'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Language code => text.'],
+                    ], ['id', 'starts_at', 'customer_name', 'service_name'])],
+                ], ['count', 'first']) + ['description' => 'Bookings before it is deleted; the first 20 in full.'],
+                'plugins_without_copy' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data "Download everything" does not hold.'],
+                'own_storage' => self::bool() + ['description' => 'Its files are in its own storage, where they stay.'],
+                'backup_days' => self::int(true) + ['description' => 'After how many days no backup holds it any more. Null when the operator has not said.'],
+            ], ['available', 'closing', 'days', 'backup_days', 'type_to_confirm', 'blocks', 'has_copy', 'counts', 'bookings', 'plugins_without_copy', 'own_storage']),
+            'WorkspaceDeletionStateResponse' => self::dataEnvelope(SchemaBuilder::ref('WorkspaceDeletionState')),
+            'WorkspaceDeletionRequest' => self::object([
+                'handle' => self::str() + ['description' => 'Typed by the owner: `type_to_confirm`.'],
+                'without_copy' => self::bool() + ['description' => 'The owner says they need no copy.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['handle']),
+            'WorkspaceKeptResponse' => self::dataEnvelope(self::object([
+                'renewal' => ['type' => 'string', 'enum' => ['on', 'off', 'untouched'], 'description' => '`off`: the subscription could not be renewed again, so subscribe again.'],
+            ], ['renewal'])),
+            // Permissions an administrator gives without holding them (WHIT-1778).
+            'GivenPermissionsResponse' => self::dataEnvelope(self::object([
+                'permissions' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'has' => self::bool() + ['description' => 'The role has it already.'],
+                ], ['name', 'has'])],
+                'yours' => self::bool() + ['description' => 'It is one of your own roles, so you would get the permission too.'],
+                'private' => self::bool() + ['description' => 'It, or a role that inherits from it, is for people who do not work here. It can\'t get these.'],
+            ], ['permissions', 'yours', 'private'])),
+            'GivePermissionRequest' => self::object([
+                'permission' => self::str() + ['description' => 'One of the names from the list.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['permission']),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -9031,7 +9149,32 @@ final class CoreApiSchemas
             'PrivateChatSettings' => self::object(self::privateChatSettings() + [
                 'outside_contact' => self::str(true) + ['description' => 'Who outside the workspace to turn to when nobody inside can handle a report'],
                 'moderators' => ['type' => 'integer', 'description' => 'How many people handle reported messages. Turning private chats on needs two'],
-            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators']),
+                'can_invite' => ['type' => 'boolean', 'description' => 'Whether a plugin here says how to reach the people on its lists'],
+                'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'suggested_domain' => self::str(true) + ['description' => 'The domain of your own confirmed address, unless anybody can open an address there'],
+            ], [...array_keys(self::privateChatSettings()), 'outside_contact', 'moderators', 'can_invite', 'invite_roles', 'suggested_domain']),
+            'PrivateChatInviteRequest' => self::object([
+                'who' => ['type' => 'string', 'enum' => ['new', 'again'], 'description' => 'Those never invited, or those invited a week ago or more'],
+                'count' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The number the manager confirmed'],
+            ], ['who', 'count']),
+            'PrivateChatInvitesResponse' => self::dataEnvelope(self::object([
+                'on' => self::bool(),
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'state' => ['type' => 'string', 'enum' => ['account', 'waiting', 'invited', 'not_invited']],
+                ], ['name', 'state'])],
+                'new' => ['type' => 'integer', 'description' => 'How many can be invited now'],
+                'again' => ['type' => 'integer', 'description' => 'How many can be reminded now'],
+                'not_allowed' => ['type' => 'integer', 'description' => 'Outside the workspace\'s domains, or turned away before'],
+                'waiting' => ['type' => 'integer', 'description' => 'How many emails wait to be sent'],
+                'next_at' => self::str(true) + ['description' => 'When a limit is reached: the time the next one goes'],
+            ], ['on', 'people', 'new', 'again', 'not_allowed', 'waiting', 'next_at'])),
+            'PrivateChatInvitesWaitingResponse' => self::dataEnvelope(self::object([
+                'waiting' => self::int(),
+                'lists' => ['type' => 'array', 'items' => self::object(['name' => SchemaBuilder::ref('PrivateChatName'), 'waiting' => self::int()], ['name', 'waiting'])],
+                'next_at' => self::str(true),
+            ], ['waiting', 'lists', 'next_at'])),
+            'PrivateChatInvitesStoppedResponse' => self::dataEnvelope(self::object(['stopped' => self::int()], ['stopped'])),
             'PrivateChatSettingsRequest' => self::object(self::privateChatSettings() + ['outside_contact' => self::str(true) + ['maxLength' => 200]], []),
             'PrivateChatListResponse' => self::dataEnvelope(self::object([
                 'on' => self::bool(),
@@ -9325,6 +9468,15 @@ final class CoreApiSchemas
             ], ['type', 'label']),
             'SearchTypeListResponse' => self::listEnvelope('SearchType'),
             // ── Agent proposals (WHIT-784) ────────────────────────────────────
+            // WHIT-1766: one call of a list.
+            'AgentProposalItem' => self::object([
+                'item' => self::int(),
+                'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
+                'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'What the call carries, with secret-looking values covered'],
+                'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out', 'running', 'unsure']],
+                'message' => self::str(true) + ['description' => 'What the operation answered when it ran'],
+            ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
                 // The agent by name ("Billing assistant"): its definition's for a workspace agent, in both
@@ -9350,6 +9502,7 @@ final class CoreApiSchemas
                 'declineReason' => self::str(true),
                             // WHIT-812: once approved and run, what can be undone and until when.
                 'action' => ['allOf' => [SchemaBuilder::ref('AgentAction')], 'nullable' => true],
+                'items' => ['type' => 'array', 'nullable' => true, 'items' => SchemaBuilder::ref('AgentProposalItem'), 'description' => 'For a list: the calls it holds. Null for a proposal of one call'],
                 'agentPaused' => ['type' => 'boolean', 'description' => 'The agent is paused, so this can be declined but not approved until it is resumed'],
                 'toolInfo' => ['allOf' => [SchemaBuilder::ref('AgentToolInfo')], 'nullable' => true, 'description' => 'What it would run, in plain words'],
             ], ['id', 'agent', 'status', 'tool', 'tier', 'summary', 'arguments', 'diff', 'permissions', 'undoWindowSeconds', 'result', 'decidedAt', 'expiresAt', 'createdAt', 'action']),
@@ -10959,7 +11112,25 @@ final class CoreApiSchemas
             'RoleSummaryListResponse' => self::listEnvelope('RoleSummary'),
 
             'Tenant' => $tenant,
-            'TenantListResponse' => self::paginatedListEnvelope('Tenant'),
+            'TenantListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Tenant')],
+                'pagination' => SchemaBuilder::ref('Pagination'),
+                'waitingDeletions' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingDeletion'), 'description' => 'For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else.'],
+            ], ['data', 'pagination', 'waitingDeletions']),
+            'WaitingDeletion' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'nameLanguage' => self::str(),
+                'names' => self::localizedText(),
+                'closesAt' => self::str(true),
+                'since' => self::str() + ['description' => 'When it began to wait, or when that was noticed.'],
+                'ahead' => self::bool() + ['description' => 'Its 14 days are not over yet, and it will wait then.'],
+                'reasons' => ['type' => 'array', 'items' => self::object([
+                    'code' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionWait::SHOWN],
+                    'details' => ['type' => 'array', 'items' => self::str(), 'description' => 'Which tables or files, or what a plugin said. File names are left out for a connected AI app.'],
+                    'more' => self::int() + ['description' => 'How many more there are than the details name.'],
+                ], ['code', 'details', 'more'])],
+            ], ['id', 'name', 'nameLanguage', 'names', 'closesAt', 'since', 'ahead', 'reasons']),
             'TenantResponse' => self::dataEnvelope(SchemaBuilder::ref('Tenant')),
             // Create echoes the administrator it provisioned, so the caller can
             // report who now owns the tenant without a second round trip. Absent
@@ -11182,6 +11353,7 @@ final class CoreApiSchemas
                 'final_document_to_applicant' => self::bool(),
                 // WHIT-1713: what the form writes to the person who sent it.
                 'sent_back_email' => self::bool(),
+                'draft_reminders' => self::bool(),
                 'approved_email' => self::localizedText() + ['nullable' => true],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string']],
                 // WHIT-1707: the guided way on this form; null follows the workspace.
@@ -11505,6 +11677,8 @@ final class CoreApiSchemas
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none.'],
                 'final_document_to_applicant' => self::bool() + ['description' => 'Whether the person who sent the form can open its final document from My submissions.'],
                 'sent_back_email' => self::bool() + ['description' => 'Email the person who sent the form the note and a link to change it when it is sent back. Off by default.'],
+                'draft_reminders' => self::bool() + ['description' => 'Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default.'],
+                'remind_started' => self::bool() + ['description' => 'With `draft_reminders` true: also remind, once, the people who already have an unfinished form.'],
                 'approved_email' => self::localizedText() + ['nullable' => true, 'description' => 'The workspace\'s own words in the approval email, up to 2000 characters in each language, instead of the standard sentence. A blank line starts a paragraph. Null keeps the standard sentence.'],
                 'document_left_out' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Questions, by key, accepted as staying out of the final document. Emptied when the template changes.'],
                 'guided_fill' => ['type' => 'string', 'nullable' => true, 'enum' => \Whity\Core\Form\GuidedMode::MODES, 'description' => 'The guided way (beta), one question at a time: `off`; `offered`, a switch on the normal form; `test`, a share of people start in it and both versions are timed. Null follows the workspace.'],
@@ -11734,6 +11908,26 @@ final class CoreApiSchemas
                     'ignored_keys' => ['type' => 'array', 'items' => ['type' => 'string']],
                 ], ['routed', 'ignored_keys']),
             ], ['data']),
+            'BrowserErrorReport' => self::object([
+                'kind' => self::str() + ['description' => 'The kind of error, such as `TypeError`.'],
+                'page' => self::str() + ['description' => 'The page as a pattern, such as `/forms/[id]`.'],
+                'calls' => ['type' => 'array', 'items' => self::str(), 'description' => 'Places in the app\'s own scripts, `/file.js:line:column`, nearest first.'],
+                'react' => self::int() + ['description' => 'React\'s own error number, when it has one.'],
+            ], ['kind', 'page', 'calls']),
+            'FormReminderStoppedResponse' => self::dataEnvelope(self::object([
+                'stopped' => self::bool(),
+                'language' => self::str(true),
+            ], ['stopped', 'language'])),
+            'FormUnfinishedResponse' => self::dataEnvelope(self::object([
+                'total' => self::int(),
+                'steps' => ['type' => 'array', 'items' => self::object([
+                    'key' => self::str(true),
+                    'title' => self::localizedText() + ['nullable' => true],
+                    'count' => self::int(),
+                ], ['key', 'title', 'count'])],
+                'review' => self::int() + ['description' => 'Stopped at the last step, before sending.'],
+                'can_remind' => self::int(),
+            ], ['total', 'steps', 'review', 'can_remind'])),
             'FormResponsesSummaryResponse' => self::dataEnvelope(self::object([
                 'total' => self::int(),
                 'truncated' => self::bool(),
@@ -14916,6 +15110,8 @@ final class CoreApiSchemas
                 // WHIT-1428: an invitation to a customer's account, and its Home.
                 'customer_account' => self::bool(),
                 'customer_area_path' => self::str(true),
+                // WHIT-1749: from a plugin's list for private chats.
+                'for_chats' => self::bool(),
             ], ['email', 'tenant_name', 'requires_password', 'password_sign_in', 'inviter_name', 'role_name'])),
             // POST /api/invitations/accept — `password` is required ONLY when
             // the preview said so; supplied for an address that already has an
@@ -16010,6 +16206,44 @@ final class CoreApiSchemas
                 ] + $notYours + self::authErrors(),
             ]),
         );
+        // WHIT-1778: calendar:visit_notes, given by an administrator who doesn't hold it.
+        $roleId = ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'One of this workspace\'s own roles.', 'schema' => ['type' => 'integer']];
+        $mayNotGive = [
+            403 => self::errorResponse('Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission'),
+            404 => self::errorResponse('No such role in this workspace'),
+        ];
+        $forPrivate = [409 => self::errorResponse('The role, or one that inherits from it, is for people who do not work here (`private_role`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'The permissions an administrator may give this role without holding them',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'responses' => [200 => self::jsonResponse('The permissions', 'GivenPermissionsResponse')] + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [
+                'summary' => 'Start "confirm it is you" before giving one',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'Give the role a permission the caller does not hold, with the code',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The permissions as they are now', 'GivenPermissionsResponse'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+        );
         // WHIT-1367: everything in a workspace, for its owners.
         $mayNotExport = [409 => self::errorResponse('A copy is being made (`export_running`), or one was made in the last day (`export_too_soon`, with `next_allowed_at`)')];
         array_push(
@@ -16053,6 +16287,53 @@ final class CoreApiSchemas
                     404 => self::errorResponse('No such workspace of yours, or the copy is gone (`export_gone`)'),
                     503 => self::errorResponse('The file storage does not answer'),
                 ] + $paused + self::authErrors(),
+            ]),
+        );
+        // WHIT-1368: deleting a workspace, for its owners.
+        $mayNotDelete = [
+            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)'),
+            422 => self::errorResponse('Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)'),
+        ];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'What deleting a workspace I own takes, or when it is deleted',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('What goes, and what stands in the way', 'WorkspaceDeletionStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/deletion/identity-check', [
+                'summary' => 'Start "confirm it is you" before deleting a workspace',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceDeletionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner can do this, or workspaces are not deleted here (`deletion_not_available`)'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotDelete + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'Close a workspace I own; everything in it is deleted 14 days later unless an owner keeps it',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceDeletionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('It is closing', 'WorkspaceDeletionStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this, workspaces are not deleted here, or the identity check failed'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available, or the renewal could not be stopped (`billing_unavailable`)'),
+                ] + $mayNotDelete + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('DELETE', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'Keep a workspace that is closing, with everything in it',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('It is open again', 'WorkspaceKeptResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    409 => self::errorResponse('It is not closing (`not_closing`)'),
+                ] + $notYours + $paused + self::authErrors(),
             ]),
         );
         foreach (array_slice($ownershipRoutes, 0, 6) as $route) {
@@ -18127,9 +18408,9 @@ final class CoreApiSchemas
      * gated on the same users:read/users:write that adding a user by hand
      * needs, plus the PUBLIC accept pair the emailed link lands on.
      *
-     * The accept pair answers ONE generic 404/400 for unknown, expired,
-     * revoked, superseded and already-used tokens — documented that way here so
-     * a client never grows a branch on a distinction the server does not make.
+     * The accept pair says what became of a link that doesn't work in
+     * `details.code` (WHIT-1749): invitation_unknown, _used, _expired, _replaced,
+     * _withdrawn or _closed.
      *
      * @return list<array{method: string, path: string, requiredRole: ?string, requiredPermission: ?string, schema: array<string, mixed>}>
      */
@@ -18150,7 +18431,7 @@ final class CoreApiSchemas
                             'The invitation. `requires_password` is false when the address already has an account',
                             'InvitationPreviewResponse'
                         ),
-                        404 => self::errorResponse('The invitation link is invalid, expired, or already used'),
+                        404 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         429 => self::errorResponse('Too many attempts'),
                     ],
                 ],
@@ -18166,7 +18447,7 @@ final class CoreApiSchemas
                     'request' => 'InvitationAcceptRequest',
                     'responses' => [
                         200 => self::jsonResponse('Membership granted — see `data.status`', 'InvitationAcceptResponse'),
-                        400 => self::errorResponse('The invitation link is invalid, expired, or already used'),
+                        400 => self::errorResponse('The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed'),
                         409 => self::errorResponse('The invitee is suspended in this tenant'),
                         422 => self::errorResponse('Missing token, or a password is required and was not supplied'),
                         429 => self::errorResponse('Too many attempts'),
@@ -21204,6 +21485,8 @@ final class CoreApiSchemas
                     'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Edited arguments to run with instead of the agent\'s (optional).'],
                     // AG.1: a Needs verifying proposal needs the person's fresh check.
                     'code' => ['type' => 'string', 'description' => 'For a Needs verifying (tier 3) proposal: the code from the person\'s authenticator, or the one emailed after identity-check.'],
+                    // WHIT-1766: approving a list names what the person kept.
+                    'items' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'minItems' => 1, 'maxItems' => 50, 'description' => 'Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out.'],
                     // WHIT-1042: the tick on a destructive impact plan.
                     'acknowledgedDestructive' => ['type' => 'boolean', 'description' => 'Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost.'],
                 ], [])
@@ -26544,6 +26827,65 @@ final class CoreApiSchemas
                     ] + $notFound + self::authErrors(),
                 ],
             ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/private-chats/{id:\d+}/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: the people on the list and who can be invited (WHIT-1749). `on` is false when this person may not invite them',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The people', 'PrivateChatInvitesResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/private-chats/{id:\d+}/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Managers: email an invitation to the people on the list. A job sends them, within the limits of 24 hours',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatInviteRequest',
+                    'responses' => [
+                        202 => self::jsonResponse('They wait to be sent', 'PrivateChatInvitesResponse'),
+                        409 => self::errorResponse('The number is another one by now'),
+                        422 => self::errorResponse('Who, or how many, is missing'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/private-chats/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Administrators: the invitations that wait to be sent',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('What waits', 'PrivateChatInvitesWaitingResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/private-chats/invitations',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Administrators: stop the invitations that wait. What went out stays',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('How many were stopped', 'PrivateChatInvitesStoppedResponse'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
         ];
     }
 
@@ -26574,6 +26916,10 @@ final class CoreApiSchemas
             'may_send_files' => self::bool(),
             'private_messages' => self::bool(),
             'file_max_mb' => ['type' => 'integer', 'description' => 'The largest file a private person sends, from 1 to 10'],
+            'may_invite' => ['type' => 'boolean', 'description' => 'Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)'],
+            'invite_role_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The private role invited people get, one of `invite_roles`'],
+            'invite_domains' => ['type' => 'string', 'description' => 'The only domains to invite at, with a space between them'],
+            'invite_any_address' => ['type' => 'boolean', 'description' => 'Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two'],
         ];
     }
 

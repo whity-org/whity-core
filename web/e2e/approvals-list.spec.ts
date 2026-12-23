@@ -1,0 +1,93 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * WHIT-1766: 50 calls an AI app asked for together, on one card. The list
+ * scrolls in its own box, Approve stays within reach and waits until the
+ * person has looked through all of it. The list itself is made up here (an app
+ * has to ask for one); everything around it is the real app. The pictures are
+ * attached to the report.
+ */
+
+const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
+const TOPICS = {
+  en: ['Why does bread dough rise in a warm place?', 'What does salt do to yeast?', 'How long does a sourdough starter keep?'],
+  ar: ['لماذا يرتفع العجين في مكان دافئ؟', 'ماذا يفعل الملح بالخميرة؟', 'كم يوماً يبقى خمير العجين صالحاً؟'],
+};
+
+function list(language: 'en' | 'ar') {
+  return {
+    id: 1,
+    agent: { name: 'Study helper', nameAr: 'مساعد الدراسة' },
+    status: 'waiting',
+    tool: 'lessons_approve',
+    toolInfo: {
+      plainName: 'Approve a question',
+      plainNameAr: 'الموافقة على سؤال',
+      area: { id: 'lessons', title: 'Lessons', titleAr: 'الدروس' },
+      agentAccess: 'proposes',
+      readOnly: false,
+      undoWindowSeconds: null,
+    },
+    tier: 2,
+    summary: 'Approve a question × 50',
+    arguments: {},
+    diff: null,
+    permissions: ['lessons:manage'],
+    undoWindowSeconds: null,
+    result: null,
+    decidedAt: null,
+    expiresAt: '2099-01-01 00:00:00',
+    createdAt: '2026-12-22 09:00:00',
+    action: null,
+    items: Array.from({ length: 50 }, (_, i) => ({
+      item: i + 1,
+      name: i === 3 ? null : `${TOPICS[language][i % 3]} (${i + 1})`,
+      arguments: { question: i + 1 },
+      diff: i === 1 ? [{ label: language === 'ar' ? 'الإجابة الصحيحة' : 'Right answer', after: 'B', peopleOnly: true }] : null,
+      status: 'waiting',
+      message: null,
+    })),
+  };
+}
+
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test.describe('A list for one approval', () => {
+  test.afterEach(async ({ page }) => {
+    await page.request.patch('/api/v1/settings/language', { data: { language_code: 'en' }, headers: HEADERS });
+  });
+
+  for (const language of ['en', 'ar'] as const) {
+    for (const [device, size] of [
+      ['phone', { width: 390, height: 844 }],
+      ['computer', { width: 1280, height: 800 }],
+    ] as const) {
+      test(`50 items on a ${device} (${language})`, async ({ page }, testInfo) => {
+        await page.setViewportSize(size);
+        await page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: HEADERS });
+        await page.route(
+          (url) => url.pathname === '/api/v1/me/agent-proposals',
+          (route) => route.fulfill({ json: { data: [list(language)] } }),
+        );
+        await page.goto('/admin/approvals');
+        await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
+
+        const box = page.getByRole('list', { name: language === 'ar' ? 'محتوى هذه القائمة' : 'What is in this list' });
+        await expect(box.getByRole('checkbox')).toHaveCount(50);
+        const approve = page.getByRole('button', { name: /50/ }).last();
+        await expect(approve).toBeDisabled();
+        await approve.scrollIntoViewIfNeeded();
+        await testInfo.attach(`${device}-${language}-1-before`, { body: await page.screenshot(), contentType: 'image/png' });
+
+        await box.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+        await expect(approve).toBeEnabled();
+        await approve.scrollIntoViewIfNeeded();
+        await testInfo.attach(`${device}-${language}-2-looked-through`, { body: await page.screenshot(), contentType: 'image/png' });
+        expect(await sideways(page), 'nothing sticks out sideways').toBeLessThanOrEqual(0);
+
+        // Clicking it at its middle reaches it: no bar of the phone lies over it.
+        await approve.click({ trial: true });
+      });
+    }
+  }
+});

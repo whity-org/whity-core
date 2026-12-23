@@ -248,6 +248,23 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.private_chats', 1800, self::HOUR);
     }
 
+    /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
+    public static function browserErrorsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('browser_errors.address', 30, self::HOUR);
+    }
+
+    public static function browserErrorsAltogether(): RateLimitRule
+    {
+        return RateLimitRule::keyed('browser_errors.all', 600, self::HOUR);
+    }
+
+    /** Stopping reminders from an email's link, per address (WHIT-1762). */
+    public static function formReminderStopPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('form_reminder.stop', 60, self::HOUR);
+    }
+
     /** Opening a customer's quote link, per address (WHIT-1321). */
     public static function publicQuoteViewPerAddress(): RateLimitRule
     {

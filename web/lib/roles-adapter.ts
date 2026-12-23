@@ -57,6 +57,11 @@ function paginationTotalPages(body: unknown): number | undefined {
   return typeof totalPages === 'number' ? totalPages : undefined;
 }
 
+/** The machine code of a refusal (`details.code`), when the body carries one. */
+function refusalCode(body: unknown): unknown {
+  return (body as { details?: { code?: unknown } } | null)?.details?.code;
+}
+
 /** A server-supplied error message, when the body carries one. */
 function serverMessage(body: unknown): string {
   if (typeof body === 'object' && body !== null && 'message' in body) {
@@ -281,11 +286,12 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       }
     },
 
-    async updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable' | 'last-report-handler'> {
+    async updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable' | 'private-role' | 'last-report-handler'> {
       const { status, body } = await transport.request('PATCH', `/api/v1/roles/${id}`, input);
       // 404 ⇒ the role is a global base role not manageable by this tenant
       // (WC-110/WC-222).
       if (status === 404) return 'not-manageable';
+      if (status === 409 && refusalCode(body) === 'private_role') return 'private-role';
       if (isLastReportHandler(body)) return 'last-report-handler';
       if (!isOk(status)) {
         throw new Error(serverMessage(body));

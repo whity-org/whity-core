@@ -14,6 +14,7 @@ import { ToastContainerMount } from "@/components/ui/toast-container-mount";
 import { PluginScreenRegistrations } from "@/lib/plugin-screens";
 import { PluginWebExtensionRegistrations } from "@/lib/generated/plugin-web-extensions";
 import { ReferralCapture } from "@/components/referral-capture";
+import { BrowserErrors } from "@/components/browser-errors";
 import { getBranding, getBrandThemeCss } from "@/lib/branding";
 import { BrandingProvider, BrandingSync } from "@/lib/branding-context";
 import { getThemeOverrides } from "@/lib/theme";
@@ -284,6 +285,7 @@ export default async function RootLayout({
           customers who did not stop to think. Renders nothing.
         */}
         <ReferralCapture />
+        <BrowserErrors />
         {/*
           Decision 2.8: the main colour's <style> is rendered by BrandingProvider,
           not here, because only the browser knows the signed-in tenant (the

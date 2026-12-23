@@ -10,6 +10,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\PluginOperatorGate;
 use Whity\Core\PluginLoader;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -176,6 +177,8 @@ final class PluginCoreGrantsApiHandler
             }
             try {
                 $changed = $grants->approve($plugin, $role, $tenantId, $actor, $permissions);
+            } catch (\DomainException) {
+                return StaffOnlyPermissions::refusal();
             } catch (\InvalidArgumentException) {
                 // What is left after the checks above: the role is not in
                 // that workspace.

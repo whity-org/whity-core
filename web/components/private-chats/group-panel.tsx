@@ -18,6 +18,7 @@ import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { chatErrorText } from '@/components/chat/chat-api';
+import { InvitePeople } from './invite-people';
 import type { PrivateChatApi, PrivateChatChange, PrivateGroupDetail, PrivatePerson, StopFor } from './private-chat-api';
 import { usePrivateName } from './words';
 
@@ -193,6 +194,7 @@ export function GroupPanel({
             ))}
           </ul>
         </section>
+        {manages && <InvitePeople api={api} chatId={chat.id} />}
         {manages && chat.changed_by && chat.changed_at && (
           <p className="text-muted-foreground">{t('private.changedBy', 'Last changed by {name}, {time}', { name: chat.changed_by, time: dateTime(chat.changed_at) ?? '' })}</p>
         )}
@@ -219,7 +221,7 @@ function Person({ name, line, children }: { name: string; line?: string; childre
     <li className="flex min-h-12 items-center gap-3 py-1.5">
       <Avatar name={name} size={32} />
       <span className="min-w-0 flex-1">
-        <bdi className="block truncate">{name}</bdi>
+        <span className="block truncate"><bdi>{name}</bdi></span>
         {line && <span className="block text-muted-foreground">{line}</span>}
       </span>
       {children}
@@ -240,7 +242,7 @@ export function StopDialog({ name, onStop, onClose }: { name: string; onStop: (h
   ];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{t('private.stop.title', 'Stop {name} from writing in this group?', { name })}</DialogTitle>
           <DialogDescription>{t('private.stop.body', 'They can still read it, and they see that they can’t write. The others aren’t told.')}</DialogDescription>
