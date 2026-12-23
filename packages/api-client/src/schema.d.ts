@@ -26884,6 +26884,16 @@ export interface components {
                 branding_host: string | null;
                 /** @description Whether the workspace's plan includes its own web address (WHIT-932). Absent for the system tenant. */
                 included_in_plan?: boolean;
+                /** @description Present when the product's own logo, name and icon stay because the workspace's plan doesn't include replacing them (brand.replace_product, WHIT-1808). */
+                product_brand?: {
+                    /** @description The product's name. */
+                    name: string;
+                    /** @description The workspace's own logos, which its papers use. */
+                    own: {
+                        logoWideUrl: string | null;
+                        logoSquareUrl: string | null;
+                    };
+                };
             };
         };
         BrandingHostRequest: {
@@ -31695,6 +31705,17 @@ export interface components {
             };
             /** @description Who signed the current version, in what capacity and when. Electronic signatures with an audit trail. */
             signatures?: components["schemas"]["DocumentSignature"][];
+            /** @description What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none. */
+            key_facts?: {
+                amounts: {
+                    label: string;
+                    value: string;
+                }[];
+                facts: {
+                    label: string;
+                    value: string;
+                }[];
+            };
         };
         DocumentActor: {
             /**

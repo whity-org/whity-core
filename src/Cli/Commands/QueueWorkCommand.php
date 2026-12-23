@@ -218,7 +218,8 @@ final class QueueWorkCommand implements CliCommand
             $workerSender->useGate(new \Whity\Core\Mail\EmailGate($workerSettings, $pdo));
             $workerSender->useBranding(new \Whity\Core\Branding\BrandingService(
                 $workerSettings,
-                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
+                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+                skins: new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? [])
             ));
             $workerSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             // WHIT-1072: a final document this worker's retry makes (FinaliseRouteJob)

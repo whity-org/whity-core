@@ -111,6 +111,19 @@ interface PluginInterface
      *   route stays private (sign-in required, and then still refused) until the
      *   instance's operator sets `PLUGIN_PUBLIC_READS=on`. Return only what anybody
      *   with the link may see, and a 4xx on bad input rather than a throw.
+     *
+     *   `'token'` (SDK 1.255, WHIT-1810) is for signing in from your own app:
+     *   the app swaps a one-time code for a token before it has a session.
+     *   Accepted for exactly one shape: method POST, path
+     *   `/api/<your plugin's slug>/auth/<name>` (<name> as above, no
+     *   parameters), a 'rateLimit' from 1 to 60, and no requiredPermission or
+     *   requiredRole; anything else is NOT registered, with a logged reason.
+     *   There is no session, no workspace and no signed-in person: YOUR HANDLER
+     *   DECIDES EVERYTHING FROM THE CODE, which must be random, used once,
+     *   short-lived and bound to the app with PKCE. A plugin installed from a
+     *   store needs a live Verified mark. A host older than 1.255 refuses the
+     *   whole route, so leave 'public' out there. Read
+     *   docs/wiki/Plugin-Sign-In-Exchange.md first.
      * - 'service' (string, optional, SDK 1.84): makes the route a SERVICE route,
      *   called server to server by another service of the deployment's trusted
      *   issuer (Whity ID), never by a person. The value is the scope it needs,

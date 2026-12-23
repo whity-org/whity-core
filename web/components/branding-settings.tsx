@@ -19,6 +19,7 @@
  */
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
@@ -124,6 +125,28 @@ export const ASSET_META: AssetMeta[] = [
     description: 'Browser tab icon. ICO or PNG, max 256 KB.',
   },
 ];
+
+/**
+ * What the two light logos are for where the product's own brand stays
+ * (WHIT-1808): the workspace's papers.
+ *
+ * @i18n-keys admin
+ *   branding.papers.logoWide = At the top of the quotes, invoices, letters and other papers you print. PNG, WebP or SVG, max 2 MB.
+ *   branding.papers.logoSquare = For papers with room for a small logo only. PNG, WebP or SVG, max 2 MB.
+ */
+const PAPER_LOGOS: AssetMeta[] = ASSET_META.filter((meta) => meta.key === 'logo_wide' || meta.key === 'logo_square').map((meta) =>
+  meta.key === 'logo_wide'
+    ? {
+        ...meta,
+        descriptionKey: 'branding.papers.logoWide',
+        description: 'At the top of the quotes, invoices, letters and other papers you print. PNG, WebP or SVG, max 2 MB.',
+      }
+    : {
+        ...meta,
+        descriptionKey: 'branding.papers.logoSquare',
+        description: 'For papers with room for a small logo only. PNG, WebP or SVG, max 2 MB.',
+      }
+);
 
 function toErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message;
@@ -351,6 +374,8 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
     return data?.data ?? null;
   }, []);
   const savedHost = hostInfo?.branding_host ?? '';
+  // WHIT-1808: the product's own logo and name stay, unless the plan includes replacing them.
+  const kept = scope === 'tenant' ? hostInfo?.product_brand : undefined;
 
   // An upload or clear answers with the new branding: show it at once.
   const [afterAsset, setAfterAsset] = useState<Branding | null>(null);
@@ -418,6 +443,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
   const assetChanged = (updated: Branding, message: string) => {
     setAfterAsset(updated);
     refetch();
+    refetchHost();
     void refreshAppBranding();
     addToast(message, 'success');
   };
@@ -441,7 +467,9 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                 'branding.description.platform',
                 'The name, logo and colour every workspace starts with, until it sets its own.'
               )
-            : t(
+            : kept
+              ? t('branding.description.kept', 'Your colour on every screen, and your logo on the papers you print.')
+              : t(
                 'branding.description',
                 'Your name, logo and colour, on every screen, email and document your team and customers see.'
               )
@@ -495,7 +523,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
             ) : (
               <div className="stack-divided-6">
                 <div className="space-y-4">
-                  <Input
+                  {!kept && <Input
                     id={`branding-name-${scope}`}
                     label={t('branding.name.label', 'Product name')}
                     value={name}
@@ -507,7 +535,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                         : undefined
                     }
                     data-testid={`branding-name-input-${scope}`}
-                  />
+                  />}
                   {scope === 'global' ? (
                     <Input
                       id="branding-domain"
@@ -551,20 +579,45 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                   onChange={(value) => setColourDraft(value)}
                 />
 
-                {ASSET_META.map((meta) => (
+                {kept && (
+                  <h3 className="text-sm font-semibold text-heading">{t('branding.papers.title', 'Your logo on papers')}</h3>
+                )}
+                {(kept ? PAPER_LOGOS : ASSET_META).map((meta) => (
                   <AssetRow
                     key={meta.key}
                     meta={meta}
                     scope={scope}
-                    currentUrl={branding?.[meta.urlField] ?? null}
+                    currentUrl={
+                      (kept ? kept.own[meta.urlField === 'logoSquareUrl' ? 'logoSquareUrl' : 'logoWideUrl'] : branding?.[meta.urlField]) ?? null
+                    }
                     canWrite={canWrite}
                     onChanged={assetChanged}
                     onError={showError}
                   />
                 ))}
 
+                {kept && (
+                  <div className="space-y-2" data-testid="branding-product-kept">
+                    <h3 className="text-sm font-semibold text-heading">
+                      {t('branding.kept.title', 'The {name} logo and name', { name: kept.name })}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {t(
+                        'branding.kept.body',
+                        'They stay in the menu, at sign-in, in emails and in the browser tab. Your plan doesn’t include replacing them with your own.'
+                      )}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {t('branding.kept.how', 'To replace them, choose a plan that includes it. A name or logo you set before is kept, and comes back then.')}
+                    </p>
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href="/billing">{t('branding.kept.plans', 'See the plans')}</Link>
+                    </Button>
+                  </div>
+                )}
+
                 {/* WHIT-1553: two- and three-line lockups need a taller slot on sign-in. */}
-                <div className="grid gap-1.5" data-testid="branding-logo-size">
+                {!kept && <div className="grid gap-1.5" data-testid="branding-logo-size">
                   <span className="text-sm font-medium" id={`branding-logo-size-${scope}`}>
                     {t('branding.logoSize.label', 'Wide logo size on sign-in')}
                   </span>
@@ -587,7 +640,7 @@ export function BrandingSettings({ scope, canWrite }: BrandingSettingsProps) {
                   <p className="text-sm text-muted-foreground">
                     {t('branding.logoSize.help', 'How tall your wide logo shows on the sign-in page.')}
                   </p>
-                </div>
+                </div>}
 
                 <div className="flex items-start gap-3">
                   <Switch

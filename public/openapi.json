@@ -183433,6 +183433,38 @@
                             "included_in_plan": {
                                 "type": "boolean",
                                 "description": "Whether the workspace's plan includes its own web address (WHIT-932). Absent for the system tenant."
+                            },
+                            "product_brand": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "description": "The product's name."
+                                    },
+                                    "own": {
+                                        "type": "object",
+                                        "properties": {
+                                            "logoWideUrl": {
+                                                "type": "string",
+                                                "nullable": true
+                                            },
+                                            "logoSquareUrl": {
+                                                "type": "string",
+                                                "nullable": true
+                                            }
+                                        },
+                                        "required": [
+                                            "logoWideUrl",
+                                            "logoSquareUrl"
+                                        ],
+                                        "description": "The workspace's own logos, which its papers use."
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "own"
+                                ],
+                                "description": "Present when the product's own logo, name and icon stay because the workspace's plan doesn't include replacing them (brand.replace_product, WHIT-1808)."
                             }
                         },
                         "required": [
@@ -199406,6 +199438,52 @@
                             "$ref": "#/components/schemas/DocumentSignature"
                         },
                         "description": "Who signed the current version, in what capacity and when. Electronic signatures with an audit trail."
+                    },
+                    "key_facts": {
+                        "type": "object",
+                        "properties": {
+                            "amounts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "label",
+                                        "value"
+                                    ]
+                                }
+                            },
+                            "facts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "label": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "label",
+                                        "value"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "amounts",
+                            "facts"
+                        ],
+                        "description": "What matters in the document at a glance: its total (or up to three amounts when it has none), then up to three of its main fields, as they are printed on it. Only fields the document prints; empty lists when it has none."
                     }
                 },
                 "required": [

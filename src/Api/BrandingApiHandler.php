@@ -364,6 +364,11 @@ final class BrandingApiHandler
         if ($this->entitlements !== null && $ctx['tenantId'] !== 0) {
             $data['included_in_plan'] = $this->entitlements->isGranted($ctx['tenantId'], EntitlementRegistry::BRAND_CUSTOM_DOMAIN);
         }
+        // WHIT-1808: whether the product's own logo and name stay, for Settings › Branding.
+        $kept = $this->branding->productBrand($ctx['tenantId']);
+        if ($kept !== null) {
+            $data['product_brand'] = $kept;
+        }
 
         return Response::json(['data' => $data], 200);
     }
