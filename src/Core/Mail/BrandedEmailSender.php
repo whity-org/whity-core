@@ -134,10 +134,11 @@ final class BrandedEmailSender
         ];
     }
 
-    public function branding(int $tenantId): EmailBranding
+    /** @param string|null $language the reader's, for a workspace that gave its name in more than one */
+    public function branding(int $tenantId, ?string $language = null): EmailBranding
     {
         return $this->branding !== null
-            ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId, $this->workspaceName)
+            ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId, $this->workspaceName, $language)
             : EmailBranding::fromSettings($this->settings);
     }
 

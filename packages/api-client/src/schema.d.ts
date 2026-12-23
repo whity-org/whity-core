@@ -36096,6 +36096,10 @@ export interface components {
             data: {
                 email: string;
                 tenant_name: string;
+                tenant_names?: {
+                    ar?: string;
+                    en?: string;
+                };
                 requires_password: boolean;
                 password_sign_in: boolean;
                 inviter_name: string | null;

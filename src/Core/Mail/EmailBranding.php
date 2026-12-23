@@ -68,9 +68,10 @@ final class EmailBranding
      * WHIT-1536: a workspace that set no site name of its own, on an instance
      * that kept Whity's default, is named by its own name ("Example Bakery"),
      * so its customers never get an email "from Whity". An operator's own
-     * site name still wins over the workspace's name.
+     * site name still wins over the workspace's name. With `$language`, the
+     * workspace's own name is the one it gave in that language (WHIT-1779).
      */
-    public static function forTenant(SettingsService $settings, BrandingService $branding, int $tenantId, ?WorkspaceName $workspaceName = null): self
+    public static function forTenant(SettingsService $settings, BrandingService $branding, int $tenantId, ?WorkspaceName $workspaceName = null, ?string $language = null): self
     {
         $base = self::fromSettings($settings);
         if ($tenantId <= 0) {
@@ -86,7 +87,7 @@ final class EmailBranding
         $name = trim($effective->siteName);
         if (($name === '' || $name === SettingsRegistry::defaultFor(SettingsRegistry::SITE_NAME)) && $workspaceName !== null) {
             try {
-                $name = $workspaceName->of($tenantId) ?? $name;
+                $name = ($language === null ? $workspaceName->of($tenantId) : $workspaceName->in($tenantId, $language)) ?? $name;
             } catch (\Throwable) {
                 // Keep the site name: the email still goes.
             }

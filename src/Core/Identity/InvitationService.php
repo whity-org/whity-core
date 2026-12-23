@@ -6,6 +6,7 @@ namespace Whity\Core\Identity;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Document\Print\WorkspaceName;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Platform\InWorkspace;
 use Whity\Core\RBAC\CorePermissions;
@@ -771,7 +772,7 @@ final class InvitationService
      * HERE and only here — the caller holds a valid single-use token, which is
      * the same proof of mailbox control a password-reset link demands.
      *
-     * @return array{tenant_id: int, tenant_name: string, email: string, requires_password: bool, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
+     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
      *         null for an unknown, expired, revoked, superseded or already-used
      *         token; {@see self::whyNot()} says which.
      */
@@ -788,6 +789,8 @@ final class InvitationService
         return [
             'tenant_id' => (int) $row['tenant_id'],
             'tenant_name' => (string) ($row['tenant_name'] ?? ''),
+            // The same name in each language the workspace gave, for the page's reader.
+            'tenant_names' => (new WorkspaceName($this->db))->all((int) $row['tenant_id']),
             'email' => (string) $row['email'],
             'requires_password' => $this->profileIdForEmail((string) $row['email']) === null,
             // TplAuthInvite: who invited you, to what, as which role.

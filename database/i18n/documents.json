@@ -860,6 +860,7 @@
         "inbox.notices.unread": "Unread",
         "inbox.notices.what": "What",
         "inbox.notices.when": "When",
+        "inbox.source.connections": "Connected products",
         "inbox.source.crm": "Sales pipeline",
         "inbox.source.customerProposals": "Proposals",
         "inbox.source.documentRouting": "Documents awaiting you",

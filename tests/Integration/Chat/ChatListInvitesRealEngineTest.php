@@ -7,6 +7,8 @@ namespace Tests\Integration\Chat;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Document\Print\WorkspaceName;
+use Whity\Core\Branding\BrandingService;
 use Whity\Api\PrivateChatInvitesApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\ChatException;
@@ -228,6 +230,28 @@ final class ChatListInvitesRealEngineTest extends TestCase
         $this->ask(2);
         $this->send();
         self::assertSame(['sara@learn.test', 'zaid@learn.test'], array_column($this->mail, 'to'));
+    }
+
+    /** WHIT-1779. */
+    public function testTheEmailAndThePageNameTheWorkspaceInTheReadersLanguage(): void
+    {
+        $this->pdo->exec("INSERT INTO localized_texts (tenant_id, entity_type, entity_id, field, language_code, value) VALUES (1, 'tenant', 1, 'name', 'ar', 'أكاديمية التعلّم')");
+        $this->ask(3);
+        $this->send();
+        self::assertStringContainsString('at Learnco', $this->mail[0]['subject']);
+        self::assertEquals(['en' => 'Learnco', 'ar' => 'أكاديمية التعلّم'], $this->invitations->preview($this->token(0))['tenant_names'] ?? null);
+
+        self::assertSame('Example Bakery', (new WorkspaceName($this->pdo))->in(2, 'ar'), 'as first written when there is no other');
+    }
+
+    public function testAnArabicEmailCarriesTheArabicName(): void
+    {
+        $this->pdo->exec("INSERT INTO localized_texts (tenant_id, entity_type, entity_id, field, language_code, value) VALUES (1, 'tenant', 1, 'name', 'ar', 'أكاديمية التعلّم')");
+        $this->all->setTenant(1, SettingsRegistry::LOCALE, 'ar');
+        $this->ask(3);
+        $this->send();
+        self::assertStringContainsString('لدى أكاديمية التعلّم', $this->mail[0]['subject']);
+        self::assertStringNotContainsString('Learnco', str_replace('learnco', '', $this->mail[0]['text']));
     }
 
     public function testAcceptingMakesACustomerAndThePluginHearsWhoItIs(): void
@@ -541,13 +565,17 @@ final class ChatListInvitesRealEngineTest extends TestCase
             }
         };
 
+        $sender = new BrandedEmailSender($mailer, new EmailLayout(), $this->all);
+        $sender->useBranding(new BrandingService($this->all));
+        $sender->useWorkspaceNames(new WorkspaceName($this->pdo));
+
         return new ChatListInviteSending(
             $this->pdo,
             $this->invites,
             $limits ?? $this->limits(),
             $this->settings,
             $this->invitations,
-            new ChatListInviteMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->all), 'https://app.whity.test/accept-invitation'),
+            new ChatListInviteMailer($sender, 'https://app.whity.test/accept-invitation'),
             new AuditLogger($this->pdo),
         );
     }

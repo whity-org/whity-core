@@ -100,6 +100,7 @@ final class InvitationAcceptHandler
         return Response::json(['data' => [
             'email' => $preview['email'],
             'tenant_name' => $preview['tenant_name'],
+            'tenant_names' => $preview['tenant_names'] === [] ? new \stdClass() : $preview['tenant_names'],
             'requires_password' => $preview['requires_password'],
             // WHIT-1168: off means a new invitee accepts by signing in with the
             // identity provider, never by choosing a password.

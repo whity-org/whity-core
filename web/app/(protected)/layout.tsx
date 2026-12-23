@@ -96,8 +96,10 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
         {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
             A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
         <div data-shell-content="" className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
-          {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered. */}
-          <PushOffer className="mb-6 print:hidden" />
+          {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered.
+              On a phone it waits for a page with room: a screen marked data-fills-phone
+              (Chat) is sized to the screen, and the card would push it below the edge. */}
+          <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden print:hidden" />
           {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
           <DataTableLabels>
             <WorkspacePauseGate>{children}</WorkspacePauseGate>

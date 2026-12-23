@@ -15113,6 +15113,8 @@ final class CoreApiSchemas
             'InvitationPreviewResponse' => self::dataEnvelope(self::object([
                 'email' => self::str(),
                 'tenant_name' => self::str(),
+                // The name in each language the workspace gave it.
+                'tenant_names' => self::localizedText(),
                 'requires_password' => self::bool(),
                 // WHIT-1168: false when the server signs people in only through
                 // its identity provider; the invitee then accepts by signing in.
