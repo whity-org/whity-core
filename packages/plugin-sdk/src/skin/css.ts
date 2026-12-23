@@ -14,9 +14,9 @@ export function skinFontCss(fonts: SkinPayload['fonts']): string {
     if (!/^font-skin-[a-z0-9-]+$/.test(font.variable)) continue;
     const family = font.variable.slice(5);
     for (const face of font.faces) {
-      if (!URL_RE.test(face.url) || ![400, 500, 600].includes(face.weight)) continue;
+      if (!URL_RE.test(face.url) || ![400, 500, 600, 700].includes(face.weight)) continue;
       // A font with one cut serves every weight, so nothing is drawn as fake bold.
-      const weight = font.faces.every((f) => f.weight === face.weight) ? '400 600' : face.weight === 600 ? '500 600' : String(face.weight);
+      const weight = font.faces.every((f) => f.weight === face.weight) ? `400 ${Math.max(600, face.weight)}` : face.weight === 600 ? '500 600' : String(face.weight);
       const range = face.script === 'arabic' ? `unicode-range:${ARABIC_RANGE};` : face.script === 'latin' ? `unicode-range:${LATIN_RANGE};` : '';
       faces += `@font-face{font-family:"${family}";src:url("${face.url}") format("woff2");font-weight:${weight};font-display:swap;${range}}`;
     }

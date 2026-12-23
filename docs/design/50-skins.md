@@ -73,10 +73,10 @@ So a developer had to guess token names from the CSS, copy colours by hand into 
 | --- | --- |
 | `id`, `version`, `name`, `description`, `author` | Who it is. `name` in English and Arabic |
 | `extends` | A base skin's id |
-| `brand` | `colour` (exact), `name`, `logo`, `mark`, each with a light and dark file, and another pair for a language when it has words in it (SDK 1.248) |
+| `brand` | `colour` (exact), `ink` (SDK 1.253), `name`, `logo`, `mark`, each with a light and dark file, and another pair for a language when it has words in it (SDK 1.248) |
 | `theme` | A theme v1 body, unchanged: colour, type, shape, density, elevation, motion |
 | `fonts` | Own faces: files, scripts, licence |
-| `typography` | Face per use and per script; `headingCase`; `headingScale` |
+| `typography` | Face per use and per script; `headingCase`; `headingScale`; `numbers` (SDK 1.253) |
 | `components` | One variant for each family |
 | `shell` | `layout`, `tone`, and `menus` by role |
 | `signIn` | `layout`, `artwork`, `headline`, `message` |
@@ -105,7 +105,8 @@ The rule: **never change the brand colour without saying so, and always keep the
 | Token | What it is |
 | --- | --- |
 | `brand` | The exact colour, in both modes. Used on large areas, bars and artwork |
-| `brand-foreground` | Black or white, whichever reads better on it |
+| `ink` | The skin's own near-black, kept dark enough for white text at 7:1 |
+| `brand-foreground` | The skin's own choice when it reads; else its ink, black or white, whichever reads better |
 | `brand-surface` | The nearest shade on which small text reaches 4.5:1 |
 | `link` | The nearest shade that reads as small text on the page |
 

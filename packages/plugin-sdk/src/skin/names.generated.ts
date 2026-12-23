@@ -41,6 +41,7 @@ export const MENU_IDS = [
   'platform-feature-flags',
   'platform-storage',
   'plugins',
+  'private-chats',
   'promotions',
   'relations',
   'roles',
