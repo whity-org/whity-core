@@ -968,7 +968,6 @@
         "organizer.anchor.sheetHint": "The unit applies to the folders that work by unit.",
         "organizer.area": "documents",
         "organizer.cancel": "Cancel",
-        "organizer.chips.label": "Collections",
         "organizer.collection.builtIn": "Starred is built in. The star control addresses it by name, so it cannot be renamed or removed.",
         "organizer.collection.confirmDelete": "Delete",
         "organizer.collection.create": "Create",

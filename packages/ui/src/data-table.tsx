@@ -1708,14 +1708,14 @@ const QUIET_LABEL = "max-sm:relative max-sm:before:sr-only max-sm:before:content
 /** Ends the top line, so the second one starts under it. */
 const PHONE_SECOND_LINE = "max-sm:before:order-5 max-sm:before:basis-full max-sm:before:content-['']"
 /** A name in the other direction still stands on the page's side. */
-const PAGE_SIDE = "max-sm:[&_bdi]:[text-align:match-parent]"
+const PAGE_SIDE = "max-sm:rtl:[&_bdi]:[text-align:right] max-sm:ltr:[&_bdi]:[text-align:left]"
 const LABELLED = new Set<PhoneCellRole>(["line", "top-end", "second", "second-end"])
 
 const PHONE_CELL: Record<PhoneCellRole, string> = {
   select: "max-sm:order-1 max-sm:h-auto max-sm:p-0 max-sm:pt-0.5",
-  title: `${PAGE_SIDE} max-sm:order-2 max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium`,
+  title: `${PAGE_SIDE} max-sm:order-2 max-sm:h-auto max-sm:min-w-20 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium`,
   actions: "max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:p-0",
-  "top-end": `max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:max-w-[60%] max-sm:p-0 max-sm:text-end max-sm:whitespace-normal ${QUIET_LABEL}`,
+  "top-end": `max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:min-w-min max-sm:max-w-[60%] max-sm:p-0 max-sm:text-end max-sm:whitespace-normal ${QUIET_LABEL}`,
   second: `${PAGE_SIDE} max-sm:order-6 max-sm:h-auto max-sm:min-w-[35%] max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:pt-1 max-sm:whitespace-normal max-sm:break-words ${QUIET_LABEL}`,
   "second-end": `max-sm:order-6 max-sm:ms-auto max-sm:h-auto max-sm:max-w-full max-sm:p-0 max-sm:pt-1 max-sm:text-end ${QUIET_LABEL}`,
   line:

@@ -12,6 +12,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable, phoneTotal } from '@/components/money/phone-figures';
 import { InvoiceStatus, PaymentStatus, usePaymentMethodLabel } from '@/components/money/money-status';
 import { RecordPaymentDialog } from '@/components/money/payment-dialogs';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -212,8 +213,8 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
       )}
       {tab === 'statement' && statement.data && (
         <div className="overflow-x-auto" data-testid="contact-statement">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50">
+          <table className={`${phoneTable} w-full text-sm`}>
+            <thead className={`${phoneHead} bg-muted/50`}>
               <tr>
                 <th className="px-3 py-3 text-start font-medium">{t('money.column.date', 'Date')}</th>
                 <th className="px-3 py-3 text-start font-medium">{t('money.column.number', 'Number')}</th>
@@ -223,8 +224,8 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
                 <th className="px-3 py-3 text-end font-medium">{t('money.statement.balance', 'Balance')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
-              <tr className="h-12">
+            <tbody className={`${phoneBody} divide-y divide-border`}>
+              <tr className={`${phoneTotal} h-12`}>
                 <td className="px-3" colSpan={5}>
                   {t('money.statement.opening', 'Owed on {date}', {
                     date: dates.date(statement.data.from) ?? '',
@@ -235,22 +236,22 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
                 </td>
               </tr>
               {statement.data.lines.map((l) => (
-                <tr key={l.line_id} className="h-12">
-                  <td className="px-3">{dates.date(l.date) ?? ''}</td>
-                  <td className="px-3">
+                <tr key={l.line_id} className={`${phoneRow} h-12`}>
+                  <td className="px-3 max-sm:px-0 max-sm:text-muted-foreground">{dates.date(l.date) ?? ''}</td>
+                  <td className="px-3 max-sm:px-0 max-sm:font-medium">
                     <bdi dir="ltr" className="font-mono">
                       {l.number}
                     </bdi>
                   </td>
-                  <td className="px-3">{l.memo ?? ''}</td>
-                  <td className="px-3 text-end">{l.debit_minor > 0 ? <Money minor={l.debit_minor} currency={statement.data!.currency} /> : null}</td>
-                  <td className="px-3 text-end">{l.credit_minor > 0 ? <Money minor={l.credit_minor} currency={statement.data!.currency} /> : null}</td>
-                  <td className="px-3 text-end">
+                  <td className="px-3 max-sm:px-0">{l.memo ?? ''}</td>
+                  <FigureCell label={buying ? t('money.statement.paidOut', 'Paid or credited') : t('money.statement.charged', 'Charged')} empty={l.debit_minor <= 0} className="px-3">{l.debit_minor > 0 ? <Money minor={l.debit_minor} currency={statement.data!.currency} /> : null}</FigureCell>
+                  <FigureCell label={buying ? t('money.statement.billed', 'Billed') : t('money.statement.paid', 'Paid or credited')} empty={l.credit_minor <= 0} className="px-3">{l.credit_minor > 0 ? <Money minor={l.credit_minor} currency={statement.data!.currency} /> : null}</FigureCell>
+                  <FigureCell label={t('money.statement.balance', 'Balance')} className="px-3">
                     <Money minor={l.balance_minor} currency={statement.data!.currency} />
-                  </td>
+                  </FigureCell>
                 </tr>
               ))}
-              <tr className="h-12 font-semibold">
+              <tr className={`${phoneTotal} h-12 font-semibold`}>
                 <td className="px-3" colSpan={5}>
                   {t('money.statement.closing', 'Owed on {date}', {
                     date: dates.date(statement.data.to) ?? '',

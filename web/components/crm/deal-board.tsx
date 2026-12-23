@@ -22,6 +22,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ColumnPicker } from '@/components/column-picker';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { UserText } from '@/components/ui/user-text';
 import { useFetch } from '@/hooks/useFetch';
@@ -336,27 +337,17 @@ export function DealBoard({ pipeline, filter, canWrite }: { pipeline: CrmPipelin
 
       {/* Phone: one stage at a time (CR.26). */}
       <div className="space-y-3 sm:hidden" data-testid="deal-board-phone">
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label={t('deals.stages', 'Stages')}>
-          {stages.map((stage) => {
-            const count = summary.data?.stages.find((x) => x.stage_id === stage.id)?.count ?? columns.data?.[stage.id]?.total ?? 0;
-            const current = stage.id === phoneStage;
-            return (
-              <button
-                key={stage.id}
-                type="button"
-                role="tab"
-                aria-selected={current}
-                onClick={() => setPhoneStage(stage.id)}
-                className={`flex min-h-12 shrink-0 items-center gap-2 rounded-full border px-4 text-base ${
-                  current ? 'border-primary bg-primary/10 text-primary' : 'border-border bg-card text-foreground'
-                }`}
-              >
-                {name(stage.names, stage.name)}
-                <span className="font-mono text-sm tabular-nums">{count}</span>
-              </button>
-            );
-          })}
-        </div>
+        <ColumnPicker
+          label={t('deals.column.stage', 'Stage')}
+          columns={stages.map((stage) => ({
+            value: String(stage.id),
+            label: name(stage.names, stage.name),
+            count: summary.data?.stages.find((x) => x.stage_id === stage.id)?.count ?? columns.data?.[stage.id]?.total ?? 0,
+          }))}
+          value={String(phoneStage)}
+          onChange={(id) => setPhoneStage(Number(id))}
+          testId="deal-stage-picker"
+        />
         <ul className="divide-y divide-border rounded-card border border-border bg-card">
           {(columns.data?.[phoneStage]?.data ?? []).map((deal) => (
             <li key={deal.id} className="flex min-h-12 items-center gap-3 px-4 py-2">

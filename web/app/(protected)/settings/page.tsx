@@ -3,7 +3,7 @@
 /**
  * `/settings`: the Settings area's own root (WHIT-1081).
  *
- * On a phone it is the settings menu (PwSettings; the area draws it). On a
+ * Under 768px it is the settings menu (PwSettings; the area draws it). On a
  * computer the sub-nav is always beside the page, so it opens Profile.
  * Old links with `?tab=…` (and `#notifications`) go to the page that now
  * holds what that tab held.
@@ -24,7 +24,7 @@ function SettingsHome() {
       router.replace(target);
       return;
     }
-    if (window.matchMedia('(min-width: 640px)').matches) router.replace(MY_SETTINGS_HREF.profile);
+    if (window.matchMedia('(min-width: 768px)').matches) router.replace(MY_SETTINGS_HREF.profile);
   }, [router, tab]);
 
   return null;
