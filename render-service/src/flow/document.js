@@ -162,6 +162,8 @@ const MAX_FIELDS = 24;
 const MAX_FIELD_BOXES = 40;
 const MAX_LIST_ITEMS = 30;
 const MAX_CHOICES = 12;
+/** A question's choices are one unit, so two rows of pictures have to fit a page. */
+const MAX_CHOICE_IMAGE_MM = 100;
 const MAX_LETTERHEAD_LINES = 6;
 const MAX_ANSWER_LINES = 25;
 const LIST_TONES = new Set(['plain', 'outline', 'tint']);
@@ -371,7 +373,7 @@ function validateBlockLayout(block, i) {
     }
   }
 
-  for (const key of ['breakBefore', 'keepWithNext', 'keepTogether']) {
+  for (const key of ['breakBefore', 'keepWithNext', 'keepTogether', 'keepChain']) {
     if (block[key] !== undefined && typeof block[key] !== 'boolean') {
       return `"content[${i}].${key}" must be true or false`;
     }
@@ -591,6 +593,8 @@ function validateFormBlock(block, i) {
         if (!isPlainObject(item) || !isString(item.text) || !optionalString(item.label)) {
           return `"${at}.choices.items" entries must be {label?, text} strings`;
         }
+        const picture = validateChoiceImage(item.image, `"${at}.choices.items[].image`);
+        if (picture) return picture;
       }
     }
     if (block.answer !== undefined) {
@@ -1146,6 +1150,20 @@ function normaliseRunning(spec) {
   if (from !== null && Number.isInteger(from) && from > 1) out.fromPage = from;
   if (spec.slotWidths === 'content') out.slotWidths = 'content';
   return out;
+}
+
+/** WHIT-1826: a picture inside a choice, embedded and bounded as a figure is. */
+function validateChoiceImage(image, at) {
+  if (image === undefined) return null;
+  if (!isPlainObject(image) || !isString(image.src) || !FIGURE_DATA_URI.test(image.src)) {
+    return `${at}.src" must be a data:image/png, jpeg, gif, webp or svg+xml URI`;
+  }
+  if (image.src.length > MAX_FIGURE_BYTES) return `${at}.src" exceeds ${MAX_FIGURE_BYTES} bytes`;
+  const height = asFiniteNumber(image.heightMm);
+  if (height === null || height < 5 || height > MAX_CHOICE_IMAGE_MM) {
+    return `${at}.heightMm" must be between 5 and ${MAX_CHOICE_IMAGE_MM}`;
+  }
+  return optionalString(image.alt) ? null : `${at}.alt" must be a string`;
 }
 
 /**

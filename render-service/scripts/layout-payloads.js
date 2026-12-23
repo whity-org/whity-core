@@ -111,6 +111,41 @@ function formResponse() {
   };
 }
 
+/**
+ * A paper whose question is several blocks (WHIT-1826): the text it is about,
+ * its words, a table and its choices go to page 2 together, with choices that
+ * are pictures side by side.
+ */
+function questionPaper(direction) {
+  const picture = (shape) => ({
+    src: `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30" width="60" height="30">${shape}</svg>`).toString('base64')}`,
+    heightMm: 25,
+    alt: 'A shape',
+  });
+  const chain = { keepWithNext: true, keepChain: true };
+  return {
+    title: 'Question paper',
+    direction,
+    page: A4,
+    content: [
+      { type: 'question', number: '1', text: 'Explain.', answer: { kind: 'lines', lines: 20 } },
+      { type: 'heading', level: 3, unnumbered: true, text: 'Read this first', ...chain },
+      { type: 'paragraph', text: 'A bakery sells three kinds of bread.', ...chain },
+      { type: 'question', number: '2', text: 'Which shape has the largest area?', marks: '5', ...chain },
+      { type: 'table', columns: ['Shape', 'Sides'], rows: [['Square', '4'], ['Triangle', '3']], ...chain },
+      {
+        type: 'question',
+        text: '\u200b',
+        choices: {
+          columns: 2,
+          items: ['<rect x="15" y="2" width="26" height="26"/>', '<path d="M30 2 45 28H15Z"/>', '<rect x="2" y="8" width="56" height="14"/>', '<rect x="25" y="10" width="10" height="10"/>']
+            .map((shape, i) => ({ label: 'ABCD'[i], text: i === 2 ? 'Long' : '', image: picture(shape) })),
+        },
+      },
+    ],
+  };
+}
+
 const flow = (payload) => ({ route: '/render/flow', payload });
 
 /** The certificate of the cover fixture, with a reference of our own. */
@@ -125,6 +160,8 @@ module.exports = {
     'document-en': flow(document('ltr')),
     'document-ar': flow(document('rtl')),
     'form-response': flow(formResponse()),
+    'question-paper-en': flow(questionPaper('ltr')),
+    'question-paper-ar': flow(questionPaper('rtl')),
     'certificate-en': certificate({ direction: 'ltr', variant: 'signed' }),
     'certificate-ar': certificate({ direction: 'rtl', variant: 'fit' }),
   },

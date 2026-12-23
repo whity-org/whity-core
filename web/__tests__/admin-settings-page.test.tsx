@@ -968,6 +968,60 @@ describe('AdminSettingsPage - the company details', () => {
   });
 });
 
+/** WHIT-1812: what a workspace's people start with, and whether they are asked. */
+describe('AdminSettingsPage - easy mode', () => {
+  const EASY_REGISTRY = [
+    ...REGISTRY,
+    { key: 'easy_mode.start', type: 'string', default: 'full' },
+    { key: 'easy_mode.ask', type: 'bool', default: 'false' },
+  ];
+  const saved = () =>
+    (mockApiPatch.mock.calls.find((args: unknown[]) => args[0] === '/api/v1/settings')?.[1] as { body: { settings: Record<string, unknown> } } | undefined)?.body
+      .settings;
+
+  function open() {
+    grant('settings:read', 'settings:write');
+    setTenant(5);
+    routeGet(['site_name'], true, EASY_REGISTRY);
+    const settings = mockApiGet.getMockImplementation() as (...args: unknown[]) => unknown;
+    mockApiGet.mockImplementation((path: string, ...rest: unknown[]) =>
+      path === '/api/v1/roles'
+        ? Promise.resolve({ data: { data: [{ id: 3, name: 'reception' }, { id: 18, name: 'baker' }] }, response: { ok: true } })
+        : settings(path, ...rest)
+    );
+    render(<AdminSettingsPage />);
+    return screen.findByTestId('tenant-easy-mode-settings');
+  }
+
+  it('starts with full and asks nobody, and saves only what was changed', async () => {
+    const group = await open();
+    expect(within(group).getByLabelText('People here start with')).toHaveTextContent('Full');
+    const ask = within(group).getByRole('switch', { name: 'Ask people after they sign in' });
+    expect(ask).not.toBeChecked();
+    fireEvent.click(ask);
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+    await waitFor(() => expect(saved()?.['easy_mode.ask']).toBe('true'));
+    expect(saved()).not.toHaveProperty('easy_mode.start');
+  });
+
+  it('starts only the ticked roles with easy mode, and asks for at least one', async () => {
+    const group = await open();
+    within(group).getByLabelText('People here start with').focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByRole('option', { name: 'Easy for some roles' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+    expect(addToast).toHaveBeenLastCalledWith('Choose at least one role that starts with easy mode.', 'error');
+    expect(saved()).toBeUndefined();
+
+    fireEvent.click(await within(group).findByRole('checkbox', { name: 'Reception' }));
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'Baker' }));
+    fireEvent.click(within(group).getByRole('checkbox', { name: 'Reception' }));
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+    await waitFor(() => expect(saved()?.['easy_mode.start']).toBe('roles:18'));
+  });
+});
+
 /**
  * #1730: what the public check of a document's QR code tells a holder, on the
  * tenant card: the level, each in plain words, and the names switch, which only

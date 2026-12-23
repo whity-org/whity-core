@@ -14215,8 +14215,11 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
-                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app."],
-            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode']),
+                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows `appModeStart`."],
+                'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
+                'appModeStart' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => "What the workspace starts people with who haven't chosen (WHIT-1812). The person's own answer always wins."],
+                'appModeAsked' => self::bool() + ['description' => 'Whether a workspace of theirs asks its people after they sign in (WHIT-1812).'],
+            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode', 'askAppMode', 'appModeStart', 'appModeAsked']),
             'DisplayPreferencesResponse' => self::object([
                 'data' => SchemaBuilder::ref('DisplayPreferences'),
             ], ['data']),
@@ -14226,6 +14229,7 @@ final class CoreApiSchemas
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
                 'appMode' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => 'Easy mode or the full app (WHIT-1800), in every workspace.'],
+                'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
             ], []),
             'NotificationPreferencesUpdateRequest' => self::object([
                 'preferences' => ['type' => 'array', 'items' => SchemaBuilder::ref('NotificationPreferenceEntry'), 'description' => 'Entries of `{type, channel, enabled}` to set for the signed-in user. Transactional notification types cannot be turned off.'],

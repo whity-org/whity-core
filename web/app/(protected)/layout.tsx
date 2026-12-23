@@ -13,6 +13,7 @@ import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banne
 import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banner';
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
 import { EASY_PAGE_ID, EasyPhoneBar, EasyTopBar } from '@/components/easy/easy-frame';
+import { EasyQuestion } from '@/components/easy/easy-question';
 import { useEasyMode } from '@/lib/easy-mode';
 import { useDisplayPreferences } from '@whity/ui/display-preferences';
 import { useTranslation } from '@whity/features/i18n';
@@ -46,6 +47,8 @@ export default function ProtectedLayout({
       <CustomerAreaReturn />
       {/* WHIT-1495: hears when a chat changes, and says the person is here. */}
       <LiveUpdates />
+      {/* WHIT-1812: Easy or Full, first in the queue after sign-in, where a workspace asks. */}
+      <EasyQuestion />
       {/* WHIT-1619: a customer's form pages wear the customer area, not the staff menu. */}
       <CustomerPages staff={<StaffShell>{children}</StaffShell>}>{children}</CustomerPages>
     </AuthGate>

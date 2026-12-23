@@ -23,6 +23,7 @@ import type { components } from '@whity/api-client';
 import type { useToast } from '@/lib/toast-context';
 import { Badge } from '@whity/ui/badge';
 import { Input } from '@/components/ui/input';
+import { EasyModeStartControl } from './easy-mode-start-control';
 import { FieldSelect } from '@/components/field-select';
 import { Switch } from '@whity/ui/switch';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
@@ -113,6 +114,12 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   // WHIT-1688 (beta): offer the guided way to fill this workspace's forms.
   'forms.guided_mode',
 ];
+
+/**
+ * Easy mode for this workspace's people (WHIT-1812, design section 53 §8): what
+ * they start with until they choose, and whether they are asked after sign-in.
+ */
+export const EASY_MODE_SETTING_KEYS: readonly string[] = ['easy_mode.start', 'easy_mode.ask'];
 
 /**
  * What the public check of a document's QR code tells a holder (#1036, #1730):
@@ -260,6 +267,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.forms.guided_mode.help',
         'People filling your forms can choose to see one question at a time, with large buttons for choices, and switch back to the normal form at any time. Their answers and drafts stay the same either way.'
+      ),
+    },
+    'easy_mode.start': {
+      label: t('settings.meta.easy_mode.start.label', 'People here start with'),
+      help: t(
+        'settings.meta.easy_mode.start.help',
+        'For people who have not chosen yet. What somebody chooses for themselves always wins.'
+      ),
+    },
+    'easy_mode.ask': {
+      label: t('settings.meta.easy_mode.ask.label', 'Ask people after they sign in'),
+      help: t(
+        'settings.meta.easy_mode.ask.help',
+        'They choose Easy or Full each time they sign in, until they tick “Don’t ask me again”. Customers are never asked.'
       ),
     },
     'notifications.push_show_content': {
@@ -765,6 +786,15 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'What documents and invoices print for a workspace that has not filled in its own.'
       ),
       keys: COMPANY_SETTING_KEYS,
+    },
+    {
+      id: 'easy-mode',
+      title: t('settings.section.easyMode.title', 'Easy mode'),
+      description: t(
+        'settings.section.easyMode.description',
+        'Large text and a few big buttons, for people who find the full app hard. For every workspace that has not chosen for itself.'
+      ),
+      keys: EASY_MODE_SETTING_KEYS,
     },
     {
       id: 'signup',
@@ -1383,6 +1413,17 @@ export function RegistrySettingControl({
           disabled={disabled}
           invalid={Boolean(error)}
           describedBy={describedBy}
+          onChange={onChange}
+        />
+      ) : key === 'easy_mode.start' ? (
+        // Roles belong to a workspace, so the platform's own default offers none.
+        <EasyModeStartControl
+          id={id}
+          value={value}
+          disabled={disabled}
+          invalid={Boolean(error)}
+          describedBy={describedBy}
+          someRoles={idPrefix === 'tenant'}
           onChange={onChange}
         />
       ) : type === 'enum' && entry.options && entry.options.length > 0 ? (
