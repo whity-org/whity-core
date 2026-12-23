@@ -16,6 +16,7 @@ import { PhoneNav } from '@/components/shell/phone-nav';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
+import { SplashAfterSignIn } from '@/components/splash/splash-after-sign-in';
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
 import { CustomerAreaReturn } from '@/components/customer-area/customer-area-return';
 import { CustomerPages } from '@/components/customer-area/customer-pages';
@@ -110,6 +111,8 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       <AppCommandPalette />
       {/* Plugin overlays over every page, such as a tour's step card (beside the page, never in place of it). */}
       <WebExtensionOverlays />
+      {/* WHIT-1803: the splash waiting for this person, at most one for each sign-in. */}
+      <SplashAfterSignIn />
       <PhoneNav />
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
       <AppSwitchSheet />
