@@ -4,6 +4,8 @@ export interface Look {
   shown: string;
   /** The skin they were given first. */
   given: string;
+  /** They have had it for two weeks and weren't asked about it yet. */
+  ask: boolean;
 }
 
 /** Holds the name of a skin and nothing about the person. */
@@ -11,7 +13,7 @@ export const LOOK_COOKIE = 'whity_look';
 
 export function parseLook(value: unknown): Look | null {
   const look = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
-  return typeof look?.shown === 'string' && typeof look.given === 'string' ? { shown: look.shown, given: look.given } : null;
+  return typeof look?.shown === 'string' && typeof look.given === 'string' ? { shown: look.shown, given: look.given, ask: look.ask === true } : null;
 }
 
 /** Keeps the look for the page's first paint, which is drawn before the browser says who is signed in. */

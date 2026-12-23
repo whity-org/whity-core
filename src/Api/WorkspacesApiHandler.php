@@ -96,10 +96,12 @@ final class WorkspacesApiHandler
             case WorkspaceCreator::DISABLED:
                 return Response::error('Creating workspaces is switched off on this installation', 403, ['code' => 'disabled']);
             case WorkspaceCreator::LIMIT_REACHED:
+                $limit = $this->creator->limit();
+                $counted = $result['counted'] ?? $limit;
                 return Response::error(
-                    'You already own as many workspaces as this installation allows',
+                    sprintf('Free or trial workspaces you own: %d. This installation allows %d. Paid workspaces don\'t count.', $counted, $limit),
                     409,
-                    ['code' => 'limit_reached', 'limit' => $this->creator->limit()]
+                    ['code' => 'limit_reached', 'limit' => $limit, 'counted' => $counted]
                 );
             case WorkspaceCreator::REFUSED:
                 return Response::error('You can\'t create a workspace', 403, ['code' => 'not_allowed']);

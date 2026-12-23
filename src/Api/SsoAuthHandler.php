@@ -530,6 +530,8 @@ final class SsoAuthHandler
         if ($inviteToken !== '' && ($this->invitations === null || strlen($inviteToken) > 256)) {
             $inviteToken = '';
         }
+        // The language the invitation was read in, for an account this makes.
+        $inviteLanguage = $inviteToken !== '' ? (string) ($this->query('lang') ?? '') : '';
 
         // WHIT-1406: a native app (Whity Desktop) asks for its sign-in result
         // on its loopback listener instead of a browser session. Where to
@@ -594,6 +596,7 @@ final class SsoAuthHandler
             'join_tenant_id' => $joinTenantId,
             'join_slug'     => $joinTenantId !== null ? $joinSlug : null,
             'invite_token'  => $inviteToken !== '' ? $inviteToken : null,
+            'invite_language' => preg_match('/^[A-Za-z-]{2,10}$/', $inviteLanguage) === 1 ? $inviteLanguage : null,
             'form_tenant_id' => $form['tenant_id'] ?? null,
             'form_id'       => $form['form_id'] ?? null,
             'form_slug'     => $form['slug'] ?? null,
@@ -872,6 +875,9 @@ final class SsoAuthHandler
             }
             if ($inviteTenantId === -1) {
                 return $this->fail('invite_other_email');
+            }
+            if ($resolution['status'] === 'provisioned' && is_string($flow['invite_language'] ?? null)) {
+                $this->invitations?->startLanguage($profileId, $flow['invite_language']);
             }
         }
         // last_login_at is stamped inside the linker on the resolved link.

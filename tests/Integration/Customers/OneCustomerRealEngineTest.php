@@ -68,6 +68,7 @@ final class OneCustomerRealEngineTest extends TestCase
 
     /** @var array<string, mixed>|null */
     private ?array $claims = null;
+    private ?\Whity\Auth\RequestSession $sessions = null;
 
     protected function setUp(): void
     {
@@ -322,12 +323,30 @@ final class OneCustomerRealEngineTest extends TestCase
         self::assertSame(404, $handler->list($this->get('/api/v1/platform/customers'))->getStatusCode(), 'a vendor has no platform of its own');
     }
 
+    /** WHIT-1834: a phone app sends its session in the header. */
+    public function testAnAppsTokenReachesThePersonsOwnPages(): void
+    {
+        $this->joiner->join(self::BAKERY, self::AMRO);
+        $this->booking(self::BAKERY, 9001, self::AMRO, '2026-12-20 08:00:00');
+        $jwt = new \Whity\Auth\JwtParser(str_repeat('one-customer-', 3));
+        $this->sessions = new \Whity\Auth\RequestSession(new \Whity\Auth\TokenValidator($jwt, $this->pdo));
+        $token = static fn (int $person, string $type): array => ['Authorization' => 'Bearer ' . $jwt->create(['profile_id' => $person, 'active_tenant_id' => self::BAKERY, 'token_epoch' => 0], 900, $type)];
+        $api = $this->api();
+
+        foreach (['platforms', 'orders', 'consents', 'export'] as $page) {
+            $path = '/api/v1/me/' . $page;
+            self::assertSame(200, $api->{$page}(new Request('GET', $path, $token(self::AMRO, 'access'), ''))->getStatusCode(), $page);
+            self::assertSame(401, $api->{$page}(new Request('GET', $path, $token(self::AMRO, 'refresh'), ''))->getStatusCode(), $page);
+            self::assertSame(401, $api->{$page}($this->get($path))->getStatusCode(), $page);
+        }
+    }
+
     private function api(): MeCustomerApiHandler
     {
         $records = new CustomerRecords($this->pdo);
 
         return new MeCustomerApiHandler(
-            fn (): ?array => $this->claims,
+            fn (Request $r): ?array => $this->sessions !== null ? $this->sessions->claims($r) : $this->claims,
             $this->reach,
             new MyOrders($this->reach, $records),
             $this->consents,

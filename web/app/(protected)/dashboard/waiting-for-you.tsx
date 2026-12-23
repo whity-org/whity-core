@@ -2,8 +2,9 @@
 
 /**
  * Waiting for you (H.2): inbox documents and agent proposals in one list,
- * oldest first, with the decision inline. The server merges them
- * (`/api/me/waiting`), and names any source it couldn't read.
+ * urgent first and then newest, with the decision inline. It is the start of
+ * the Inbox's own list (`/api/me/waiting?order=newest`), in the same order. The
+ * server merges the sources, and names any source it couldn't read.
  *
  * Proposals are dashed until a person decides. The home has no filled main
  * button, so every decision is an outline button.
@@ -12,6 +13,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';
@@ -20,9 +22,9 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { parseWireDate, useDateDisplay, type RelativeAgeLabels } from '@whity/features/datetime';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
-import { useToast } from '@/lib/toast-context';
-import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
-import { opensAlone, plainSummary, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
+import { changesInRow, RowChanges } from '@/components/agents/decide-in-row';
+import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
+import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { waitingHref } from '@/lib/waiting-href';
 import type { InboxItem } from '@/components/documents/routing-wire';
@@ -40,11 +42,13 @@ interface WaitingRow {
   waited: string | null;
   proposal?: AgentProposal;
   href?: string;
+  /** Why it leads the list. */
+  urgent: boolean;
 }
 
 /** The body of `GET /api/me/waiting`. */
 interface WaitingResponse {
-  data: Array<{ key: string; kind: 'inbox' | 'proposal'; at: string; item?: InboxItem; proposal?: AgentProposal }>;
+  data: Array<{ key: string; kind: 'inbox' | 'proposal'; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }>;
   counts: { inbox: number; proposals: number; total: number };
   unavailable: string[];
 }
@@ -53,14 +57,13 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
   const t = useTranslation('common');
   const locale = useFormattingLocale();
   const dates = useDateDisplay();
-  const { addToast } = useToast();
   const router = useRouter();
   const itemText = useInboxItemText();
 
   const failed = t('dashboard.waiting.error', 'What is waiting for you could not be loaded.');
 
   const waiting = useFetch<WaitingResponse>(async () => {
-    const { data: body, response } = await api.GET('/api/v1/me/waiting', { params: { query: { limit: MAX_ROWS } } });
+    const { data: body, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit: MAX_ROWS } } });
     if (!response.ok) throw new Error(failed);
     return body as unknown as WaitingResponse;
   }, []);
@@ -86,6 +89,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           from: (locale === 'ar' && proposal.agent?.nameAr) || proposal.agent?.name || unknownAgent,
           waited: dates.relative(row.at, ageLabels),
           proposal,
+          urgent: false,
         }];
       }
       if (row.item === undefined) return [];
@@ -98,61 +102,16 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         from: text.subtitle ?? '',
         waited: dates.relative(row.at, ageLabels),
         href: waitingHref(row.item),
+        urgent: row.item.urgent === true,
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [waiting.data, locale, unknownAgent, dates.hidden, itemText]);
 
-  const undo = async (action: AgentAction) => {
-    const { response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
-      params: { path: { id: action.id } },
-      body: {} as never,
-    });
-    addToast(
-      response.ok
-        ? t('dashboard.waiting.undone', 'Undone: {summary}').replace('{summary}', action.summary)
-        : t('dashboard.waiting.undoFailed', 'That could not be undone.'),
-      response.ok ? 'info' : 'error',
-      response.ok ? 3000 : 8000
-    );
-    waiting.refetch();
+  const decide = useDecideProposal(() => {
+    void waiting.refetch();
     onChange?.();
-  };
-
-  const decide = async (proposal: AgentProposal, verdict: 'approve' | 'decline') => {
-    const decideFailed = t('dashboard.waiting.decideFailed', 'That decision could not be saved. Try again.');
-    try {
-      const { data: okBody, error: errBody, response } = await api.POST(
-        verdict === 'approve' ? '/api/v1/me/agent-proposals/{id}/approve' : '/api/v1/me/agent-proposals/{id}/decline',
-        { params: { path: { id: proposal.id } }, body: {} as never }
-      );
-      const body = ((okBody ?? errBody ?? null) as unknown) as
-        | { data?: (AgentProposal & { action?: AgentAction | null }) | null; error?: string }
-        | null;
-      if (!response.ok) {
-        addToast(body?.error ?? decideFailed, 'error', 6000);
-        return;
-      }
-      // Approving shows the Undo toast, as the Approvals page does.
-      const ran = verdict === 'approve' ? (body?.data?.action ?? null) : null;
-      addToast(
-        (verdict === 'approve'
-          ? t('dashboard.waiting.approved', 'Approved: {summary}')
-          : t('dashboard.waiting.declined', 'Declined: {summary}')
-        ).replace('{summary}', plainSummary(proposal, { arabic: locale === 'ar' })),
-        verdict === 'approve' ? 'success' : 'info',
-        10000,
-        ran !== null && ran.undoableUntil
-          ? { label: t('dashboard.waiting.undo', 'Undo'), onClick: () => void undo(ran) }
-          : undefined
-      );
-      window.dispatchEvent(new Event(WAITING_CHANGED_EVENT));
-      waiting.refetch();
-      onChange?.();
-    } catch {
-      addToast(decideFailed, 'error', 6000);
-    }
-  };
+  });
 
   if (waiting.error !== null) {
     return (
@@ -176,7 +135,6 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
   }
 
   const proposalCount = waiting.data?.counts.proposals ?? 0;
-  const inboxCount = waiting.data?.counts.inbox ?? 0;
   const total = waiting.data?.counts.total ?? 0;
   const incomplete = (waiting.data?.unavailable.length ?? 0) > 0;
 
@@ -216,11 +174,13 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           </span>
         </h2>
         <p className="text-sm text-muted-foreground">
-          {t('dashboard.waiting.hint', 'Oldest first. Agents’ suggestions are dashed until you decide.')}
+          {t('dashboard.waiting.hint', 'Urgent first, then newest. Agents’ suggestions are dashed until you decide.')}
         </p>
       </div>
       <ul className="grid gap-3">
-        {shown.map((row) => (
+        {shown.map((row) => {
+          const changes = row.proposal !== undefined ? changesInRow(row.proposal) : null;
+          return (
           <li
             key={row.key}
             className={
@@ -242,6 +202,11 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{row.title}</p>
               <p className="text-sm text-muted-foreground">
+                {row.urgent && (
+                  <Badge variant="destructive" className="me-2">
+                    {t('dashboard.waiting.urgent', 'Urgent')}
+                  </Badge>
+                )}
                 {[
                   row.from !== ''
                     ? `${row.from}${row.kind === 'proposal' ? ` ${t('dashboard.waiting.forYou', 'for you')}` : ''}`
@@ -251,16 +216,18 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                   .filter((part) => part !== null && part !== '')
                   .join(' · ')}
               </p>
+              {changes !== null && <RowChanges changes={changes} />}
             </div>
             {row.kind === 'proposal' && row.proposal !== undefined ? (
-              <div className="flex items-center gap-2">
+              // On a phone the answers have a line of their own, so the request isn't squeezed.
+              <div className="flex items-center gap-2 max-sm:basis-full max-sm:justify-end">
                 <Button variant="ghost" onClick={() => void decide(row.proposal as AgentProposal, 'decline')}>
                   {t('dashboard.waiting.decline', 'Decline')}
                 </Button>
-                {opensAlone(row.proposal) ? (
-                  // AG.1: anything to check first, or that needs verifying, opens on its own;
-                  // so does a list (WHIT-1766), where they see what is in it.
-                  <Button variant="outline" onClick={() => router.push('/admin/approvals')}>
+                {changes === null ? (
+                  // The Inbox's rule too: whatever the row can't show in full, or that leaves
+                  // the workspace, opens on its own.
+                  <Button variant="outline" onClick={() => router.push(`/admin/approvals?proposal=${row.proposal?.id}`)}>
                     {t('dashboard.waiting.open', 'Open')}
                   </Button>
                 ) : (
@@ -277,7 +244,8 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
               )
             )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       {more > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -294,7 +262,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
       )}
       <div className="flex flex-wrap gap-4 text-sm font-medium">
         <Link href="/admin/inbox" className="text-link underline-offset-2 hover:underline">
-          {t('dashboard.waiting.openInbox', 'Open Inbox ({count})').replace('{count}', String(inboxCount))}
+          {t('dashboard.waiting.openInbox', 'Open Inbox ({count})').replace('{count}', String(total))}
         </Link>
         <Link href="/admin/approvals" className="text-link underline-offset-2 hover:underline">
           {t('dashboard.waiting.openApprovals', 'Open Approvals ({count})').replace('{count}', String(proposalCount))}

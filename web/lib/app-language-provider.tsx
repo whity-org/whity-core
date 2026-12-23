@@ -27,12 +27,15 @@ import { useBranding } from '@/lib/branding-context';
 export function AppLanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const { productName, skin } = useBranding();
+  // The skin's names only while its English one is the product's name: a name set by hand wins.
+  const names = skin?.brand.name ?? skin?.name;
   const customerArea = /^\/(@|w\/)/.test(usePathname() ?? '');
 
   return (
     <LanguageProvider
       identityKey={user?.id ?? null}
       productName={productName}
+      productNames={names && names.en === productName ? { en: names.en, ar: names.ar } : undefined}
       words={skin?.words.strings}
       startInBrowserLanguage={customerArea}
     >

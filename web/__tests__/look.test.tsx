@@ -1,8 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { WhityHostProvider, useWhityJob, type WhityHost } from '@whity/plugin-sdk/web';
 import { BrandingProvider, useRefreshBranding } from '@/lib/branding-context';
 import { useLookSwitch } from '@/lib/look';
 import { LOOK_COOKIE, parseLook } from '@/lib/look-cookie';
+import { startJob } from '@/lib/look-jobs';
 import { api } from '@/lib/api/client';
 
 jest.mock('@/lib/api/client', () => ({ api: { GET: jest.fn(), POST: jest.fn() } }));
@@ -65,5 +67,38 @@ describe('the person’s look (WHIT-1819)', () => {
   it('takes only a whole answer', () => {
     expect(parseLook({ shown: 'a.b' })).toBeNull();
     expect(parseLook('a.b')).toBeNull();
+  });
+
+  it('times a job only while looks are compared, and ends it once', async () => {
+    startJob(false, 'Learnco:write-question').done();
+    expect(post).not.toHaveBeenCalled();
+    post.mockResolvedValue({ data: { data: { token: 'T' } }, response: { ok: true } });
+    const job = startJob(true, 'Learnco:write-question');
+    job.done();
+    job.done();
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls.map(([, { body }]) => body)).toEqual([
+      { event: 'start', job: 'Learnco:write-question' },
+      { event: 'finish', token: 'T' },
+    ]);
+  });
+
+  it('starts a job once for each record, and a failed save is still the same job', () => {
+    const done = jest.fn();
+    const job = jest.fn(() => ({ done }));
+    const host = { job } as unknown as WhityHost;
+    const { result, rerender } = renderHook(({ of }: { of: boolean | number }) => useWhityJob('mark-sheet', of), {
+      initialProps: { of: false as boolean | number },
+      wrapper: ({ children }) => <WhityHostProvider host={host}>{children}</WhityHostProvider>,
+    });
+    expect(job).not.toHaveBeenCalled();
+    for (const started of [true, false, true]) rerender({ of: started });
+    expect(job).toHaveBeenCalledTimes(1);
+    act(() => result.current());
+    act(() => result.current());
+    expect(done).toHaveBeenCalledTimes(1);
+    rerender({ of: 7 });
+    rerender({ of: 8 });
+    expect(job).toHaveBeenCalledTimes(3);
   });
 });

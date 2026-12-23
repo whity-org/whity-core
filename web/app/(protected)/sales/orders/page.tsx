@@ -21,6 +21,7 @@ import { OrderStatus, Progress, useOrderStatusLabel } from '@/components/sales/o
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
+import { underWay } from '@/lib/under-way';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
@@ -59,20 +60,22 @@ export default function SalesOrdersPage() {
         </bdi>
       ),
     },
-    { id: 'customer', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.contact_name}</UserText> },
+    { id: 'customer', phone: 'second', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.contact_name}</UserText> },
     { id: 'date', header: t('sales.order.column.date', 'Ordered on'), cell: (row) => dates.date(row.order_date ?? '') ?? '' },
-    { id: 'total', header: t('sales.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    { id: 'total', phone: 'second-end', header: t('sales.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
     {
       id: 'delivered',
+      phoneHide: (row) => !underWay(row.delivered_percent),
       header: t('sales.order.column.delivered', 'Delivered'),
       cell: (row) => <Progress percent={row.delivered_percent} label={t('sales.order.column.delivered', 'Delivered')} />,
     },
     {
       id: 'invoiced',
+      phoneHide: (row) => !underWay(row.invoiced_percent),
       header: t('sales.order.column.invoiced', 'Invoiced'),
       cell: (row) => <Progress percent={row.invoiced_percent ?? 0} label={t('sales.order.column.invoiced', 'Invoiced')} />,
     },
-    { id: 'state', header: '', cell: (row) => <OrderStatus status={row.status} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <OrderStatus status={row.status} /> },
   ];
 
   return (

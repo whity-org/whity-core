@@ -11,6 +11,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\JwtParser;
 use Whity\Auth\Oidc\JwksProvider;
 use Whity\Auth\TokenValidator;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Tenant\TenantContext;
@@ -283,20 +284,73 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         self::assertStringContainsString('Choose a workspace first', $out['error']['message']);
     }
 
-    public function testASingleWorkspaceTokenPassesStraightThrough(): void
+    public function testASingleWorkspaceTokenGetsNoExtraWordsButItsResultNamesTheWorkspace(): void
     {
-        $this->member($this->linkedProfile('sub-1'), 7);
+        $this->member($this->linkedProfile('sub-1'), 7, name: 'Example Bakery', slug: 'example-bakery');
 
         $result = $this->rpc('tools/call', ['name' => 'get_customers'], $this->token())['result'];
 
         self::assertSame(1, $this->innerCalls);
         self::assertCount(1, $result['content'], 'no workspace line added');
-        self::assertArrayNotHasKey('_meta', $result);
+        self::assertSame(['id' => 7, 'name' => 'Example Bakery', 'handle' => 'example-bakery'], $result['_meta'][WorkspaceTools::META_WORKSPACE]);
+    }
+
+    /** One person in two workspaces, with a connection to one of them. */
+    public function testACallForAnotherWorkspaceIsRefusedBeforeItRuns(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+        $one  = $this->token(['tenant_id' => 7]);
+        $for  = static fn (mixed $workspace): array => ['_meta' => [WorkspaceTools::META_WORKSPACE => $workspace]];
+        $call = fn (string $token, mixed $workspace): array => $this->rpc('tools/call', ['name' => 'get_customers'] + $for($workspace), $token);
+
+        self::assertArrayHasKey('result', $call($one, ['id' => 7]));
+        self::assertSame(1, $this->innerCalls);
+        foreach ([['id' => 8], ['id' => '7'], ['id' => null], [], 7, null] as $other) {
+            self::assertStringContainsString('another workspace', $call($one, $other)['error']['message'], var_export($other, true));
+        }
+        self::assertStringContainsString('another workspace', $this->rpc('resources/read', ['uri' => 'whity://customers'] + $for(['id' => 8]), $one)['error']['message']);
+        self::assertCount(7, $this->recorded, 'each refusal is in the records, and only those');
+        self::assertSame('mcp.workspace.refused', $this->recorded[0][0]);
+        self::assertSame(7, $this->recorded[0][1]['tenant_id'], 'of the workspace it would have acted in');
+        self::assertSame(['principal_kind' => 'oauth', 'meant_for' => 8, 'tool' => 'get_customers'], $this->recorded[0][1]['metadata']);
+        self::assertNull($this->recorded[1][1]['metadata']['meant_for'], 'unreadable values are not copied');
+        $this->recorded = [];
+
+        // A connection to all of them, moved by the person's other computer.
+        $all = $this->token();
+        $choose = fn (int $id): array => $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => $id]] + $for(['id' => 7]), $all);
+        $choose(7);
+        self::assertArrayHasKey('result', $call($all, ['id' => 7]));
+        self::assertSame(2, $this->innerCalls);
+        self::assertArrayHasKey('result', $choose(8), 'choosing is how the app moves it back');
+        self::assertStringContainsString('another workspace', $call($all, ['id' => 7])['error']['message']);
+        self::assertSame(2, $this->innerCalls, 'nothing ran');
+        self::assertSame(['mcp.workspace.chosen', 'mcp.workspace.chosen', 'mcp.workspace.refused'], array_column($this->recorded, 0));
+        self::assertSame(8, $this->recorded[2][1]['tenant_id']);
+    }
+
+    private function audit(): AuditLoggerInterface
+    {
+        $log = function (string $action, array $options): void {
+            $this->recorded[] = [$action, $options];
+        };
+        return new class ($log) implements AuditLoggerInterface {
+            public function __construct(private readonly \Closure $log) {}
+
+            public function record(string $action, array $options = []): void
+            {
+                ($this->log)($action, $options);
+            }
+        };
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private int $innerCalls = 0;
+    /** @var list<array{0: string, 1: array<string, mixed>}> */
+    private array $recorded = [];
     private ?int $innerTenant = null;
 
     /**
@@ -309,7 +363,7 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
     {
         $validator = new TokenValidator(new JwtParser(str_repeat('i', 40)), $this->pdo);
         $validator->acceptOAuthAccessTokens($this->verifier());
-        $tools = new WorkspaceTools($validator, $this->choices());
+        $tools = new WorkspaceTools($validator, $this->choices(), $this->audit());
 
         $test  = $this;
         $list  = new class implements MethodHandler {

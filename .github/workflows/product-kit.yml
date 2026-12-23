@@ -8,6 +8,7 @@ on:
     branches: [main, develop]
     paths:
       - 'packages/cli/**'
+      - 'scripts/ci-cli-packed.sh'
       - 'packages/plugin-sdk/**'
       - 'packages/ui/src/skin.css'
       - 'schemas/product/**'
@@ -96,3 +97,25 @@ jobs:
           back
           echo 'export const wrong: number = "text";' >> plugin/web/screens/courses.tsx
           refused "Type 'string' is not assignable to type 'number'"
+
+  # What npm serves is the packed file, not this checkout. 22.18 is the first
+  # Node that reads a skin.ts without a flag.
+  packed:
+    name: The packed CLI on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22.18.0', '24']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      # As publish-cli.yml runs them: with nothing installed.
+      - run: npm test
+        working-directory: packages/cli
+      - run: scripts/ci-cli-packed.sh

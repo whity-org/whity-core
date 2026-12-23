@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { nameInSentence } from '@/lib/chat-format';
 import { InvitePeople } from './invite-people';
 import type { PrivateChatApi, PrivateChatChange, PrivateGroupDetail, PrivatePerson, StopFor } from './private-chat-api';
 import { privateErrorText, usePrivateName } from './words';
@@ -210,7 +211,7 @@ export function GroupPanel({
         />
         {manages && <InvitePeople api={api} chatId={chat.id} />}
         {manages && chat.changed_by && chat.changed_at && (
-          <p className="text-muted-foreground">{t('private.changedBy', 'Last changed by {name}, {time}', { name: chat.changed_by, time: dateTime(chat.changed_at) ?? '' })}</p>
+          <p className="text-muted-foreground">{t('private.changedBy', 'Last changed by {name}, {time}', { name: nameInSentence(chat.changed_by), time: dateTime(chat.changed_at) ?? '' })}</p>
         )}
       </SheetContent>
     </Sheet>
@@ -258,7 +259,7 @@ export function StopDialog({ name, onStop, onClose }: { name: string; onStop: (h
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
-          <DialogTitle>{t('private.stop.title', 'Stop {name} from writing in this group?', { name })}</DialogTitle>
+          <DialogTitle>{t('private.stop.title', 'Stop {name} from writing in this group?', { name: nameInSentence(name) })}</DialogTitle>
           <DialogDescription>{t('private.stop.body', 'They can still read it, and they see that they can’t write. The others aren’t told.')}</DialogDescription>
         </DialogHeader>
         <RadioGroup value={how} onValueChange={(v) => setHow(v as StopFor)} aria-label={t('private.stop.howLong', 'For how long')} className="grid gap-1">

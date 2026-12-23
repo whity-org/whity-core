@@ -221,7 +221,7 @@ describe('blocks taller than a page (WHIT-1370)', () => {
 
   test('the paginator splits a unit that fits no page instead of refusing it', () => {
     const script = require('node:fs').readFileSync(require.resolve('../src/flow/assets/paginate.js'), 'utf8');
-    expect(script).toContain('var mustSplit = tallerThanPage || isFirstOnPage;');
+    expect(script).toContain('var mustSplit = tallerThanPage || isFirstOnPage || underHeadings;');
     expect(script).toContain('function splitItems(node, container, limit, firstOnPage)');
     expect(script).toContain('function splitTextCells(item, limit)');
     expect(script).toContain('function scaleImagesToFit(node, limit)');

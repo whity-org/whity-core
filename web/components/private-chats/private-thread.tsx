@@ -24,7 +24,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { MessageAttachments } from '@/components/chat/attachments';
 import { ChatError } from '@/components/chat/chat-api';
 import { DayLine, MessageBody } from '@/components/chat/message-parts';
-import { plainChatText } from '@/lib/chat-format';
+import { nameInSentence, plainChatText } from '@/lib/chat-format';
 import { useLivePoll } from '@/lib/live-updates';
 import { cn } from '@/lib/utils';
 import { GroupPanel, StopDialog } from './group-panel';
@@ -372,7 +372,7 @@ export function PrivateThread({
             <p className="max-w-prose self-center rounded-card bg-card px-3 py-2 text-center text-sm text-muted-foreground">
               {chat.type === 'group'
                 ? t('private.whoReadsGroup', 'Only the people in this group read it. If somebody reports a message, those who handle reports see it with up to five before it.')
-                : t('private.whoReadsDirect', 'Only you and {name} read this chat. If one of you reports a message, those who handle reports see it with up to five before it.', { name: title })}
+                : t('private.whoReadsDirect', 'Only you and {name} read this chat. If one of you reports a message, those who handle reports see it with up to five before it.', { name: nameInSentence(title) })}
             </p>
           )}
           {messages.map((m, i) => (
@@ -424,7 +424,7 @@ export function PrivateThread({
                   {t('private.tag', 'Private')}
                 </Badge>
                 <span className="min-w-0 sm:truncate">
-                  {chat.type === 'group' ? t('private.toGroup', 'Not your team: {count} people in this group read it', { count: String(chat.people_count) }) : t('private.toPerson', 'Not your team: {name} reads this', { name: title })}
+                  {chat.type === 'group' ? t('private.toGroup', 'Not your team: {count} people in this group read it', { count: String(chat.people_count) }) : t('private.toPerson', 'Not your team: {name} reads this', { name: nameInSentence(title) })}
                 </span>
               </p>
             ) : (
@@ -501,7 +501,7 @@ export function PrivateThread({
         open={closing}
         onOpenChange={setClosing}
         variant="default"
-        title={t('private.close.title', 'Close this chat with {name}?', { name: title })}
+        title={t('private.close.title', 'Close this chat with {name}?', { name: nameInSentence(title) })}
         description={t('private.close.body', 'They can read it and can’t write in it. You can open it again.')}
         confirmLabel={t('private.close.confirm', 'Close chat')}
         cancelLabel={t('action.cancel', 'Cancel')}
@@ -584,7 +584,7 @@ function Message({
               aria-label={
                 m.mine
                   ? t('private.messageActionsYours', 'Actions for your message, {time}', { time: time(m.created_at) ?? '' })
-                  : t('private.messageActionsOf', 'Actions for the message of {name}, {time}', { name: authorName(t, m), time: time(m.created_at) ?? '' })
+                  : t('private.messageActionsOf', 'Actions for the message of {name}, {time}', { name: nameInSentence(authorName(t, m)), time: time(m.created_at) ?? '' })
               }
             >
               <Icon name="more" size={16} />

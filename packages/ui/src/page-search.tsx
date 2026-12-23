@@ -310,14 +310,18 @@ export function usePageSearch(search: PageSearch | null): boolean {
   return on && (first === null || first === id)
 }
 
-/** For an empty state after a search, so the app's field can say that nothing matches. */
-export function useNothingFound(): void {
+/**
+ * For an empty state after a search, so the app's field can say that nothing
+ * matches. True: the line above the list says it, so the empty state needn't.
+ */
+export function useNothingFound(): boolean {
   const store = usePageSearchStore()
   React.useLayoutEffect(() => {
     if (!store) return undefined
     store.nothing(true)
     return () => store.nothing(false)
   }, [store])
+  return (usePageSearchView()?.words.trim() ?? "") !== ""
 }
 
 const NOTE_BUTTON =

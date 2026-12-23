@@ -28,7 +28,7 @@ final class CustomerAreaApiSchemas
         $refused = [409 => self::error('Not possible now'), 422 => self::error('A value that doesn\'t look right')];
         $route = static fn (string $method, string $path, array $schema): array => [
             'method' => $method, 'path' => $base . $path, 'requiredRole' => null, 'requiredPermission' => null,
-            'schema' => $schema + ['tags' => ['customer-area'], 'mcp' => ['expose' => false]],
+            'schema' => $schema + ['session' => $path === '' ? 'optional' : 'required', 'tags' => ['customer-area'], 'mcp' => ['expose' => false]],
         ];
         $booking = self::data(SchemaBuilder::ref('CustomerAreaBooking'));
         $quote = self::data(SchemaBuilder::ref('CustomerAreaQuote'));

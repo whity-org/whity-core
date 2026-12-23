@@ -198,7 +198,7 @@ final class PublicBookingApiHandler
      * details for them (WHIT-1179). `data` is null when nobody is signed in.
      * Only the person's own account is read (see {@see BookingVisitor}); the
      * workspace learns nothing until they book. Never cached: the answer is
-     * the person's, so it is `private, no-store` and varies by cookie.
+     * the person's, so it is `private, no-store` and varies by session.
      *
      * @param array<string, string> $params
      */
@@ -209,7 +209,7 @@ final class PublicBookingApiHandler
             $me = null;
             if ($this->visitor !== null) {
                 try {
-                    $me = $this->visitor->current();
+                    $me = $this->visitor->current($request);
                 } catch (\Throwable $e) {
                     error_log('[PublicBookingApiHandler] visitor: ' . $e->getMessage());
                 }
@@ -218,7 +218,7 @@ final class PublicBookingApiHandler
             return Response::json(['data' => $me]);
         });
 
-        return $answer->withHeaders(['Cache-Control' => 'private, no-store', 'Vary' => 'Cookie']);
+        return $answer->withHeaders(['Cache-Control' => 'private, no-store', 'Vary' => 'Cookie, Authorization']);
     }
 
     /** @param array<string, string> $params */

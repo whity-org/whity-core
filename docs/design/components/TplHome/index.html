@@ -48,11 +48,11 @@
 
   var groups = [[null, [['dashboard', 'Dashboard'], ['inbox', 'Inbox'], ['approval', 'Approvals']]], ['People', [['users', 'Users'], ['role', 'Roles']]], ['AI', [['robot', 'Agents'], ['link', 'Connected AI apps']]], ['Documents', [['document', 'Library'], ['template', 'Templates']]], ['Apps', [['invoice', 'Front Office'], ['table', 'Stock'], ['routing', 'Deliveries']]], ['Workspace', [['plugin', 'Plugins'], ['billing', 'Billing'], ['settings', 'Settings']]]];
   var wait = [
-    { agent: 'Billing assistant', title: 'Send a payment reminder to Example Café', amt: '$312.00', what: 'overdue 12 days', age: '2 days ago', actions: [['Decline', 'ghost'], ['Approve']] },
-    { from: 'Ahmad Khalil', icon: 'document', title: 'Purchase order PO-0142 · Example Mills', amt: '$1,240.00', what: 'sent for your decision', age: 'yesterday', actions: [['Open']] },
-    { agent: 'Stock assistant', title: 'Reorder flour and butter from Example Mills', amt: '$412.50', what: 'orders from your usual supplier', age: '5 h ago', actions: [['Decline', 'ghost'], ['Approve']] },
+    { from: 'Awss Haddad', icon: 'calendar', title: 'Leave request · 3–5 November', what: 'asks for 3 days', age: '2 h ago', actions: [['Reject', 'ghost'], ['Approve']] },
     { agent: 'Billing assistant', title: 'Issue credit note CN-0031 to Example Hotel', amt: '$48.00', what: 'for a returned order', age: '3 h ago', actions: [['Decline', 'ghost'], ['Approve']] },
-    { from: 'Awss Haddad', icon: 'calendar', title: 'Leave request · 3–5 November', what: 'asks for 3 days', age: '2 h ago', actions: [['Reject', 'ghost'], ['Approve']] }];
+    { agent: 'Stock assistant', title: 'Reorder flour and butter from Example Mills', amt: '$412.50', what: 'orders from your usual supplier', age: '5 h ago', actions: [['Decline', 'ghost'], ['Approve']] },
+    { from: 'Ahmad Khalil', icon: 'document', title: 'Purchase order PO-0142 · Example Mills', amt: '$1,240.00', what: 'sent for your decision', age: 'yesterday', actions: [['Open']] },
+    { agent: 'Billing assistant', title: 'Send a payment reminder to Example Café', amt: '$312.00', what: 'overdue 12 days', age: '2 days ago', actions: [['Decline', 'ghost'], ['Approve']] }];
   var today = [
     { actor: 'Billing assistant', onBehalfOf: 'Amro', text: 'sent 4 receipts by WhatsApp', time: '09:12', kind: 'act' },
     { actor: 'Stock assistant', onBehalfOf: 'Amro', text: 'proposed a reorder from Example Mills', time: '08:40', kind: 'propose' },
@@ -60,7 +60,7 @@
   ReactDOM.createRoot(document.getElementById('root')).render(h(W.AppShell, { tenant: 'Example Bakery', user: 'Amro Saleh', role: 'Owner', nav: navH(groups, { Inbox: 2, Approvals: 3 }), topActions: topBar },
     h(W.PageHeader, { title: 'Good morning, Amro', description: 'Monday 2 November · Example Bakery' }),
     h('div', { className: 'wy-home' },
-      h(W.Card, { title: h('span', null, 'Waiting for you ', h(W.Badge, { variant: 'secondary' }, '5')), description: 'Oldest first. Agent proposals are dashed until you decide.' },
+      h(W.Card, { title: h('span', null, 'Waiting for you ', h(W.Badge, { variant: 'secondary' }, '5')), description: 'Urgent first, then newest. Agent proposals are dashed until you decide.' },
         h('div', { style: { display: 'grid', gap: 12 } }, h('ul', { className: 'wy-wait' }, wait.map(waitRow)),
           h('div', { className: 'wy-wait__foot' }, h('a', { href: '#' }, 'Open Inbox (2)'), h('a', { href: '#' }, 'Open Approvals (3)')))),
       h('div', { className: 'wy-home__side' },

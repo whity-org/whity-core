@@ -2,7 +2,8 @@
 
 /**
  * What waits for the person, as easy mode's Home and answer pages read it: the
- * same `GET /api/v1/me/waiting` as Home's own list (H.2), oldest first.
+ * same `GET /api/v1/me/waiting` as Home and the Inbox, in the same order: urgent
+ * first, then newest (M.43, 53-easy-mode).
  */
 import { useMemo } from 'react';
 import { useFormattingLocale } from '@whity/features/i18n';
@@ -19,6 +20,7 @@ export const EASY_ANSWER_PATH = '/admin/inbox';
 export interface EasyWaiting {
   key: string;
   at: string;
+  urgent: boolean;
   title: string;
   line: string | null;
   /** Who waits, when it is a person or an agent with a name. */
@@ -36,7 +38,7 @@ export function answersInOneStep(proposal: AgentProposal): boolean {
 }
 
 interface WaitingResponse {
-  data: { key: string; at: string; item?: InboxItem; proposal?: AgentProposal }[];
+  data: { key: string; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }[];
   counts: { total: number };
   unavailable: string[];
 }
@@ -45,7 +47,7 @@ export function useEasyWaiting(limit: number) {
   const arabic = useFormattingLocale() === 'ar';
   const itemText = useInboxItemText();
   const read = useFetch<WaitingResponse>(async () => {
-    const { data, response } = await api.GET('/api/v1/me/waiting', { params: { query: { limit } } });
+    const { data, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit } } });
     if (!response.ok) throw new Error('waiting');
     return data as unknown as WaitingResponse;
   }, [limit]);
@@ -59,6 +61,7 @@ export function useEasyWaiting(limit: number) {
             {
               key,
               at,
+              urgent: false,
               title: plainSummary(proposal, { arabic }),
               line: proposal.subject ?? null,
               who: (arabic && proposal.agent.nameAr) || proposal.agent.name,
@@ -79,6 +82,7 @@ export function useEasyWaiting(limit: number) {
           {
             key,
             at,
+            urgent: item.urgent === true,
             title: words.title,
             line: words.subtitle,
             who: item.sender?.name ?? null,

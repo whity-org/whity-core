@@ -29,7 +29,7 @@ final class ReferralsApiSchemas
         $handle = ['name' => 'handle', 'in' => 'path', 'required' => true, 'schema' => self::STR, 'description' => 'The workspace\'s @handle.'];
         $customer = static fn (string $method, string $path, array $schema): array => [
             'method' => $method, 'path' => $base . $path, 'requiredRole' => null, 'requiredPermission' => null,
-            'schema' => $schema + ['tags' => ['customer-area'], 'mcp' => ['expose' => false]],
+            'schema' => $schema + ($path === '/referral/open' ? [] : ['session' => 'required']) + ['tags' => ['customer-area'], 'mcp' => ['expose' => false]],
         ];
 
         return [

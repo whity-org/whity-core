@@ -105,7 +105,9 @@ COPY src/Core/CoreVersion.php src/Core/CoreVersion.php
 
 # The same command the release `web` job gates on: the `prebuild` hook
 # regenerates the shadcn registry, then `next build` compiles.
-RUN npm run build --workspace web
+# The compiler's cache (about 1.9 GB) goes in the same step: nothing reads it
+# again, and the runtime stage copies this whole tree (WHIT-1848).
+RUN npm run build --workspace web && rm -rf web/.next/cache
 
 # A build that cannot identify itself is not worth shipping: /web-build would
 # answer 200 with every field null, which reads as "working" to anything
@@ -152,7 +154,7 @@ WORKDIR /app
 # The whole pruned workspace, not just web/: dependencies are hoisted to the
 # root node_modules and the workspace packages resolve through symlinks back
 # into packages/, so the tree cannot be split apart. Owned by `node` because
-# `next start` writes its runtime caches under .next/.
+# `next start` makes .next/cache and writes its runtime caches there.
 COPY --from=build --chown=node:node /app /app
 
 # `next start` is the only process this image runs, and it needs node alone.

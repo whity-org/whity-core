@@ -34,7 +34,9 @@ final class LookForPerson
      * Their look, given to them now if they have none yet. Null for somebody
      * outside the comparison, and when none runs.
      *
-     * @return array{shown: string, given: string, looks: list<string>}|null
+     * `ask`: they have had it long enough for the one question, and weren't asked yet.
+     *
+     * @return array{shown: string, given: string, looks: list<string>, ask: bool}|null
      */
     public function look(int $tenantId, int $profileId): ?array
     {
@@ -54,21 +56,47 @@ final class LookForPerson
                 return null; // Nobody new after the last day.
             }
             $given = self::pick(array_column($looks, 'share', 'skin'), $this->givenIn($id, $tenantId), random_int(0, 999_999) / 1_000_000);
-            $this->db->prepare(
+            $stmt = $this->db->prepare(
                 'INSERT INTO look_comparison_people (comparison_id, profile_id, drawn_in, given, shown, given_on, last_seen_on)
                  VALUES (:id, :pid, :tid, :given, :shown, :given_on, :seen) ON CONFLICT (comparison_id, profile_id) DO NOTHING'
-            )->execute([':id' => $id, ':pid' => $profileId, ':tid' => $tenantId, ':given' => $given, ':shown' => $given, ':given_on' => $today, ':seen' => $today]);
+            );
+            $stmt->execute([':id' => $id, ':pid' => $profileId, ':tid' => $tenantId, ':given' => $given, ':shown' => $given, ':given_on' => $today, ':seen' => $today]);
+            if ($stmt->rowCount() === 1) {
+                LookCounts::add($this->db, $id, $given, LookCounts::DAYS, $today);
+            }
             // Two tabs opened at once: whichever was first is what both get.
             $row = $this->row($id, $profileId);
             if ($row === null) {
                 return null;
             }
         } elseif ((string) $row['last_seen_on'] < $today) {
-            $this->db->prepare('UPDATE look_comparison_people SET last_seen_on = :today WHERE comparison_id = :id AND profile_id = :pid')
-                ->execute([':today' => $today, ':id' => $id, ':pid' => $profileId]);
+            $stmt = $this->db->prepare('UPDATE look_comparison_people SET last_seen_on = :today WHERE comparison_id = :id AND profile_id = :pid AND last_seen_on < :before');
+            $stmt->execute([':today' => $today, ':id' => $id, ':pid' => $profileId, ':before' => $today]);
+            if ($stmt->rowCount() === 1) {
+                LookCounts::add($this->db, $id, (string) $row['given'], LookCounts::DAYS, $today);
+            }
         }
 
-        return ['shown' => (string) $row['shown'], 'given' => (string) $row['given'], 'looks' => array_column($looks, 'skin')];
+        $ask = $row['asked_on'] === null && $today <= (string) $comparison['ends_on']
+            && $today >= (new \DateTimeImmutable((string) $row['given_on']))->modify('+' . LookMeasures::ASK_AFTER_DAYS . ' days')->format('Y-m-d');
+
+        return ['shown' => (string) $row['shown'], 'given' => (string) $row['given'], 'looks' => array_column($looks, 'skin'), 'ask' => $ask];
+    }
+
+    /**
+     * The look they were given in the comparison that runs, for what is measured. Never gives one.
+     *
+     * @return array{id: int, look: string}|null
+     */
+    public function given(int $tenantId, int $profileId): ?array
+    {
+        $comparison = $this->running();
+        if ($comparison === null || !$this->takesPart($comparison, $tenantId) || !$this->audience->isStaff($tenantId, $profileId)) {
+            return null;
+        }
+        $row = $this->row((int) $comparison['id'], $profileId);
+
+        return $row === null ? null : ['id' => (int) $comparison['id'], 'look' => (string) $row['given']];
     }
 
     /** The look, if it is one of those compared now; null otherwise. */
@@ -82,7 +110,7 @@ final class LookForPerson
     /**
      * They try the next look, or go back to their first.
      *
-     * @return array{shown: string, given: string, looks: list<string>}
+     * @return array{shown: string, given: string, looks: list<string>, ask: bool}
      */
     public function change(int $tenantId, int $profileId, string $to): array
     {
@@ -175,7 +203,7 @@ final class LookForPerson
     /** @return array<string, mixed>|null */
     private function row(int $comparisonId, int $profileId): ?array
     {
-        $stmt = $this->db->prepare('SELECT given, shown, last_seen_on FROM look_comparison_people WHERE comparison_id = :id AND profile_id = :pid');
+        $stmt = $this->db->prepare('SELECT given, shown, given_on, last_seen_on, asked_on FROM look_comparison_people WHERE comparison_id = :id AND profile_id = :pid');
         $stmt->execute([':id' => $comparisonId, ':pid' => $profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 

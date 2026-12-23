@@ -23,6 +23,9 @@ final class AgentProposalRepository
     public const EXPIRED  = 'expired';
     public const UNDONE   = 'undone';
 
+    /** How long a person can take a decline back: the toast's ten seconds, and a slow connection. */
+    public const TAKE_BACK_SECONDS = 120;
+
     /** A waiting proposal expires after 7 days (owner decision 10). */
     public const LIFETIME_SECONDS = 7 * 24 * 3600;
 
@@ -249,6 +252,45 @@ final class AgentProposalRepository
         return (int) $stmt->fetchColumn();
     }
 
+    /** Every proposal this person was ever asked, whatever became of it (WHIT-1816). */
+    public function countAll(int $tenantId, int $profileId): int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT COUNT(*) FROM agent_proposals WHERE tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':profile' => $profileId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * A page of this person's proposals, newest first (WHIT-1816).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function newestFor(int $tenantId, int $profileId, bool $waitingOnly, int $limit, int $offset): array
+    {
+        $this->expireDue($tenantId);
+
+        $stmt = $this->db->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM agent_proposals WHERE tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile'
+            . ($waitingOnly ? ' AND status = :status' : '') . ' ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset'
+        );
+        $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
+        $stmt->bindValue(':profile', $profileId, PDO::PARAM_INT);
+        if ($waitingOnly) {
+            $stmt->bindValue(':status', self::WAITING, PDO::PARAM_STR);
+        }
+        $stmt->bindValue(':limit', max(1, min($limit, 200)), PDO::PARAM_INT);
+        $stmt->bindValue(':offset', max(0, $offset), PDO::PARAM_INT);
+        $stmt->execute();
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return array_map(self::normalize(...), $rows);
+    }
+
     /**
      * The proposals that have waited longest for this person (WHIT-872).
      *
@@ -370,6 +412,29 @@ final class AgentProposalRepository
         }
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Take a decline back: the proposal waits again, as if not answered. Only
+     * the person who declined it, only within {@see self::TAKE_BACK_SECONDS},
+     * and never once it has run out of time. True when it waits again.
+     */
+    public function takeBackDecline(int $id, int $tenantId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE agent_proposals
+                SET status = :waiting, decided_by_profile_id = NULL, decided_at = NULL, decline_reason = NULL
+              WHERE id = :id AND tenant_id = :tenant_id AND on_behalf_of_profile_id = :profile
+                AND decided_by_profile_id = :profile2 AND status = :declined
+                AND decided_at > :since AND expires_at > :now'
+        );
+        $stmt->execute([
+            ':waiting' => self::WAITING, ':declined' => self::DECLINED, ':id' => $id, ':tenant_id' => $tenantId,
+            ':profile' => $profileId, ':profile2' => $profileId,
+            ':since' => gmdate('Y-m-d H:i:s', time() - self::TAKE_BACK_SECONDS), ':now' => gmdate('Y-m-d H:i:s'),
+        ]);
 
         return $stmt->rowCount() === 1;
     }

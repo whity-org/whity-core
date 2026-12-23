@@ -185,6 +185,8 @@ GET /api/me
 PATCH /api/me
 POST /api/me/after-sign-in
 POST /api/me/look
+POST /api/me/look/answer
+POST /api/me/look/events
 GET /api/me/splash
 POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions
@@ -193,6 +195,7 @@ GET /api/me/agent-proposals
 POST /api/me/agent-proposals/bulk-approve
 POST /api/me/agent-proposals/{id:\d+}/approve
 POST /api/me/agent-proposals/{id:\d+}/decline
+POST /api/me/agent-proposals/{id:\d+}/decline/undo
 POST /api/me/agent-proposals/{id:\d+}/identity-check
 GET /api/me/agent-toolsets
 DELETE /api/me/agents/{id:\d+}/assignment

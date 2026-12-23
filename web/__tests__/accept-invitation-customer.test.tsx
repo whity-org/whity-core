@@ -138,6 +138,21 @@ describe('the invitation page (WHIT-1534)', () => {
     mockQuery = 'token=abc';
   });
 
+  it('sends the language the page was read in, for the new account (WHIT-1840)', async () => {
+    GET.mockImplementation((path: string) =>
+      path === '/api/v1/invitations/accept'
+        ? Promise.resolve(ok({ ...preview, tenant_names: { en: 'CS 201', ar: 'هياكل البيانات CS 201' }, customer_account: true, customer_area_path: '/@nour-clinic/home' }))
+        : Promise.resolve(ok({}))
+    );
+    POST.mockReset().mockResolvedValue(ok({ status: 'joined' }));
+    const value = { currentLanguage: 'ar', availableLanguages: [], isLoading: false, getTranslation: (_d: string, _k: string, fallback: string) => fallback, ensureDomain: jest.fn() } as never;
+    render(<LanguageContext.Provider value={value}><AcceptInvitationPage /></LanguageContext.Provider>);
+    await userEvent.type(await screen.findByLabelText('Choose a password'), 'a-long-enough-password');
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'a-long-enough-password');
+    await userEvent.click(screen.getByRole('button', { name: 'Open my account' }));
+    await waitFor(() => expect(POST).toHaveBeenCalledWith('/api/v1/invitations/accept', { body: { token: 'abc', password: 'a-long-enough-password', language: 'ar' } }));
+  });
+
   it('keeps the form when there were too many tries, and says when it was the seats', async () => {
     GET.mockResolvedValue(ok({ ...preview, requires_password: false, customer_account: false, customer_area_path: null }));
     POST.mockReturnValueOnce(no(429)).mockReturnValueOnce(no(409, 'seat_limit'));

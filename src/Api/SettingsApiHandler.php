@@ -104,6 +104,7 @@ final class SettingsApiHandler
      * @i18n-keys admin
      *   settings.tab.general = General
      *   settings.tab.branding = Branding
+     *   settings.tab.looks = Compare looks
      *   settings.tab.owners = Owners
      *   settings.tab.signup = Sign-up
      *   settings.tab.customer_signup = Sign-up
@@ -221,6 +222,8 @@ final class SettingsApiHandler
         // data is global-only, so this mirrors Sign-up/Email/Storage's gate
         // exactly: settings:manage AND the system tenant only.
         ['id' => 'feature-flags', 'href' => '/admin/settings/feature-flags', 'label' => 'Feature flags', 'requiredPermission' => CorePermissions::SETTINGS_MANAGE, 'systemTenantOnly' => true],
+        // WHIT-1819: only where there are two looks to compare.
+        ['id' => 'looks', 'href' => '/admin/settings/looks', 'label' => 'Compare looks', 'requiredPermission' => CorePermissions::SETTINGS_MANAGE, 'systemTenantOnly' => true, 'visibleIf' => 'two-looks'],
         ['id' => 'security', 'href' => '/admin/settings/security', 'label' => 'Security', 'requiredPermission' => CorePermissions::SECURITY_MANAGE],
         // Error tracking (WC-error-tracking): operator-level observability —
         // the error_groups table is instance-wide, not tenant-scoped, and the
