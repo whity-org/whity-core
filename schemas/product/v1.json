@@ -40,6 +40,11 @@
       "additionalProperties": { "type": ["string", "integer", "boolean", "array"] },
       "description": "Any other instance setting, by its key."
     },
+    "plan": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "integer", "boolean"] },
+      "description": "What a workspace has when neither its plan nor an operator says, by plan feature or limit: { \"brand.replace_product\": false }."
+    },
     "plugin": {
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9]*$",

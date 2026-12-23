@@ -698,6 +698,18 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return explode('\\', ltrim($fqcn, '\\'))[0];
     }
 
+    /**
+     * The name on disk a plugin's class came from, which is the name its install
+     * record has: the folder, or the file for a plugin of one file. Unlike
+     * getName(), the plugin can't answer something else at run time.
+     */
+    private static function installedName(string $fqcn): string
+    {
+        $fqcn = ltrim($fqcn, '\\');
+
+        return str_starts_with($fqcn, 'Whity\\Plugins\\') ? substr($fqcn, strlen('Whity\\Plugins\\')) : self::pluginNameFromFqcn($fqcn);
+    }
+
     /** Switch plugins on and off per workspace (WHIT-1122). */
     public function setWorkspaceActivation(\Whity\Core\Plugin\Workspace\CodePluginActivation $activation): void
     {
@@ -5422,6 +5434,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $wantsPublicRead = $wantsPublic && $declared['public'] === 'read';
             // A WORKSPACE WEBHOOK (WHIT-1579): `'public' => 'webhook'` on a keyed POST.
             $wantsPublicWebhook = $wantsPublic && $declared['public'] === 'webhook';
+            // A SIGN-IN EXCHANGE (WHIT-1810): `'public' => 'token'` on a POST under /auth/.
+            $wantsPublicToken = $wantsPublic && $declared['public'] === 'token';
             // A SERVICE route (SDK 1.84, WHIT-1011): called server to server with
             // the trusted issuer's token for this scope, never by a person.
             $wantsService = array_key_exists('service', $declared);
@@ -5487,7 +5501,15 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                         $requiredPermission,
                         $requiredRole,
                     ),
-                    default => "'public' must be the boolean true, 'form', 'read' or 'webhook'",
+                    $wantsPublicToken => \Whity\Core\Plugin\PluginPublicRoutes::tokenRefusal(
+                        $plugin->getName(),
+                        (string) $method,
+                        (string) $path,
+                        $requiredPermission,
+                        $requiredRole,
+                        $declared['rateLimit'] ?? null,
+                    ),
+                    default => "'public' must be the boolean true, 'form', 'read', 'webhook' or 'token'",
                 };
                 if ($refusal !== null) {
                     $this->logWarning(
@@ -5503,7 +5525,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // OpenAPI declaration through to the router/generator.
                 $schema = isset($route['schema']) && is_array($route['schema']) ? $route['schema'] : null;
 
-                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer, $wantsPublicWebhook);
+                $wrappedHandler = $this->wrapHandler($pluginKey, $handler, $wantsPublic, $wantsPublicForm, $wantsPublicRead, $wantsService, $wantsCustomer, $wantsPublicWebhook, $wantsPublicToken);
                 $accepted = $this->router->register(
                     $method,
                     $path,
@@ -5528,8 +5550,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 }
 
                 // A per-route limit (SDK 1.152, #1686), kept for the route the
-                // router really resolves to this plugin's handler.
-                if (array_key_exists('rateLimit', $route)) {
+                // router really resolves to this plugin's handler. A sign-in
+                // exchange's is counted by its own gate instead (WHIT-1810).
+                if (array_key_exists('rateLimit', $route) && !$wantsPublicToken) {
                     $limitRefusal = \Whity\Core\Plugin\PluginRouteLimits::refusal($route['rateLimit']);
                     $served = $this->router->versionedPath((string) $path);
                     $probe = (string) preg_replace('/\{[^}]+\}/', '1', $served);
@@ -5602,6 +5625,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                                     . "this plugin's keyed routes; it was registered PRIVATE."
                                 );
                             }
+                        } elseif ($wantsPublicToken) {
+                            \Whity\Core\Plugin\PluginPublicRoutes::addToken($namespacePrefix, self::installedName($pluginKey), $plugin->getName(), (string) $resolved['path'], (int) ($declared['rateLimit'] ?? 1));
                         } else {
                             \Whity\Core\Plugin\PluginPublicRoutes::add($namespacePrefix, 'POST', $served);
                         }
@@ -7672,9 +7697,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @param callable $handler The raw plugin route handler.
      * @return callable(Request, array<string, string>): Response
      */
-    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false, bool $publicWebhook = false): callable
+    private function wrapHandler(string $pluginKey, callable $handler, bool $public = false, bool $publicForm = false, bool $publicRead = false, bool $service = false, bool $customer = false, bool $publicWebhook = false, bool $publicToken = false): callable
     {
-        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer, $publicWebhook): Response {
+        return function (Request $request, array $params = []) use ($pluginKey, $handler, $public, $publicForm, $publicRead, $service, $customer, $publicWebhook, $publicToken): Response {
             // SDK 1.174 (WHIT-1424): the customer area's token opens only
             // customer routes; on one, who the customer is goes on the request.
             if ($request instanceof \Whity\Core\Request) {
@@ -7701,6 +7726,10 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // And for a workspace webhook (WHIT-1579): without the gate's resolved
             // key there is no workspace to run it for, so it never runs.
             if ($publicWebhook && \Whity\Sdk\Http\PublicWebhook::from($request) === null) {
+                return Response::error('Not Found', 404);
+            }
+            // And for a sign-in exchange (WHIT-1810), which only its own gate opens.
+            if ($publicToken && $request->getAttribute(\Whity\Core\Plugin\PluginPublicRoutes::TOKEN_ATTRIBUTE) !== true) {
                 return Response::error('Not Found', 404);
             }
 
@@ -7745,7 +7774,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // A PUBLIC route's failures do not count toward quarantine: an
                 // anonymous caller must not be able to switch a plugin off by
                 // sending it input it throws on (WHIT-671).
-                $this->handlePluginThrowable($pluginKey, $e, 'route handler', !$public);
+                $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken);
                 return Response::error('Internal plugin error', 500);
             }
         };
@@ -7913,9 +7942,16 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @param string $boundary Human-readable description of the boundary that caught it.
      * @return void
      */
-    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true): void
+    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false): void
     {
         $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+        // A sign-in exchange (WHIT-1810): the message and the trace's arguments
+        // can hold the one-time code or the token, so only where it broke is kept.
+        if ($secretInput) {
+            $this->logWarning(sprintf('Plugin "%s" threw %s in %s at %s:%d (details withheld)', $pluginKey, $e::class, $boundary, basename($e->getFile()), $e->getLine()));
+
+            return;
+        }
         if ($countsTowardQuarantine) {
             $lifecycle?->recordError($e);
         }

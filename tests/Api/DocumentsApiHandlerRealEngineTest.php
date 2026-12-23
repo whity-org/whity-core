@@ -992,6 +992,76 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         self::assertCount($before, $this->fakeRender->flowCalls);
     }
 
+    // ── what matters at a glance (WHIT-1807) ─────────────────────────────────
+
+    /**
+     * Somebody asked to approve a document reads its total and main fields, and
+     * nothing the paper itself doesn't print, though the document keeps it.
+     */
+    public function testKeyFactsAreTheTotalAndMainFieldsTheDocumentPrints(): void
+    {
+        $id = $this->issueFrom(self::OWNER, $this->purchase([
+            $this->editor->para($this->editor->field('template.order_no'), $this->editor->field('template.needed_by')),
+            $this->editor->para($this->editor->field('template.supplier'), $this->editor->field('template.delivery')),
+            $this->editor->para($this->editor->field('template.subtotal'), $this->editor->field('template.total')),
+            $this->editor->para($this->editor->field('company.name'), $this->editor->field('today')),
+        ]), 'Purchase of flour', $this->purchaseValues());
+        $this->routeTo($id, self::MEMBER);
+
+        $show = $this->throughGate(self::MEMBER, "/api/documents/{$id}");
+
+        self::assertSame(200, $show->getStatusCode(), $show->getBody());
+        self::assertSame([
+            'amounts' => [['label' => 'Total', 'value' => 'JOD 312.000']],
+            'facts' => [
+                ['label' => 'Supplier', 'value' => 'Northwind'],
+                ['label' => 'Needed by', 'value' => '29 December 2026'],
+                ['label' => 'Order no.', 'value' => 'PO-0142'],
+            ],
+        ], self::data($show)['key_facts']);
+        self::assertStringNotContainsString('supplier is late', $show->getBody(), 'kept with the document, never printed on it');
+    }
+
+    public function testKeyFactsGiveTheAmountsAsPrintedWhenThereIsNoTotalAndNoneWhenThereAreNone(): void
+    {
+        $two = $this->issueFrom(self::OWNER, $this->purchase([
+            $this->editor->para($this->editor->field('template.subtotal'), $this->editor->field('template.delivery')),
+        ]), 'Two amounts', $this->purchaseValues());
+        self::assertSame(
+            [['label' => 'Before tax', 'value' => 'JOD 300.000'], ['label' => 'Delivery', 'value' => '$12.00']],
+            self::data($this->call('show', self::OWNER, ['id' => (string) $two]))['key_facts']['amounts']
+        );
+
+        // "REF 2026" has the shape of a code and a number, and is no amount.
+        $none = $this->issueFrom(self::OWNER, $this->purchase([
+            $this->editor->para($this->editor->field('template.supplier'), $this->editor->field('template.order_no')),
+        ]), 'No amount', ['template.order_no' => 'REF 2026'] + $this->purchaseValues());
+        self::assertSame(
+            ['amounts' => [], 'facts' => [['label' => 'Supplier', 'value' => 'Northwind'], ['label' => 'Order no.', 'value' => 'REF 2026']]],
+            self::data($this->call('show', self::OWNER, ['id' => (string) $none]))['key_facts']
+        );
+    }
+
+    /** @param list<array<string, mixed>> $blocks */
+    private function purchase(array $blocks): int
+    {
+        $field = static fn (string $key, string $label): array => ['key' => $key, 'label' => $label];
+
+        return $this->editor->published(self::TENANT, self::OWNER, 'Purchase order', $blocks, ['own_fields' => [
+            $field('order_no', 'Order no.'), $field('needed_by', 'Needed by'), $field('supplier', 'Supplier'), $field('delivery', 'Delivery'),
+            $field('subtotal', 'Before tax'), $field('total', 'Total'), $field('note', 'Note for us'),
+        ]]);
+    }
+
+    /** @return array<string, string> */
+    private function purchaseValues(): array
+    {
+        return [
+            'template.order_no' => 'PO-0142', 'template.needed_by' => '29 December 2026', 'template.supplier' => 'Northwind', 'template.delivery' => '$12.00',
+            'template.subtotal' => 'JOD 300.000', 'template.total' => 'JOD 312.000', 'template.note' => 'This supplier is late',
+        ];
+    }
+
     // ── a person a route reached can open it (WHIT-902) ──────────────────────
 
     public function testARecipientWithNoDocumentsPermissionCanReadItAndItsContentAndAct(): void

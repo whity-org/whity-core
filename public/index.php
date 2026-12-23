@@ -1697,6 +1697,20 @@ $publicFormGate = new \Whity\Http\Middleware\PublicFormGate(
     \Whity\Http\Middleware\PublicFormGate::readsEnabledFromEnv($_ENV),
 );
 $kernel->use($publicFormGate);
+// A plugin's sign-in exchange (WHIT-1810): in the same place and for the same
+// reason. Marks are read from their cache only, never fetched on a request.
+$kernel->use(new \Whity\Http\Middleware\SignInExchangeGate(
+    $router,
+    new DatabaseSharedStore($db->getPdo()),
+    (new \Whity\Core\Plugin\Trust\SignInExchangeTrust(
+        $db->getPdo(),
+        new \Whity\Core\Plugin\Trust\CodePluginVerification($db->getPdo(), new \Whity\Core\Plugin\Store\StoreMarks(
+            $publicFormGlobals,
+            new \Whity\Core\Plugin\PluginRecords($db->getPdo()),
+            static fn (string $url): ?array => null,
+        )),
+    ))->allows(...),
+));
 $kernel->use(new RequestBodyValidator());
 $kernel->use(new CsrfGuard());
 $kernel->use($tenantIsolationMiddleware);
@@ -4915,6 +4929,8 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
     static fn (): array => $pluginLoader->getPluginThemes(),
     $skinLibrary,
 );
+// WHIT-1808: the web's emails carry the same name and colour, a skin's included.
+$brandedEmailSender->useBranding($brandingService);
 // WHIT-1801: the workspace switcher shows each workspace's own logo.
 $authHandler->useWorkspaceLogo($brandingService->squareLogo(...));
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
