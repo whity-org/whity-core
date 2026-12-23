@@ -94,6 +94,7 @@ export function InvoiceList({ side }: { side: Side }) {
     },
     {
       id: 'who',
+      phone: 'second',
       header: buying ? t('money.column.supplier', 'Supplier') : t('money.column.customer', 'Customer'),
       cell: (row) => (
         <span className="flex flex-col">
@@ -108,14 +109,15 @@ export function InvoiceList({ side }: { side: Side }) {
       ),
     },
     { id: 'date', header: t('money.column.date', 'Date'), cell: (row) => dates.date(row.issue_date) ?? '' },
-    { id: 'due', header: t('money.column.payBy', 'Pay by'), cell: (row) => (row.due_date ? (dates.date(row.due_date) ?? '') : '') },
-    { id: 'total', header: t('money.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    { id: 'due', phoneHide: (row) => !row.due_date, header: t('money.column.payBy', 'Pay by'), cell: (row) => (row.due_date ? (dates.date(row.due_date) ?? '') : '') },
+    { id: 'total', phone: 'second-end', header: t('money.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
     {
       id: 'owed',
+      phoneHide: (row) => isCredit(row) || row.due_minor <= 0 || row.status === 'draft',
       header: t('money.column.owed', 'Still owed'),
       cell: (row) => (!isCredit(row) && row.due_minor > 0 && row.status !== 'draft' ? <Money minor={row.due_minor} currency={row.currency} /> : null),
     },
-    { id: 'state', header: '', cell: (row) => <InvoiceStatus status={row.status} overdue={row.overdue === true} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <InvoiceStatus status={row.status} overdue={row.overdue === true} /> },
   ];
 
   const canWrite = has(buying ? BILLS_WRITE : INVOICES_WRITE);

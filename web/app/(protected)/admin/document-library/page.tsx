@@ -713,6 +713,7 @@ export default function DocumentLibraryPage() {
       ]),
       {
         id: 'artifacts',
+        phoneHide: (row) => row.artifacts.length < 2,
         header: t('organizer.table.versions', 'Versions'),
         // More than one artifact means the document has been re-rendered, and
         // every earlier one is still fetchable at its own URL (#947 item 1).
