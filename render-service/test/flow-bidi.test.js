@@ -203,3 +203,19 @@ describe('the same rule is available to the browser', () => {
     expect(sandbox.window.__flowBidi.isolateForeignRuns('نص A-7', 'rtl')).toBe('نص <bdi>A-7</bdi>');
   });
 });
+
+describe('a colon inside an Arabic sentence (WHIT-1827)', () => {
+  test('stays with the sentence, not with the number before it', () => {
+    expect(isolateForeignRuns('السؤال رقم 1: ما الوحدة؟', 'rtl')).toBe('السؤال رقم <bdi>1</bdi>: ما الوحدة؟');
+  });
+
+  test('so does the full stop of a number that opens an Arabic line', () => {
+    expect(isolateForeignRuns('1. الجدول النهائي', 'rtl')).toBe('<bdi>1</bdi>. الجدول النهائي');
+    expect(isolateForeignRuns('1. Rooms', 'rtl')).toBe('<bdi>1. Rooms</bdi>');
+  });
+
+  test('a time and a label of its own keep theirs', () => {
+    expect(isolateForeignRuns('الساعة 10:30 صباحًا', 'rtl')).toContain('<bdi>10:30</bdi>');
+    expect(isolateForeignRuns('Note: نص', 'rtl')).toContain('<bdi>Note:</bdi>');
+  });
+});

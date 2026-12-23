@@ -39,7 +39,8 @@ import { LinkedRecord } from './discuss-in-chat';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { PendingFiles, VoiceRecorder, attachmentsLine, fileSize, type PendingFile } from './attachments';
 import { chatDraftKey, flushChatDrafts, mergeChatDrafts, onDraftFromElsewhere, readChatDraft, saveChatDraft, setDraftSend } from '@/lib/chat-drafts';
-import { channelLabel, plainChatText } from '@/lib/chat-format';
+import { channelLabel, nameInSentence, plainChatText } from '@/lib/chat-format';
+import { usePhone } from '@/lib/use-phone';
 import { useIsActive, useLivePoll, useStatusOf } from '@/lib/live-updates';
 import { onDelivered, outboxMessage, removeFromOutbox, resumeOutbox, retryFromOutbox, sendFromOutbox, useOutbox, type OutboxItem, type OutboxSend } from '@/lib/chat-outbox';
 import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, TypingLine, type MessageActions } from './message-parts';
@@ -1461,7 +1462,7 @@ function OpenChat({
       <ConfirmAction
         open={leaving}
         onOpenChange={setLeaving}
-        title={t('channel.leaveTitle', 'Leave {name}?', { name: chatTitle(chat) })}
+        title={t('channel.leaveTitle', 'Leave {name}?', { name: nameInSentence(chatTitle(chat)) })}
         description={t('channel.leaveBody', 'It is private, so you won’t see it any more. Someone in it can add you again.')}
         confirmLabel={t('channel.leave', 'Leave this channel')}
         cancelLabel={t('action.cancel', 'Cancel')}
@@ -2214,6 +2215,7 @@ function Composer({
 }) {
   const { addToast } = useToast();
   const { dateTime } = useDateDisplay();
+  const phone = usePhone();
   const [timing, setTiming] = useState(false);
   const [draft, setDraft] = useState(() => initialDraft ?? readChatDraft(draftKey).text);
   const [sending, setSending] = useState(false);
@@ -2823,7 +2825,7 @@ function Composer({
           aria-autocomplete="list"
           aria-controls={candidates.length + offered.length > 0 ? listId : undefined}
           aria-activedescendant={candidates.length + offered.length > 0 ? `${listId}-${mentionAt}` : undefined}
-          placeholder={placeholder ?? t('compose.placeholderShort', 'Message {name}', { name: chatTitle(chat) })}
+          placeholder={placeholder ?? (phone ? t('compose.placeholderPhone', 'Message…') : t('compose.placeholderShort', 'Message {name}', { name: nameInSentence(chatTitle(chat)) }))}
           className="max-h-36 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:text-lg md:text-base"
         />
         {!editing && draft.trim() === '' && ready.length === 0 && (
@@ -3058,7 +3060,7 @@ function ThreadPane({
                 draftKey={chatDraftKey(myId, chat.id, root.id)}
                 threadRoot={root.id}
                 placeholder={t('thread.placeholder', 'Reply in thread')}
-                alsoLabel={canPostIn(chat) ? t('thread.also', 'Also send to {chat}', { chat: chatTitle(chat) }) : undefined}
+                alsoLabel={canPostIn(chat) ? t('thread.also', 'Also send to {chat}', { chat: nameInSentence(chatTitle(chat)) }) : undefined}
                 onSent={(m) => {
                   setReplies((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
                   onPosted(m);

@@ -12,7 +12,7 @@ This section has three parts:
 
 The register rows are in section 8 (MW.\*, HD.\*) and in `00-decision-register.md`.
 
-It builds on the ownership work of 17 November 2026: WHIT-1169, WHIT-1170 and WHIT-1171, migrations 300 and 301. The owner's rules from that day stay: co-owners are equal, an offer must be accepted within 7 days, and a person owns at most 3 workspaces on app.whity.dev. One rule changes: deleting a workspace was operator-only, and the owner now asks for owners to delete. Question 1 confirms that change.
+It builds on the ownership work of 17 November 2026: WHIT-1169, WHIT-1170 and WHIT-1171, migrations 300 and 301. The owner's rules from that day stay: co-owners are equal, an offer must be accepted within 7 days, and a person owns at most 3 workspaces on app.whity.dev (since 23 December 2026 paid ones don't count, see "Which workspaces count" below). One rule changes: deleting a workspace was operator-only, and the owner now asks for owners to delete. Question 1 confirms that change.
 
 The System workspace (tenant 0) is out of scope. Its operator console is a separate lane (WHIT-1351). The one point that touches it here: operators see each workspace's handle in their Tenants list and can change or free a handle (HD.9).
 
@@ -27,7 +27,7 @@ The System workspace (tenant 0) is out of scope. Its operator console is a separ
 | Where the slug is used | `/book/{slug}`, `/join/{slug}`, `/chat/{slug}` pages and their share cards; `/api/public/booking/{slug}`, `/api/public/signup/workspaces/{slug}`, `/api/public/chat/{slug}`; the inbound message webhook `/api/public/messages/inbound/{channel}/{slug}`; the `<slug>.BRANDING_BASE_DOMAIN` subdomain; the "book again" email link; the `WEBSITE_CONTACT_WORKSPACE` setting. Forms (`/f/{public_slug}`), verify, booking and quote links do **not** use it | `public/index.php:6416–6677`, `web/app/{book,join,chat}/[workspace]` |
 | Owners | `workspace_owners` and `workspace_ownership_offers` (transfer or co-owner, 7 days, `leave_after`). Offers go only to people already on the workspace's staff | `WorkspaceOwners`, `WorkspaceOwnership::checkOffer` |
 | Owner screens | Settings › Owners; `/ownership-offers/[id]` to accept an offer | `web/app/(protected)/admin/settings/owners`, `ownership-offers/[id]` |
-| Creating | `/workspaces/new` and `POST /api/workspaces`; gated by `workspaces.self_create_enabled` and `workspaces.max_owned_per_person`; later workspaces start a Team trial (WHIT-1203) | `WorkspaceCreator`, `WorkspacesApiHandler` |
+| Creating | `/workspaces/new` and `POST /api/workspaces`; gated by `workspaces.self_create_enabled` and `workspaces.max_owned_per_person` (paid workspaces don't count, WHIT-1817); later workspaces start a Team trial (WHIT-1203) | `WorkspaceCreator`, `WorkspacesApiHandler` |
 | Switcher | Lists memberships with an "Owner" mark and ends with "Create workspace" | `web/components/sidebar.tsx:62`, `packages/ui/src/tenant-switcher.tsx` |
 | `/api/me` | One entry per workspace (name, roles, kind, `is_owner`), without the slug | `AuthHandler::handleMe` |
 | Leaving | **There is no way to leave.** A person leaves only when an admin removes them, or when an accepted hand-over had `leave_after` set | |
@@ -273,7 +273,24 @@ The workspace export, which BM.11 promises and the deletion needs.
 - **Keep the workspace** turns renewal back on.
 - **At the end:** the subscription is cancelled for good. No refund for the current period (question 4).
 - **Unpaid invoices** stay owed and stay in Whity's books. They don't block the deletion. Dunning stops at the end.
-- **Owned-workspace cap.** A closing workspace still counts towards an owner's 3 owned workspaces until it's deleted, so deleting can't be used to get round the paid extra workspaces (WHIT-1203).
+- **Owned-workspace cap.** A closing workspace still counts towards an owner's 3 owned workspaces until it's deleted, so deleting can't be used to get round the paid extra workspaces (WHIT-1203). This holds for a paid one too.
+
+**Which workspaces count towards the limit** (owner, 23 December 2026: "paid workspaces don't count towards people limit of 3 workspaces max"; WHIT-1817):
+
+| Workspace | Counts? |
+| --- | --- |
+| Paid plan, active, by card or by invoice and contract | No, for none of its owners |
+| Payment failed, still within the grace time | No |
+| Cancelled, paid period not over (stored as `active` until then) | No |
+| On the free plan, or on a plan nobody marked as active | Yes |
+| On a trial, with or without a card, until its first plan invoice is paid | Yes |
+| Trial ended unpaid, payment lapsed, or subscription ended (`expired`, `canceled`) | Yes |
+| Closing, paid or not | Yes, until it is deleted |
+
+- **Given for free by an operator:** a plan that is only assigned counts. One the operator also marks active can't be told from one paid by contract, so it doesn't count.
+- **A paid one lapses:** nothing is taken away. Over the limit, the person just can't create another until one is paid, handed over or deleted.
+- **The next workspace's plan** still goes by all owned workspaces, paid ones too, so paying for one never makes the next one free (WHIT-1203).
+- Becoming a co-owner or being handed a workspace has never been stopped by the limit, and still isn't.
 
 **Data and backups**, as the page says it:
 - "Your workspace's data is deleted on 6 December."

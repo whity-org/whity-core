@@ -555,6 +555,123 @@
     ]
    }
   ],
+  "long-shared-text": [
+   {
+    "size": [209.89, 297.01],
+    "lines": [
+     {"y": 28.57, "x0": 30.99, "x1": 43.26, "text": "Explain."},
+     {"y": 29.9, "x0": 22.58, "x1": 24.4, "text": "1"},
+     {"y": 280.72, "x0": 97.17, "x1": 112.81, "text": "Page 1 of 3"}
+    ],
+    "shapes": [
+     [0, 0, 210.08, 297.13],
+     [0, 0, 210.08, 297.13],
+     [0, 0, 210.08, 297.13],
+     [20.11, 25.4, 26.99, 32.28],
+     [30.96, 42.07, 189.97, 42.33],
+     [30.96, 50.01, 189.97, 50.27],
+     [30.96, 58.21, 189.97, 58.47],
+     [30.96, 66.15, 189.97, 66.41],
+     [30.96, 74.08, 189.97, 74.35],
+     [30.96, 82.02, 189.97, 82.29],
+     [30.96, 90.22, 189.97, 90.49],
+     [30.96, 98.16, 189.97, 98.42],
+     [30.96, 106.1, 189.97, 106.36],
+     [30.96, 114.04, 189.97, 114.3],
+     [30.96, 122.24, 189.97, 122.5],
+     [30.96, 130.17, 189.97, 130.44],
+     [30.96, 138.11, 189.97, 138.38],
+     [30.96, 146.05, 189.97, 146.31],
+     [20.11, 275.96, 189.97, 276.22]
+    ]
+   },
+   {
+    "size": [209.89, 297.01],
+    "lines": [
+     {"y": 29.1, "x0": 20, "x1": 49.54, "text": "Read this fi rst"},
+     {"y": 36.51, "x0": 20, "x1": 189.99, "text": "A bakery sells three kinds of bread. A b"},
+     {"y": 41.54, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 46.57, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 51.59, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 56.62, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 61.65, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 66.67, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 71.7, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 76.73, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 81.76, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 86.78, "x0": 20, "x1": 183.51, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 94.72, "x0": 20, "x1": 189.99, "text": "A bakery sells three kinds of bread. A b"},
+     {"y": 99.75, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 104.77, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 109.8, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 114.83, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 119.86, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 124.88, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 129.91, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 134.94, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 139.96, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 144.99, "x0": 20, "x1": 183.51, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 153.19, "x0": 20, "x1": 189.99, "text": "A bakery sells three kinds of bread. A b"},
+     {"y": 158.22, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 163.25, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 168.27, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 173.3, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 178.33, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 183.36, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 188.38, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 193.41, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 198.44, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 203.46, "x0": 20, "x1": 183.51, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 280.72, "x0": 97.17, "x1": 112.81, "text": "Page 2 of 3"}
+    ],
+    "shapes": [
+     [0, 0, 210.08, 297.13],
+     [0, 0, 210.08, 297.13],
+     [0, 0, 210.08, 297.13],
+     [20.11, 275.96, 189.97, 276.22]
+    ]
+   },
+   {
+    "size": [209.89, 297.01],
+    "lines": [
+     {"y": 28.57, "x0": 20, "x1": 189.99, "text": "A bakery sells three kinds of bread. A b"},
+     {"y": 33.6, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 38.63, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 43.66, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 48.68, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 53.71, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 58.74, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 63.76, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 68.79, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 73.82, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 78.85, "x0": 20, "x1": 183.51, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 87.05, "x0": 20, "x1": 189.99, "text": "A bakery sells three kinds of bread. A b"},
+     {"y": 92.07, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 97.1, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 102.13, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 107.16, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 112.18, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 117.21, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 122.24, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 127.26, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 132.29, "x0": 20, "x1": 189.99, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 137.32, "x0": 20, "x1": 183.51, "text": "bakery sells three kinds of bread. A bak"},
+     {"y": 145.26, "x0": 30.99, "x1": 67.57, "text": "Which bread sells best?"},
+     {"y": 146.58, "x0": 22.58, "x1": 24.4, "text": "2"},
+     {"y": 280.72, "x0": 97.17, "x1": 112.81, "text": "Page 3 of 3"}
+    ],
+    "shapes": [
+     [0, 0, 210.08, 297.13],
+     [0, 0, 210.08, 297.13],
+     [0, 0, 210.08, 297.13],
+     [20.11, 142.08, 26.99, 148.96],
+     [30.96, 158.75, 189.97, 159.01],
+     [30.96, 166.69, 189.97, 166.95],
+     [30.96, 174.62, 189.97, 174.89],
+     [20.11, 275.96, 189.97, 276.22]
+    ]
+   }
+  ],
   "look-framed-paper-en": [
    {
     "size": [209.89, 297.01],
@@ -631,6 +748,8 @@
      {"y": 66.15, "x0": 20.55, "x1": 23.44, "text": "2"},
      {"y": 80.17, "x0": 57.52, "x1": 167.12, "text": "x 1 2"},
      {"y": 89.16, "x0": 57.56, "x1": 167.1, "text": "y 3 4"},
+     {"y": 133.09, "x0": 31.99, "x1": 76.49, "text": "(1) The result is even."},
+     {"y": 142.08, "x0": 41.49, "x1": 135.65, "text": "True False"},
      {"y": 282.05, "x0": 17, "x1": 114.97, "text": "EX-1 Page 2 of 2"}
     ],
     "shapes": [
@@ -656,6 +775,8 @@
      [32.01, 105.04, 192.88, 105.3],
      [32.01, 114.04, 192.88, 114.3],
      [32.01, 123.03, 192.88, 123.3],
+     [32.15, 137.19, 38.76, 144.07],
+     [116.55, 137.19, 123.43, 144.07],
      [16.93, 275.96, 192.88, 276.22]
     ]
    }
@@ -741,6 +862,8 @@
      {"y": 65.9, "x0": 22.4, "x1": 189.45, "text": "\u0000 2"},
      {"y": 80.17, "x0": 42.87, "x1": 152.47, "text": "2 1 x"},
      {"y": 89.16, "x0": 42.9, "x1": 152.43, "text": "4 3 y"},
+     {"y": 133.09, "x0": 149.38, "x1": 178, "text": ". ﻲ ﺟ زو ﺞ ﺗ ﺎ ﻨ ﻟ ا ( 1 )"},
+     {"y": 142.08, "x0": 77.57, "x1": 168.51, "text": "ﺄ ﻄ ﺧ ﺢ ﺻ"},
      {"y": 282.05, "x0": 93.84, "x1": 193, "text": "2 ﻦ ﻣ 2 ﺔ ﺤ ﻔ ﺻ EX-1"}
     ],
     "shapes": [
@@ -766,6 +889,8 @@
      [17.12, 105.04, 177.99, 105.3],
      [17.12, 114.04, 177.99, 114.3],
      [17.12, 123.03, 177.99, 123.3],
+     [86.57, 137.19, 93.45, 144.07],
+     [171.24, 137.19, 177.85, 144.07],
      [17.12, 275.96, 193.07, 276.22]
     ]
    }
@@ -850,6 +975,8 @@
      {"y": 78.05, "x0": 180.76, "x1": 190.23, "text": "marks"},
      {"y": 91.02, "x0": 57.25, "x1": 151.46, "text": "x 1 2"},
      {"y": 100.54, "x0": 57.29, "x1": 151.43, "text": "y 3 4"},
+     {"y": 141.82, "x0": 35, "x1": 81.31, "text": "(1) The result is even."},
+     {"y": 150.81, "x0": 44.49, "x1": 127.65, "text": "True False"},
      {"y": 282.05, "x0": 17, "x1": 114.97, "text": "EX-1 Page 2 of 2"}
     ],
     "shapes": [
@@ -874,6 +1001,8 @@
      [34.92, 114.83, 174.1, 115.09],
      [34.92, 123.82, 174.1, 124.09],
      [34.92, 132.82, 174.1, 133.09],
+     [35.19, 146.05, 41.8, 152.66],
+     [108.74, 146.05, 115.36, 152.66],
      [16.93, 275.96, 192.88, 276.22]
     ]
    }
@@ -964,6 +1093,8 @@
      {"y": 78.05, "x0": 20.41, "x1": 28.6, "text": "ﺔ ﺟ ر ﺪ ﻟ ا"},
      {"y": 91.02, "x0": 58.54, "x1": 152.75, "text": "2 1 x"},
      {"y": 100.54, "x0": 58.57, "x1": 152.71, "text": "4 3 y"},
+     {"y": 141.82, "x0": 145.2, "x1": 175, "text": ". ﻲ ﺟ زو ﺞ ﺗ ﺎ ﻨ ﻟ ا ( 1 )"},
+     {"y": 150.81, "x0": 85.57, "x1": 165.51, "text": "ﺄ ﻄ ﺧ ﺢ ﺻ"},
      {"y": 282.05, "x0": 93.84, "x1": 193, "text": "2 ﻦ ﻣ 2 ﺔ ﺤ ﻔ ﺻ EX-1"}
     ],
     "shapes": [
@@ -988,6 +1119,8 @@
      [35.9, 114.83, 175.08, 115.09],
      [35.9, 123.82, 175.08, 124.09],
      [35.9, 132.82, 175.08, 133.09],
+     [94.64, 146.05, 101.26, 152.66],
+     [168.2, 146.05, 174.81, 152.66],
      [17.12, 275.96, 193.07, 276.22]
     ]
    }

@@ -446,9 +446,12 @@ function renderQuestion(block, direction) {
   // its choices (a translation of the question reads with the question).
   const parts = block.notePosition === 'afterText' ? `${note}${choices}${answer}` : `${choices}${note}${answer}`;
   const bodyHtml = parts ? `<div class="flow-question-body">${parts}</div>` : '';
+  // A block that only carries on a question (its options under a figure) has no words of its own.
+  const wordless = String(block.text || '').replace(/[\u200b\s]/g, '') === '';
+  const textClass = wordless ? 'flow-question-text flow-question-text-none' : 'flow-question-text';
   return (
     `${unitOpen(block, 'question')}${number}` +
-    `<span class="flow-question-text">${isolateForeignRuns(block.text, direction)}</span>${marks}${bodyHtml}</div>`
+    `<span class="${textClass}">${isolateForeignRuns(block.text, direction)}</span>${marks}${bodyHtml}</div>`
   );
 }
 

@@ -17,8 +17,9 @@ import { Icon } from '@whity/ui/icon';
 import { cn } from '@whity/ui/utils';
 import { useFreeScreen } from '@whity/ui/command-palette';
 import { usePageSearchStore, usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
+import { useTranslation } from '@whity/features/i18n';
 import { openSearch } from './open-search';
-import { PageSearchField, useSearchName } from './page-search';
+import { PageSearchField, useRoomFor, useSearchName } from './page-search';
 
 /** How far a finger moves before it counts as reading on, or as coming back. */
 const AWAY_AFTER = 24;
@@ -35,6 +36,9 @@ export function PhoneSearch() {
   const searching = open && page !== null && place === 'page';
   const free = useFreeScreen(searching);
   const pathname = usePathname();
+  const t = useTranslation('common');
+  const words = useRef<HTMLSpanElement>(null);
+  const text = useRoomFor(words, name, place === 'everywhere' ? t('search.everywhere', 'Everywhere') : t('search.here', 'Search here'));
   const field = useRef<HTMLDivElement>(null);
   // The page it slid away on: another page starts with the field in its place.
   const [awayOn, setAwayOn] = useState<string | null>(null);
@@ -95,10 +99,13 @@ export function PhoneSearch() {
         type="button"
         onClick={() => openSearch()}
         data-testid="phone-search"
+        aria-label={name}
         className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-control border border-input bg-background px-3 text-base text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <Icon name="search" size={20} />
-        <span className="min-w-0 flex-1 truncate text-start">{name}</span>
+        <span ref={words} className="min-w-0 flex-1 truncate text-start">
+          {text}
+        </span>
       </button>
       {page !== null && actions}
       </div>

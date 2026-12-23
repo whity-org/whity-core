@@ -25,6 +25,8 @@ test.describe('One search field on every page', () => {
   test.beforeEach(async ({ page }) => {
     await showSampleLists(page);
   });
+  // The page may still be asking for something when a test ends.
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
 
   for (const device of DEVICES) test.describe(`on a ${device}`, () => {
     test.use(AS[device]);
@@ -78,6 +80,11 @@ test.describe('One search field on every page', () => {
       const note = await main(page).locator('[data-slot=page-search-note]').boundingBox();
       expect(note!.y, 'what is searched for is not under the top bar').toBeGreaterThanOrEqual(top!.y + top!.height);
       expect(found!.y + found!.height, 'the result stands above the field').toBeLessThan(bar!.y);
+
+      await field(page).fill('zzz');
+      await expect(main(page).getByRole('button', { name: 'Search everywhere' })).toBeVisible();
+      // The computer's top bar has the line too, hidden on a phone.
+      await expect(main(page).getByText(/zzz/).filter({ visible: true }), 'said once').toHaveCount(1);
     });
   });
 
@@ -112,6 +119,7 @@ test.describe('Pictures of the search field', { tag: '@pictures' }, () => {
   test.skip(!PICTURES, 'taken only when the workflow is started with pictures on');
   test.use({ deviceScaleFactor: 2 });
   test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.request.patch('/api/v1/settings/language', { data: { language_code: 'en' }, headers: HEADERS });
   });
 

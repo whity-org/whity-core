@@ -5,6 +5,7 @@
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { ChatError } from '@/components/chat/chat-api';
+import { nameInSentence } from '@/lib/chat-format';
 import type { PrivateDetail, PrivateDirectDetail, PrivateMessage, PrivateName, PrivateRow, ReportReason } from './private-chat-api';
 
 /** A list's name in the reader's language. */
@@ -74,11 +75,11 @@ export function useWhyNot(): (chat: PrivateDetail) => string | null {
     switch (chat.why_not) {
       case 'closed':
         if (chat.my_role === 'person') return t('private.why.closed', 'This chat is closed. You can still read it.');
-        return chat.closed_as === 'moderators' ? t('private.why.closedReport', 'This chat was closed after a report.') : t('private.why.closedYou', 'You closed this chat. {name} can read it and can’t write.', { name: chat.with.name });
+        return chat.closed_as === 'moderators' ? t('private.why.closedReport', 'This chat was closed after a report.') : t('private.why.closedYou', 'You closed this chat. {name} can read it and can’t write.', { name: nameInSentence(chat.with.name) });
       case 'off_here':
         return t('private.why.off', 'Private messages are off in this workspace. You can still read this chat.');
       case 'not_taking':
-        return t('private.why.notTaking', '{name} doesn’t take private messages now.', { name: chat.with.name });
+        return t('private.why.notTaking', '{name} doesn’t take private messages now.', { name: nameInSentence(chat.with.name) });
       default:
         return until
           ? t('private.why.endedUntil', 'You are no longer in a group together. You can read this chat until {date}. Then it is deleted.', { date: until })

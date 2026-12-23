@@ -146,7 +146,7 @@ function EmptyFiltered({
   onClear: () => void
   className?: string
 }) {
-  useNothingFound()
+  if (useNothingFound()) return null
   return (
     <EmptyBox
       icon="search"
