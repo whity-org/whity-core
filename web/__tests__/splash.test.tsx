@@ -37,7 +37,13 @@ async function signIn(splash: unknown, { turn = true, easy = false } = {}) {
   });
 }
 
-beforeEach(() => jest.clearAllMocks());
+// jsdom loads no pictures: each test says what became of this one.
+const decode = jest.fn();
+beforeEach(() => {
+  jest.clearAllMocks();
+  decode.mockResolvedValue(undefined);
+  HTMLImageElement.prototype.decode = decode;
+});
 
 describe('the splash after sign-in', () => {
   it('opens as a dialog named by its heading, and is kept as shown', async () => {
@@ -46,6 +52,16 @@ describe('the splash after sign-in', () => {
     expect(screen.getByRole('img', { name: 'A teacher at a board' })).toHaveAttribute('src', SPLASH.picture_url);
     expect(screen.getByText('From Learnco')).toBeInTheDocument();
     await waitFor(() => expect(answers()).toEqual(['shown']));
+  });
+
+  it.each([
+    ['is broken', () => Promise.reject(new Error('broken'))],
+    ['is late', () => new Promise(() => {})],
+  ])('opens with the words alone when the picture %s', async (_name, picture) => {
+    decode.mockImplementation(picture);
+    await signIn(SPLASH);
+    expect(await screen.findByRole('dialog', { name: 'Spring courses' }, { timeout: 2900 })).toBeInTheDocument();
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
   });
 
   it.each([
