@@ -466,7 +466,7 @@ final class CorePermissions
     public const MESSAGES_MANAGE = 'messages:manage';
     // Reported messages of private people, and nothing else of their chats (WHIT-1744).
     public const CHAT_MODERATE = 'chat:moderate';
-    // Invite the people on a plugin's list you manage; no role has it to begin with (WHIT-1749).
+    // Invite the people on a plugin's list you manage; roles that change settings begin with it (WHIT-1749).
     public const CHAT_INVITE_LIST = 'chat:invite-list';
     // CONVENING (migrations 130/131). Deliberative BODIES that meet, minute a
     // numbered decision, and — where the agenda item carried a document — drive

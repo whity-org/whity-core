@@ -19,7 +19,9 @@ use Whity\Database\Database;
  * - `private_chat_settings.may_invite`, `invite_role_id` and `invite_domains`:
  *   the workspace's switch, the role they get, and its own domains.
  *   `invite_any_address` is the choice to invite at any address instead.
- * - `chat:invite-list`, which no role has to begin with.
+ * - `chat:invite-list`, for roles that change settings, never a private one. The
+ *   permission alone does nothing: its holder must manage the list too, and
+ *   somebody has to hold it before anybody can give it to a manager's role.
  *
  * Idempotent and reversible.
  */
@@ -58,6 +60,16 @@ final class AddChatListInvites
         $db->query(
             'INSERT INTO permissions (name, description, created_at) VALUES (:name, :description, NOW()) ON CONFLICT (name) DO NOTHING',
             [':name' => CorePermissions::CHAT_INVITE_LIST, ':description' => CorePermissionDescriptions::for(CorePermissions::CHAT_INVITE_LIST) ?? CorePermissions::CHAT_INVITE_LIST]
+        );
+        $db->query(
+            'INSERT INTO role_permissions (role_id, permission_id, created_at)
+             SELECT DISTINCT rp.role_id, wanted.id, NOW()
+               FROM role_permissions rp
+               JOIN permissions held ON held.id = rp.permission_id AND held.name = :held
+               JOIN roles r ON r.id = rp.role_id AND r.private_set_by IS NULL
+               JOIN permissions wanted ON wanted.name = :wanted
+              WHERE NOT EXISTS (SELECT 1 FROM role_permissions had WHERE had.role_id = rp.role_id AND had.permission_id = wanted.id)',
+            [':held' => CorePermissions::SETTINGS_WRITE, ':wanted' => CorePermissions::CHAT_INVITE_LIST]
         );
     }
 

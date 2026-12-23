@@ -7299,7 +7299,7 @@
         "settings.privateChats.inviteRole": "The role they get",
         "settings.privateChats.inviteTitle": "Invite the people on a list",
         "settings.privateChats.inviteWhere": "The addresses that may be invited",
-        "settings.privateChats.inviteWho": "A manager also needs “Invite the people on a list” in one of their roles. No role has it to begin with.",
+        "settings.privateChats.inviteWho": "A manager also needs “Invite the people on a list” in one of their roles. Administrators have it, and give it to others in Roles.",
         "settings.privateChats.makersAdmins": "Only workspace administrators",
         "settings.privateChats.makersManagers": "The managers of each list",
         "settings.privateChats.makersTitle": "Who makes groups",

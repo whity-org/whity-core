@@ -153,11 +153,14 @@ final class ChatListInvitesRealEngineTest extends TestCase
         self::assertFalse($on(self::OMAR), 'the role is not private any more');
     }
 
-    public function testTheWorkspaceStartsWithItOffAndNoRoleHoldsThePermission(): void
+    public function testTheWorkspaceStartsWithItOffAndRolesThatChangeSettingsHoldThePermission(): void
     {
         self::assertFalse($this->settings->get(2)['may_invite']);
-        self::assertSame(0, $this->int("SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name = 'chat:invite-list'"));
-        self::assertSame(1, $this->int("SELECT COUNT(*) FROM permissions WHERE name = 'chat:invite-list'"));
+        // Somebody must hold a permission to give it to a manager's role.
+        $holders = fn (string $name): array => $this->pdo->query("SELECT rp.role_id FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id JOIN roles r ON r.id = rp.role_id WHERE p.name = '{$name}' AND r.name = 'admin' ORDER BY 1")->fetchAll(PDO::FETCH_COLUMN);
+        self::assertNotEmpty($holders('chat:invite-list'));
+        self::assertSame($holders('settings:write'), $holders('chat:invite-list'));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id JOIN roles r ON r.id = rp.role_id WHERE p.name = 'chat:invite-list' AND r.private_set_by IS NOT NULL"));
     }
 
     public function testTheRoleTheyGetIsPrivateAndSafeForCustomers(): void

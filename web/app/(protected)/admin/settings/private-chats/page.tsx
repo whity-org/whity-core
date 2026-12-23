@@ -217,7 +217,7 @@ export default function PrivateChatsSettingsPage() {
             </label>
           ))}
           {current.may_send_files && (
-            <div className="max-w-56">
+            <div className="max-w-xs">
               <Input
                 label={t('settings.privateChats.fileSize', 'Largest file, in MB (1 to 10)')}
                 type="number"
@@ -270,10 +270,10 @@ export default function PrivateChatsSettingsPage() {
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
             <label className="flex min-h-10 items-center gap-3 max-sm:min-h-12">
-              <Switch checked={current.may_invite} onCheckedChange={(on) => update({ may_invite: on })} data-testid="private-chats-may_invite" />
+              <Switch checked={current.may_invite} onCheckedChange={(on) => update({ may_invite: on, ...(on && current.invite_role_id === null && data.invite_roles.length === 1 ? { invite_role_id: data.invite_roles[0].id } : {}) })} data-testid="private-chats-may_invite" />
               <span>{t('settings.privateChats.mayInvite', 'Managers may invite the people on their lists')}</span>
             </label>
-            <p className="text-sm text-muted-foreground">{t('settings.privateChats.inviteWho', 'A manager also needs “Invite the people on a list” in one of their roles. No role has it to begin with.')}</p>
+            <p className="text-sm text-muted-foreground">{t('settings.privateChats.inviteWho', 'A manager also needs “Invite the people on a list” in one of their roles. Administrators have it, and give it to others in Roles.')}</p>
             {current.may_invite && (
               <>
                 {data.invite_roles.length === 0 ? (

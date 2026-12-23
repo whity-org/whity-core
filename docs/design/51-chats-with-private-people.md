@@ -201,7 +201,7 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 
 A plugin's list can hold people with no account. A manager may invite them where the workspace allows it. Built after step 4, and of no use to anybody before step 5 is live.
 
-- **Who may:** somebody with the new permission `chat:invite-list`, which no role has to begin with, who also manages that open list. The workspace has its own switch, off to begin with.
+- **Who may:** somebody with the new permission `chat:invite-list` who also manages that open list. Roles that change settings begin with it, so an administrator can give it to the managers' role; the permission alone invites nobody. The workspace has its own switch, off to begin with.
 - **Who is invited:** only people the plugin names at that moment. Nobody types an address. The workspace writes the domains to invite at, or chooses any address in so many words. An empty box is never a yes.
 - **What they become:** always a customer with a private role that is safe for customers. They accept with the same address, verified.
 - **How often:** one email for each person and list in 7 days, and three in all. A link works for 14 days.
