@@ -83,6 +83,8 @@ export function PlanCardGrid({
           return t('billing.plans.feature.sso', 'Single sign-on');
         case 'storage.custom_backend':
           return t('billing.plans.feature.ownStorage', 'Your own file storage');
+        case 'splash.hide_news':
+          return t('billing.plans.feature.splashHideNews', 'Turn off news from the operator');
         case 'mcp.access':
           return t('billing.plans.feature.mcp', 'Agents through MCP');
         default:

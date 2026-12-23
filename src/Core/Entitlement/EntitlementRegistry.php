@@ -163,6 +163,13 @@ final class EntitlementRegistry
      */
     public const INVENTORY_ITEMS_MAX = 'inventory.items.max';
 
+    /**
+     * Whether a workspace may turn off the operator's news after sign-in
+     * (WHIT-1802, design section 52, SP.9). {@see \Whity\Core\Splash\OperatorNews}
+     * is the one place that reads it.
+     */
+    public const SPLASH_HIDE_NEWS = 'splash.hide_news';
+
     // -- Usage (business model, BM.3, BM.17) ---------------------------------
     /**
      * Invoices a workspace issues each calendar month. Accounting counts them
@@ -258,6 +265,8 @@ final class EntitlementRegistry
         // Neutral like the brand flags below: an install that sells nothing
         // customises its printouts. A hosted free tier sets it to false.
         self::DOCUMENTS_FORM_PRINTOUTS => 'true',
+        // The same: only a hosted free tier keeps the operator's news on.
+        self::SPLASH_HIDE_NEWS       => 'true',
         self::MCP_ACCESS             => 'true',
         // Neutral defaults: what an install that sells nothing does today. It
         // counts no customers against anything, may set its own web address
@@ -295,6 +304,7 @@ final class EntitlementRegistry
         self::DOCUMENTS_RENDER_PER_DAY   => 'int',
         self::DOCUMENTS_RENDER_PER_MONTH => 'int',
         self::DOCUMENTS_FORM_PRINTOUTS => 'bool',
+        self::SPLASH_HIDE_NEWS       => 'bool',
         self::MCP_ACCESS             => 'bool',
         self::CUSTOMERS_PER_MONTH    => 'int',
         self::BRAND_CUSTOM_DOMAIN    => 'bool',
@@ -325,6 +335,7 @@ final class EntitlementRegistry
         self::DOCUMENTS_RENDER_PER_DAY   => 'Documents this workspace may render each day. Resets at midnight (-1 for unlimited).',
         self::DOCUMENTS_RENDER_PER_MONTH => 'Documents this workspace may render each calendar month. Resets on the 1st (-1 for unlimited).',
         self::DOCUMENTS_FORM_PRINTOUTS => 'Allow this workspace to customise how form responses print. Without it they print in the standard layout with its logo, colour and marks.',
+        self::SPLASH_HIDE_NEWS       => 'Allow this workspace to turn off the operator\'s news after sign-in. What people need to know is always shown.',
         self::MCP_ACCESS             => 'Allow this workspace to use the MCP and AI endpoints.',
         self::CUSTOMERS_PER_MONTH    => 'Customers this workspace may serve each calendar month. Passing it warns and never turns a customer away (-1 for unlimited).',
         self::BRAND_CUSTOM_DOMAIN    => 'Allow this workspace to be reached on its own web address.',

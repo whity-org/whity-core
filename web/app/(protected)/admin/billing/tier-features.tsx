@@ -469,6 +469,8 @@ export function featureLabel(key: string, t: (k: string, d: string) => string): 
       return t('tiers.key.renderPerMonth', 'Documents made a month');
     case 'documents.form_printouts':
       return t('tiers.key.formPrintouts', 'Custom form printouts');
+    case 'splash.hide_news':
+      return t('tiers.key.splashHideNews', 'Turning off news from the operator');
     case 'mcp.access':
       return t('tiers.key.mcpAccess', 'AI agents and assistants');
     case 'customers.per_month':

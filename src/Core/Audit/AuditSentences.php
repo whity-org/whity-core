@@ -212,6 +212,12 @@ final class AuditSentences
      *   audit.sentence.security_2fa_policy_updated = {actor} changed a two-step rule
      *   audit.sentence.settings_changed = {actor} changed settings
      *   audit.sentence.settings_mail_oauth_credentials_changed = {actor} changed the OAuth sign-in for outgoing email
+     *   audit.sentence.splash_changed = {actor} changed the splash screen {target}
+     *   audit.sentence.splash_created = {actor} made the splash screen {target}
+     *   audit.sentence.splash_deleted = {actor} deleted the splash screen {target}
+     *   audit.sentence.splash_ended = {actor} ended the splash screen {target}
+     *   audit.sentence.splash_news_changed = {actor} turned news from the operator on or off
+     *   audit.sentence.splash_published = {actor} published the splash screen {target}
      *   audit.sentence.taxonomy_tag_deleted = {actor} deleted a tag
      *   audit.sentence.taxonomy_tag_group_deleted = {actor} deleted a tag group
      *   audit.sentence.tenant_created = {actor} created workspace {target}
@@ -460,6 +466,13 @@ final class AuditSentences
         'security.2fa_policy.updated' => '{actor} changed a two-step rule',
         'settings.changed' => '{actor} changed settings',
         'settings.mail_oauth_credentials_changed' => '{actor} changed the OAuth sign-in for outgoing email',
+        // WHIT-1802: splash screens after sign-in. Never who saw one.
+        'splash.changed' => '{actor} changed the splash screen {target}',
+        'splash.created' => '{actor} made the splash screen {target}',
+        'splash.deleted' => '{actor} deleted the splash screen {target}',
+        'splash.ended' => '{actor} ended the splash screen {target}',
+        'splash.news.changed' => '{actor} turned news from the operator on or off',
+        'splash.published' => '{actor} published the splash screen {target}',
         'taxonomy.tag.deleted' => '{actor} deleted a tag',
         'taxonomy.tag_group.deleted' => '{actor} deleted a tag group',
         'tenant.created' => '{actor} created workspace {target}',
