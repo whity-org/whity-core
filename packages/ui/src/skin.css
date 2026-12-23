@@ -331,6 +331,8 @@
   color: var(--foreground);
   font-weight: 600;
 }
+/* In the dark a menu is often the colour of the cards: one step higher still stands out. */
+.dark[data-skin-navigation="raised"] [data-slot="app-sidebar-link"][aria-current="page"] { background: var(--popover); }
 [data-skin-navigation="raised"] [data-slot="app-sidebar-link"][aria-current="page"]::before {
   inset-block: 0.375rem;
   width: 0.25rem;
