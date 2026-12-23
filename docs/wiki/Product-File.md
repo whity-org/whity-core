@@ -24,6 +24,7 @@ ships, not by clicking through Settings on every server.
 | `theme` | The id of a theme the product's plugin ships | `branding_theme` |
 | `skin` | The id of a skin the product's plugin ships: colours, fonts, logos, menu, sign-in and words in one ([Brand your product](Brand-Your-Product.md)). Use it instead of `theme` | `branding_skin` |
 | `settings` | Any other instance setting, by its key | its own key |
+| `plan` | What a workspace has when neither its plan nor an operator says, by plan feature or limit: `{ "brand.replace_product": false }` keeps your logo and name in every workspace that hasn't paid to replace them | Plans and prices |
 
 `plugin` and `whity` in the same file are for the `whity` command, and the
 server ignores them. Uploaded logos can't be set here; a skin brings its own.
