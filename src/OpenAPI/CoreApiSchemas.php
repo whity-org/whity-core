@@ -9122,6 +9122,9 @@ final class CoreApiSchemas
             ], ['body']),
             'GuestConversationReadRequest' => self::object(['message_id' => self::int()], ['message_id']),
             'GuestConversationReadResponse' => self::dataEnvelope(self::object(['read' => self::int()], ['read'])),
+            // The moment after sign-in (WHIT-1798).
+            'AfterSignInRequest' => self::object(['landed' => ['type' => 'string', 'enum' => ['home', 'elsewhere']]], ['landed']),
+            'AfterSignInResponse' => self::dataEnvelope(self::object(['turn' => self::bool()], ['turn'])),
             // Chats between private people and the staff who look after them (WHIT-1742, design section 51).
             'PrivateChatNotify' => self::object(['level' => self::privateNotify()], ['level']),
             'PrivateChatNotifyResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatNotify')),
@@ -17985,6 +17988,25 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('The choice', 'PrivateChatNotifyResponse'),
                         422 => self::errorResponse('level is none of the choices'),
                     ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/after-sign-in',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take the moment after this sign-in, once (WHIT-1798)',
+                    'description' => 'The web app asks once, when its first signed-in page loads. `turn` is true for one caller in each sign-in, '
+                        . 'on the home page, within ten minutes of signing in. A reload, another tab, a renewed session or another workspace gets false. '
+                        . '`elsewhere` spends the moment: somebody who followed a link is not interrupted.',
+                    'tags' => ['auth'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'AfterSignInRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Whether something may open now', 'AfterSignInResponse'),
+                        422 => self::errorResponse('landed is neither home nor elsewhere'),
+                    ] + self::authErrors(),
                 ],
             ],
             [
