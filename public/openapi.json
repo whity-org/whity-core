@@ -96258,6 +96258,16 @@
                                         "type": "string",
                                         "description": "For a Needs verifying (tier 3) proposal: the code from the person's authenticator, or the one emailed after identity-check."
                                     },
+                                    "items": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                        },
+                                        "minItems": 1,
+                                        "maxItems": 50,
+                                        "description": "Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out."
+                                    },
                                     "acknowledgedDestructive": {
                                         "type": "boolean",
                                         "description": "Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost."
@@ -177917,6 +177927,14 @@
                         ],
                         "nullable": true
                     },
+                    "items": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "$ref": "#/components/schemas/AgentProposalItem"
+                        },
+                        "description": "For a list: the calls it holds. Null for a proposal of one call"
+                    },
                     "agentPaused": {
                         "type": "boolean",
                         "description": "The agent is paused, so this can be declined but not approved until it is resumed"
@@ -177993,6 +178011,54 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "AgentProposalItem": {
+                "type": "object",
+                "properties": {
+                    "item": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it acts on, or null: show its number and arguments then"
+                    },
+                    "arguments": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "What the call carries, with secret-looking values covered"
+                    },
+                    "diff": {
+                        "nullable": true,
+                        "description": "What would change, when the operation can preview it"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "waiting",
+                            "done",
+                            "refused",
+                            "failed",
+                            "not_run",
+                            "left_out",
+                            "running",
+                            "unsure"
+                        ]
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What the operation answered when it ran"
+                    }
+                },
+                "required": [
+                    "item",
+                    "name",
+                    "arguments",
+                    "diff",
+                    "status",
+                    "message"
                 ]
             },
             "AgentProposalListResponse": {

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Whity\Mcp\Tools\Discovery;
 
+use Whity\Api\AgentProposalsApiHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalList;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Text\SearchText;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
@@ -48,6 +51,8 @@ final class DiscoveryTools
 {
     public const SEARCH = 'search_operations';
     public const CALL   = 'call_operation';
+    /** WHIT-1766: one approval for up to 50 calls of one operation. */
+    public const CALL_LIST = 'call_operation_for_list';
 
     /** WHIT-794: the briefing a model reads first. Always-on in the search-and-call list. */
     public const INIT   = 'init_session';
@@ -118,7 +123,7 @@ final class DiscoveryTools
             /** @param array<string, mixed>|null $params */
             public function __invoke(?array $params, ?string $bearerToken): mixed
             {
-                return ['tools' => [DiscoveryTools::initDefinition(), ...$this->discovery->alwaysOnTools($params, $bearerToken), ...DiscoveryTools::definitions()]];
+                return ['tools' => [DiscoveryTools::initDefinition(), ...$this->discovery->alwaysOnTools($params, $bearerToken), ...DiscoveryTools::definitions(), ...$this->discovery->listTools()]];
             }
         };
     }
@@ -162,13 +167,14 @@ final class DiscoveryTools
         // The list budget (design §5.6): core's picks always fit; plugin tools
         // are added in order until the next one would break it, and the rest
         // stay reachable through search.
-        // An agent also gets get_proposal, to follow what it asked for
-        // (WHIT-825); a person's own client has no proposals.
-        $agentTools = $principal->isAgent() && $this->proposals !== null ? [self::proposalDefinition()] : [];
+        // get_proposal, to follow what was asked for (WHIT-825): a person's own
+        // app asks for lists as well (WHIT-1766).
+        $agentTools = $this->proposals !== null ? [self::proposalDefinition()] : [];
         $core   = [...$agentTools, ...$core];
         $listed = $core;
-        $room   = self::LIST_MAX_TOOLS - 3 - count($core); // init_session, search, call
-        $bytes  = strlen((string) json_encode([self::initDefinition(), ...$core, ...self::definitions()]));
+        $fixed  = [self::initDefinition(), ...self::definitions(), ...$this->listTools()];
+        $room   = self::LIST_MAX_TOOLS - count($fixed) - count($core);
+        $bytes  = strlen((string) json_encode([...$core, ...$fixed]));
         foreach ($plugins as $tool) {
             $size = strlen((string) json_encode($tool));
             if ($room <= 0 || $bytes + $size > self::LIST_MAX_BYTES) {
@@ -180,6 +186,43 @@ final class DiscoveryTools
         }
 
         return $listed;
+    }
+
+    /**
+     * `call_operation_for_list`, where approvals exist (WHIT-1766).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listTools(): array
+    {
+        return $this->proposals === null ? [] : [self::listDefinition()];
+    }
+
+    /** @return array<string, mixed> */
+    public static function listDefinition(): array
+    {
+        return [
+            'name'        => self::CALL_LIST,
+            'description' => 'Ask the person to approve several calls of ONE operation together, instead of one call at a time. '
+                . 'Nothing runs now: the list waits in their Approvals, where they can leave items out, whatever approval the operation usually needs. '
+                . 'Not for reading, nor for decisions on people\'s applications.',
+            'inputSchema' => [
+                'type'       => 'object',
+                'properties' => [
+                    'operationId' => ['type' => 'string', 'description' => 'The operation to call for each item.'],
+                    'items'       => [
+                        'type'        => 'array',
+                        'minItems'    => 1,
+                        'maxItems'    => AgentProposalsApiHandler::BULK_LIMIT,
+                        'description' => 'Each item is the arguments of one call.',
+                        'items'       => ['type' => 'object', 'additionalProperties' => true],
+                    ],
+                ],
+                'required'             => ['operationId', 'items'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['title' => 'Ask for a list', 'readOnlyHint' => false, 'openWorldHint' => false],
+        ];
     }
 
     /** The tools/call handler for the search-and-call modes. */
@@ -206,9 +249,12 @@ final class DiscoveryTools
      */
     public function guidedListHandler(MethodHandler $fullList, ?\Closure $limitOf = null): MethodHandler
     {
-        return new class ($fullList, $limitOf) implements MethodHandler {
-            /** @param (\Closure(string): ?int)|null $limitOf split => the most operations it lists (WHIT-1670) */
-            public function __construct(private readonly MethodHandler $fullList, private readonly ?\Closure $limitOf) {}
+        return new class ($fullList, $limitOf, $this->proposals === null ? [] : [self::proposalDefinition(), self::listDefinition()]) implements MethodHandler {
+            /**
+             * @param (\Closure(string): ?int)|null $limitOf  split => the most operations it lists (WHIT-1670)
+             * @param list<array<string, mixed>>    $approval asking for a list and following it (WHIT-1766)
+             */
+            public function __construct(private readonly MethodHandler $fullList, private readonly ?\Closure $limitOf, private readonly array $approval) {}
 
             /** @param array<string, mixed>|null $params */
             public function __invoke(?array $params, ?string $bearerToken): mixed
@@ -227,7 +273,7 @@ final class DiscoveryTools
                         + [DiscoveryTools::META_UNLISTED => count($tools) - $limit];
                     $tools = DiscoveryTools::capped($tools, $limit);
                 }
-                $result['tools'] = [DiscoveryTools::initDefinition(), DiscoveryTools::guidedSearchDefinition(), ...$tools];
+                $result['tools'] = [DiscoveryTools::initDefinition(), DiscoveryTools::guidedSearchDefinition(), ...$this->approval, ...$tools];
                 return $result;
             }
         };
@@ -413,6 +459,7 @@ final class DiscoveryTools
             self::GET_PROPOSAL    => $this->getProposal($arguments, $bearerToken),
             self::SEARCH          => $this->search($arguments, $bearerToken, $surface),
             self::CALL            => $this->callThrough(self::str($arguments, 'operationId'), $arguments, $bearerToken, $surface),
+            self::CALL_LIST       => $this->callForList($arguments, $bearerToken, $surface),
             // WHIT-707 names, for clients that remember them.
             self::LEGACY_SEARCH   => $this->search(['query' => $arguments['query'] ?? '', 'limit' => $arguments['limit'] ?? null], $bearerToken, $surface),
             self::LEGACY_DESCRIBE => $this->search(['operationId' => self::str($arguments, 'name')], $bearerToken, $surface),
@@ -512,18 +559,46 @@ final class DiscoveryTools
         if ($operationId === '') {
             return self::error('call_operation needs the operationId to call; find one with search_operations.');
         }
-        if (in_array($operationId, [self::INIT, self::SEARCH, self::CALL, self::LEGACY_SEARCH, self::LEGACY_DESCRIBE, self::LEGACY_CALL], true)) {
+        if (in_array($operationId, [self::INIT, self::SEARCH, self::CALL, self::CALL_LIST, self::GET_PROPOSAL, self::LEGACY_SEARCH, self::LEGACY_DESCRIBE, self::LEGACY_CALL], true)) {
             return self::error("{$operationId} is one of the search tools; call it directly.");
         }
         $toolArguments = is_array($arguments['arguments'] ?? null) ? $arguments['arguments'] : [];
 
+        // The surface goes with it: on a split, the operation must be inside it.
+        return self::forTheModel($operationId, fn (): mixed => ($this->toolsCall)([
+            'name'      => $operationId,
+            'arguments' => $toolArguments,
+            '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray()],
+        ], $bearerToken));
+    }
+
+    /**
+     * WHIT-1766: a list for the person to approve once.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    private function callForList(array $arguments, ?string $bearerToken, ToolSurfaceRequest $surface): mixed
+    {
+        $principal = $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+        if ($principal === null) {
+            throw new McpException(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
+        }
+        $operationId = self::str($arguments, 'operationId');
+        if ($operationId === '') {
+            return self::error('call_operation_for_list needs the operationId to call; find one with search_operations.');
+        }
+
+        return self::forTheModel($operationId, fn (): array => $this->toolsCall->askForList($principal, $operationId, is_array($arguments['items'] ?? null) ? $arguments['items'] : [], $surface));
+    }
+
+    /**
+     * @param \Closure(): mixed $call
+     * @throws McpException
+     */
+    private static function forTheModel(string $operationId, \Closure $call): mixed
+    {
         try {
-            // The surface goes with it: on a split, the operation must be inside it.
-            return ($this->toolsCall)([
-                'name'      => $operationId,
-                'arguments' => $toolArguments,
-                '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray()],
-            ], $bearerToken);
+            return $call();
         } catch (McpException $e) {
             // At the top level these are protocol errors. Here the operation is
             // an argument the model chose, so it is the model's to fix, and the
@@ -557,8 +632,8 @@ final class DiscoveryTools
     }
 
     /**
-     * One of the calling agent's own proposals: same workspace, same person,
-     * same agent. Anything else reads as not found, so an id never reveals
+     * One of the caller's own proposals: same workspace, same person, same
+     * agent or app. Anything else reads as not found, so an id never reveals
      * whether someone else's proposal exists.
      *
      * @param array<string, mixed> $arguments
@@ -571,8 +646,8 @@ final class DiscoveryTools
         if ($principal === null) {
             throw new McpException(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
         }
-        if ($this->proposals === null || !$principal->isAgent()) {
-            return self::error('Only an agent has proposals. Calls from your own app run as you, without approval.');
+        if ($this->proposals === null) {
+            return self::error('Approvals are not available here.');
         }
         $id = $arguments['id'] ?? null;
         if (!is_int($id) || $id < 1) {
@@ -583,16 +658,18 @@ final class DiscoveryTools
         $proposal = $this->proposals->find($id, $principal->tenantId);
         if ($proposal === null
             || $proposal['on_behalf_of_profile_id'] !== $principal->userId
-            || $proposal['agent_principal_id'] !== $principal->agentPrincipalId()) {
+            || !AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal))) {
             return self::error('No proposal of yours has that id.');
         }
+
+        [$diff, $kept] = ProposalList::forAgent($proposal['diff']);
 
         return self::result(['proposal' => [
             'id'          => $proposal['id'],
             'status'      => $proposal['status'],
             'tool'        => $proposal['tool'],
             'summary'     => $proposal['summary'],
-            'diff'        => $proposal['diff'],
+            'diff'        => $diff,
             'permissions' => $proposal['permissions'],
             'result'      => $proposal['result'],
             'decidedAt'   => $proposal['decided_at'],
@@ -600,7 +677,35 @@ final class DiscoveryTools
             'createdAt'   => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
-        ]]);
+        ] + ($kept ? ['shownToPersonOnly' => true] : []) + self::listOutcome($proposal)]);
+    }
+
+    /**
+     * What became of each item of a list (WHIT-1766).
+     *
+     * @param array<string, mixed> $proposal
+     * @return array<string, mixed>
+     */
+    private static function listOutcome(array $proposal): array
+    {
+        $items = ProposalList::present($proposal);
+        if ($items === null) {
+            return [];
+        }
+        $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1, 'message' => 1])
+            // SDK 1.249: that there is something for the person, never what it says.
+            + (ProposalList::forAgent($item['diff'])[1] ? ['shownToPersonOnly' => true] : []), $items);
+        $with    = static fn (string $status): array => array_column(array_filter($items, static fn (array $item): bool => $item['status'] === $status), 'item');
+        $leftOut = $with(ProposalList::LEFT_OUT);
+        $say     = array_keys(array_filter([
+            'The person left out the items in leftOut. Do not ask for them again unless they tell you to.' => $leftOut !== [],
+            'It is not sure whether the items with status unsure were done: the run was cut short while they ran. Do not repeat them. Check first whether each was done, or tell the person to check.' => $with(ProposalList::UNSURE) !== [],
+            'The items with status running are not finished. Do not ask for them again; read this proposal again in a minute.' => $with(ProposalList::RUNNING) !== [],
+        ]));
+
+        return ['items' => $items]
+            + ($leftOut === [] ? [] : ['leftOut' => $leftOut])
+            + ($say === [] ? [] : ['message' => implode(' ', $say)]);
     }
 
     /** @return list<array<string, mixed>> */

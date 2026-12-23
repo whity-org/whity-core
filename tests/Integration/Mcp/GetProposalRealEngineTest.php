@@ -190,12 +190,30 @@ final class GetProposalRealEngineTest extends TestCase
         self::assertSame('No proposal of yours has that id.', $result['content'][0]['text']);
     }
 
-    public function testOnlyAnAgentsListOffersIt(): void
+    public function testAgentsAndAPersonsOwnAppsAreOfferedIt(): void
     {
         self::assertContains(DiscoveryTools::GET_PROPOSAL, $this->listed());
 
         $this->caller = new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:abc');
-        self::assertNotContains(DiscoveryTools::GET_PROPOSAL, $this->listed());
+        // An app asks for lists (WHIT-1766), so it follows them too.
+        self::assertContains(DiscoveryTools::GET_PROPOSAL, $this->listed());
+        self::assertContains(DiscoveryTools::CALL_LIST, $this->listed());
+    }
+
+    /** WHIT-1766: an operation derived from a route, asked for as a list by an agent. */
+    public function testAnAgentsListOfARouteRunsWhatThePersonKept(): void
+    {
+        $asked = $this->discovery->call(['name' => DiscoveryTools::CALL_LIST, 'arguments' => [
+            'operationId' => 'post_api_forms',
+            'items'       => [['name' => 'Leave request'], ['name' => 'Expenses'], ['name' => 'Feedback']],
+        ]], 'bearer');
+        $id = json_decode($asked['content'][0]['text'], true)['proposal']['id'];
+        self::assertSame([], $this->created);
+
+        $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], '{"items":[1,3]}');
+        $request->user = (object) ['profile_id' => self::RANA];
+        self::assertSame(200, $this->inbox->approve($request, ['id' => (string) $id])->getStatusCode());
+        self::assertSame(['Leave request', 'Feedback'], array_column($this->created, 'name'));
     }
 
     /**

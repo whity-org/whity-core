@@ -22,7 +22,7 @@ import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
-import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
+import { opensAlone, plainSummary, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
 import { proposalsInboxHref } from '@/lib/proposals/api';
 import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
@@ -84,7 +84,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           key: row.key,
           at: parseWireDate(row.at)?.getTime() ?? 0,
           kind: 'proposal',
-          title: proposal.summary,
+          title: plainSummary(proposal, { arabic: locale === 'ar' }),
           from: (locale === 'ar' && proposal.agent?.nameAr) || proposal.agent?.name || unknownAgent,
           waited: dates.relative(row.at, ageLabels),
           proposal,
@@ -151,7 +151,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         (verdict === 'approve'
           ? t('dashboard.waiting.approved', 'Approved: {summary}')
           : t('dashboard.waiting.declined', 'Declined: {summary}')
-        ).replace('{summary}', proposal.summary),
+        ).replace('{summary}', plainSummary(proposal, { arabic: locale === 'ar' })),
         verdict === 'approve' ? 'success' : 'info',
         10000,
         ran !== null && ran.undoableUntil
@@ -269,8 +269,9 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
                 <Button variant="ghost" onClick={() => void decide(row.proposal as AgentProposal, 'decline')}>
                   {t('dashboard.waiting.decline', 'Decline')}
                 </Button>
-                {row.proposal.tier === 3 ? (
-                  // AG.1: Needs verifying opens on its own, where the person confirms it's them.
+                {opensAlone(row.proposal) ? (
+                  // AG.1: anything to check first, or that needs verifying, opens on its own;
+                  // so does a list (WHIT-1766), where they see what is in it.
                   <Button variant="outline" onClick={() => router.push('/admin/approvals')}>
                     {t('dashboard.waiting.open', 'Open')}
                   </Button>
