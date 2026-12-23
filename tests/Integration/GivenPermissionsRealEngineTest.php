@@ -1,0 +1,316 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Integration;
+
+use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Tests\Support\FixedCodeGate;
+use Tests\Support\SchemaFromMigrations;
+use Whity\Api\GivenPermissionsApiHandler;
+use Whity\Api\RolesApiHandler;
+use Whity\Auth\RoleChecker;
+use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Hooks\HookManager;
+use Whity\Core\RBAC\PermissionRegistry;
+use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\Request;
+use Whity\Core\Response;
+use Whity\Core\Tenant\TenantContext;
+use Whity\Database\Database;
+use Whity\Mcp\Auth\McpCallerScope;
+use Whity\Mcp\Auth\McpPrincipal;
+
+/**
+ * An administrator gives calendar:visit_notes to a role without holding it
+ * (WHIT-1778, AP.21): on purpose, confirmed and recorded. Every other way to
+ * give it stays closed.
+ */
+final class GivenPermissionsRealEngineTest extends TestCase
+{
+    private const NOTES = 'calendar:visit_notes';
+    private const NORTH = 7;
+    private const SOUTH = 8;
+
+    private PDO $pdo;
+    private HookManager $hooks;
+    private int $runs;
+    private int $clinic;
+    private int $adam;
+    private int $mona;
+
+    protected function setUp(): void
+    {
+        RoleChecker::clearCache();
+        TenantContext::reset();
+        $this->pdo = SchemaFromMigrations::make(true);
+        foreach ([self::NORTH => 'north', self::SOUTH => 'south'] as $id => $name) {
+            $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES ({$id}, '{$name}', '{$name}')");
+        }
+        $this->runs = $this->role('runs it', self::NORTH, ['roles:write', 'roles:manage', 'roles:read', 'permissions:read', 'settings:write']);
+        $this->clinic = $this->role('clinic', self::NORTH, ['calendar:read']);
+        $this->adam = $this->profile('adam', $this->runs);
+        $this->mona = $this->profile('mona', $this->clinic);
+        SchemaFromMigrations::syncSequences($this->pdo);
+        TenantContext::setTenantId(self::NORTH);
+        $this->hooks = new HookManager();
+    }
+
+    protected function tearDown(): void
+    {
+        RoleChecker::clearCache();
+        TenantContext::reset();
+        ActiveApiKey::reset();
+        McpCallerScope::reset();
+    }
+
+    public function testAnUpdateGivesItToNoRole(): void
+    {
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name = '" . self::NOTES . "'"));
+        self::assertSame([self::NOTES], RoleGrantGuard::GIVEN_ON_PURPOSE, 'one more here is a decision about what an administrator may open');
+    }
+
+    public function testAnAdministratorGivesItAfterConfirmingItIsThem(): void
+    {
+        self::assertSame(['permissions' => [['name' => self::NOTES, 'has' => false]], 'yours' => false, 'private' => false], $this->data($this->call('show', $this->clinic)));
+
+        // Without a code, with a wrong one, and with one for another role.
+        self::assertSame(403, $this->call('give', $this->clinic)->getStatusCode());
+        self::assertSame(200, $this->call('identityCheck', $this->runs)->getStatusCode());
+        self::assertSame('identity_check_failed', $this->details($this->call('give', $this->clinic, ['code' => FixedCodeGate::CODE]))['reason'] ?? null);
+        self::assertSame(200, $this->call('identityCheck', $this->clinic)->getStatusCode());
+        self::assertSame(403, $this->call('give', $this->clinic, ['code' => '000000'])->getStatusCode());
+        self::assertFalse($this->has($this->clinic));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM audit_log WHERE action = 'role.permission_given'"));
+
+        $given = $this->data($this->call('give', $this->clinic, ['code' => FixedCodeGate::CODE]));
+        self::assertTrue($given['permissions'][0]['has']);
+        self::assertTrue($this->checker()->hasPermissionForProfile($this->mona, self::NOTES, self::NORTH));
+        self::assertFalse($this->checker()->hasPermissionForProfile($this->adam, self::NOTES, self::NORTH), 'the giver gets nothing');
+
+        $entry = $this->entry();
+        self::assertSame([$this->adam, 'role', $this->clinic, self::NORTH], [(int) $entry['actor_user_id'], $entry['target_type'], (int) $entry['target_id'], (int) $entry['tenant_id']]);
+        self::assertNotEmpty($entry['created_at']);
+        self::assertEquals(
+            ['role' => 'clinic', 'permission' => self::NOTES, 'giver_held_it' => false, 'givers_own_role' => false, 'identity_check' => 'totp'],
+            json_decode((string) $entry['metadata'], true)
+        );
+    }
+
+    public function testTheirOwnRoleIsSaidBeforeAndRecorded(): void
+    {
+        self::assertTrue($this->data($this->call('show', $this->runs))['yours']);
+        // Also when their role inherits from it.
+        $base = $this->role('base', self::NORTH, []);
+        $this->pdo->exec("UPDATE roles SET parent_id = {$base} WHERE id = {$this->runs}");
+        RoleChecker::clearCache();
+        self::assertTrue($this->data($this->call('show', $base))['yours']);
+
+        $this->call('identityCheck', $base);
+        self::assertSame(200, $this->call('give', $base, ['code' => FixedCodeGate::CODE])->getStatusCode());
+        $metadata = json_decode((string) $this->entry()['metadata'], true);
+        self::assertTrue($metadata['givers_own_role']);
+        self::assertFalse($metadata['giver_held_it']);
+    }
+
+    public function testNoEntryInTheAuditLogMeansNoPermission(): void
+    {
+        $this->call('identityCheck', $this->clinic);
+        $this->pdo->exec('ALTER TABLE audit_log RENAME TO audit_log_gone');
+        self::assertSame(500, $this->call('give', $this->clinic, ['code' => FixedCodeGate::CODE])->getStatusCode());
+        $this->pdo->exec('ALTER TABLE audit_log_gone RENAME TO audit_log');
+        self::assertFalse($this->has($this->clinic));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string}> */
+    public static function notPeople(): iterable
+    {
+        yield 'a connected app' => [['type' => 'mcp'], ''];
+        yield 'an agent' => [['principal_kind' => McpPrincipal::KIND_AGENT], ''];
+        yield 'an agent by the request' => [[], 'agent'];
+        yield 'a call made for an app' => [[], 'scope'];
+        yield 'an API key' => [['type' => 'api_key'], ''];
+        yield 'an API key in use' => [[], 'key'];
+        yield 'a plugin screen\'s token' => [['type' => 'plugin_frame'], ''];
+    }
+
+    /** @param array<string, mixed> $claims */
+    #[DataProvider('notPeople')]
+    public function testOnlyASignedInPerson(array $claims, string $how): void
+    {
+        // Started by the person: the code alone must not be enough for an app.
+        $handler = $this->handler();
+        $handler->identityCheck($this->request(['permission' => self::NOTES]), ['id' => (string) $this->clinic]);
+        if ($how === 'key') {
+            ActiveApiKey::set(new ActiveApiKey(1, self::NORTH, $this->adam, 'personal', 'k', ['roles' => 'write', 'settings' => 'write'], null));
+        }
+        foreach (['show', 'identityCheck', 'give'] as $method) {
+            $request = $this->request(['permission' => self::NOTES, 'code' => FixedCodeGate::CODE], $this->adam, $claims);
+            if ($how === 'agent') {
+                $request->setAttribute(Request::ATTR_ACTOR_KIND, Request::ACTOR_AGENT);
+            }
+            $ask = fn (): Response => $handler->{$method}($request, ['id' => (string) $this->clinic]);
+            $response = $how === 'scope' ? McpCallerScope::runAs((object) ['profile_id' => $this->adam], $ask) : $ask();
+            self::assertSame([403, 'person_only'], [$response->getStatusCode(), $this->details($response)['code'] ?? null], $method);
+        }
+        self::assertFalse($this->has($this->clinic));
+    }
+
+    public function testOnlySomebodyWhoMayChangeRolesAndSettings(): void
+    {
+        self::assertSame(403, $this->call('give', $this->clinic, ['code' => FixedCodeGate::CODE], $this->mona)->getStatusCode());
+        $half = $this->profile('half', $this->role('half', self::NORTH, ['roles:manage']));
+        self::assertSame(403, $this->call('show', $this->clinic, [], $half)->getStatusCode());
+        $otherHalf = $this->profile('other', $this->role('other', self::NORTH, ['settings:write']));
+        self::assertSame(403, $this->call('identityCheck', $this->clinic, [], $otherHalf)->getStatusCode());
+    }
+
+    public function testOnlyInTheirOwnWorkspaceAndItsOwnRoles(): void
+    {
+        $elsewhere = $this->role('clinic', self::SOUTH, []);
+        self::assertSame(404, $this->call('give', $elsewhere, ['code' => FixedCodeGate::CODE])->getStatusCode());
+        $shared = $this->int("SELECT id FROM roles WHERE name = 'user' AND tenant_id IS NULL");
+        self::assertSame(404, $this->call('identityCheck', $shared)->getStatusCode(), 'a role all workspaces share');
+
+        TenantContext::reset();
+        TenantContext::setTenantId(self::SOUTH);
+        self::assertSame(403, $this->call('give', $elsewhere, ['code' => FixedCodeGate::CODE])->getStatusCode(), 'a workspace they are not in');
+    }
+
+    public function testNeverAnyOtherPermission(): void
+    {
+        foreach (['users:delete', 'billing:pay', 'chat:moderate', '', null] as $other) {
+            self::assertSame(403, $this->call('identityCheck', $this->clinic, ['permission' => $other])->getStatusCode(), (string) $other);
+            self::assertSame(403, $this->call('give', $this->clinic, ['permission' => $other, 'code' => FixedCodeGate::CODE])->getStatusCode(), (string) $other);
+        }
+    }
+
+    public function testNeverARoleForPeopleWhoDoNotWorkHere(): void
+    {
+        $learner = $this->role('learner', self::NORTH, []);
+        $this->pdo->exec("UPDATE roles SET private_set_by = 'admin', parent_id = {$this->clinic} WHERE id = {$learner}");
+        self::assertTrue($this->data($this->call('show', $this->clinic))['private']);
+        foreach ([$learner, $this->clinic] as $role) {
+            self::assertSame('private_role', $this->details($this->call('identityCheck', $role))['code'] ?? null);
+            self::assertSame(409, $this->call('give', $role, ['code' => FixedCodeGate::CODE])->getStatusCode());
+        }
+    }
+
+    /** The ordinary ways to change a role, an import's among them, keep "only what you hold". */
+    public function testEveryOtherWayStaysClosed(): void
+    {
+        $roles = new RolesApiHandler($this->pdo, $this->hooks, grantGuard: new RoleGrantGuard($this->checker()));
+        $body = ['permissions' => [self::NOTES]];
+        foreach ([
+            'grant' => $roles->grantPermissions($this->request($body), ['id' => (string) $this->clinic]),
+            'edit' => $roles->update($this->request($body), ['id' => (string) $this->clinic]),
+            'create' => $roles->create($this->request(['name' => 'new', 'description' => 'new'] + $body)),
+        ] as $how => $response) {
+            self::assertSame([403, 'exceeds_your_access'], [$response->getStatusCode(), $this->details($response)['reason'] ?? null], $how);
+        }
+        self::assertSame([self::NOTES], (new RoleGrantGuard($this->checker()))->notHeld($this->adam, self::NORTH, [self::NOTES]));
+
+        // Taking it away needs nothing special.
+        $this->call('identityCheck', $this->clinic);
+        $this->call('give', $this->clinic, ['code' => FixedCodeGate::CODE]);
+        self::assertSame(200, $roles->revokePermissions($this->request($body), ['id' => (string) $this->clinic])->getStatusCode());
+        self::assertFalse($this->has($this->clinic));
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private ?GivenPermissionsApiHandler $made = null;
+
+    private function checker(): RoleChecker
+    {
+        $pdo = $this->pdo;
+
+        return new RoleChecker(Database::withFactory(static fn (): PDO => $pdo), new PermissionRegistry());
+    }
+
+    private function handler(): GivenPermissionsApiHandler
+    {
+        $checker = $this->checker();
+
+        return $this->made ??= new GivenPermissionsApiHandler($this->pdo, $checker, new RoleGrantGuard($checker), $this->hooks, new AuditLogger($this->pdo, new NullLogger()), FixedCodeGate::make($this->pdo));
+    }
+
+    /** @param array<string, mixed> $body */
+    private function call(string $method, int $role, array $body = [], ?int $who = null): Response
+    {
+        return $this->handler()->{$method}($this->request($body + ['permission' => self::NOTES], $who), ['id' => (string) $role]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $claims
+     */
+    private function request(array $body, ?int $who = null, array $claims = []): Request
+    {
+        $request = new Request('POST', '/api/roles/1/given-permissions', [], (string) json_encode($body));
+        $request->user = (object) ($claims + ['type' => 'access', 'profile_id' => $who ?? $this->adam]);
+
+        return $request;
+    }
+
+    /** @return array<string, mixed> */
+    private function data(Response $response): array
+    {
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+
+        return json_decode($response->getBody(), true)['data'];
+    }
+
+    /** @return array<string, mixed> */
+    private function details(Response $response): array
+    {
+        return json_decode($response->getBody(), true)['details'] ?? [];
+    }
+
+    /** @return array<string, mixed> */
+    private function entry(): array
+    {
+        $stmt = $this->pdo->query("SELECT * FROM audit_log WHERE action = 'role.permission_given'");
+        $rows = $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_ASSOC);
+        self::assertCount(1, $rows);
+
+        return $rows[0];
+    }
+
+    private function has(int $role): bool
+    {
+        return $this->int("SELECT COUNT(*) FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = {$role} AND p.name = '" . self::NOTES . "'") === 1;
+    }
+
+    private function int(string $sql): int
+    {
+        $stmt = $this->pdo->query($sql);
+
+        return $stmt === false ? -1 : (int) $stmt->fetchColumn();
+    }
+
+    /** @param list<string> $permissions */
+    private function role(string $name, int $tenantId, array $permissions): int
+    {
+        $this->pdo->prepare('INSERT INTO roles (tenant_id, name, description) VALUES (?, ?, ?)')->execute([$tenantId, $name, $name]);
+        $id = (int) $this->pdo->lastInsertId();
+        foreach ($permissions as $permission) {
+            $this->pdo->prepare('INSERT INTO role_permissions (role_id, permission_id) SELECT ?, id FROM permissions WHERE name = ?')->execute([$id, $permission]);
+        }
+
+        return $id;
+    }
+
+    private function profile(string $name, int $roleId): int
+    {
+        $this->pdo->prepare("INSERT INTO profiles (display_name, password_hash, created_at) VALUES (?, 'x', NOW())")->execute([$name]);
+        $id = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status) VALUES (?, ?, ?, 'active')")->execute([$id, self::NORTH, $roleId]);
+
+        return $id;
+    }
+}

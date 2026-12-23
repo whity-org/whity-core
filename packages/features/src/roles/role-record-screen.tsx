@@ -58,6 +58,7 @@
  *   roles.record.history.deleted = Role deleted
  *   roles.record.history.other = Something changed
  *   roles.record.history.updated = Role changed
+ *   roles.record.history.visitRecords = Allowed to read visit records
  *   roles.record.tab.access = Access
  *   roles.record.tab.history = History
  *   roles.record.tab.overview = Overview
@@ -248,6 +249,7 @@ export function RoleRecordScreen({
   t: injectedT,
   onNotify,
   onBack,
+  accessPanel,
   className,
 }: RoleRecordScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
@@ -407,6 +409,15 @@ export function RoleRecordScreen({
     };
   }, [current, form, canEditDetails, canEditPermissions]);
   const isDirty = changes.details || changes.permissions;
+
+  // Given outside this form: into the saved record and the draft alike, so other
+  // unsaved changes stay and the next save doesn't take it away again.
+  const handleGiven = (name: string) => {
+    const given = catalogue.find((p) => p.name === name);
+    if (!current || !given) return;
+    setSaved({ ...current, permissions: [...(current.permissions ?? []).filter((p) => p.id !== given.id), given] });
+    setDraft((was) => was && { ...was, permissionIds: [...was.permissionIds.filter((id) => id !== given.id), given.id] });
+  };
 
   const back = { label: t('roles.record.back', 'Back to roles'), onBack };
 
@@ -708,6 +719,8 @@ export function RoleRecordScreen({
         return t('roles.record.history.created', 'Role created');
       case 'role.updated':
         return t('roles.record.history.updated', 'Role changed');
+      case 'role.permission_given':
+        return t('roles.record.history.visitRecords', 'Allowed to read visit records');
       case 'role.deleted':
       case 'role.deleted.async':
         return t('roles.record.history.deleted', 'Role deleted');
@@ -807,6 +820,11 @@ export function RoleRecordScreen({
               key: 'access',
               label: t('roles.record.tab.access', 'Access'),
               sections: [permissionsSection],
+              content: accessPanel?.({
+                roleId: current.id,
+                permissions: (current.permissions ?? []).map((p) => p.name),
+                onGiven: handleGiven,
+              }),
             },
             { key: 'people', label: t('roles.record.tab.people', 'People'), content: holdersPanel },
             { key: 'history', label: t('roles.record.tab.history', 'History'), content: historyPanel },

@@ -10,6 +10,7 @@
  * `web/lib/roles-adapter.ts`); this file only defines the shapes.
  */
 
+import type { ReactNode } from 'react';
 import type { RecordSectionVerdicts } from '../record/types';
 
 export interface Permission {
@@ -386,6 +387,15 @@ export interface RolesScreenProps {
   className?: string;
 }
 
+/** What the host's own part of the Access tab is told. */
+export interface RoleAccessPanelProps {
+  roleId: number;
+  /** The names of the permissions the role has, as last saved. */
+  permissions: readonly string[];
+  /** The host gave the role this permission itself; the page shows its tick. */
+  onGiven: (permission: string) => void;
+}
+
 export interface RoleRecordScreenProps {
   /** Injected data-source adapter (server api-client on web, remote transport on desktop). */
   adapter: RolesAdapter;
@@ -412,5 +422,10 @@ export interface RoleRecordScreenProps {
   onNotify?: (message: string, type: 'success' | 'error') => void;
   /** Navigate back to the roles list (host-supplied, same seam as `onOpenRecord`). */
   onBack: () => void;
+  /**
+   * The host's own part of the Access tab, under the permissions, for what is
+   * not a plain tick (WHIT-1778). Left out: nothing there.
+   */
+  accessPanel?: (props: RoleAccessPanelProps) => ReactNode;
   className?: string;
 }

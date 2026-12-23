@@ -24,6 +24,7 @@
 import { useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { RoleRecordScreen } from '@whity/features/roles';
+import { GivenPermissions } from '@/components/roles/given-permissions';
 import { webRolesAdapter } from '@/lib/roles-adapter';
 import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
@@ -101,6 +102,7 @@ export default function Page() {
       t={t}
       onNotify={addToast}
       onBack={handleBack}
+      accessPanel={(props) => <GivenPermissions {...props} />}
     />
   );
 }

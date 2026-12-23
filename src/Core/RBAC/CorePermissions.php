@@ -506,7 +506,8 @@ final class CorePermissions
     public const CALENDAR_REPORTS = 'calendar:reports';
     // WHIT-1443 (design section 39 §7.3, AP.21): see and write visit records
     // (notes, forms and files for a booking). Granted to NO role: an admin
-    // grants it to the roles that need it. The treating staff member always
+    // gives it to the roles that need it, without holding it
+    // (RoleGrantGuard::GIVEN_ON_PURPOSE, WHIT-1778). The treating staff member always
     // sees their own visits; an agent only through a grant of this.
     public const CALENDAR_VISIT_NOTES = 'calendar:visit_notes';
     // WHIT-1565 (design section 49 §6, SH.4, migration 422): the shared

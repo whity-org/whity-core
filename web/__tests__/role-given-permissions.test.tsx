@@ -1,0 +1,127 @@
+/**
+ * Visit records on a role's page (WHIT-1778): says what it opens, also for the
+ * reader's own role, and gives it only after "Confirm it's you".
+ */
+import React from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { RoleRecordScreen, type RolesAdapter, type RoleWithPermissions } from '@whity/features/roles';
+import { GivenPermissions } from '@/components/roles/given-permissions';
+
+const mockGet = jest.fn();
+const mockPost = jest.fn();
+const mockToast = jest.fn();
+jest.mock('@/lib/api/client', () => ({
+  api: { GET: (...args: unknown[]) => mockGet(...args), POST: (...args: unknown[]) => mockPost(...args) },
+}));
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
+
+const NOTES = 'calendar:visit_notes';
+const OPENS = /Whoever has this role can read visit notes, forms and files, and add to them\./;
+const ok = (data: unknown) => ({ data: { data }, response: { ok: true } });
+const answer = (over: { has?: boolean; yours?: boolean; private?: boolean } = {}) => ({
+  permissions: [{ name: NOTES, has: over.has ?? false }],
+  yours: over.yours ?? false,
+  private: over.private ?? false,
+});
+
+async function show(props: Partial<React.ComponentProps<typeof GivenPermissions>> = {}) {
+  await act(async () => {
+    render(<GivenPermissions roleId={7} permissions={[]} onGiven={jest.fn()} {...props} />);
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGet.mockResolvedValue(ok(answer()));
+});
+
+it('says what it opens, and that it is their own role', async () => {
+  await show();
+  expect(screen.getByText(OPENS)).toBeInTheDocument();
+  expect(screen.queryByText(/one of your own roles/)).toBeNull();
+
+  mockGet.mockResolvedValue(ok(answer({ yours: true })));
+  await show({ roleId: 8 });
+  expect(screen.getByText(/one of your own roles/)).toBeInTheDocument();
+});
+
+it('gives it after the code, and a wrong code gives nothing', async () => {
+  const onGiven = jest.fn();
+  await show({ onGiven });
+  mockPost.mockResolvedValueOnce(ok({ method: 'totp', email_hint: null }));
+  fireEvent.click(screen.getByRole('button', { name: 'Allow visit records' }));
+  expect(screen.getAllByText(OPENS).length).toBe(2);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  });
+  expect(mockPost).toHaveBeenLastCalledWith('/api/v1/roles/{id}/given-permissions/identity-check', {
+    params: { path: { id: 7 } },
+    body: { permission: NOTES },
+  });
+
+  mockPost.mockResolvedValueOnce({ error: { details: { reason: 'identity_check_failed' } }, response: { ok: false } });
+  const type = (code: string) =>
+    act(async () => {
+      fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: code } });
+    });
+  await screen.findByRole('dialog');
+  await type('111111');
+  expect(await screen.findByText('That code is not right or has expired.')).toBeInTheDocument();
+  expect(onGiven).not.toHaveBeenCalled();
+
+  mockPost.mockResolvedValueOnce(ok(answer({ has: true })));
+  await type('222222');
+  await waitFor(() => expect(onGiven).toHaveBeenCalledWith(NOTES));
+  expect(mockPost).toHaveBeenLastCalledWith('/api/v1/roles/{id}/given-permissions', {
+    params: { path: { id: 7 } },
+    body: { permission: NOTES, code: '222222' },
+  });
+});
+
+it('offers nothing for a private role, one that has it, or somebody who may not', async () => {
+  mockGet.mockResolvedValue(ok(answer({ private: true })));
+  await show();
+  expect(screen.getByText(/Not possible here/)).toBeInTheDocument();
+  expect(screen.queryByRole('button')).toBeNull();
+
+  mockGet.mockResolvedValue(ok(answer({ has: true })));
+  await show({ roleId: 8, permissions: [NOTES] });
+  expect(screen.getByText(/untick it above and save/)).toBeInTheDocument();
+  expect(screen.queryByRole('button')).toBeNull();
+
+  mockGet.mockResolvedValue({ error: {}, response: { ok: false } });
+  await show({ roleId: 9 });
+  expect(screen.getAllByTestId('role-visit-records')).toHaveLength(2);
+});
+
+it('keeps the tick on the page, with other unsaved changes', async () => {
+  const see = { id: 1, name: 'users:read', description: 'Read users', area: 'users', areaLabel: 'Users', areaGroup: 'people', actions: ['see'] };
+  const notes = { id: 2, name: NOTES, description: 'Visit records', area: 'calendar', areaLabel: 'Calendar', areaGroup: 'work', actions: ['see'] };
+  const editable = { state: 'editable', denial: null };
+  const role = { id: 7, name: 'Clinic', description: 'Doctors', manageable: true, global: false, permissions: [see], sections: { details: editable, permissions: editable } };
+  const updateRole = jest.fn().mockResolvedValue('ok');
+  const adapter = {
+    getRole: jest.fn().mockResolvedValue(role as unknown as RoleWithPermissions),
+    getRoleAssignments: jest.fn().mockResolvedValue({ assignments: [], total: 0 }),
+    getRoleActivity: jest.fn().mockResolvedValue([]),
+    listPermissions: jest.fn().mockResolvedValue([see, notes]),
+    updateRole,
+  } as unknown as RolesAdapter;
+  render(
+    <RoleRecordScreen
+      adapter={adapter}
+      roleId={7}
+      t={(key, fallback) => fallback ?? key}
+      onBack={jest.fn()}
+      accessPanel={({ permissions, onGiven }) => (
+        <button onClick={() => onGiven(NOTES)}>has {permissions.join(' ')}</button>
+      )}
+    />
+  );
+  fireEvent.change(await screen.findByDisplayValue('Clinic'), { target: { value: 'Surgery' } });
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Access' }), { button: 0 });
+  fireEvent.click(await screen.findByRole('button', { name: 'has users:read' }));
+  expect(await screen.findByRole('button', { name: `has users:read ${NOTES}` })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(updateRole).toHaveBeenCalledWith(7, expect.objectContaining({ name: 'Surgery', permissions: [1, 2] })));
+});

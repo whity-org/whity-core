@@ -6248,6 +6248,19 @@ final class CoreApiSchemas
             'WorkspaceKeptResponse' => self::dataEnvelope(self::object([
                 'renewal' => ['type' => 'string', 'enum' => ['on', 'off', 'untouched'], 'description' => '`off`: the subscription could not be renewed again, so subscribe again.'],
             ], ['renewal'])),
+            // Permissions an administrator gives without holding them (WHIT-1778).
+            'GivenPermissionsResponse' => self::dataEnvelope(self::object([
+                'permissions' => ['type' => 'array', 'items' => self::object([
+                    'name' => self::str(),
+                    'has' => self::bool() + ['description' => 'The role has it already.'],
+                ], ['name', 'has'])],
+                'yours' => self::bool() + ['description' => 'It is one of your own roles, so you would get the permission too.'],
+                'private' => self::bool() + ['description' => 'It, or a role that inherits from it, is for people who do not work here. It can\'t get these.'],
+            ], ['permissions', 'yours', 'private'])),
+            'GivePermissionRequest' => self::object([
+                'permission' => self::str() + ['description' => 'One of the names from the list.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['permission']),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -16123,6 +16136,44 @@ final class CoreApiSchemas
                     429 => self::errorResponse('Too many wrong codes'),
                     503 => self::errorResponse('Confirming it is you is not available'),
                 ] + $notYours + self::authErrors(),
+            ]),
+        );
+        // WHIT-1778: calendar:visit_notes, given by an administrator who doesn't hold it.
+        $roleId = ['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'One of this workspace\'s own roles.', 'schema' => ['type' => 'integer']];
+        $mayNotGive = [
+            403 => self::errorResponse('Not a signed-in person who may change roles and settings (`person_only` for an app or a key), or another permission'),
+            404 => self::errorResponse('No such role in this workspace'),
+        ];
+        $forPrivate = [409 => self::errorResponse('The role, or one that inherits from it, is for people who do not work here (`private_role`)')];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'The permissions an administrator may give this role without holding them',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'responses' => [200 => self::jsonResponse('The permissions', 'GivenPermissionsResponse')] + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [
+                'summary' => 'Start "confirm it is you" before giving one',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions', [
+                'summary' => 'Give the role a permission the caller does not hold, with the code',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivePermissionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The permissions as they are now', 'GivenPermissionsResponse'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $forPrivate + $mayNotGive + self::authErrors(),
             ]),
         );
         // WHIT-1367: everything in a workspace, for its owners.
