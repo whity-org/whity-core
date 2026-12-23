@@ -65,6 +65,10 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           "$ref": "#/$defs/hex",
           "description": "Kept exactly as given wherever the brand colour is a surface: the sign-in panel, a brand-toned menu, the app icon."
         },
+        "ink": {
+          "$ref": "#/$defs/hex",
+          "description": "Your near-black (SDK 1.253): text on the brand colour where it reads, and an ink-toned menu."
+        },
         "logo": {
           "$ref": "#/$defs/picture"
         },
@@ -372,6 +376,13 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "standard",
             "loud"
           ]
+        },
+        "numbers": {
+          "enum": [
+            "mono",
+            "text"
+          ],
+          "description": "Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253)."
         }
       }
     },
@@ -384,7 +395,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "filled",
             "tonal",
             "poster",
-            "ruled"
+            "ruled",
+            "flat"
           ]
         },
         "card": {
@@ -415,7 +427,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "tint",
             "pill",
             "bar",
-            "underline"
+            "underline",
+            "raised"
           ]
         }
       },
@@ -438,7 +451,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "ink",
             "brand"
           ],
-          "description": "page: the page's greys. ink: near-black in both modes. brand: the brand colour."
+          "description": "page: the page's greys. ink: near-black, or brand.ink, in both modes. brand: the brand colour."
         },
         "menus": {
           "type": "array",
@@ -664,7 +677,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
                 "enum": [
                   400,
                   500,
-                  600
+                  600,
+                  700
                 ]
               },
               "script": {
@@ -754,6 +768,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "platform-feature-flags",
             "platform-storage",
             "plugins",
+            "private-chats",
             "promotions",
             "relations",
             "roles",

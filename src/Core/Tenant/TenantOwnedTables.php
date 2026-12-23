@@ -205,6 +205,9 @@ final class TenantOwnedTables
         'chat_list_invites' => '475_add_chat_list_invites.php',
         // In-app messages for the phone and desktop apps; tenant 0 is the operator's (WHIT-1605).
         'app_messages' => '443_create_app_messages.php',
+        'splashes' => '484_create_splashes.php',
+        'splash_roles' => '484_create_splashes.php',
+        'splash_answers' => '484_create_splashes.php',
         // The public events the phone and desktop apps pull, kept a week (WHIT-1600).
         'device_events' => '442_create_device_events.php',
         // Which error each reference a person was shown belongs to (WHIT-1761); null outside any workspace.

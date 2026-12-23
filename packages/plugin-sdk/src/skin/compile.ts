@@ -4,7 +4,7 @@
  * answer both must give.
  */
 import { BASE_COLOURS } from '#skin/base.generated';
-import { bestLabel, contrast, moveAway, type Tokens } from '#skin/colour';
+import { bestLabel, contrast, moveAway, NEAR_BLACK, WHITE, type Tokens } from '#skin/colour';
 import { compileTheme, fontStack, themeFaces, type Adjustment, type Mode } from '#skin/theme';
 import { COMPONENT_VARIANTS, type AssetPath, type Bilingual, type FaceRef, type Picture, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
 
@@ -70,6 +70,12 @@ export function resolveSkin(skin: Skin, base?: Skin): Skin {
   return { ...merged, ...(fonts.length > 0 ? { fonts } : {}) };
 }
 
+/** The label for a ground: the brand's ink where it reads at least as well as white, else black or white. */
+function labelOn(ground: string, ink: string | undefined): string {
+  const enough = Math.max(contrast(WHITE, ground), Math.min(4.5, contrast(NEAR_BLACK, ground)));
+  return ink !== undefined && contrast(ink, ground) >= enough ? ink : bestLabel(ground);
+}
+
 /** The theme choices of a skin with its brand colour as the main one. */
 export function themeOf(skin: Skin): ThemeChoices {
   const theme = skin.theme ?? {};
@@ -93,12 +99,24 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
 
   // The brand colour is a surface in both modes and is never changed.
   const exact = skin.brand?.colour?.toLowerCase();
+  // White text sits on the ink, so it stays dark.
+  const asked = skin.brand?.ink?.toLowerCase();
+  const ink = asked ? moveAway(asked, WHITE, 7) : undefined;
+  if (ink) {
+    for (const mode of ['light', 'dark'] as const) compiled[mode].ink = ink;
+    if (ink !== asked) adjustments.push({ mode: 'light', role: 'ink', change: 'darkened', was: asked, now: ink });
+  }
   if (exact) {
-    const label = bestLabel(exact);
-    // For small text on the brand (a brand-toned menu): the same colour, a step darker or lighter only where it must be.
-    const surface = moveAway(exact, label, 4.5);
-    for (const mode of ['light', 'dark'] as const) Object.assign(compiled[mode], { brand: exact, 'brand-foreground': label, 'brand-surface': surface });
-    const ratio = Math.round(contrast(exact, label) * 100) / 100;
+    const best = labelOn(exact, ink);
+    for (const mode of ['light', 'dark'] as const) {
+      const own = theme.colour?.overrides?.[mode]?.['brand-foreground']?.toLowerCase();
+      const reads = own !== undefined && contrast(own, exact) >= 4.5;
+      if (own !== undefined && !reads) adjustments.push({ mode, role: 'brand-foreground', change: 'override-dropped', against: 'brand', was: own, now: best, ratio: Math.round(contrast(own, exact) * 100) / 100, needed: 4.5 });
+      const label = reads ? own : best;
+      // For small text on the brand (a brand-toned menu): the same colour, a step darker or lighter only where it must be.
+      Object.assign(compiled[mode], { brand: exact, 'brand-foreground': label, 'brand-surface': moveAway(exact, label, 4.5) });
+    }
+    const ratio = Math.round(contrast(exact, best) * 100) / 100;
     if (ratio < 4.5) adjustments.push({ mode: 'light', role: 'brand', change: 'brand-large-text', was: exact, now: exact, ratio, needed: 4.5 });
   }
 
@@ -129,6 +147,9 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
     });
   }
 
+  // A heading font's own 700, in headings only (docs/design/50-skins.md, question 6).
+  const strong = [type.heading?.latin ?? type.body?.latin, type.heading?.arabic ?? type.body?.arabic].some((ref) => skin.fonts?.some((f) => `skin:${f.id}` === ref && f.files.some((file) => file.weight === 700)));
+
   const components = Object.fromEntries(Object.entries(COMPONENT_VARIANTS).map(([family, all]) => [family, skin.components?.[family as 'button'] ?? all[0]]));
   const shell = { layout: skin.shell?.layout ?? 'sidebar', tone: skin.shell?.tone ?? 'page', menus: [...(skin.shell?.menus ?? [])] };
   return {
@@ -136,7 +157,7 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
       id: skin.id,
       version: skin.version,
       name: skin.name,
-      attributes: { ...components, tone: shell.tone, 'heading-case': type.headingCase ?? 'normal', 'heading-scale': type.headingScale ?? 'standard' },
+      attributes: { ...components, tone: shell.tone, 'heading-case': type.headingCase ?? 'normal', 'heading-scale': type.headingScale ?? 'standard', 'heading-weight': strong ? 'bold' : 'standard', numbers: type.numbers ?? 'mono' },
       fonts: (skin.fonts ?? []).map((font) => ({
         variable: `font-skin-${font.id}`,
         family: font.family,

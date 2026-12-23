@@ -15,7 +15,9 @@
         "navigation": "pill",
         "tone": "page",
         "heading-case": "normal",
-        "heading-scale": "standard"
+        "heading-scale": "standard",
+        "heading-weight": "standard",
+        "numbers": "mono"
       },
       "fonts": [
         {
@@ -281,7 +283,9 @@
         "navigation": "bar",
         "tone": "ink",
         "heading-case": "normal",
-        "heading-scale": "standard"
+        "heading-scale": "standard",
+        "heading-weight": "standard",
+        "numbers": "mono"
       },
       "fonts": [],
       "brand": {
@@ -510,7 +514,9 @@
         "navigation": "underline",
         "tone": "brand",
         "heading-case": "upper",
-        "heading-scale": "loud"
+        "heading-scale": "loud",
+        "heading-weight": "standard",
+        "numbers": "text"
       },
       "fonts": [
         {
@@ -629,7 +635,7 @@
       "ring": "#f44f0c",
       "chart-1": "#ff5a1f",
       "primary-foreground": "#171717",
-      "brand-foreground": "#171717",
+      "brand-foreground": "#1d1035",
       "primary-tint": "#ffeee8",
       "primary-tint-foreground": "#c43d03",
       "sidebar-primary": "#ffeee8",
@@ -672,6 +678,7 @@
       "tertiary-container": "#d9e4ff",
       "on-tertiary-container": "#15203e",
       "shadow-float": "0 8px 24px -6px #00000042, 0 2px 6px -2px #00000024",
+      "ink": "#1d1035",
       "brand-surface": "#ff5a1f",
       "link": "#c43d03"
     },
@@ -681,7 +688,7 @@
       "ring": "#eb7956",
       "chart-1": "#eb7956",
       "primary-foreground": "#171717",
-      "brand-foreground": "#171717",
+      "brand-foreground": "#1d1035",
       "primary-tint": "#472217",
       "primary-tint-foreground": "#eb7956",
       "sidebar-primary": "#472217",
@@ -722,6 +729,7 @@
       "tertiary-container": "#212c4c",
       "on-tertiary-container": "#d9e4ff",
       "shadow-float": "0 8px 24px -6px #000000b3, 0 2px 6px -2px #00000073",
+      "ink": "#1d1035",
       "brand-surface": "#ff5a1f",
       "link": "#eb7956"
     },

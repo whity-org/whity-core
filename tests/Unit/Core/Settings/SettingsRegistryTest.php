@@ -194,7 +194,7 @@ final class SettingsRegistryTest extends TestCase
              'accounting.bill_route_template_id',
              'feed.enabled',
              // WHIT-1416: the customer area.
-             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
+             'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.hide_news', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
              // WHIT-1438: plugin customer screens turned off.
              'customer_area.hidden_screens',
              'desktop.module_defaults',
@@ -592,8 +592,9 @@ final class SettingsRegistryTest extends TestCase
         // 207 since WHIT-1744: the outside contact of private chats.
         // 208 since WHIT-1749: private_chats.invitations_per_day.
         // 209 since WHIT-1746: private_chats.emails_per_day.
-        // 211 since WHIT-1812: easy_mode.start and easy_mode.ask.
-        self::assertCount(211, $describe);
+        // 210 since WHIT-1802: splash.hide_news.
+        // 212 since WHIT-1812: easy_mode.start and easy_mode.ask.
+        self::assertCount(212, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

@@ -47,12 +47,23 @@ final class SkinCompiler
             $theme['colour']['seeds']['primary'] = $brand;
         }
         $compiled = ThemeCompiler::compile($theme, null, $overrides, $contrast);
+        // White text sits on the ink, so it stays dark.
+        $ink = isset($skin['brand']['ink']) ? self::moveAway(strtolower((string) $skin['brand']['ink']), '#ffffff', 7.0) : null;
+        if ($ink !== null) {
+            $compiled['light']['ink'] = $compiled['dark']['ink'] = $ink;
+        }
         if ($brand !== null) {
             // The brand colour is a surface in both modes and is never changed.
-            $label = TenantTheme::contrast('#ffffff', $brand) >= TenantTheme::contrast('#171717', $brand) ? '#ffffff' : '#171717';
-            // For small text on the brand: the nearest shade that reaches 4.5:1.
-            $surface = self::moveAway($brand, $label, 4.5);
+            $best = self::labelOn($brand, $ink);
             foreach (['light', 'dark'] as $mode) {
+                $asked = strtolower((string) ($theme['colour']['overrides'][$mode]['brand-foreground'] ?? ''));
+                $reads = $asked !== '' && TenantTheme::contrast($asked, $brand) >= 4.5;
+                if ($asked !== '' && !$reads) {
+                    $compiled['adjustments'][] = ['mode' => $mode, 'role' => 'brand-foreground', 'change' => 'override-dropped'];
+                }
+                $label = $reads ? $asked : $best;
+                // For small text on the brand: the nearest shade that reaches 4.5:1.
+                $surface = self::moveAway($brand, $label, 4.5);
                 $own = array_intersect_key($overrides[$mode] ?? [], ['brand' => 1, 'brand-foreground' => 1]);
                 $compiled[$mode] = [...$compiled[$mode], 'brand' => $brand, 'brand-foreground' => $label, 'brand-surface' => $surface, ...$own];
             }
@@ -93,6 +104,13 @@ final class SkinCompiler
             $stack('font-heading', [...($type['body'] ?? []), ...($type['heading'] ?? [])]);
         }
 
+        // A heading font's own 700, in headings only (docs/design/50-skins.md, question 6).
+        $strong = false;
+        foreach ($skin['fonts'] ?? [] as $font) {
+            $used = in_array('skin:' . $font['id'], [$type['heading']['latin'] ?? $type['body']['latin'] ?? null, $type['heading']['arabic'] ?? $type['body']['arabic'] ?? null], true);
+            $strong = $strong || ($used && in_array(700, array_column($font['files'], 'weight'), true));
+        }
+
         $shell = ['layout' => $skin['shell']['layout'] ?? 'sidebar', 'tone' => $skin['shell']['tone'] ?? 'page', 'menus' => $skin['shell']['menus'] ?? []];
         $signIn = $skin['signIn'] ?? [];
 
@@ -107,6 +125,8 @@ final class SkinCompiler
                     'tone' => $shell['tone'],
                     'heading-case' => $type['headingCase'] ?? 'normal',
                     'heading-scale' => $type['headingScale'] ?? 'standard',
+                    'heading-weight' => $strong ? 'bold' : 'standard',
+                    'numbers' => $type['numbers'] ?? 'mono',
                 ],
                 'fonts' => array_map(static fn (array $font): array => [
                     'variable' => 'font-skin-' . $font['id'],
@@ -122,6 +142,18 @@ final class SkinCompiler
             'theme' => ['id' => $skin['id'], 'version' => $skin['version'], 'light' => $compiled['light'], 'dark' => $compiled['dark'], 'vars' => $vars, 'fonts' => $compiled['fonts']],
             'adjustments' => $compiled['adjustments'],
         ];
+    }
+
+    /** The label for a ground: the brand's ink where it reads at least as well as white, else black or white. */
+    private static function labelOn(string $ground, ?string $ink): string
+    {
+        $white = TenantTheme::contrast('#ffffff', $ground);
+        $black = TenantTheme::contrast('#171717', $ground);
+        if ($ink !== null && TenantTheme::contrast($ink, $ground) >= max($white, min(4.5, $black))) {
+            return $ink;
+        }
+
+        return $white >= $black ? '#ffffff' : '#171717';
     }
 
     /** A colour's lightness stepped away from another until the pair reaches `$min`, keeping hue and chroma. */
