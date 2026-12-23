@@ -123,7 +123,7 @@ export default function ApprovalsPage() {
   const waiting = useMemo(() => oldestFirst(all.filter((p) => p.status === 'waiting')), [all]);
   const decided = useMemo(() => all.filter((p) => p.status !== 'waiting'), [all]);
 
-  const you = t('approvals.you', 'you');
+  const you = t('approvals.decided.you', 'You');
   const words: ProposalWords = {
     arabic: language === 'ar',
     unknownAgent: t('approvals.agent.unknown', 'An agent'),
@@ -139,7 +139,7 @@ export default function ApprovalsPage() {
     declined: t('approvals.activity.declined', 'Declined: {summary}'),
   };
   const labels: ActionProposalLabels = {
-    for: t('approvals.for', 'for'),
+    forYou: t('approvals.list.forYou', 'for you'),
     waiting: t('approvals.status.waiting', 'Waiting for your approval'),
     approved: t('approvals.status.approved', 'Approved'),
     declined: t('approvals.status.declined', 'Declined'),
@@ -198,7 +198,7 @@ export default function ApprovalsPage() {
     const canUndo = action !== null && undoSecondsLeft(action, now) !== null;
     return {
     agent: agentName(proposal, words),
-    onBehalfOf: you,
+    onBehalfOf: true,
     title: proposal.summary,
     changes: proposalChanges(proposal),
     scope: proposal.permissions,
@@ -437,7 +437,7 @@ export default function ApprovalsPage() {
   };
   const activity = newestFirst([
     ...proposalActivity(all, { words, you, time: clock }),
-    ...actionActivity(actions.data ?? [], { words, you, time: clock, extra: actionExtra }),
+    ...actionActivity(actions.data ?? [], { words, time: clock, extra: actionExtra }),
   ]);
   const today = activity.filter((item) => item.dateTime !== undefined && isToday(item.dateTime));
 
@@ -523,7 +523,7 @@ export default function ApprovalsPage() {
                     </p>
                   </div>
                   {today.length > 0 ? (
-                    <AgentActivity items={today} label={t('approvals.today.title', 'Today')} labels={{ for: labels.for }} />
+                    <AgentActivity items={today} label={t('approvals.today.title', 'Today')} labels={{ forYou: labels.forYou }} />
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       {t('approvals.today.empty', 'Nothing from agents yet today.')}
@@ -544,7 +544,7 @@ export default function ApprovalsPage() {
               <DecidedList
                 proposals={decided}
                 words={words}
-                me={user?.display_name || t('approvals.decided.you', 'You')}
+                me={user?.display_name || you}
                 now={now}
                 undoingId={undoingId}
                 onUndo={(action) => void undo(action)}
@@ -567,7 +567,7 @@ export default function ApprovalsPage() {
                   items={activity}
                   filter
                   label={t('approvals.tab.activity', 'All activity')}
-                  labels={{ all: t('approvals.activity.all', 'All'), filter: t('approvals.activity.filter', 'Filter by agent'), for: labels.for }}
+                  labels={{ all: t('approvals.activity.all', 'All'), filter: t('approvals.activity.filter', 'Filter by agent'), forYou: labels.forYou }}
                 />
               </div>
             )}

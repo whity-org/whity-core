@@ -68,7 +68,7 @@ export function AgentActivityPanel() {
     approved: t('agentActivity.approved', 'Approved: {summary}'),
     declined: t('agentActivity.declined', 'Declined: {summary}'),
   };
-  const you = t('agentActivity.you', 'you');
+  const you = t('agentActivity.you', 'You');
   const undoBarLabels: UndoBarLabels = {
     undo: t('agentActivity.undo', 'Undo'),
     left: t('agentActivity.undoBar.left', '{time} left to undo'),
@@ -122,7 +122,7 @@ export function AgentActivityPanel() {
     () =>
       newestFirst([
         ...proposalActivity(proposals.data ?? [], { words, you, time: clock }),
-        ...actionActivity(actions.data ?? [], { words, you, time: clock, extra }),
+        ...actionActivity(actions.data ?? [], { words, time: clock, extra }),
       ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [proposals.data, actions.data, now, undoingId, language],
@@ -162,7 +162,7 @@ export function AgentActivityPanel() {
         labels={{
           all: t('agentActivity.all', 'All'),
           filter: t('agentActivity.filter', 'Filter by agent'),
-          for: t('agentActivity.for', 'for'),
+          forYou: t('agentActivity.forYou', 'for you'),
         }}
       />
     </div>

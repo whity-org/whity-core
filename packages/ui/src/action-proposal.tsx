@@ -37,6 +37,8 @@ export interface ActionProposalChange {
 
 export interface ActionProposalLabels {
   for?: string
+  /** The whole phrase when `onBehalfOf` is `true`. */
+  forYou?: string
   waiting?: string
   approved?: string
   declined?: string
@@ -65,7 +67,7 @@ export interface ActionProposalProps {
   /** The agent's role name ("Billing assistant"). */
   agent: string
   /** The person it acts for. */
-  onBehalfOf?: string
+  onBehalfOf?: string | true
   title: string
   summary?: React.ReactNode
   changes?: ActionProposalChange[]
@@ -109,6 +111,7 @@ export interface ActionProposalProps {
 
 const DEFAULT_LABELS: Required<ActionProposalLabels> = {
   for: "for",
+  forYou: "for you",
   waiting: "Waiting for your approval",
   approved: "Approved",
   declined: "Declined",
@@ -225,7 +228,7 @@ function ActionProposal({
         />
       )}
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <ActorChip kind="agent" name={agent} onBehalfOf={onBehalfOf} labels={{ for: L.for }} />
+        <ActorChip kind="agent" name={agent} onBehalfOf={onBehalfOf} labels={{ for: L.for, forYou: L.forYou }} />
         {badge}
       </header>
       <h3
