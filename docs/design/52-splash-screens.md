@@ -12,8 +12,9 @@ A **splash** is one large card, shown once a person has signed in, over their ho
 | --- | --- | --- | --- |
 | ![Splash on a computer](components/TplSplash/pictures/splash-computer-en-light.png) | ![Splash on a phone](components/TplSplash/pictures/splash-phone-en-light.png) | ![Splash on a phone in Arabic](components/TplSplash/pictures/splash-phone-ar-dark.png) | ![Splash in easy mode](components/TplSplash/pictures/splash-easy-phone-en-light.png) |
 
-- **Computer:** a card 920px wide, the picture on one side. **Phone:** the whole screen, the buttons at the bottom under the thumb. Heading 26px, text 17px, buttons 44px, 48px on a phone. In Arabic everything changes side.
+- **Computer:** a card 920px wide, the picture on one side. **Phone:** the whole screen, the buttons at the bottom under the thumb. Heading `text-2xl` (24px), text `text-lg` (18px), buttons 44px, 48px on a phone. In Arabic everything changes side.
 - It wears the workspace's skin and theme, light or dark. It says who speaks: "From Learnco", or the installation's name for one of the operator's.
+- It opens with its picture ready to paint. When the picture is late or broken, it opens without the picture half (480px wide on a computer), never with an empty box.
 - An outside link opens a new tab, and the splash says where: "Opens learnco.example in a new tab".
 - It fades in and moves 8px (250 ms). With reduce motion it is simply there. A screen reader hears it as a dialog, with the heading as its name and the picture's text.
 
@@ -89,9 +90,9 @@ The phone and desktop apps already have in-app messages (`app_messages`, WHIT-16
 | Address | For |
 | --- | --- |
 | `GET /api/v1/me/splash` | The one splash waiting for me, or nothing |
-| `POST /api/v1/me/splash/{id}` | `shown`, `opened`, `dismissed` or `later` |
+| `POST /api/v1/me/splash/{id}` | `shown`, `opened`, `dismissed`, `later`, or `not_now` (easy mode) |
 | `/api/v1/splashes`, `/{id}`, `/{id}/picture`, `/{id}/publish`, `/{id}/end`, `/{id}/copy` | The authors, with `splash:manage` |
-| `/api/v1/splashes/settings` | The operator's news, on or off |
+| `/api/v1/splashes/settings` | The operator's news, on or off, and the roles to choose from |
 
 AI apps connected to Whity are not offered any of these.
 

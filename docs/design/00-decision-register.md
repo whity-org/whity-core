@@ -1448,7 +1448,7 @@ Asked for by the owner on 23 December 2026: "we want whity to support marketing 
 | # | Decision | Proposed |
 | --- | --- | --- |
 | SP.1 | What it is | One large card over the home page after signing in: a picture, a heading, a short text, one filled main button, Show me later (outline) and Dismiss (plain) |
-| SP.2 | Shape | 920px wide on a computer, picture on one side; the whole screen on a phone, buttons at the bottom. Heading 26px, text 17px, buttons 44px, 48px on a phone |
+| SP.2 | Shape | 920px wide on a computer, picture on one side; the whole screen on a phone, buttons at the bottom. Heading 24px, text 18px, buttons 44px, 48px on a phone. A picture that is late or broken is left out, never an empty box |
 | SP.3 | Answers | Dismiss: never again, on any device. The main button counts as Dismiss. Show me later and Escape: at the next sign-in |
 | SP.4 | Next sign-in | A new sign-in only: not a reload, a new tab or a session that renews itself |
 | SP.5 | The moment after sign-in | One queue. One short question (easy mode, EZ.12), then at most one of a set-up or a plugin's question, a splash, a tour. On the home page only, never for somebody who followed a link |
