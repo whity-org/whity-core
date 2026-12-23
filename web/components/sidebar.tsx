@@ -60,7 +60,7 @@ const NEVER_HIDDEN = (): boolean => false;
 const PINNED_GROUP_IDS = ['settings'];
 
 /** The installation's name when nobody has renamed it: the header shows the lockup. */
-const DEFAULT_SITE_NAME = 'Whity';
+export const DEFAULT_SITE_NAME = 'Whity';
 // ---------------------------------------------------------------------------
 // TenantSwitcher — uses the shared Switcher primitive from @whity/ui.
 // ---------------------------------------------------------------------------

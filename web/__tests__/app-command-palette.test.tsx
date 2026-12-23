@@ -77,7 +77,8 @@ jest.mock('@/lib/plugin-features-context', () => ({
   useOptionalPluginFeatures: () => ({ features: mockPluginFeatures }),
 }));
 
-import { AppCommandPalette, OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/app-command-palette';
+import { AppCommandPalette } from '@/components/shell/app-command-palette';
+import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/open-search';
 import { registerWebExtension, resetWebExtensionsForTests } from '@/lib/plugin-web-extensions';
 import { unregisterPluginScreen } from '@/lib/plugin-ui-registry';
 import { defineWebExtension } from '@whity/plugin-sdk/web';
@@ -103,6 +104,47 @@ beforeEach(() => {
     { id: 'users', href: '/admin/users', label: 'Users', icon: 'users' },
     { id: 'ai-principals', href: '/admin/ai-principals', label: 'AI Principals', icon: 'robot' },
   ];
+});
+
+describe('on a phone', () => {
+  const original = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({ matches: query.includes('639.98'), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = original;
+  });
+  const openIt = (detail?: unknown) => act(() => void window.dispatchEvent(new CustomEvent(OPEN_COMMAND_PALETTE_EVENT, { detail })));
+
+  it('closes with back, and stays on the page', async () => {
+    render(<AppCommandPalette />);
+    openIt();
+    expect(window.history.state?.whitySearch).toBe(true);
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByTestId('command-palette')).toBeNull());
+    expect(window.history.state?.whitySearch).toBeUndefined();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('opens a result only once its own entry is gone, so back from it is this page', async () => {
+    render(<AppCommandPalette />);
+    openIt();
+    push.mockImplementation(() => expect(window.history.state?.whitySearch).toBeUndefined());
+    fireEvent.click(screen.getByTestId('command-item-page-users'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/users'));
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts with a list’s words and takes them back to it', async () => {
+    const back = jest.fn();
+    render(<AppCommandPalette />);
+    openIt({ words: 'north', back });
+    expect(screen.getByRole('combobox')).toHaveValue('north');
+    fireEvent.click(screen.getByRole('button', { name: 'In this list' }));
+    expect(back).toHaveBeenCalledWith('north');
+    await waitFor(() => expect(window.history.state?.whitySearch).toBeUndefined());
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+  });
 });
 
 describe('plugin web extension actions', () => {
@@ -201,7 +243,7 @@ describe('AppCommandPalette', () => {
     jest.useRealTimers();
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/search?q=inv&limit=5', expect.anything());
     const record = await screen.findByText('INV-1042 Example Clinic');
-    expect(screen.getByText('Documents · overdue')).toBeInTheDocument();
+    expect(screen.getByText('Documents · \u2068overdue\u2069')).toBeInTheDocument();
     fireEvent.click(record);
     await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/document-library/42'));
   });

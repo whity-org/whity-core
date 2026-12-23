@@ -74,7 +74,7 @@ export function PrivateChatsHome({
   const shown = selected !== null && rows !== null ? selected : null;
 
   return (
-    <div className={cn('flex overflow-hidden rounded-card border border-border bg-card max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0', className)} data-testid="private-chats">
+    <div className={cn('flex overflow-hidden rounded-card border border-border bg-card max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0', className)} data-phone-dock="" data-testid="private-chats">
       <nav aria-label={t('list.label', 'Chats')} className={cn('min-h-0 w-full shrink-0 overflow-y-auto border-e border-border pb-3 md:w-[21.25rem]', shown !== null && 'hidden md:block')}>
         {notice !== null && (
           <p role="alert" className="px-4 pt-3 text-sm text-error-text">

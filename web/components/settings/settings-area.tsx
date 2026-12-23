@@ -606,7 +606,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           <p className="px-1 text-sm text-muted-foreground">
             {t('settingsArea.roleNote', 'You see the settings your role can change. An owner can change the rest.')}
           </p>
-          <div className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3">
+          <div data-phone-dock="" className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3">
             <input
               type="search"
               value={query}

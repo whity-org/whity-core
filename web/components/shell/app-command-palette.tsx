@@ -25,12 +25,17 @@
 
 import { api } from '@/lib/api/client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { IconFile } from '@tabler/icons-react';
 import { namedIcon } from '@/lib/named-icon';
 import type { Icon as TablerIcon } from '@tabler/icons-react';
 import { CommandPalette, type CommandPaletteItem } from '@whity/ui/command-palette';
 import { Icon } from '@whity/ui/icon';
+import { usePhoneWidth } from '@whity/ui/phone-tab-bar';
+import { SearchScope } from '@whity/ui/search-scope';
+import { useSearchScopeLabels } from './data-table-labels';
+import { OPEN_COMMAND_PALETTE_EVENT, type SearchStart } from './open-search';
 import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
 import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { useNavigation } from '@/lib/navigation-context';
@@ -73,8 +78,51 @@ import { resolveText } from '@whity/plugin-sdk';
 
 type SearchGroup = components['schemas']['SearchGroup'];
 
-/** Fired on `window` to open the palette, e.g. by the top bar's search field. */
-export const OPEN_COMMAND_PALETTE_EVENT = 'whity:open-command-palette';
+/** Marks the history entry that lets the phone's back close search. */
+const BACK_ENTRY = 'whitySearch';
+
+/**
+ * On a phone, back closes search and stays on the page. Opening adds a history
+ * entry for back to take; closing any other way takes it out again, and opening
+ * a result waits for that, so back from the result is the page searched from.
+ */
+function useBackCloses(close: () => void) {
+  const added = useRef(false);
+  /** Our own way back is running; what was picked waits here for it. */
+  const waiting = useRef<{ then?: () => void } | null>(null);
+
+  useEffect(() => {
+    const onPop = () => {
+      if (added.current) {
+        added.current = false;
+        close();
+      }
+      const next = waiting.current?.then;
+      waiting.current = null;
+      next?.();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [close]);
+
+  const add = useCallback(() => {
+    if (added.current) return;
+    added.current = true;
+    window.history.pushState({ ...window.history.state, [BACK_ENTRY]: true }, '');
+  }, []);
+  const remove = useCallback((then?: () => void) => {
+    if (added.current) {
+      added.current = false;
+      waiting.current = { then };
+      window.history.back();
+    } else if (then && waiting.current) {
+      waiting.current.then = then;
+    } else {
+      then?.();
+    }
+  }, []);
+  return { add, remove };
+}
 
 /** A nav item's icon by name; any non-curated Tabler icon loads on demand (WHIT-1245). */
 function navIcon(name: string | undefined): TablerIcon {
@@ -120,6 +168,9 @@ export function AppCommandPalette() {
   );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const phone = usePhoneWidth();
+  const scopeLabels = useSearchScopeLabels();
+  const [listBack, setListBack] = useState<SearchStart['back'] | null>(null);
   // Every setting by name (WHIT-1084), asked for only while the palette is open.
   const ta = useTranslation('auth');
   const settingsGroups = useSettingsGroups({ enabled: open });
@@ -128,6 +179,8 @@ export function AppCommandPalette() {
   const settingsLabel = t('sidebar.item.settings', 'Settings');
   const { name: workspaceName } = useCurrentWorkspace();
   const [groups, setGroups] = useState<SearchGroup[]>([]);
+  // Until the server answers, "Nothing matches" would not be true.
+  const [asking, setAsking] = useState(false);
   const request = useRef(0);
 
   // Recents are this person's in this workspace (WHIT-1070), read afresh at
@@ -162,39 +215,14 @@ export function AppCommandPalette() {
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ⌘K / Ctrl K toggles; the top bar's field opens it by event.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setOpen((was) => !was);
-        setQuery('');
-      }
-    };
-    const onOpen = () => {
-      setOpen(true);
-      setQuery('');
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
-    };
-  }, []);
-
-  const onOpenChange = useCallback((next: boolean) => {
-    setOpen(next);
-    setQuery('');
-    if (!next) setGroups([]);
-  }, []);
-
   const search = useCallback((text: string) => {
     if (timer.current) clearTimeout(timer.current);
     const q = text.trim();
     const id = ++request.current;
     // A command is not a record: `/new` asks nothing of the server.
-    if (q.length < MIN_QUERY || q.startsWith('/')) {
+    const asks = q.length >= MIN_QUERY && !q.startsWith('/');
+    setAsking(asks);
+    if (!asks) {
       setGroups([]);
       return;
     }
@@ -210,6 +238,8 @@ export function AppCommandPalette() {
           if (id === request.current) setGroups(body.data ?? []);
         } catch {
           if (id === request.current) setGroups([]);
+        } finally {
+          if (id === request.current) setAsking(false);
         }
       })();
     }, DEBOUNCE_MS);
@@ -226,6 +256,48 @@ export function AppCommandPalette() {
     },
     [search],
   );
+
+  const shut = useCallback(() => {
+    setOpen(false);
+    setQuery('');
+    setGroups([]);
+    setListBack(null);
+  }, []);
+  const { add: addBackEntry, remove: removeBackEntry } = useBackCloses(shut);
+
+  const onOpenChange = useCallback(
+    (next: boolean) => {
+      if (next) return;
+      shut();
+      removeBackEntry();
+    },
+    [shut, removeBackEntry],
+  );
+
+  // ⌘K / Ctrl K toggles; the search fields open it by event.
+  useEffect(() => {
+    const start = (from?: SearchStart) => {
+      if (phone) addBackEntry();
+      setOpen(true);
+      setListBack(() => from?.back ?? null);
+      onQueryChange(from?.words ?? '');
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (open) onOpenChange(false);
+        else start();
+      }
+    };
+    // Drawn within the tap, or an iPhone would not open its keyboard for the field.
+    const onOpen = (event: Event) => flushSync(() => start((event as CustomEvent<SearchStart | undefined>).detail ?? undefined));
+    window.addEventListener('keydown', onKey);
+    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
+    };
+  }, [open, phone, addBackEntry, onOpenChange, onQueryChange]);
 
   const commands = useMemo<PaletteCommand[]>(() => {
     const ctx: CommandContext = {
@@ -369,7 +441,8 @@ export function AppCommandPalette() {
           id: `record-${hit.type}-${hit.id}`,
           group: t('palette.group.records', 'Records'),
           label: hit.title,
-          hint: [ar ? group.label.ar : group.label.en, hit.subtitle].filter(Boolean).join(' · '),
+          // Set apart, so a phone number or an amount keeps its order in Arabic.
+          hint: [ar ? group.label.ar : group.label.en, hit.subtitle && `\u2068${hit.subtitle}\u2069`].filter(Boolean).join(' · '),
           // A record type with no page is shown, greyed, rather than hidden.
           disabled: hit.url === null,
           // Search matched these; the palette must not filter them out again.
@@ -582,17 +655,37 @@ export function AppCommandPalette() {
   }, [groups, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace, pluginActions]);
 
   const commandMode = commandItems !== null;
+  const rows = commandItems ?? items;
+  // What closes search and goes somewhere goes there once the back entry is gone.
+  const shown = useMemo(
+    () => (phone ? rows.map((row) => (row.keepOpen === true ? row : { ...row, onSelect: () => removeBackEntry(row.onSelect) })) : rows),
+    [phone, rows, removeBackEntry],
+  );
 
   return (
     <CommandPalette
       open={open}
       onOpenChange={onOpenChange}
-      items={commandItems ?? items}
+      items={shown}
       query={query}
       onQueryChange={onQueryChange}
       filter={!commandMode}
       mode={commandMode ? t('palette.mode.commands', 'Commands') : undefined}
       slashKey
+      phone={phone}
+      closeLabel={t('common.close', 'Close')}
+      scope={
+        phone && listBack !== null ? (
+          <SearchScope
+            value="everywhere"
+            labels={scopeLabels}
+            onValueChange={() => {
+              onOpenChange(false);
+              listBack(query);
+            }}
+          />
+        ) : undefined
+      }
       countLabel={(count) =>
         commandMode
           ? t('palette.count.commands', '{count} commands', { count })
@@ -603,6 +696,8 @@ export function AppCommandPalette() {
       emptyLabel={
         commandMode
           ? t('palette.empty.command', 'No command matches. Type /help to see them all.')
+          : asking
+          ? t('palette.searching', 'Searching…')
           : t('palette.empty', 'Nothing matches')
       }
       footer={{

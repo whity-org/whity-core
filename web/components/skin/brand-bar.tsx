@@ -16,7 +16,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding, useHomePath } from '@/lib/branding-context';
 import { AccountMenu, TenantSwitcher } from '@/components/sidebar';
-import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/app-command-palette';
+import { openSearch } from '@/components/shell/open-search';
 import { useShellNav } from '@/components/shell/use-shell-nav';
 import { SkinBrand } from '@/components/skin/skin-brand';
 
@@ -42,10 +42,10 @@ export function BrandBar() {
         </Link>
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+          onClick={() => openSearch()}
           aria-label={t('topBar.search', 'Search')}
           data-slot="brand-bar-button"
-          className="flex size-11 items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-current"
+          className="hidden size-11 items-center justify-center rounded-control sm:flex outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
           <Icon name="search" size={22} />
         </button>

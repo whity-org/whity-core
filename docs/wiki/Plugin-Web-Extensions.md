@@ -180,6 +180,11 @@ It is a hidden marker the shell's CSS reads, so it follows what is on the
 page: put it in the compose sub-page only and the list keeps the menu. A
 focus screen must give the person its own way back (a Back or Done button).
 
+On a phone the shell keeps a search field above the tab bar and leaves room for
+it, so a bar that is `sticky bottom-0` in the page ends above it. A screen with
+its own button or bar fixed at the bottom puts `data-phone-dock` on it: search
+is then a button in the tab bar while that bar is on the page.
+
 Printing any page hides the shell's chrome and lets the content run across
 pages, so a print view only has to call `window.print()`. Hide the screen's
 own buttons with Tailwind's `print:hidden`, and use `print:` classes for

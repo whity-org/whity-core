@@ -121,7 +121,8 @@ describe('PhoneNav', () => {
     delete mockNav.chat;
     render(<PhoneNav />);
     const row = screen.getByRole('navigation', { name: 'Main' }).firstElementChild as HTMLElement;
-    expect(row.children).toHaveLength(5);
+    // Search is the sixth, hidden until a page has a bar of its own (globals.css).
+    expect(row.children).toHaveLength(6);
     expect(row.children[2]).toHaveAttribute('data-testid', 'phone-tab-create');
     expect(screen.queryByTestId('phone-tab-chat')).toBeNull();
   });

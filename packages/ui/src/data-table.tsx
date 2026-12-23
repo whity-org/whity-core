@@ -57,6 +57,8 @@ import { Button } from "./button"
 import { Checkbox } from "./checkbox"
 import { Input } from "./input"
 import { Pagination } from "./pagination"
+import { usePhoneWidth } from "./phone-tab-bar"
+import { SearchScope, type SearchScopeLabels } from "./search-scope"
 import { Skeleton } from "./skeleton"
 import { EmptyState, ErrorState, type EmptyStateProps } from "./empty-state"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet"
@@ -328,14 +330,32 @@ export type DataTablePhoneLabels = NonNullable<DataTablePhone["labels"]>
  */
 const DataTablePhoneLabelsContext = React.createContext<DataTablePhoneLabels>({})
 
+/**
+ * The app's own search, which a phone's list field can hand its words to: "In
+ * this list" or "Everywhere" (54-phone-search). `back` puts the words in the
+ * list again, with the cursor in its field.
+ */
+export interface DataTableSearchEverywhere {
+  labels: SearchScopeLabels
+  onOpen: (words: string, back: (words: string) => void) => void
+}
+
+const DataTableSearchEverywhereContext = React.createContext<DataTableSearchEverywhere | null>(null)
+
 export function DataTablePhoneLabelsProvider({
   labels,
+  searchEverywhere = null,
   children,
 }: {
   labels: DataTablePhoneLabels
+  searchEverywhere?: DataTableSearchEverywhere | null
   children: React.ReactNode
 }) {
-  return <DataTablePhoneLabelsContext.Provider value={labels}>{children}</DataTablePhoneLabelsContext.Provider>
+  return (
+    <DataTableSearchEverywhereContext.Provider value={searchEverywhere}>
+      <DataTablePhoneLabelsContext.Provider value={labels}>{children}</DataTablePhoneLabelsContext.Provider>
+    </DataTableSearchEverywhereContext.Provider>
+  )
 }
 
 export interface DataTablePhone {
@@ -532,24 +552,6 @@ function SelectRowCell<TData>({ latest, rowId }: { latest: SelectionRef<TData>; 
   )
 }
 
-/**
- * True under 640px, where a stacked table takes the phone's list chrome
- * (PwLists). Rendered only there, not merely hidden, so a wide window has one
- * search box rather than two and the sheets never mount.
- */
-function usePhoneWidth(): boolean {
-  const [phone, setPhone] = React.useState(false)
-  React.useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return
-    const query = window.matchMedia("(max-width: 639.98px)")
-    const update = () => setPhone(query.matches)
-    update()
-    query.addEventListener?.("change", update)
-    return () => query.removeEventListener?.("change", update)
-  }, [])
-  return phone
-}
-
 /** `.wy-bulkbar`: the dark bar with the count, the total, the actions and Clear. */
 function BulkBar<TData>({
   selection,
@@ -631,7 +633,12 @@ export function DataTable<TData>({
   const [phoneSelectMode, setPhoneSelectMode] = React.useState(false)
   const [sortSheetOpen, setSortSheetOpen] = React.useState(false)
   const [filterSheetOpen, setFilterSheetOpen] = React.useState(false)
+  // Rendered only on a phone, not merely hidden, so a wide window has one search
+  // box rather than two and the sheets never mount.
   const isPhone = usePhoneWidth()
+  const searchEverywhere = React.useContext(DataTableSearchEverywhereContext)
+  const [searching, setSearching] = React.useState(false)
+  const phoneSearchRef = React.useRef<HTMLInputElement>(null)
   const sharedPhoneLabels = React.useContext(DataTablePhoneLabelsContext)
   const [clientSorting, setClientSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
@@ -919,6 +926,8 @@ export function DataTable<TData>({
   const phoneSelecting = hasSelection && (phoneSelectMode || chosenCount > 0)
   const phoneBottomBar =
     stack && isPhone && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
+  // A page with a bar of its own at the bottom: the app's search field stays out of its way.
+  const phoneDock = phoneBottomBar || (stack && isPhone && phoneSelecting) ? "" : undefined
   const phoneToolbar = stack && isPhone && (sortableColumns.length > 0 || hasSelection)
   const chips = phone?.filters?.chips ?? []
   const pageIds = hasSelection ? pageRowIds(latestCells) : []
@@ -927,7 +936,7 @@ export function DataTable<TData>({
   if (isLoading) {
     const visibleCount = table.getVisibleLeafColumns().length
     return (
-      <div data-slot="data-table" className={cn("overflow-hidden rounded-card border border-border bg-card", className)}>
+      <div data-slot="data-table" className={cn("overflow-hidden rounded-card border border-border bg-card", className)} data-phone-dock={phoneDock}>
         {/* `aria-busy` marks this as the PLACEHOLDER, not the data.
             It carries the same `aria-label` as the real table — deliberately,
             so assistive technology names the region consistently while it
@@ -976,8 +985,10 @@ export function DataTable<TData>({
 
   const rows = table.getRowModel().rows
 
+  const listWords = serverSearch ? searchDraft : globalFilter
+
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className={cn("flex flex-col gap-3", className)} data-phone-dock={phoneDock}>
       {((showSearchInput && !phoneBottomBar) || enableColumnVisibility) && (
         <div className="flex items-center justify-between gap-2">
           {showSearchInput && !phoneBottomBar ? (
@@ -1337,14 +1348,30 @@ export function DataTable<TData>({
       {phoneBottomBar && !phoneSelecting && (
         <div
           data-slot="data-table-phone-bar"
-          className="sticky bottom-0 z-[3] -mx-4 flex items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
+          className="sticky bottom-0 z-[3] -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
         >
+          {showSearchInput && searchEverywhere && (searching || listWords !== "") && (
+            <SearchScope
+              className="basis-full"
+              value="list"
+              labels={searchEverywhere.labels}
+              onValueChange={() =>
+                searchEverywhere.onOpen(listWords, (words) => {
+                  handleSearchInput(words)
+                  phoneSearchRef.current?.focus({ preventScroll: true })
+                })
+              }
+            />
+          )}
           {showSearchInput ? (
-            <div className="relative min-w-0 flex-1">
+            <div className="relative min-w-40 flex-1">
               <IconSearch className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                ref={phoneSearchRef}
                 type="search"
-                value={serverSearch ? searchDraft : globalFilter}
+                value={listWords}
+                onFocus={() => setSearching(true)}
+                onBlur={() => setSearching(false)}
                 onChange={(event) => handleSearchInput(event.target.value)}
                 placeholder={globalFilterPlaceholder}
                 aria-label={globalFilterPlaceholder}

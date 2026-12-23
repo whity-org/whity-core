@@ -375,6 +375,7 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
           size="lg"
           onClick={startNew}
           className="fixed end-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 h-14 rounded-full px-6 text-base"
+          data-phone-dock=""
           data-testid="calendar-new-booking"
         >
           <Icon name="plus" size={20} />

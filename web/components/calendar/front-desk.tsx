@@ -273,12 +273,13 @@ export function FrontDesk() {
 
   // On a phone the main button floats above the tab bar, under the thumb (AP.30).
   const floating = phone ? 'fixed end-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-30 h-14 rounded-full px-6 text-base' : undefined;
+  const dock = phone ? '' : undefined;
   const mainButton = walkinsOn ? (
-    <Button size={phone ? 'lg' : undefined} className={floating} onClick={() => setAddWalkin(true)} data-testid="desk-add-walkin">
+    <Button size={phone ? 'lg' : undefined} className={floating} data-phone-dock={dock} onClick={() => setAddWalkin(true)} data-testid="desk-add-walkin">
       {t('desk.addWalkin', 'Add walk-in')}
     </Button>
   ) : (
-    <Button size={phone ? 'lg' : undefined} className={floating} onClick={() => setNewBooking(true)} disabled={!data || data.services.length === 0} data-testid="desk-new-booking">
+    <Button size={phone ? 'lg' : undefined} className={floating} data-phone-dock={dock} onClick={() => setNewBooking(true)} disabled={!data || data.services.length === 0} data-testid="desk-new-booking">
       {t('desk.newBooking', 'New booking')}
     </Button>
   );
