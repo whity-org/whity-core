@@ -47,6 +47,25 @@ export const HorizontalLine: Story = {
   ),
 }
 
+/** Tabs that don't fit go into the More menu; the strip never scrolls. */
+export const MoreThanFit: Story = {
+  render: () => (
+    <Tabs defaultValue="overview" className="w-72">
+      <TabsList>
+        <TabsTrigger value="overview">Overview</TabsTrigger>
+        <TabsTrigger value="usage">
+          Usage <span className="text-xs text-muted-foreground">12</span>
+        </TabsTrigger>
+        <TabsTrigger value="settings">Settings</TabsTrigger>
+        <TabsTrigger value="history">
+          History <span className="text-xs text-muted-foreground">3</span>
+        </TabsTrigger>
+      </TabsList>
+      <Panels />
+    </Tabs>
+  ),
+}
+
 export const Vertical: Story = {
   render: () => (
     <Tabs defaultValue="overview" orientation="vertical" className="w-[28rem]">

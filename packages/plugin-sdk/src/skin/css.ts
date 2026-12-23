@@ -1,6 +1,7 @@
 /** A resolved skin as CSS: for the preview, for a page outside the app, and for a developer's own component kit. */
 import type { Art, ResolvedSkin, SkinPayload } from '#skin/compile';
 import type { Tokens } from '#skin/colour';
+import { FONT_WEIGHTS } from '#skin/types';
 
 const ARABIC_RANGE = 'U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC';
 const LATIN_RANGE = 'U+0000-024F, U+0259, U+02BB-02DC, U+0300-036F, U+1E00-1EFF, U+2000-206F, U+20A0-20C0, U+2113, U+2122, U+2190-2193, U+2212, U+2215, U+FEFF, U+FFFD';
@@ -14,9 +15,9 @@ export function skinFontCss(fonts: SkinPayload['fonts']): string {
     if (!/^font-skin-[a-z0-9-]+$/.test(font.variable)) continue;
     const family = font.variable.slice(5);
     for (const face of font.faces) {
-      if (!URL_RE.test(face.url) || ![400, 500, 600, 700].includes(face.weight)) continue;
+      if (!URL_RE.test(face.url) || !(FONT_WEIGHTS as readonly number[]).includes(face.weight)) continue;
       // A font with one cut serves every weight, so nothing is drawn as fake bold.
-      const weight = font.faces.every((f) => f.weight === face.weight) ? `400 ${Math.max(600, face.weight)}` : face.weight === 600 ? '500 600' : String(face.weight);
+      const weight = font.faces.every((f) => f.weight === face.weight) ? `${Math.min(400, face.weight)} ${Math.max(600, face.weight)}` : face.weight === 600 ? '500 600' : String(face.weight);
       const range = face.script === 'arabic' ? `unicode-range:${ARABIC_RANGE};` : face.script === 'latin' ? `unicode-range:${LATIN_RANGE};` : '';
       faces += `@font-face{font-family:"${family}";src:url("${face.url}") format("woff2");font-weight:${weight};font-display:swap;${range}}`;
     }
@@ -39,10 +40,26 @@ export function artCss(name: 'empty-art' | 'loader', art: Art | null): string {
   return one('', art) + (['en', 'ar'] as const).map((lang) => (art[lang] ? one(`:lang(${lang})`, art[lang]) : '')).join('');
 }
 
+/**
+ * A skin's own icons (SDK 1.257). The file is a mask in the text's colour, so
+ * an icon keeps its size, its colour on hover and in the dark, and turns round
+ * in Arabic when Whity's does. Where a person's system sets the colours, a mask
+ * would vanish: Whity's own icon stays.
+ */
+export function iconCss(files: SkinPayload['icons']): string {
+  const rules = Object.entries(files).flatMap(([name, file]) => {
+    if (!/^[a-z][a-z0-9-]{0,60}$/.test(name) || !URL_RE.test(file)) return [];
+    const at = `:is([data-icon="${name}"],.tabler-icon-${name}:not([data-icon]))`;
+    const mask = `url("${file}") center/contain no-repeat`;
+    return [`svg${at}{background:currentColor;-webkit-mask:${mask};mask:${mask}}svg${at}>*{display:none}`];
+  });
+  return rules.length === 0 ? '' : `@media not (forced-colors:active){${rules.join('')}}`;
+}
+
 /** The whole skin on a page that has Whity's base stylesheet. */
 export function skinCss(resolved: ResolvedSkin): string {
   const block = (tokens: Tokens) => Object.entries(tokens).map(([k, v]) => `--${k}:${v};`).join('');
-  return `${skinFontCss(resolved.payload.fonts)}:root{${block(resolved.theme.light)}${block(resolved.theme.vars)}}.dark{${block(resolved.theme.dark)}}`;
+  return `${skinFontCss(resolved.payload.fonts)}${iconCss(resolved.payload.icons)}:root{${block(resolved.theme.light)}${block(resolved.theme.vars)}}.dark{${block(resolved.theme.dark)}}`;
 }
 
 /** Whity token names a component kit's own variables can be tied to. */

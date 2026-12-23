@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.257
+
+A SKIN'S CHARACTER (WHIT-1814): what still made two products look alike. `icons` says how every icon is drawn (weight, ends, two-tone), what stands behind the menu's (a tile or a circle, filled for the open page), and takes a skin's own SVG for an icon by its name. `typography` gains `labels`, a face for buttons, the menu, tabs and badges; `headingWeight` and `labelWeight`, up to 900 from the skin's own files; `headingMark`, a highlighter behind a page's title, line by line; `textLine`; `headingScale: "poster"`; and `numbers: "heading"`. `components` gains `stat`, `step`, `tab`, `badge`, `avatar` and `header`, and new variants: `button: "bold"`, `card: "outlined"`, `field: "soft"` and `navigation: "icon"`. Tables, forms and long text stay quiet in every skin; put `data-skin-calm` on a region of your own that must, such as a marking screen. A plugin's own list of steps follows `step` with `data-slot="step"`, `data-state` (`done`, `current`, `next`) and `data-slot="step-number"`. In PHP: `Skin::icons()`, `iconFile()`, and new arguments of `typography()` and `components()`.
+
+Additive: a skin that sets none of these looks as before. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.257`.
+
 ## 1.256
 
 THE REST OF A BRAND'S PICTURES (WHIT-1772, WHIT-1773): `brand.icon` is the app's icon with its own background, for an installed app and the browser tab, with a file for phones that cut icons to a shape and one for 16 pixels; before, the mark was always put on white. `brand.standalone` is the logo where the product stands alone: signing in, an error, a public page, offline. `brand.loader` takes the place of the spinner while a page or a panel loads. `art.error` and `art.home` are drawings for error pages and for Home. An icon or logo a workspace sets by hand still wins over the skin's. In PHP: `Skin::icon()`, `standaloneLogo()`, `loader()`, `errorArt()` and `homeArt()`.

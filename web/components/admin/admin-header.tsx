@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { PageTitle } from '@whity/ui/page-title';
 
 interface AdminHeaderProps {
   title: string;
@@ -14,14 +15,14 @@ interface AdminHeaderProps {
  */
 export function AdminHeader({ title, description, action, breadcrumb }: AdminHeaderProps) {
   return (
-    <div className="mb-6 border-b border-border pb-5 sm:mb-8 sm:pb-6">
+    <div data-slot="page-header" className="mb-6 border-b border-border pb-5 sm:mb-8 sm:pb-6">
       {breadcrumb && (
         <div className="mb-2 text-sm text-muted-foreground">{breadcrumb}</div>
       )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <h1 className="font-heading text-2xl font-semibold break-words text-heading sm:text-3xl">
-            {title}
+            <PageTitle>{title}</PageTitle>
           </h1>
           {description && (
             <p className="mt-2 text-sm text-muted-foreground">

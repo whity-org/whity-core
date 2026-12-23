@@ -87,7 +87,7 @@ export default function ReportsPage() {
       />
       <MoneyTabs current="reports" />
       <Tabs value={report} onValueChange={(v) => setReport(v as Report)}>
-        <TabsList className="max-w-full overflow-x-auto" data-testid="report-tabs">
+        <TabsList data-testid="report-tabs">
           <TabsTrigger value="pl">{t('money.report.pl', 'Profit and loss')}</TabsTrigger>
           <TabsTrigger value="bs">{t('money.report.bs', 'Balance sheet')}</TabsTrigger>
           <TabsTrigger value="cash">{t('money.report.cash', 'Cash flow')}</TabsTrigger>
