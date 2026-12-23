@@ -291,9 +291,10 @@ export function RoleRecordScreen({
 
   // Who holds it — the headcount comes back as the pagination total, so this one
   // request answers both "how many" and "who most recently".
+  const [peopleAdded, setPeopleAdded] = useState(0);
   const holders = useRecordResource(
     () => adapter.getRoleAssignments(roleId, HOLDERS_PAGE_SIZE),
-    [roleId],
+    [roleId, peopleAdded],
     t('roles.record.holders.error', 'Failed to load who holds this role')
   );
 
@@ -851,6 +852,7 @@ export function RoleRecordScreen({
                 roleId: current.id,
                 permissions: (current.permissions ?? []).map((p) => p.name),
                 onGiven: handleGiven,
+                onPeopleAdded: () => setPeopleAdded((n) => n + 1),
               }),
             },
             { key: 'people', label: t('roles.record.tab.people', 'People'), content: holdersPanel },

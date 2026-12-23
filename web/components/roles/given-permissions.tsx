@@ -31,6 +31,7 @@ import {
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
+import { AddVisitReaders } from '@/components/roles/add-visit-readers';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 
@@ -45,7 +46,7 @@ interface Pending {
   check: IdentityCheck;
 }
 
-export function GivenPermissions({ roleId, permissions, onGiven }: RoleAccessPanelProps) {
+export function GivenPermissions({ roleId, permissions, onGiven, onPeopleAdded }: RoleAccessPanelProps) {
   const t = useTranslation('admin');
   const { addToast } = useToast();
   const [answer, setAnswer] = useState<{ roleId: number; data: Given } | null>(null);
@@ -147,7 +148,7 @@ export function GivenPermissions({ roleId, permissions, onGiven }: RoleAccessPan
         {visitNotes.has ? (
           <p className="text-sm text-foreground">
             {ticked
-              ? t('roles.visitRecords.on', 'Allowed. To stop it, untick it above and save.')
+              ? t('roles.visitRecords.on', 'Allowed. To stop it, untick it in the table above and save. That needs a computer.')
               : t('roles.visitRecords.inherited', 'Allowed, through the role this one builds on.')}
           </p>
         ) : given.private ? (
@@ -164,6 +165,7 @@ export function GivenPermissions({ roleId, permissions, onGiven }: RoleAccessPan
           {t('roles.visitRecords.allow', 'Allow visit records')}
         </Button>
       )}
+      {visitNotes.has && <AddVisitReaders roleId={roleId} onAdded={onPeopleAdded} />}
       <AlertDialog open={asking} onOpenChange={(open) => !open && !busy && setAsking(false)}>
         <AlertDialogContent>
           <AlertDialogHeader>

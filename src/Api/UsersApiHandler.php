@@ -281,7 +281,9 @@ class UsersApiHandler
         if ($actorId === null) {
             return RoleGrantGuard::refusal([], 'You may not change roles');
         }
-        $missing = $this->grantGuard->roleNotHeld($actorId, $actingTenantId, $currentRoleId);
+        $missing = GivenPermissionsApiHandler::isSignedInPerson($request)
+            ? $this->grantGuard->roleNotHeldToTakeAway($actorId, $actingTenantId, $currentRoleId)
+            : $this->grantGuard->roleNotHeld($actorId, $actingTenantId, $currentRoleId);
 
         return $missing === []
             ? null
@@ -299,7 +301,8 @@ class UsersApiHandler
         int $targetProfileId,
         int $actingTenantId,
         int $ownerTenantId,
-        string $message = 'This person has access you do not hold, so you may not modify their account'
+        string $message = 'This person has access you do not hold, so you may not modify their account',
+        bool $takingRoleAway = false
     ): ?Response {
         if ($this->grantGuard === null) {
             return null;
@@ -326,7 +329,9 @@ class UsersApiHandler
             return RoleGrantGuard::refusal([], $message);
         }
 
-        $missing = $this->grantGuard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
+        // WHIT-1780: only their role changes, and it is one this caller may take away.
+        $guard = $takingRoleAway ? $this->grantGuard->afterConfirming() : $this->grantGuard;
+        $missing = $guard->profileNotHeld($actorId, $actingTenantId, $targetProfileId, $ownerTenantId);
 
         return $missing === []
             ? null
@@ -1302,7 +1307,10 @@ class UsersApiHandler
             // a workspace owner or a user whose full effective permissions outrank
             // the caller (prevents horizontal-to-vertical takeover via users:write).
             if ($emailChanged || $passwordChanged || $accountStatusChanged || $roleChanged || $ouChanged) {
-                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId)) !== null) {
+                $onlyRole = $roleChanged && !$emailChanged && !$passwordChanged && !$accountStatusChanged && !$ouChanged && !$displayNameChanged
+                    && GivenPermissionsApiHandler::isSignedInPerson($request)
+                    && array_intersect(RoleGrantGuard::GIVEN_ON_PURPOSE, $this->grantGuard?->roleGives((int) $membership['role_id'], $currentTenantId) ?? []) !== [];
+                if (($refused = $this->refuseTargetOutranked($request, $profileId, $currentTenantId, $ownerTenantId, takingRoleAway: $onlyRole)) !== null) {
                     return $refused;
                 }
             }

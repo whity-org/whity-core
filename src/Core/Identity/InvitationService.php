@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Whity\Core\Identity;
 
 use PDO;
+use Whity\Auth\RoleChecker;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Platform\InWorkspace;
+use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\Security\PublicToken;
 
 /**
@@ -114,7 +117,15 @@ final class InvitationService
     public const ACCEPT_SUSPENDED = 'suspended';
     public const ACCEPT_SEAT_LIMIT = 'seat_limit';
 
+    /**
+     * In a staff invitation's annotations: the inviter confirmed it's them for
+     * a role that opens visit records (WHIT-1780).
+     */
+    private const CONFIRMED = 'given_on_purpose';
+
     private ?\Whity\Core\Seat\SeatService $seats = null;
+
+    private ?RoleChecker $roles = null;
 
     /**
      * @param HookManager|null $hooks Optional; announces the membership an
@@ -131,6 +142,12 @@ final class InvitationService
     public function useSeats(\Whity\Core\Seat\SeatService $seats): void
     {
         $this->seats = $seats;
+    }
+
+    /** Whose rights {@see self::inviterMayStillGive()} reads when an invitation is accepted. */
+    public function useRoles(RoleChecker $roles): void
+    {
+        $this->roles = $roles;
     }
 
     /**
@@ -157,6 +174,7 @@ final class InvitationService
         ?int $ouId = null,
         ?int $invitedByProfileId = null,
         int $ttlDays = self::DEFAULT_TTL_DAYS,
+        bool $confirmed = false,
     ): array {
         $rawToken = PublicToken::make(self::TOKEN_BYTES);
         $expiresAt = gmdate('Y-m-d H:i:s', time() + $this->clampTtlDays($ttlDays) * 86400);
@@ -180,9 +198,9 @@ final class InvitationService
 
             $this->db->prepare(
                 'INSERT INTO invitations
-                     (tenant_id, email, role_id, ou_id, token_hash, status, invited_by,
+                     (tenant_id, email, role_id, ou_id, token_hash, status, invited_by, annotations,
                       expires_at, created_at, updated_at)
-                 VALUES (:tenant_id, :email, :role_id, :ou_id, :hash, :status, :invited_by,
+                 VALUES (:tenant_id, :email, :role_id, :ou_id, :hash, :status, :invited_by, :annotations,
                          :expires_at, NOW(), NOW())'
             )->execute([
                 ':tenant_id' => $tenantId,
@@ -192,6 +210,7 @@ final class InvitationService
                 ':hash' => PublicToken::hash($rawToken),
                 ':status' => self::STATUS_PENDING,
                 ':invited_by' => $invitedByProfileId,
+                ':annotations' => $confirmed ? (string) json_encode([self::CONFIRMED => true]) : null,
                 ':expires_at' => $expiresAt,
             ]);
             $id = (int) $this->db->lastInsertId();
@@ -759,7 +778,10 @@ final class InvitationService
     public function preview(string $rawToken): ?array
     {
         $row = $this->findLiveByToken($rawToken);
-        if ($row === null || ($row['chat_list_id'] !== null && !$this->customerLinkWorks($row))) {
+        if ($row === null
+            || !$this->inviterMayStillGive($row)
+            || ($row['chat_list_id'] !== null && !$this->customerLinkWorks($row))
+        ) {
             return null;
         }
 
@@ -827,7 +849,7 @@ final class InvitationService
 
         try {
             $invitation = $find();
-            if ($invitation === null) {
+            if ($invitation === null || !$this->inviterMayStillGive($invitation)) {
                 return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
             }
 
@@ -1055,6 +1077,48 @@ final class InvitationService
 
     // ── internals ────────────────────────────────────────────────────────────
 
+    /**
+     * Whether an invitation into visit records (WHIT-1780) could be sent today:
+     * the role still opens them, the inviter confirmed it's them or reads them
+     * too, and still has every right it took. Also for a role that came to open
+     * them after the invitation was sent. Any other invitation is untouched.
+     *
+     * @param array<string, mixed> $invitation
+     */
+    private function inviterMayStillGive(array $invitation): bool
+    {
+        $confirmed = ($invitation['kind'] ?? self::KIND_MEMBER) !== self::KIND_CUSTOMER
+            && ($this->decodeAnnotations($invitation['annotations'] ?? null)[self::CONFIRMED] ?? false) === true;
+        if ($this->roles === null) {
+            return !$confirmed;
+        }
+        $tenantId = (int) $invitation['tenant_id'];
+        $roleId = (int) $invitation['role_id'];
+        $ouId = isset($invitation['ou_id']) ? (int) $invitation['ou_id'] : null;
+        $roleOpens = array_intersect(RoleGrantGuard::GIVEN_ON_PURPOSE, $this->roles->getEffectivePermissionsForRole($roleId, $tenantId)) !== [];
+        $ouOpens = $ouId !== null && array_intersect(RoleGrantGuard::GIVEN_ON_PURPOSE, $this->roles->getEffectivePermissionsForOu($ouId, $tenantId)) !== [];
+        if (!$roleOpens && !$ouOpens) {
+            return !$confirmed;
+        }
+        $inviter = isset($invitation['invited_by']) ? (int) $invitation['invited_by'] : null;
+        if ($inviter === null || ($confirmed && !$roleOpens) || !$this->isActiveAccount($inviter)
+            || !$this->roles->hasPermissionForProfile($inviter, CorePermissions::USERS_WRITE, $tenantId)) {
+            return false;
+        }
+        $guard = new RoleGrantGuard($this->roles);
+
+        return ($confirmed ? $guard->afterConfirming() : $guard)->roleNotHeld($inviter, $tenantId, $roleId) === []
+            && ($ouId === null || $guard->ouNotHeld($inviter, $tenantId, $ouId) === []);
+    }
+
+    private function isActiveAccount(int $profileId): bool
+    {
+        $stmt = $this->db->prepare('SELECT status FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+
+        return $stmt->fetchColumn() === 'active';
+    }
+
     /** @return array<string, mixed> */
     private function decodeAnnotations(mixed $raw): array
     {
@@ -1139,7 +1203,7 @@ final class InvitationService
         foreach ($this->confirmedAddresses($profileId) as $address) {
             // The person's OWN invitations across workspaces, found only by an address their account has confirmed (WHIT-1365)
             $stmt = $this->db->prepare(
-                'SELECT i.id, i.tenant_id, i.email, i.role_id, i.kind, i.contact_id, i.chat_list_id, i.invited_by, i.expires_at, i.created_at,
+                'SELECT i.id, i.tenant_id, i.email, i.role_id, i.ou_id, i.kind, i.annotations, i.contact_id, i.chat_list_id, i.invited_by, i.expires_at, i.created_at,
                         t.name AS tenant_name, p.display_name AS inviter_name, r.name AS role_name
                    FROM invitations i
                    JOIN tenants t ON t.id = i.tenant_id
@@ -1252,7 +1316,7 @@ final class InvitationService
     {
         $tenantId = (int) $row['tenant_id'];
         $statuses = $this->membershipStatuses($profileId, $tenantId);
-        if ($statuses['active'] || $statuses['suspended']) {
+        if ($statuses['active'] || $statuses['suspended'] || !$this->inviterMayStillGive($row)) {
             return false;
         }
         if ((string) $row['kind'] !== self::KIND_CUSTOMER) {

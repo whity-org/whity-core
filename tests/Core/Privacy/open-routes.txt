@@ -366,6 +366,8 @@ GET /api/resource-role-grants
 GET /api/roles/{id:\d+}/given-permissions
 POST /api/roles/{id:\d+}/given-permissions
 POST /api/roles/{id:\d+}/given-permissions/identity-check
+POST /api/roles/{id:\d+}/given-permissions/people
+POST /api/roles/{id:\d+}/given-permissions/people/identity-check
 POST /api/route-opinions/{id:\d+}/answer
 POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note

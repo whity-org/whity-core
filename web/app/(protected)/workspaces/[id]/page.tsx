@@ -18,14 +18,13 @@ import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { fetchMyWorkspace, MY_WORKSPACES_HREF, type MyWorkspace } from '@/lib/workspaces/my-workspaces';
 import { AdminHeader } from '@/components/admin/admin-header';
-import { InviteLinkDialog, InviteModal, useReportDelivery } from '@/components/invitations/invite-dialogs';
+import { InviteLinkDialog, InviteModal, useReportDelivery, type InvitationDelivery } from '@/components/invitations/invite-dialogs';
 import { ClosingWorkspace, DeleteWorkspace } from '@/components/workspaces/delete-workspace';
 import { DownloadEverything } from '@/components/workspaces/download-everything';
 import { useLeaveWorkspace } from '@/components/workspaces/leave-workspace';
 import { WorkspaceNameCard } from '@/components/workspaces/workspace-name-card';
 import { WorkspaceOwners } from '@/components/workspaces/workspace-owners';
 import { Handle, MyRole, useOpenWorkspace, usePlanText, useWorkspaceName } from '@/components/workspaces/workspace-words';
-import type { components } from '@whity/api-client';
 import { AreaError } from '@whity/ui/page-states';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -34,7 +33,6 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { useRoleWords } from '@/hooks/useRoleWords';
 import { useTranslation } from '@whity/features/i18n';
 
-type SentInvitation = components['schemas']['InvitationSentItem'];
 
 export default function MyWorkspacePage() {
   const t = useTranslation('common');
@@ -110,7 +108,7 @@ function WorkspacePage({
   const { ask: askToLeave, asking, dialogs: leaveDialogs } = useLeaveWorkspace(() => router.push(MY_WORKSPACES_HREF));
   const roleWords = useRoleWords();
   const [inviting, setInviting] = useState(false);
-  const [handOver, setHandOver] = useState<SentInvitation | null>(null);
+  const [handOver, setHandOver] = useState<InvitationDelivery | null>(null);
   const reportDelivery = useReportDelivery(setHandOver);
   const name = nameOf(workspace);
   const plan = planText(workspace.plan);

@@ -76,6 +76,8 @@ final class McpExposureTest extends TestCase
             'GET /api/roles/{id:\d+}/given-permissions',
             'POST /api/roles/{id:\d+}/given-permissions/identity-check',
             'POST /api/roles/{id:\d+}/given-permissions',
+            'POST /api/roles/{id:\d+}/given-permissions/people/identity-check',
+            'POST /api/roles/{id:\d+}/given-permissions/people',
             // WHIT-1365: people manage their own workspaces; agents don't.
             'GET /api/me/workspaces',
             'PATCH /api/me/workspaces/{workspaceId:\d+}',
