@@ -604,6 +604,10 @@
         "class-variance-authority",
         "radix-ui"
       ],
+      "registryDependencies": [
+        "@whity/dropdown-menu",
+        "@whity/icon"
+      ],
       "files": [
         {
           "path": "../packages/ui/src/tabs.tsx",
