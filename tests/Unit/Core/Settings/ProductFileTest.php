@@ -7,6 +7,7 @@ namespace Tests\Unit\Core\Settings;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Whity\Core\Branding\BrandingService;
+use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Navigation\HiddenNavIds;
 use Whity\Core\Navigation\HomeLinks;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -83,6 +84,20 @@ final class ProductFileTest extends TestCase
         self::assertSame('/admin/x/learnco-courses', HomeLinks::homePath($this->settings));
         self::assertSame(['boards', 'sales'], HiddenNavIds::all($this->settings));
         self::assertSame([], $this->settings->storedGlobals(), 'nothing is written');
+    }
+
+    /** WHIT-1808: below a plan and an operator's own choice, above Whity's default. */
+    public function testItSaysWhatAWorkspaceWithoutAPlanHas(): void
+    {
+        $feature = EntitlementRegistry::BRAND_REPLACE_PRODUCT;
+        self::assertSame('true', EntitlementRegistry::defaultFor($feature));
+
+        $this->product(['name' => 'Learnco', 'plan' => [$feature => false, 'members.max' => 25, 'ai.enabled_typo' => true]]);
+        self::assertSame('false', EntitlementRegistry::defaultFor($feature));
+        self::assertSame('25', EntitlementRegistry::defaultFor(EntitlementRegistry::MEMBERS_MAX));
+
+        $this->product(['name' => 'Learnco', 'plan' => [$feature => 'perhaps']]);
+        self::assertSame('true', EntitlementRegistry::defaultFor($feature), 'a value it would refuse is left out');
     }
 
     public function testAnAdministratorsChoiceWinsAndClearingItBringsTheProductsBack(): void

@@ -6,6 +6,8 @@ namespace Whity\Core\Notification\Push;
 
 use PDO;
 use Whity\Core\Branding\BrandingService;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
@@ -43,7 +45,7 @@ final class PushBranding
 
     public static function fromPdo(PDO $pdo): self
     {
-        return new self($pdo, new BrandingService(new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo))));
+        return new self($pdo, new BrandingService(new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo)), entitlements: new EntitlementService(new TenantEntitlementRepository($pdo))));
     }
 
     /**

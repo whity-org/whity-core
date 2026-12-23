@@ -11,6 +11,9 @@ use Whity\Api\ThemesApiHandler;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
+use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -124,6 +127,106 @@ final class ChosenSkinTest extends TestCase
 
         $this->settings->setGlobal('branding_skin', '');
         self::assertNull($this->branding()->effective(1)->skin, 'an administrator can turn it off');
+    }
+
+    /**
+     * WHIT-1808: the product's file turns the feature off for the workspaces that are already there,
+     * with whatever they set and whatever plan they have, and a plan that sells it turns it on.
+     */
+    public function test_a_products_file_locks_the_brand_of_workspaces_that_already_exist(): void
+    {
+        $this->pdo->exec("INSERT INTO plans (id, plan_key, name) VALUES (11, 'team', 'Team'), (12, 'white-label', 'White label')");
+        $this->pdo->exec("INSERT INTO plan_entitlements (plan_id, entitlement_key, value) VALUES (11, 'members.max', '25'), (12, 'brand.replace_product', 'true')");
+        // Before the product's file came: one without a plan, one on a plan, both with logos and a theme set by hand.
+        $this->pdo->exec('INSERT INTO tenant_plan (tenant_id, plan_id) VALUES (2, 11)');
+        foreach ([1, 2] as $workspace) {
+            $this->settings->setTenant($workspace, 'site_name', 'Orbit');
+            $this->settings->setTenant($workspace, 'branding_theme', 'whity.harbour');
+            $this->settings->setTenantAsset($workspace, 'branding_logo_wide', "tenants/{$workspace}/branding/logo_wide-ab.png");
+        }
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (3, 'Never chose', 'three')");
+
+        file_put_contents($this->temp . '/product.json', json_encode(['name' => 'Learnco', 'skin' => 'sample.fernlight', 'plan' => ['brand.replace_product' => false]]));
+        $_ENV[ProductFile::ENV] = $this->temp . '/product.json';
+        ProductFile::forget();
+        $branding = new BrandingService(
+            $this->settings,
+            entitlements: new EntitlementService(new TenantEntitlementRepository($this->pdo)),
+            skins: new SkinLibrary(static fn (?int $workspace): array => [self::FERNLIGHT]),
+        );
+
+        $product = self::shown($branding, 3);
+        self::assertSame('Learnco', $product['siteName']);
+        $locked = static function (int $workspace) use ($branding, $product): void {
+            $shown = self::shown($branding, $workspace);
+            self::assertTrue($branding->keepsProductBrand($workspace));
+            self::assertSame(['Learnco', $product['logoWideUrl'], $product['logoSquareUrl'], 'sample.fernlight'], [$shown['siteName'], $shown['logoWideUrl'], $shown['logoSquareUrl'], $shown['skin']['id']]);
+        };
+        $locked(1);
+        $locked(2);
+        $locked(3);
+
+        // To the plan that has it, and back.
+        $this->pdo->exec('UPDATE tenant_plan SET plan_id = 12 WHERE tenant_id = 2');
+        $own = self::shown($branding, 2);
+        self::assertSame(['Orbit', '/api/v1/branding/asset/2/logo_wide-ab.png'], [$own['siteName'], $own['logoWideUrl']]);
+        $this->pdo->exec('UPDATE tenant_plan SET plan_id = 11 WHERE tenant_id = 2');
+        $locked(2);
+        $this->pdo->exec('DELETE FROM tenant_plan WHERE tenant_id = 2');
+        $locked(2);
+    }
+
+    /** WHIT-1808: without `brand.replace_product` the product's own logo, name and icon stay, whatever a workspace set. */
+    public function test_the_products_brand_stays_without_the_plan_feature(): void
+    {
+        $entitlements = new EntitlementService(new TenantEntitlementRepository($this->pdo));
+        $skins = new SkinLibrary(static fn (?int $workspace): array => [self::FERNLIGHT, self::ALDERMOOR]);
+        $branding = new BrandingService($this->settings, entitlements: $entitlements, skins: $skins);
+        $this->settings->setTenant(1, 'site_name', 'Orbit');
+        $this->settings->setTenant(1, 'branding_main_color', '#b74c05');
+        $this->settings->setTenantAsset(1, 'branding_logo_wide', 'tenants/1/branding/logo_wide-ab.png');
+        $this->settings->setTenantAsset(1, 'branding_logo_square', 'tenants/1/branding/logo_square-ab.png');
+        $this->settings->setTenantAsset(1, 'branding_favicon', 'tenants/1/branding/favicon-ab.png');
+        $wide = '/api/v1/branding/asset/1/logo_wide-ab.png';
+
+        // No product skin: the feature means nothing here.
+        $entitlements->set(1, EntitlementRegistry::BRAND_REPLACE_PRODUCT, 'false');
+        self::assertFalse($branding->keepsProductBrand(1));
+        self::assertSame($wide, $branding->effective(1)->logoWideUrl);
+
+        // A product, and the feature granted: the workspace's own, as before.
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+        $entitlements->set(1, EntitlementRegistry::BRAND_REPLACE_PRODUCT, 'true');
+        self::assertNull($branding->productBrand(1));
+        $own = self::shown($branding, 1);
+        self::assertSame(['Orbit', $wide], [$own['siteName'], $own['logoWideUrl']]);
+
+        // Without it: the product's, and only the colour is the workspace's.
+        $entitlements->set(1, EntitlementRegistry::BRAND_REPLACE_PRODUCT, 'false');
+        $product = self::shown($branding, 2);
+        $kept = self::shown($branding, 1);
+        foreach (['siteName', 'logoWideUrl', 'logoWideDarkUrl', 'logoSquareUrl', 'logoSquareDarkUrl', 'faviconUrl'] as $field) {
+            self::assertSame($product[$field], $kept[$field], $field);
+        }
+        self::assertSame($product['skin']['brand'], $kept['skin']['brand']);
+        self::assertSame('#b74c05', $kept['mainColor']);
+        self::assertSame('One', $branding->forPublicPage(1, 'One')['name']);
+        self::assertSame($product['siteName'], EmailBranding::forTenant($this->settings, $branding, 1)->siteName);
+        self::assertSame($wide, $branding->productBrand(1)['own']['logoWideUrl'] ?? null, 'still there, for its papers');
+
+        // Another skin changes the look, not whose product it is.
+        $this->settings->setTenant(1, 'branding_skin', 'sample.aldermoor');
+        $other = self::shown($branding, 1);
+        self::assertSame('sample.aldermoor', $other['skin']['id']);
+        self::assertSame($product['skin']['brand'], $other['skin']['brand']);
+        self::assertSame($product['logoWideUrl'], $other['logoWideUrl']);
+        self::assertSame($product['siteName'], $other['siteName']);
+
+        // The operator's own is never the workspace's to lose, and the workspace's comes back.
+        self::assertFalse($branding->keepsProductBrand(0));
+        $this->settings->setTenant(1, 'branding_skin', null);
+        $entitlements->set(1, EntitlementRegistry::BRAND_REPLACE_PRODUCT, 'true');
+        self::assertSame($own, self::shown($branding, 1));
     }
 
     public function test_one_workspaces_choice_stays_its_own(): void
