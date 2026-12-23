@@ -296,7 +296,7 @@ final class GivenPermissionsApiHandler
     /** @param array<int, string> $people */
     private static function peopleSubject(int $roleId, array $people, ?string $email): string
     {
-        return $roleId . ':' . substr(hash('sha256', $email ?? implode(',', array_keys($people))), 0, 32);
+        return $roleId . '-' . substr(hash('sha256', $email ?? implode(',', array_keys($people))), 0, 32);
     }
 
     /**
