@@ -20,7 +20,8 @@ use Whity\Database\Database;
  *   they have `shown` now. `drawn_in` is the workspace they were in then.
  *   `asked_on`, `ease` and `note` are the one question; no `ease` is "Not now".
  * - `look_comparison_jobs`: totals for each look, day and named job, with nobody
- *   in them. `times` is JSON: how many finished within each band.
+ *   in them. `band` 0 counts those started, and each band above it those
+ *   finished within that time.
  *
  * Idempotent and reversible.
  */
@@ -72,10 +73,9 @@ final class CreateLookComparisons
                 look          VARCHAR(160) NOT NULL,
                 job           VARCHAR(80)  NOT NULL,
                 day           DATE         NOT NULL,
-                started       INTEGER      NOT NULL DEFAULT 0,
-                finished      INTEGER      NOT NULL DEFAULT 0,
-                times         TEXT         NOT NULL DEFAULT '{}',
-                PRIMARY KEY (comparison_id, look, job, day)
+                band          SMALLINT     NOT NULL DEFAULT 0,
+                total         INTEGER      NOT NULL DEFAULT 0,
+                PRIMARY KEY (comparison_id, look, job, day, band)
             )
         ");
     }

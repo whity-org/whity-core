@@ -61,7 +61,7 @@ For each look, by the look a person was given:
 
 ## How it is stored
 
-Migration 485, three tables: `look_comparisons` (the skins, shares, workspaces, dates and state), `look_comparison_people` (person, given look, look now, first day, tries, answer) and `look_comparison_jobs` (look, job, day, started, finished, times in bands). The third has no person in it. Starting one needs the operator's own permission.
+Migration 485, three tables: `look_comparisons` (the skins, shares, workspaces, dates and state), `look_comparison_people` (person, given look, look now, first day, tries, answer) and `look_comparison_jobs` (look, job, day, time band, total). The third has no person in it. Starting one needs the operator's own permission.
 
 ## In which order
 
