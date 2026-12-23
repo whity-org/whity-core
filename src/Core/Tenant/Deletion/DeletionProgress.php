@@ -91,6 +91,7 @@ final class DeletionProgress
      * Every deletion that waits, or will when its 14 days are over. For the
      * operator only: it reads all workspaces.
      *
+     * @phpstan-impure
      * @return list<array{id: int, name: string, name_language: string, closes_at: ?string, waits: array{since: int, ahead: bool, reasons: list<array{code: string, details: list<string>, more: int}>}}>
      */
     public static function waiting(PDO $db): array
