@@ -21,6 +21,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
 import { useBranding } from '@/lib/branding-context';
 import { localizedText } from '@whity/ui/localized-text';
+import { PageTitle } from '@whity/ui/page-title';
 import type { SettingScope } from '@/lib/settings/my-settings';
 
 /** The workspace the person is in, named in their language. */
@@ -91,7 +92,7 @@ export function MySettingsHeader({
   return (
     <header className="grid gap-2" data-testid="my-settings-header">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="font-heading text-2xl font-semibold"><span data-slot="page-title">{title}</span></h1>
+        <h1 className="font-heading text-2xl font-semibold"><PageTitle>{title}</PageTitle></h1>
         <ScopeChip scope={scope} />
       </div>
       <p className="text-sm text-muted-foreground">
