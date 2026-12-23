@@ -47,6 +47,8 @@ export interface CalendarPanelProps {
   onPickDate: (date: CalendarDate) => void;
   search: string;
   onSearch: (text: string) => void;
+  /** The app's own field searches the calendar, so the panel draws none (54-phone-search). */
+  searchedAbove?: boolean;
   people: PanelEntry[];
   rooms: PanelEntry[];
   /** Only while colouring by service. */
@@ -256,6 +258,7 @@ export function CalendarPanel(props: CalendarPanelProps) {
         // @date-display-ignore: a callback that jumps to a date, not a timestamp rendered here
         onPickDate={props.onPickDate}
       />
+      {!props.searchedAbove && (
       <label className="flex h-10 items-center gap-2 rounded-control border border-input bg-background ps-3 pe-1 text-sm text-muted-foreground focus-within:outline-2 focus-within:outline-ring">
         <Icon name="search" />
         <span className="sr-only">{t('panel.search', 'Search bookings and people')}</span>
@@ -268,6 +271,7 @@ export function CalendarPanel(props: CalendarPanelProps) {
           data-testid="calendar-search"
         />
       </label>
+      )}
       {props.services !== null && props.services.length > 0 && (
         <Group title={t('panel.services', 'Services')}>
           {props.services.map((entry) => (

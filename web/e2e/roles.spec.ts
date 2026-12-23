@@ -44,7 +44,7 @@ test.describe('Roles CRUD (admin)', () => {
     await expect(table.getByRole('cell', { name: /^user\b/ })).toBeVisible();
 
     // Filtering by "admin" keeps the admin role and hides the user role.
-    await page.getByPlaceholder('Search roles…').fill('admin');
+    await page.getByRole('searchbox', { name: 'Search in Roles' }).fill('admin');
     await expect(table.getByRole('cell', { name: /^admin\b/ })).toBeVisible();
     await expect(table.getByRole('cell', { name: /^user\b/ })).toHaveCount(0);
   });

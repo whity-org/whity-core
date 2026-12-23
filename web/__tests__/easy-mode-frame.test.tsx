@@ -24,6 +24,7 @@ jest.mock('@/lib/api/client', () => ({
 }));
 
 let mockBrand: Record<string, unknown> = {};
+jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: [] }) }));
 jest.mock('@/lib/branding-context', () => ({
   useBranding: () => ({ siteName: 'Example Bakery', skin: null, ...mockBrand }),
   useHomePath: () => '/dashboard',

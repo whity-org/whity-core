@@ -16,7 +16,7 @@ import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { SalesTabs } from '@/components/sales/sales-tabs';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@whity/ui/search-field';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { DEALS_READ, DEALS_WRITE, crmApi } from '@/lib/crm/api';
@@ -108,13 +108,12 @@ function PipelineBoard() {
           </div>
         )}
         <div className="w-full sm:w-72">
-          <Input
-            id="board-search"
-            type="search"
-            label={t('deals.filter.search', 'Search')}
-            placeholder={t('deals.filter.searchHint', 'Title, number or customer')}
+          <SearchField
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onValueChange={(words) => setSearch(words)}
+            label={t('deals.filter.searchHint', 'Title, number or customer')}
+            placeholder={t('deals.filter.searchHint', 'Title, number or customer')}
+            clearLabel={t('tenants.searchClear', 'Clear search')}
           />
         </div>
         <Button

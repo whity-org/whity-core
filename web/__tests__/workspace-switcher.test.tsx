@@ -21,10 +21,10 @@ const mockRouter = { replace: mockReplace, push: jest.fn() };
 jest.mock('next/navigation', () => ({ usePathname: () => '/admin/x/lab/7', useRouter: () => mockRouter }));
 jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: mockSession, memberships: mockMemberships, user: { tenant_id: 1 } }) }));
-jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard' }));
+jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard', useBranding: () => ({ siteName: 'Comet', skin: null }) }));
+jest.mock('@/components/skin/skin-brand', () => ({ SkinBrand: () => <i data-testid="wordmark" /> }));
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: mockItems, isLoading: false }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
-jest.mock('@/components/shell/app-command-palette', () => ({ OPEN_COMMAND_PALETTE_EVENT: 'open' }));
 jest.mock('@/components/sidebar', () => ({ TenantSwitcher: () => <i data-testid="switcher" /> }));
 
 import { TopBar } from '@/components/shell/top-bar';
@@ -93,6 +93,7 @@ describe('the top bar', () => {
     mockMemberships = [member(1)];
     const { rerender } = render(<TopBar />);
     expect(screen.queryByTestId('switcher')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Comet: home' })).toContainElement(screen.getByTestId('wordmark'));
     mockMemberships = [member(1), member(2)];
     rerender(<TopBar />);
     expect(screen.getByTestId('switcher')).toBeInTheDocument();

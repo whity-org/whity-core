@@ -25,6 +25,8 @@ import { EmptyFirstTime, ReadOnlyNotice } from '@whity/ui/page-states';
 import { Button } from '@whity/ui/button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { PageSearchNote, usePageSearch } from '@whity/ui/page-search';
+import { focusPageSearch } from '@/components/shell/open-search';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay, zonedDate } from '@whity/features/datetime';
 import { calendarApi, type CalendarBooking, type CalendarEvent } from '@/lib/calendar/api';
@@ -105,6 +107,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
   const shareOnOpen = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('share') === 'booking-link';
   const showLink = (settings.booking_page_url ?? null) !== null && (bookingOn || access.canManage);
   const [search, setSearch] = useState('');
+  const searchedAbove = usePageSearch({ name: t('title', 'Calendar'), hint: t('panel.search', 'Search bookings and people'), words: search, onWords: setSearch });
   const [selected, setSelected] = useState<CalItem | null>(null);
   const [sheet, setSheet] = useState<{ booking: CalendarBooking; startWith: 'move' | 'cancel' | null; suggest: boolean } | null>(null);
   // WHIT-1440 (AP.17): bookings new time off covers, to move or keep.
@@ -272,7 +275,8 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         setAnchor(stepAnchor(view, anchor, -1));
       } else if (key === '/') {
         searchBox.current = document.querySelector('[data-testid="calendar-search"]');
-        searchBox.current?.focus();
+        if (searchBox.current) searchBox.current.focus();
+        else focusPageSearch();
       } else if (key === 'c' && access.canWrite && services.length > 0) {
         setNewBooking(true);
       } else {
@@ -391,6 +395,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         onPickDate={setAnchor}
         search={search}
         onSearch={setSearch}
+        searchedAbove={searchedAbove}
         people={people}
         rooms={roomEntries}
         services={serviceEntries}
@@ -440,6 +445,7 @@ export function CalendarDesktop({ basics }: { basics: CalendarBasics }) {
         }
       />
       <div className="grid min-w-0 gap-3">
+        {searchedAbove && <PageSearchNote />}
         <CalendarBar
           title={title}
           view={view}
