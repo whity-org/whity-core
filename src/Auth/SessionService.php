@@ -253,6 +253,34 @@ final class SessionService
         return $stmt->fetchColumn() !== false;
     }
 
+    /** A sign-in older than this no longer has a moment after it. */
+    public const AFTER_SIGN_IN_SECONDS = 600;
+
+    /**
+     * Take the moment after this sign-in, once (WHIT-1798): true for the first
+     * caller within AFTER_SIGN_IN_SECONDS of signing in, false for everyone
+     * after. Of two tabs asking together only one gets it. Changing workspace or
+     * renewing the session keeps the row, so neither gives a second one.
+     */
+    public function takeAfterSignIn(string $accessJti, int $profileId, ?int $now = null): bool
+    {
+        $now ??= time();
+        // @tenant-guard-ignore: matched by the caller's own current access jti, unique platform-wide.
+        $stmt = $this->db->prepare(
+            'UPDATE sessions SET after_sign_in_at = :now
+              WHERE access_jti = :jti AND profile_id = :profile_id AND revoked_at IS NULL
+                AND after_sign_in_at IS NULL AND created_at > :since'
+        );
+        $stmt->execute([
+            ':now'        => date('Y-m-d H:i:s', $now),
+            ':jti'        => $accessJti,
+            ':profile_id' => $profileId,
+            ':since'      => date('Y-m-d H:i:s', $now - self::AFTER_SIGN_IN_SECONDS),
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     /**
      * List a profile+tenant's active (non-revoked, non-expired) sessions, newest
      * first, flagging the caller's own current session (matched by access jti).

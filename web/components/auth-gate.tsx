@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { api } from '@/lib/api/client';
+import { AfterSignInProvider } from '@/lib/after-sign-in';
 import { signInForFormPage } from '@/lib/form-return';
 import { isResponsePath } from '@/lib/response-path';
 import { useTranslation } from '@whity/features/i18n';
@@ -50,6 +51,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // (never while the status is still loading), so it can't bounce or loop —
   // /onboarding lives outside this gate and flips the flag on completion.
   const [firstRunChecked, setFirstRunChecked] = useState(false);
+  // The operator's set-up comes before anything that waits for the moment after sign-in.
+  const [firstRunDone, setFirstRunDone] = useState(false);
   useEffect(() => {
     if (isLoading || !isAuthenticated || capsLoading || firstRunChecked) {
       return;
@@ -68,6 +71,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       setFirstRunChecked(true);
       if (data?.configured === false) {
         router.replace('/onboarding');
+      } else {
+        setFirstRunDone(true);
       }
     })();
 
@@ -88,5 +93,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return null;
   }
 
-  return <>{children}</>;
+  const settingUp =
+    user.tenant_id === SYSTEM_TENANT_ID && (capsLoading || (hasPermission(SETTINGS_MANAGE) && !firstRunDone));
+
+  return <AfterSignInProvider hold={settingUp}>{children}</AfterSignInProvider>;
 }
