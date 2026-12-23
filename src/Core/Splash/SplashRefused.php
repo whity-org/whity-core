@@ -8,9 +8,9 @@ namespace Whity\Core\Splash;
 final class SplashRefused extends \RuntimeException
 {
     /** @param array<string, string> $fields field => what to do, such as `texts.en.heading` */
-    public function __construct(string $message, public readonly int $status = 422, public readonly array $fields = [])
+    public function __construct(public readonly string $clientMessage, public readonly int $status = 422, public readonly array $fields = [])
     {
-        parent::__construct($message);
+        parent::__construct($clientMessage);
     }
 
     public static function notFound(): self

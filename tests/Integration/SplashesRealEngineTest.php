@@ -105,7 +105,7 @@ final class SplashesRealEngineTest extends TestCase
         $id = $this->published();
 
         self::assertSame($id, $this->waiting(self::AWSS)['id'] ?? null);
-        self::assertSame(['en'], array_keys($this->waiting(self::AWSS)['texts']));
+        self::assertSame(['en'], array_keys($this->waiting(self::AWSS)['texts'] ?? []));
         self::assertNull($this->waiting(self::LEARNER));
         self::assertNull($this->waiting(self::CUSTOMER));
         self::assertNull($this->waiting(self::ELSEWHERE, 2));
@@ -182,7 +182,8 @@ final class SplashesRealEngineTest extends TestCase
         $service = $this->published(['kind' => 'service', 'reach' => 'admins', 'place' => 'last']);
         $this->tenant = 1;
 
-        self::assertSame([$news, 'operator'], [$this->waiting(self::AWSS)['id'] ?? null, $this->waiting(self::AWSS)['from'] ?? null]);
+        $first = $this->waiting(self::AWSS);
+        self::assertSame([$news, 'operator'], [$first['id'] ?? null, $first['from'] ?? null]);
         self::assertSame($news, $this->waiting(self::ELSEWHERE, 2)['id'] ?? null);
         $own = $this->published();
         self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'The workspace\'s own goes first');
@@ -247,9 +248,11 @@ final class SplashesRealEngineTest extends TestCase
         $this->data($this->call('delete', ['id' => (string) $copy['id']]));
         self::assertSame([], $this->files);
 
+        $audited = $this->pdo->query("SELECT action FROM audit_log WHERE tenant_id = 1 AND action LIKE 'splash.%' ORDER BY id");
+        self::assertNotFalse($audited);
         self::assertSame(
             ['splash.created', 'splash.changed', 'splash.published', 'splash.changed', 'splash.ended', 'splash.created', 'splash.published', 'splash.deleted', 'splash.ended', 'splash.deleted'],
-            $this->pdo->query("SELECT action FROM audit_log WHERE tenant_id = 1 AND action LIKE 'splash.%' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN)
+            $audited->fetchAll(PDO::FETCH_COLUMN)
         );
     }
 
@@ -267,7 +270,10 @@ final class SplashesRealEngineTest extends TestCase
         return $id;
     }
 
-    /** @return array<string, mixed>|null */
+    /**
+     * @phpstan-impure
+     * @return array<string, mixed>|null
+     */
     private function waiting(int $who, int $tenant = 1): ?array
     {
         return $this->as($who, $tenant, fn (): ?array => $this->json($this->call('waiting'))['data']);
