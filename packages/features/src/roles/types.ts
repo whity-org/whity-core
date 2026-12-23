@@ -430,5 +430,7 @@ export interface RoleRecordScreenProps {
    * not a plain tick (WHIT-1778). Left out: nothing there.
    */
   accessPanel?: (props: RoleAccessPanelProps) => ReactNode;
+  /** Start on the Access tab: the person comes back to what they began there. */
+  startOnAccess?: boolean;
   className?: string;
 }

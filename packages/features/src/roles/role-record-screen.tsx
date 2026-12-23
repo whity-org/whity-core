@@ -251,6 +251,7 @@ export function RoleRecordScreen({
   onNotify,
   onBack,
   accessPanel,
+  startOnAccess = false,
   className,
 }: RoleRecordScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
@@ -828,6 +829,7 @@ export function RoleRecordScreen({
         // the regions themselves. The two therefore cannot disagree.
         sections={[detailsSection]}
         tabs={{
+          initial: startOnAccess ? 'access' : undefined,
           overviewLabel: t('roles.record.tab.overview', 'Overview'),
           items: [
             {
