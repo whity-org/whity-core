@@ -700,6 +700,9 @@
       "type": "registry:component",
       "title": "Admin Header",
       "description": "Admin page header with title, description and action slot.",
+      "dependencies": [
+        "@whity/ui"
+      ],
       "files": [
         {
           "path": "components/admin/admin-header.tsx",
