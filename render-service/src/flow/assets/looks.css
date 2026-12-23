@@ -816,3 +816,7 @@ html[dir="rtl"] body.flow-for-letter {
 .flow-own-heading-font.flow-look.flow-look-poster .flow-page :is(.flow-heading-1, .flow-fact-value) {
   font-family: "Look Heading Narrow", "Look Heading", var(--flow-font);
 }
+/* the caller's own space after a block wins over the look's */
+.flow-look .flow-page-content > .flow-space-after {
+  margin-bottom: var(--flow-space-after, 0);
+}
