@@ -138,6 +138,14 @@ function isolateForeignRuns(text, direction) {
     ) {
       trimmed = trimmed.slice(0, -1);
     }
+    // So is a colon after a number or name inside an Arabic sentence.
+    if (direction === 'rtl' && /[A-Za-z0-9)]:$/.test(trimmed) && rtlRun().test(source.slice(0, match.index))) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    // And the full stop of a number that opens an Arabic line ("1. البند").
+    if (direction === 'rtl' && /^\d+\.$/.test(trimmed) && source.slice(0, match.index).trim() === '' && rtlRun().test(source.slice(match.index + run.length))) {
+      trimmed = trimmed.slice(0, -1);
+    }
     out += '<bdi>' + escapeHtml(trimmed) + '</bdi>';
     // Trailing whitespace the run happened to swallow belongs OUTSIDE the
     // isolate; inside it, the gap between the isolated run and the next word

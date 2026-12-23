@@ -59,10 +59,10 @@ export default function QuotesPage() {
           <span className="text-muted-foreground">{t('sales.noNumber', 'Not sent yet')}</span>
         ),
     },
-    { id: 'customer', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.contact_name}</UserText> },
-    { id: 'valid', header: t('sales.column.validUntil', 'Valid until'), cell: (row) => dates.date(row.valid_until) ?? '' },
-    { id: 'total', header: t('sales.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
-    { id: 'state', header: '', cell: (row) => <QuoteStatus status={row.status} /> },
+    { id: 'customer', phone: 'second', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.contact_name}</UserText> },
+    { id: 'valid', phoneHide: (row) => !row.valid_until, header: t('sales.column.validUntil', 'Valid until'), cell: (row) => dates.date(row.valid_until) ?? '' },
+    { id: 'total', phone: 'second-end', header: t('sales.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <QuoteStatus status={row.status} /> },
   ];
 
   return (

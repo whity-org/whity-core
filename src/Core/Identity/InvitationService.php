@@ -813,14 +813,35 @@ final class InvitationService
      * @param string|null $passwordHash An ALREADY-HASHED password, used only
      *        when the address has no profile yet. The service never sees a
      *        plaintext password and never rewrites an existing credential.
+     * @param string|null $language The language the invitee accepted in, kept
+     *        for the account this makes; an existing account keeps its own.
      * @return array{result: string, tenant_id: int|null, profile_id: int|null}
      *         `password_required` leaves the invitation untouched so the
      *         invitee can simply try again; every other non-success outcome is
      *         reported as `invalid`.
      */
-    public function accept(string $rawToken, ?string $passwordHash): array
+    public function accept(string $rawToken, ?string $passwordHash, ?string $language = null): array
     {
-        return $this->consume(fn (): ?array => $this->findLiveByToken($rawToken), $passwordHash, null);
+        return $this->consume(fn (): ?array => $this->findLiveByToken($rawToken), $passwordHash, null, $language);
+    }
+
+    /**
+     * Start a new account in the language its person was invited in. Without it
+     * the account has none, and what the server words for them (a card on their
+     * Home, an email) is in the default language until they choose one.
+     * A language they already chose, or one that is not on offer, changes nothing.
+     */
+    public function startLanguage(int $profileId, ?string $code): void
+    {
+        if ($code === null || $code === '') {
+            return;
+        }
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $this->db->prepare(
+            'UPDATE profiles SET language_code = :code
+              WHERE id = :id AND language_code IS NULL
+                AND EXISTS (SELECT 1 FROM languages l WHERE l.code = :wanted AND l.enabled = true)'
+        )->execute([':code' => $code, ':id' => $profileId, ':wanted' => $code]);
     }
 
     /**
@@ -843,7 +864,7 @@ final class InvitationService
      * @param int|null $onlyProfileId When set, the invitation is only ever accepted for this person.
      * @return array{result: string, tenant_id: int|null, profile_id: int|null}
      */
-    private function consume(\Closure $find, ?string $passwordHash, ?int $onlyProfileId): array
+    private function consume(\Closure $find, ?string $passwordHash, ?int $onlyProfileId, ?string $language = null): array
     {
         $ownTx = !$this->db->inTransaction();
         if ($ownTx) {
@@ -890,6 +911,7 @@ final class InvitationService
                     // contact's name, not the part of their address before the @.
                     // WHIT-1749: somebody on a list, the name the plugin gave.
                     $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)));
+                    $this->startLanguage($profileId, $language);
                 } catch (UnconfirmedEmailClaimException) {
                     // #2245: the address is another account's unconfirmed sign-in
                     // address. Nothing was written; the invitation stays as it is.

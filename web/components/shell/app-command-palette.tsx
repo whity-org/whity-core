@@ -721,15 +721,15 @@ export function AppCommandPalette() {
       phone={phone}
       closeLabel={t('common.close', 'Close')}
       scope={
-        page !== null ? (
+        // Commands are the same wherever you are, so there is nothing to choose.
+        page !== null && !commandMode ? (
           <SearchScope
             value={fromPage ? 'page' : 'everywhere'}
             labels={scopeLabels}
             onValueChange={(next) => {
-              // Commands are the same in both, so only what a slash's end leads to changes.
-              if (next === 'page' && !commandMode) return toPage(query);
+              if (next === 'page') return toPage(query);
               pageStore?.setPlace(next);
-              setFromPage(next === 'page');
+              setFromPage(false);
             }}
           />
         ) : undefined

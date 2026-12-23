@@ -156,7 +156,8 @@ describe('on a phone', () => {
     expect(screen.queryByTestId('command-palette')).toBeNull();
     // A command typed in the page's field goes back there without its slash.
     openIt({ words: '/', fromPage: true });
-    expect(screen.getByRole('button', { name: 'This page' })).toHaveAttribute('aria-pressed', 'true');
+    // Commands aren't about this page, nor about everywhere: no choice.
+    expect(screen.queryByRole('button', { name: 'This page' })).toBeNull();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
     expect(onWords).toHaveBeenLastCalledWith('', true);
     expect(screen.queryByTestId('command-palette')).toBeNull();
@@ -442,7 +443,7 @@ describe('AppCommandPalette recent, approve and ask', () => {
 
   it('lists what is waiting under /approve and only opens it', async () => {
     mockNav = [...mockNav, { id: 'approvals', href: '/admin/approvals', label: 'Approvals' }];
-    apiRoutes['/api/v1/me/waiting?limit=20'] = {
+    apiRoutes['/api/v1/me/waiting?order=newest&limit=20'] = {
       data: [
         {
           key: 'proposal:7',
@@ -465,7 +466,7 @@ describe('AppCommandPalette recent, approve and ask', () => {
   });
 
   it('says so when nothing is waiting', async () => {
-    apiRoutes['/api/v1/me/waiting?limit=20'] = { data: [], counts: { inbox: 0, proposals: 0, total: 0 }, unavailable: [] };
+    apiRoutes['/api/v1/me/waiting?order=newest&limit=20'] = { data: [], counts: { inbox: 0, proposals: 0, total: 0 }, unavailable: [] };
     render(<AppCommandPalette />);
     openPalette();
     type('/approve');

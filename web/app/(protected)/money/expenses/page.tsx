@@ -70,15 +70,16 @@ export default function ExpensesPage() {
           <span className="text-muted-foreground">{t('money.invoice.noNumber', 'Draft')}</span>
         ),
     },
-    ...(seesAll ? [{ id: 'who', header: t('money.column.who', 'Who'), cell: (row: Invoice) => <UserText>{row.contact_name ?? ''}</UserText> }] : []),
-    { id: 'date', header: t('money.column.date', 'Date'), cell: (row) => dates.date(row.issue_date) ?? '' },
-    { id: 'total', header: t('money.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    ...(seesAll ? [{ id: 'who', phone: 'second' as const, header: t('money.column.who', 'Who'), cell: (row: Invoice) => <UserText>{row.contact_name ?? ''}</UserText> }] : []),
+    { id: 'date', phone: seesAll ? undefined : 'second', header: t('money.column.date', 'Date'), cell: (row) => dates.date(row.issue_date) ?? '' },
+    { id: 'total', phone: 'second-end', header: t('money.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
     {
       id: 'owed',
+      phoneHide: (row) => row.due_minor <= 0 || row.status === 'draft',
       header: t('money.expenses.toPayBack', 'To pay back'),
       cell: (row) => (row.due_minor > 0 && row.status !== 'draft' ? <Money minor={row.due_minor} currency={row.currency} /> : null),
     },
-    { id: 'state', header: '', cell: (row) => <InvoiceStatus status={row.status} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <InvoiceStatus status={row.status} /> },
   ];
 
   return (

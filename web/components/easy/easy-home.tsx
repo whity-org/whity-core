@@ -66,7 +66,9 @@ export function EasyHome({ greeting }: { greeting: string }) {
     return row && !(core && timeOf(core) <= row.at) ? row : undefined;
   };
   const first = waiting.rows[0];
-  const waitsElsewhere = before('waiting', first?.at);
+  // What waits has the Inbox's order (M.43): core's urgent one first, then whichever is newest.
+  const appWaits = firstOf(plugins.next, 'waiting', now);
+  const waitsElsewhere = appWaits && !(first && (first.urgent || timeOf(first.at) >= appWaits.at)) ? appWaits : undefined;
 
   const next = ((): Next | null => {
     if (waitsElsewhere) return theirs(waitsElsewhere);

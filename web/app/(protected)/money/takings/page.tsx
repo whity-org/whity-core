@@ -69,15 +69,16 @@ export default function TakingsPage() {
       cell: (row) =>
         row.customer !== '' ? <UserText>{row.customer}</UserText> : <span className="text-muted-foreground">{t('takings.noCustomer', 'No one in particular')}</span>,
     },
-    { id: 'about', header: t('takings.column.about', 'What for'), cell: (row) => <UserText>{words.about(row)}</UserText> },
+    { id: 'about', phone: 'second', header: t('takings.column.about', 'What for'), cell: (row) => <UserText>{words.about(row)}</UserText> },
     { id: 'date', header: t('money.column.date', 'Date'), cell: (row) => dates.date(row.created_at) ?? '' },
     { id: 'how', header: t('money.column.how', 'How'), cell: (row) => words.gateway(row.gateway_label) },
     {
       id: 'amount',
+      phone: 'second-end',
       header: t('money.column.amount', 'Amount'),
       cell: (row) => <Money minor={row.captured_minor > 0 ? row.captured_minor : row.amount_minor} currency={row.currency} />,
     },
-    { id: 'state', header: t('takings.column.state', 'Now'), cell: (row) => <TakingStatus taking={row} /> },
+    { id: 'state', phone: 'top-end', header: t('takings.column.state', 'Now'), cell: (row) => <TakingStatus taking={row} /> },
   ];
   const filters: { id: Show; label: string }[] = [
     { id: 'all', label: t('takings.filter.all', 'All takings') },

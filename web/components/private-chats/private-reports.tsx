@@ -24,6 +24,7 @@ import { MessageAttachments } from '@/components/chat/attachments';
 import { ChatError } from '@/components/chat/chat-api';
 import { MessageBody } from '@/components/chat/message-parts';
 import { AccessDenied } from '@/components/ui/access-denied';
+import { nameInSentence } from '@/lib/chat-format';
 import { cn } from '@/lib/utils';
 import { privateChatApi, SESSION_BASE, type PrivateChatApi, type PrivateReport, type PrivateReportDetail, type ReportAction, type StopFor } from './private-chat-api';
 import { privateErrorText, reasonLabel, usePrivateName } from './words';
@@ -102,7 +103,7 @@ export function PrivateReports({ selected, onSelect }: { selected: number | null
                       <Badge variant={r.outcome === null ? 'warning' : 'secondary'}>{r.outcome === null ? t('private.reports.waiting', 'To handle') : t('private.reports.handled', 'Handled')}</Badge>
                     </span>
                     <span className="truncate text-sm text-muted-foreground">
-                      {[r.about?.name, r.group ? nameOf(r.group) : t('private.reports.direct', 'One to one')].filter(Boolean).join(' · ')}
+                      {[nameInSentence(r.about?.name ?? ''), r.group ? nameInSentence(nameOf(r.group)) : t('private.reports.direct', 'One to one')].filter(Boolean).join(' · ')}
                     </span>
                     <span className="text-sm text-muted-foreground">
                       <bdi>{dateTime(r.created_at)}</bdi>
@@ -222,7 +223,7 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
   const gone = report.messages.length > 0 && report.messages.every((m) => m.message_id !== report.message_id || m.was !== null);
   const offered: [ReportAction, string][] = gone ? [] : [['remove', t('private.decide.remove', 'Remove the message for everybody')]];
   if (report.type === 'direct') offered.push(['close', t('private.decide.close', 'Close this chat: nobody writes in it, both can read it')]);
-  else if (report.about !== null) offered.push(['stop', t('private.decide.stop', 'Stop {name} from writing in this group', { name: about })]);
+  else if (report.about !== null) offered.push(['stop', t('private.decide.stop', 'Stop {name} from writing in this group', { name: nameInSentence(about) })]);
   const howLong: [StopFor, string][] = [
     ['day', t('private.stop.day', 'For 1 day')],
     ['week', t('private.stop.week', 'For 1 week')],
@@ -240,10 +241,10 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
       <header className="grid gap-1">
         <h2 className="text-lg font-semibold">{reasonLabel(t, report.reason)}</h2>
         <p className="text-sm text-muted-foreground">
-          {[report.group ? nameOf(report.group) : t('private.reports.direct', 'One to one'), t('private.reports.about', 'About {name}', { name: about })].join(' · ')}
+          {[report.group ? nameInSentence(nameOf(report.group)) : t('private.reports.direct', 'One to one'), t('private.reports.about', 'About {name}', { name: nameInSentence(about) })].join(' · ')}
         </p>
         <p className="text-sm text-muted-foreground">
-          {t('private.reports.by', 'Reported by {name}, {time}', { name: report.reported_by?.name ?? left, time: dateTime(report.created_at) ?? '' })}
+          {t('private.reports.by', 'Reported by {name}, {time}', { name: nameInSentence(report.reported_by?.name ?? left), time: dateTime(report.created_at) ?? '' })}
         </p>
         {report.note !== null && (
           <blockquote dir="auto" className="mt-2 border-s-2 border-border ps-3 text-start">
@@ -313,7 +314,7 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">
-            {t('private.reports.handledBy', 'Handled by {name}, {time}. The copy of the messages was deleted.', { name: report.decided_by ?? left, time: dateTime(report.decided_at) ?? '' })}
+            {t('private.reports.handledBy', 'Handled by {name}, {time}. The copy of the messages was deleted.', { name: nameInSentence(report.decided_by ?? left), time: dateTime(report.decided_at) ?? '' })}
           </p>
           {error}
           {report.can_open_again && (

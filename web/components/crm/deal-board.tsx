@@ -465,12 +465,12 @@ function DealCard({ deal, lifted, onOpen, menu }: { deal: CrmDeal; lifted: boole
                   {t('deals.board.next', 'Next step {date}', { date: dates.date(deal.next_activity_at) ?? '' })}
                 </span>
               ) : (
-                <span className="text-warning-foreground" data-testid="deal-card-no-next">
+                <span className="text-warning-text" data-testid="deal-card-no-next">
                   {t('deals.board.noNext', 'No next step')}
                 </span>
               ))}
             {deal.is_stale && (
-              <span className="text-warning-foreground" data-testid="deal-card-stale">
+              <span className="text-warning-text" data-testid="deal-card-stale">
                 {t('deals.quiet', 'Quiet for {days} days', { days: deal.quiet_days ?? 0 })}
               </span>
             )}

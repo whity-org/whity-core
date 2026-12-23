@@ -94,7 +94,7 @@ The first rule that finds something wins:
 
 | Order | What | Comes from |
 | --- | --- | --- |
-| 1 | Somebody waits for this person's decision or answer, oldest first | `GET /api/me/waiting`, the list behind Home, which shows it urgent first, then newest (H.2) |
+| 1 | Somebody waits for this person's decision or answer: urgent first, then newest, as in the Inbox (M.43) | `GET /api/me/waiting`, the list behind Home and the Inbox |
 | 2 | Something of theirs is within the hour, such as a booking | The calendar |
 | 3 | Somebody wrote to them and has no answer | Chat |
 | 4 | Something they began and didn't finish, such as a form | Forms |
@@ -213,7 +213,7 @@ interface PluginEasyModeInterface
 | Part | What it is |
 | --- | --- |
 | `actions` | Up to four big actions, each opening one of the plugin's own screens. Listed only to people with the permission. Home's four places: core's own first, and where core has enough to fill them, two are for plugins, in load order. Letting a product's skin name the four is later |
-| `next` | One GET route of the plugin that answers what is next for this person: `{"data": [{"id", "title", "line", "action", "path", "kind": "waiting"\|"soon"\|"unanswered"\|"unfinished", "at"}]}`. Core puts the rows in its own four kinds, oldest first. A route that fails or takes over three seconds is left out |
+| `next` | One GET route of the plugin that answers what is next for this person: `{"data": [{"id", "title", "line", "action", "path", "kind": "waiting"\|"soon"\|"unanswered"\|"unfinished", "at"}]}`. Core puts the rows in its own four kinds. `waiting` rows go in with core's, newest first, after what is urgent there; the other kinds are oldest first. A route that fails or takes over three seconds is left out |
 | `startsEasy` | The plugin's own roles whose people start in easy mode when the workspace hasn't said otherwise. The person's answer still wins |
 | `own` | True when the plugin brings an easy mode of its own, with its own question. In a workspace where it is on, core asks nothing, starts nobody in its easy mode, doesn't use its own frame, and leaves Easy or Full out of My settings, so nobody meets two easy modes or two questions. What a person chose stays with their account and holds in their other workspaces |
 

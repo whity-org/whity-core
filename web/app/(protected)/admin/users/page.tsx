@@ -660,6 +660,7 @@ export default function UsersPage() {
                   canCreate && !forbidden
                     ? {
                         label: t('users.invitePeople', 'Invite people'),
+                        short: t('users.invite', 'Invite'),
                         onClick: () => {
                           setTab('invitations');
                           setIsInviteOpen(true);

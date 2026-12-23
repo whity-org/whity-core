@@ -73,11 +73,13 @@ export default function CalendarServicesPage() {
     },
     {
       id: 'duration',
+      phone: 'second',
       header: t('services.column.duration', 'Length'),
       cell: (row) => <span className="tabular-nums">{words.minutes(row.duration_minutes)}</span>,
     },
     {
       id: 'price',
+      phone: 'second-end',
       header: t('services.column.price', 'Price'),
       cell: (row) =>
         row.price_minor === null ? (
@@ -101,6 +103,7 @@ export default function CalendarServicesPage() {
     },
     {
       id: 'state',
+      phone: 'top-end',
       header: t('services.column.state', 'Bookable'),
       cell: (row) =>
         !row.active ? (

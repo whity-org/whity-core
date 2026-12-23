@@ -62,11 +62,12 @@ export default function ProposalsPage() {
         </span>
       ),
     },
-    { id: 'customer', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.company_name ?? row.contact_name}</UserText> },
-    { id: 'valid', header: t('sales.column.validUntil', 'Valid until'), cell: (row) => dates.date(row.valid_until) ?? '' },
-    { id: 'total', header: t('proposals.total.total', 'Total with tax'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    { id: 'customer', phone: 'second', header: t('sales.column.customer', 'Customer'), cell: (row) => <UserText>{row.company_name ?? row.contact_name}</UserText> },
+    { id: 'valid', phoneHide: (row) => !row.valid_until, header: t('sales.column.validUntil', 'Valid until'), cell: (row) => dates.date(row.valid_until) ?? '' },
+    { id: 'total', phone: 'second-end', header: t('proposals.total.total', 'Total with tax'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
     {
       id: 'state',
+      phone: 'top-end',
       header: t('proposals.column.state', 'State'),
       cell: (row) => (
         <span className="flex flex-wrap items-center gap-2">

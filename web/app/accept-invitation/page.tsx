@@ -217,7 +217,8 @@ function AcceptInvitationInner() {
     try {
       // The client sends the CSRF header (WC-160) on state-changing requests.
       const { error: failure, response } = await api.POST('/api/v1/invitations/accept', {
-        body: (invitation.requiresPassword ? { token, password } : { token }) as never,
+        // A new account starts in the language this page was read in.
+        body: { token, ...(invitation.requiresPassword ? { password } : {}), ...(readerLanguage ? { language: readerLanguage } : {}) },
       });
 
       if (response.status === 200) {
