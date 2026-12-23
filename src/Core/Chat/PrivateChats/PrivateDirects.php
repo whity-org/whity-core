@@ -152,6 +152,7 @@ final class PrivateDirects
             'files' => $out['my_role'] === self::STAFF || $this->settings->get($tenantId)['may_send_files'],
             'staff' => null,
             'notify' => $this->lines->notify($tenantId, $id, $me),
+            'readable_until' => PrivateChatKeeping::readableUntil($row, $this->settings->get($tenantId)['keep_months'], time()),
         ];
         if ($out['my_role'] === PrivateChatRule::PERSON && $this->rule->isStaff($tenantId, $other)) {
             $out['staff'] = $this->state($tenantId, $other);
@@ -442,7 +443,7 @@ final class PrivateDirects
             ? 'EXISTS (SELECT 1 FROM messages m WHERE m.tenant_id = g.tenant_id AND m.conversation_id = g.conversation_id)'
             : 'g.conversation_id = :id';
         $stmt = $this->db->prepare(
-            "SELECT g.conversation_id, g.closed_as, c.last_message_at, o.id AS other, o.display_name AS other_name
+            "SELECT g.conversation_id, g.closed_as, g.ended_on, g.delete_on, c.last_message_at, o.id AS other, o.display_name AS other_name
                FROM private_chats g
                JOIN conversations c ON c.id = g.conversation_id AND c.tenant_id = g.tenant_id AND c.kind = 'private'
                JOIN profiles o ON o.id = CASE WHEN g.low_profile_id = :me THEN g.high_profile_id ELSE g.low_profile_id END

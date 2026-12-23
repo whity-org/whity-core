@@ -455,6 +455,7 @@ GET /api/me/private-chats/{id:\d+}/invitations
 POST /api/me/private-chats/{id:\d+}/invitations
 DELETE /api/private-chats/invitations
 GET /api/private-chats/invitations
+GET /api/private-chats/keeping
 GET /api/private-chats/settings
 PATCH /api/private-chats/settings
 

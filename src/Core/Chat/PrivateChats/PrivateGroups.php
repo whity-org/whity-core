@@ -177,6 +177,7 @@ final class PrivateGroups
             'ends_on' => $row['ends_on'] === null ? null : substr((string) $row['ends_on'], 0, 10),
             'stopped_until' => $this->stops->of($tenantId, $id, $me)['until'] ?? null,
             'notify' => $this->lines->notify($tenantId, $id, $me),
+            'readable_until' => PrivateChatKeeping::readableUntil($row, $this->settings->get($tenantId)['keep_months'], time()),
         ];
         if ($manages) {
             $limits = $this->settings->get($tenantId);

@@ -190,6 +190,12 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 - **The screen says so to everyone**, on first use: who can see this chat, and that a report can bring it to the workspace.
 - **Audit log:** group made, settings changed, limits changed, a person stopped, a message removed by a manager, reports and their outcome, and every reading with a reason. Never the words. The two rows about a report name the report and not the chat: in a one-to-one chat only one person can have reported the other. The row for a new report names nobody at all; who decided it is named.
 - **Keeping:** 14 days after a list ends its chats are read-only. They can be read for 12 months, then the messages and files are deleted by a nightly job. An open report holds its copy until it is decided. Words changed or taken away go after 30 days (§8). This differs from team chat, which is kept for good (WC.6), because these are private people's words.
+  - **The year starts the first night a chat is found read-only**, not on the list's own last day. A list whose date is corrected to long ago still gives everybody the whole year. A one-to-one chat ends with the last list that has both people. When a list goes on, or two people share one again, the day is taken away.
+  - **Counted first:** a week before, the chats, messages and files that would go are counted, and the numbers and the day are written to the audit log. The people in the chat see the day from the moment it ends. The deletion checks everything again and writes its own numbers, after every 100 chats and at the end. Neither names a person, a list or a chat. If the audit log can't be written, nothing is planned and the deletion stops for the night.
+  - **An open report keeps the whole chat**, and a report always gives a new week: it takes the chat's day away when it is made, and every night until it is decided. Then the chat is counted again and goes a week later, with the report's copy.
+  - **A file that can't be deleted** keeps the chat for the next night, which finishes. Copies stay in backups until the backups run out.
+  - **While private chats are off, nothing is counted or deleted.** Turned on again, a chat whose day passed gets a new week.
+  - Administrators change both periods in Settings: 0 to 30 days to write after a list ends, and 1 to 24 months to read. Before somebody saves a shorter time, the page says how many chats it would delete a week later.
 - **A person's own copy:** `/api/me/export` includes what they wrote, not what others wrote to them.
 
 ## 11. AI apps, keys and other doors
@@ -257,7 +263,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 5 Safety (WHIT-1744) | Files, edit, delete, managers remove, stop, close, reports, `chat:moderate`, audit | – | 472 |
 | 6 Screens (WHIT-1745) | Messages for private people in both homes, the staff section, settings; phone, Arabic, live updates | – | – |
 | 7 Notifications (WHIT-1746) | A choice for each chat, pushes from a job, the summary, the daily email. Mentions wait: private chats don't have them yet | – | 480 |
-| 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
+| 8 End and keeping (WHIT-1747) | The two periods in Settings, deletion counted a week before, the person's own copy | – | 481 |
 | Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |
 | Words (WHIT-1745) | A plugin's own headings for "Private chats" and "People you can write to" (`PluginChatListLabelsInterface`); Whity's where it gives none or two plugins differ. Settings, roles and reports keep Whity's | 1.247 | – |
 | 9 Later | Live updates for private people's own pages, which ask every 10 seconds in a chat and every 30 for the list; drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |

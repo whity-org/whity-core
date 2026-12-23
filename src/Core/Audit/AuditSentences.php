@@ -177,12 +177,14 @@ final class AuditSentences
      *   audit.sentence.plugin_store_unsigned_turned_off = {actor} stopped unsigned store plugins from being installed
      *   audit.sentence.plugin_store_unsigned_turned_on = {actor} allowed store plugins that Whity hasn't signed
      *   audit.sentence.plugin_upload = {actor} uploaded a plugin
+     *   audit.sentence.private_chat_deletion_planned = Old private chats were counted; they are deleted in a week
      *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
      *   audit.sentence.private_chat_group_created = {actor} made a group from a list
      *   audit.sentence.private_chat_closed = {actor} closed a chat with a private person
      *   audit.sentence.private_chat_invited = {actor} invited a person on a list
      *   audit.sentence.private_chat_invites_asked = {actor} asked to invite people on a list
      *   audit.sentence.private_chat_invites_stopped = {actor} stopped the invitations that waited
+     *   audit.sentence.private_chat_kept_time_over = Old private chats were deleted
      *   audit.sentence.private_chat_message_removed = {actor} removed a message from a group with private people
      *   audit.sentence.private_chat_opened_again = {actor} opened a closed chat with a private person again
      *   audit.sentence.private_chat_person_may_write = {actor} let a person write in a group again
@@ -318,6 +320,9 @@ final class AuditSentences
         'private_chat.invited' => '{actor} invited a person on a list',
         'private_chat.invites_asked' => '{actor} asked to invite people on a list',
         'private_chat.invites_stopped' => '{actor} stopped the invitations that waited',
+        // WHIT-1747: numbers only, in the details.
+        'private_chat.deletion_planned' => 'Old private chats were counted; they are deleted in a week',
+        'private_chat.kept_time_over' => 'Old private chats were deleted',
         'private_chat.message_removed' => '{actor} removed a message from a group with private people',
         'private_chat.opened_again' => '{actor} opened a closed chat with a private person again',
         'private_chat.person_may_write' => '{actor} let a person write in a group again',

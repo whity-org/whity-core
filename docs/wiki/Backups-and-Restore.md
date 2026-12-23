@@ -50,6 +50,22 @@ exports the marker as `whity_backup_last_success_timestamp_seconds`
 the size floor applies and `whity_backup_latest_verified` is 0. A fresh marker
 alone is not proof: a 20-byte gzip of nothing is fresh too.
 
+## What people deleted stays in backups for a while
+
+Deleting something in Whity removes it from the database and from file storage,
+not from the backups made before. The same goes for what Whity deletes by
+itself, such as private chats some months after their list ended. The copies go
+when the backups run out:
+
+- **Local dumps** after `BACKUP_RETENTION_DAYS` (14 days unless you changed it).
+- **Copies in a bucket** when the bucket's own lifecycle rule removes them. The
+  script never deletes there, so set a rule.
+- **Copies of the file storage** when your own schedule for them removes them.
+
+Tell people this when they ask for something to be deleted. After you restore a
+backup, whatever was deleted since it was made is back. Private chats that were
+already gone are counted again the next night and deleted a week later.
+
 ## Restore — `scripts/restore-db.sh [--check] [<backup-file>]`
 
 Restores a backup into the database named by `DB_NAME` — point that at a **clean

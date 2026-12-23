@@ -7,7 +7,7 @@
  * checks, and this page says what is missing before anybody tries.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { ForbiddenError } from '@/lib/forbidden';
@@ -51,6 +51,25 @@ export default function PrivateChatsSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  // Somebody makes the time shorter: say how many chats that deletes, before they save.
+  const months = draft.keep_months;
+  const shorter = data && data !== 'none' && data.enabled && Number.isInteger(months) && months !== undefined && months >= 1 && months < data.keep_months ? months : null;
+  const [wouldGo, setWouldGo] = useState<{ months: number; chats: number | null } | null>(null);
+  useEffect(() => {
+    if (shorter === null) return;
+    let left = false;
+    const show = (chats: number | null) => {
+      if (!left) setWouldGo({ months: shorter, chats });
+    };
+    api
+      .GET('/api/v1/private-chats/keeping', { params: { query: { keep_months: shorter } } })
+      .then(({ data: body, response }) => show(response.ok && body ? body.data.chats : null))
+      .catch(() => show(null));
+    return () => {
+      left = true;
+    };
+  }, [shorter]);
+
   if (forbidden) return <AccessDenied description={t('settings.privateChats.accessDenied', 'Ask a workspace admin to change private chats.')} />;
   if (loading) return <div className="h-64 animate-pulse rounded-lg bg-muted" aria-busy="true" />;
   const header = (
@@ -87,6 +106,12 @@ export default function PrivateChatsSettingsPage() {
   const size = current.file_max_mb;
   const badSize = !Number.isInteger(size) || size < 1 || size > LARGEST_MB;
 
+  const periods = [
+    { key: 'read_only_after_days', least: 0, most: 30, label: t('settings.privateChats.writeDays', 'Days people can still write after a list ends (0 to 30)') },
+    { key: 'keep_months', least: 1, most: 24, label: t('settings.privateChats.keepMonths', 'Months they can read it after that (1 to 24)') },
+  ] as const;
+  const badPeriod = periods.some(({ key, least, most }) => !Number.isInteger(current[key]) || current[key] < least || current[key] > most);
+
   const choices: { key: SwitchKey; label: string; hint: string }[] = [
     {
       key: 'private_messages',
@@ -118,6 +143,10 @@ export default function PrivateChatsSettingsPage() {
   const save = async () => {
     if (badSize) {
       setProblem(t('settings.privateChats.fileSizeBad', 'Write a whole number from 1 to 10 for the largest file.'));
+      return;
+    }
+    if (badPeriod) {
+      setProblem(t('settings.privateChats.periodBad', 'Write whole numbers: 0 to 30 days, and 1 to 24 months.'));
       return;
     }
     if (current.may_invite && current.invite_role_id === null) {
@@ -257,6 +286,41 @@ export default function PrivateChatsSettingsPage() {
               </label>
             ))}
           </RadioGroup>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="private-chats-keeping">
+        <CardHeader>
+          <CardTitle>{t('settings.privateChats.keepTitle', 'When a list ends')}</CardTitle>
+          <CardDescription>{t('settings.privateChats.keepBody', 'Its chats become read-only, and are deleted later with their files. People see the day. A chat with an open report stays until somebody decides it.')}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid max-w-lg gap-4 text-sm">
+          {periods.map(({ key, least, most, label }) => (
+            <Input
+              key={key}
+              label={label}
+              type="number"
+              inputMode="numeric"
+              min={least}
+              max={most}
+              dir="ltr"
+              aria-invalid={!Number.isInteger(current[key]) || current[key] < least || current[key] > most}
+              value={Number.isNaN(current[key]) ? '' : String(current[key])}
+              onChange={(e) => update({ [key]: e.target.value === '' ? Number.NaN : Number(e.target.value) })}
+            />
+          ))}
+          <div aria-live="polite">
+            {shorter !== null && wouldGo?.months === shorter && wouldGo.chats !== 0 && (
+              <Alert variant="warning" data-testid="private-chats-would-go">
+                <AlertDescription>
+                  {wouldGo.chats === null
+                    ? t('settings.privateChats.wouldGoUnknown', 'A shorter time can delete chats a week from now. How many couldn’t be counted.')
+                    : t('settings.privateChats.wouldGo', 'Chats this would delete a week from now, with their files: {count}', { count: wouldGo.chats })}
+                </AlertDescription>
+              </Alert>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">{t('settings.privateChats.keepHint', 'A deletion is written in the audit log a week before, with how many chats, messages and files it takes. Never who or what. Copies stay in backups until the backups run out.')}</p>
         </CardContent>
       </Card>
 

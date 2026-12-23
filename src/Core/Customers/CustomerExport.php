@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Customers;
 
+use Whity\Core\Chat\PrivateChats\PrivateChatOwnWords;
 use Whity\Core\CustomerArea\CustomerRecords;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Platform\InWorkspace;
@@ -15,7 +16,8 @@ use Whity\Core\Platform\InWorkspace;
  * The same rows the person already sees: their account, the platforms they
  * are on, every consent they gave or took back, and from each workspace their
  * bookings, quotes, invoices, receipts and forms. Nothing a vendor keeps about
- * them that the person can't see is in it, and nothing of anyone else.
+ * them that the person can't see is in it, private chats give only what the
+ * person wrote themselves, and nothing of anyone else.
  */
 final class CustomerExport
 {
@@ -26,6 +28,7 @@ final class CustomerExport
         private readonly CustomerReach $reach,
         private readonly CustomerRecords $records,
         private readonly CustomerConsents $consents,
+        private readonly ?PrivateChatOwnWords $ownWords = null,
     ) {
     }
 
@@ -45,7 +48,7 @@ final class CustomerExport
                 ],
                 'bills' => $this->records->bills($ws['id'], $profileId),
                 'forms' => $this->records->formSubmissions($ws['id'], $profileId),
-            ]);
+            ] + $this->privateMessages($ws['id'], $profileId));
         }
         $platforms = array_map(static fn (array $p): array => [
             'id' => $p['platform_id'], 'name' => $p['name'], 'handle' => $p['handle'], 'status' => $p['status'],
@@ -67,6 +70,14 @@ final class CustomerExport
             )),
             'workspaces' => $workspaces,
         ];
+    }
+
+    /** @return array<string, mixed> what they wrote in private chats (WHIT-1747), or nothing where they wrote none */
+    private function privateMessages(int $tenantId, int $profileId): array
+    {
+        $words = $this->ownWords?->of($tenantId, $profileId) ?? [];
+
+        return $words === [] ? [] : ['private_messages' => $words];
     }
 
     /** @return array{name: string, phone: ?string, emails: list<array{email: string, verified: bool, primary: bool}>} */
