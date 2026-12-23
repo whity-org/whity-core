@@ -12,8 +12,8 @@ import { Button } from '@whity/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
-import { chatErrorText } from '@/components/chat/chat-api';
 import type { InviteWho, PrivateChatApi, PrivateInvites } from './private-chat-api';
+import { privateErrorText } from './words';
 
 /** More names than this start folded: a list can hold hundreds. */
 const NAMES = 20;
@@ -163,7 +163,7 @@ function Confirm({
                 const changed = e instanceof Error && 'status' in e && e.status === 409;
                 // The new number is in the title by the time they read this.
                 if (changed) onChanged();
-                setError(changed ? t('private.invite.changed', 'The list just changed. Check the number and send again.') : chatErrorText(e, t('private.invite.failed', 'Nothing was sent. Try again.')));
+                setError(changed ? t('private.invite.changed', 'The list just changed. Check the number and send again.') : privateErrorText(t, e, t('private.invite.failed', 'Nothing was sent. Try again.')));
                 setBusy(false);
               });
             }}

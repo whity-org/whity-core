@@ -148,6 +148,13 @@ test('a report that isn’t the reader’s says so', async () => {
   expect(await screen.findByText('This report isn’t for you')).toBeInTheDocument();
 });
 
+test('the page is not for somebody who handles no reports', async () => {
+  answers[`GET ${BASE}/to-decide`] = { status: 403, error: 'Not for you.' };
+  render(<Screen />);
+  expect(await screen.findByText('Reported messages are for the people who handle them.')).toBeInTheDocument();
+  expect(screen.queryByTestId('private-reports')).not.toBeInTheDocument();
+});
+
 test('the Inbox leads to the report, or to Roles when nobody can handle it', () => {
   expect(privateReportInboxHref({ resource_type: 'private_chat_report', resource_id: '3' })).toBe('/private-chats/reports?r=3');
   expect(privateReportInboxHref({ resource_type: 'private_chat_report_for_nobody', resource_id: null })).toBe('/admin/roles');
@@ -227,7 +234,7 @@ test('inviting people on a list needs their role and where to, and shows only wh
   unmount();
 
   mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok({ ...settings, can_invite: true, suggested_domain: 'learnco.example', invite_roles: [{ id: 31, name: 'Learner' }, { id: 32, name: 'Guest' }] })));
-  mockPatch.mockImplementation(() => Promise.resolve({ error: { error: 'x' }, response: { ok: false, status: 409 } }));
+  mockPatch.mockImplementation(() => Promise.resolve({ error: { error: 'x', details: { code: 'customer_area_off' } }, response: { ok: false, status: 409 } }));
   render(<PrivateChatsSettingsPage />);
   const may = await screen.findByTestId('private-chats-may_invite');
   await userEvent.click(may);

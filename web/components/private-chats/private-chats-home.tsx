@@ -14,13 +14,12 @@ import { Icon } from '@whity/ui/icon';
 import { AreaError, EmptyFirstTime } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
-import { chatErrorText } from '@/components/chat/chat-api';
 import { cn } from '@/lib/utils';
 import { privateChatApi } from './private-chat-api';
 import { ListHeading, PrivateChatRow, StaffRow } from './private-chat-list';
 import { PrivateThread, type PrivateQuote } from './private-thread';
 import { usePrivateChats } from './use-private-chats';
-import { usePrivateName } from './words';
+import { privateErrorText, usePrivateName } from './words';
 
 export function PrivateChatsHome({
   base,
@@ -65,23 +64,26 @@ export function PrivateChatsHome({
     try {
       await open((await api.openDirect(profileId)).id, null);
     } catch (e) {
-      setNotice(chatErrorText(e, t('private.error.direct', 'This chat didn’t open. Try again.')));
+      setNotice(privateErrorText(t, e, t('private.error.direct', 'This chat didn’t open. Try again.')));
     } finally {
       setOpening(false);
     }
   };
 
+  // An open chat takes the phone's screen once there is one: loading and a failure show in the list, which can be left.
+  const shown = selected !== null && rows !== null ? selected : null;
+
   return (
     <div className={cn('flex overflow-hidden rounded-card border border-border bg-card max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0', className)} data-testid="private-chats">
-      <nav aria-label={t('list.label', 'Chats')} className={cn('min-h-0 w-full shrink-0 overflow-y-auto border-e border-border pb-3 md:w-[21.25rem]', selected !== null && 'hidden md:block')}>
+      <nav aria-label={t('list.label', 'Chats')} className={cn('min-h-0 w-full shrink-0 overflow-y-auto border-e border-border pb-3 md:w-[21.25rem]', shown !== null && 'hidden md:block')}>
         {notice !== null && (
           <p role="alert" className="px-4 pt-3 text-sm text-error-text">
             {notice}
           </p>
         )}
-        {rows === null && chats.error !== null ? (
+        {rows === null && chats.failed ? (
           <div className="p-4">
-            <AreaError message={chats.error || t('private.error.list', 'Your chats didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void reload()} />
+            <AreaError message={t('private.error.list', 'Your chats didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void reload()} />
           </div>
         ) : rows === null ? (
           <div className="grid gap-2 p-3" aria-busy="true">
@@ -97,7 +99,10 @@ export function PrivateChatsHome({
                 <ul>
                   {rows.map((r) => (
                     <li key={r.id}>
-                      <PrivateChatRow row={r} active={r.id === selected} tagged={false} onOpen={() => onSelect(r.id)} />
+                      <PrivateChatRow row={r} active={r.id === selected} tagged={false} onOpen={() => {
+                        setQuote(null);
+                        onSelect(r.id);
+                      }} />
                     </li>
                   ))}
                 </ul>
@@ -124,17 +129,21 @@ export function PrivateChatsHome({
           </>
         )}
       </nav>
-      <div className={cn('min-w-0 flex-1', selected === null ? 'hidden md:flex' : 'flex')}>
-        {selected !== null && rows !== null ? (
+      <div className={cn('min-w-0 flex-1', shown === null ? 'hidden md:flex' : 'flex')}>
+        {shown !== null ? (
           <PrivateThread
-            key={selected}
+            key={shown}
             api={api}
             // The list leaves out a one to one chat nobody has written in yet. If
             // it is another chat's number, the thread says it can't be opened.
             type={row?.type ?? 'direct'}
-            id={selected}
-            quote={quote?.chat === selected ? quote.quote : null}
-            onBack={() => onSelect(null)}
+            id={shown}
+            quote={quote?.chat === shown ? quote.quote : null}
+            onQuoteDone={() => setQuote(null)}
+            onBack={() => {
+              setQuote(null);
+              onSelect(null);
+            }}
             onOpen={(id, answers) => void open(id, answers)}
             onRead={(id) => {
               if (row !== null && row.unread > 0) onUnread?.();
@@ -144,7 +153,7 @@ export function PrivateChatsHome({
           />
         ) : (
           <div className="grid flex-1 place-items-center p-8">
-            {selected !== null ? (
+            {selected !== null && !chats.failed ? (
               <Skeleton className="h-40 w-full" />
             ) : (
               <div className="grid justify-items-center gap-2 text-center text-muted-foreground">

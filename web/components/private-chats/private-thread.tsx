@@ -22,7 +22,7 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { MessageAttachments } from '@/components/chat/attachments';
-import { ChatError, chatErrorText } from '@/components/chat/chat-api';
+import { ChatError } from '@/components/chat/chat-api';
 import { DayLine, MessageBody } from '@/components/chat/message-parts';
 import { plainChatText } from '@/lib/chat-format';
 import { useLivePoll } from '@/lib/live-updates';
@@ -32,16 +32,30 @@ import { NotifyMenu } from './notify-menu';
 import { PAGE, type PrivateChatApi, type PrivateDetail, type PrivateMessage, type PrivateRow } from './private-chat-api';
 import { PrivateComposer } from './private-composer';
 import { ReportDialog } from './report-dialog';
-import { eventLine, removedLine, usePrivateName, useRowTitle, useUsualLine, useWhyNot } from './words';
+import { authorName, eventLine, privateErrorText, removedLine, usePrivateName, useRowTitle, useUsualLine, useWhyNot } from './words';
 
 /** How often an open chat asks again while no live update says so. */
 const THREAD_MS = 10_000;
 const THREAD_LIVE_MS = 60_000;
 
-/** The newest page over what is already here: edits and removals in it count, older messages stay. */
-export function withNewest(here: PrivateMessage[], newest: PrivateMessage[]): PrivateMessage[] {
-  if (newest.length === 0) return here;
-  return [...here.filter((m) => m.id < newest[0].id), ...newest];
+/**
+ * Everything from the newest message back to `oldest`, asked again, so a message
+ * that was changed or removed is so however far up it stands, and none is left
+ * out when more than a page came in. `start`: this reaches the chat's first one.
+ */
+export async function sinceMessage(page: (before?: number) => Promise<PrivateMessage[]>, oldest: number): Promise<{ messages: PrivateMessage[]; start: boolean }> {
+  let last = await page();
+  let messages = last;
+  while (oldest > 0 && last.length === PAGE && messages[0].id > oldest) {
+    last = await page(messages[0].id);
+    messages = [...last, ...messages];
+  }
+  return { messages, start: last.length < PAGE };
+}
+
+/** What was asked again, over what is here. Older ones, opened meanwhile, stay. */
+export function withFresh(here: PrivateMessage[], fresh: PrivateMessage[], start: boolean): PrivateMessage[] {
+  return start || fresh.length === 0 ? fresh : [...here.filter((m) => m.id < fresh[0].id), ...fresh];
 }
 
 /** Reply privately: the announcement to quote, carried to the one to one chat. */
@@ -55,6 +69,7 @@ export function PrivateThread({
   type,
   id,
   quote = null,
+  onQuoteDone,
   onBack,
   onOpen,
   onRead,
@@ -64,6 +79,8 @@ export function PrivateThread({
   type: PrivateRow['type'];
   id: number;
   quote?: PrivateQuote | null;
+  /** The quote was sent or taken away, so it doesn't come back with the chat. */
+  onQuoteDone?: () => void;
   onBack: () => void;
   /** Opens a one to one chat, with what it answers. */
   onOpen: (id: number, quote: PrivateQuote | null) => void;
@@ -100,8 +117,8 @@ export function PrivateThread({
   }, []);
 
   const failed = useCallback((e: unknown, words: string) => {
-    if (alive.current) setNotice(chatErrorText(e, words));
-  }, []);
+    if (alive.current) setNotice(privateErrorText(t, e, words));
+  }, [t]);
 
   const loadReports = useCallback(() => {
     api.myReports().then(
@@ -110,28 +127,42 @@ export function PrivateThread({
       () => undefined
     );
   }, [api]);
-  const first = useRef(true);
-  const load = useCallback(async () => {
-    try {
-      const [detail, newest] = await Promise.all([api.detail(type, id), api.messages(type, id)]);
-      if (!alive.current) return;
-      setChat(detail);
-      setMessages((here) => (here === null ? newest : withNewest(here, newest)));
-      if (first.current) {
-        first.current = false;
-        setEarlier(newest.length === PAGE);
-      }
-      setError(null);
-    } catch (e) {
-      if (alive.current) setError({ text: chatErrorText(e, ''), gone: e instanceof ChatError && e.status === 404 });
-    }
-  }, [api, type, id]);
+  const oldest = useRef(0);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server's answer, once it is here
+    oldest.current = messages?.[0]?.id ?? 0;
+  }, [messages]);
+  // Only the last question asked is answered on screen: an earlier one may not know what happened since.
+  const asked = useRef(0);
+  const heard = useRef<number | null>(null);
+  const [news, setNews] = useState('');
+  const load = useCallback(async () => {
+    const turn = ++asked.current;
+    const from = oldest.current;
+    try {
+      const [detail, fresh] = await Promise.all([api.detail(type, id), sinceMessage((before) => api.messages(type, id, before), from)]);
+      if (!alive.current || turn !== asked.current) return;
+      setChat(detail);
+      setMessages((here) => withFresh(here ?? [], fresh.messages, fresh.start));
+      if (fresh.start) setEarlier(false);
+      else if (from === 0) setEarlier(true);
+      setError(null);
+      const last = heard.current;
+      heard.current = fresh.messages[fresh.messages.length - 1]?.id ?? 0;
+      const others = last === null ? [] : fresh.messages.filter((m) => m.id > last && !m.mine && !m.removed);
+      if (others.length > 1) setNews(t('private.news.many', '{count} new messages', { count: String(others.length) }));
+      else if (others.length === 1) setNews(others[0].kind === 'event' ? eventLine(t, others[0]) : `${authorName(t, others[0])}: ${plainChatText(others[0].body)}`);
+    } catch (e) {
+      if (!alive.current || turn !== asked.current) return;
+      const gone = e instanceof ChatError && e.status === 404;
+      if (gone) setMessages(null);
+      setError({ text: privateErrorText(t, e, ''), gone });
+    }
+  }, [api, type, id, t]);
+  useEffect(() => {
     void load();
     loadReports();
   }, [load, loadReports]);
-  useLivePoll(() => void load(), { every: THREAD_MS, everyLive: THREAD_LIVE_MS, gap: 500, wants: (n) => n.chat === id && n.kind === 'message' });
+  useLivePoll(() => void load(), { every: THREAD_MS, everyLive: THREAD_LIVE_MS, gap: 500, wants: (n) => n.chat === id && n.kind === 'message', on: error?.gone !== true });
 
   // What is on screen is read, while somebody looks.
   const lastId = messages?.[messages.length - 1]?.id ?? 0;
@@ -210,7 +241,13 @@ export function PrivateThread({
             }
           />
         ) : (
+          <>
+            <Button variant="ghost" size="sm" className="justify-self-start max-sm:min-h-12 md:hidden" onClick={onBack}>
+              <Icon name="chevron-left" size={18} />
+              {t('action.back', 'Back to chats')}
+            </Button>
           <AreaError message={error.text || t('private.error.open', 'This chat didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void load()} />
+          </>
         )}
       </section>
     );
@@ -242,15 +279,21 @@ export function PrivateThread({
       failed(e, t('private.error.direct', 'This chat didn’t open. Try again.'));
     }
   };
+  const stopQuote = () => {
+    setAnswering(null);
+    onQuoteDone?.();
+  };
   const done = (m: PrivateMessage) => {
     atBottom.current = editing === null;
     setEditing(null);
-    setAnswering(null);
+    stopQuote();
     setNotice(null);
     setMessages((here) => {
       const all = here ?? [];
       return all.some((x) => x.id === m.id) ? all.map((x) => (x.id === m.id ? m : x)) : [...all, m];
     });
+    // An answer still on its way was written before this message.
+    void load();
     onChanged();
   };
   const act = async (run: () => Promise<unknown>, words: string) => {
@@ -314,7 +357,6 @@ export function PrivateThread({
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto bg-muted/40 px-4 py-3.5"
-        aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
           fromBottom.current = el.scrollHeight - el.scrollTop;
@@ -350,7 +392,7 @@ export function PrivateThread({
                       : undefined
                   }
                   onEdit={() => {
-                    setAnswering(null);
+                    stopQuote();
                     setEditing(m);
                   }}
                   onRemove={() => setRemoving(m)}
@@ -363,6 +405,10 @@ export function PrivateThread({
           {later !== null && <p className="self-end text-sm text-muted-foreground">{t('private.sentLater', 'Sent. The answer may come on {day}.', { day: later })}</p>}
         </div>
       </div>
+
+      <p aria-live="polite" className="sr-only" data-testid="private-news">
+        {news}
+      </p>
 
       <footer className="grid grid-cols-1 gap-2 border-t border-border pt-3">
         {notice !== null && (
@@ -396,7 +442,7 @@ export function PrivateThread({
               onDone={done}
               onStop={() => {
                 setEditing(null);
-                setAnswering(null);
+                stopQuote();
               }}
             />
           </>
@@ -419,7 +465,7 @@ export function PrivateThread({
       {reporting && (
         <ReportDialog
           group={chat.type === 'group'}
-          name={reporting.author?.name ?? ''}
+          name={authorName(t, reporting)}
           whoHandles={() => api.whoHandles(type, id, reporting.id)}
           onReport={async (reason, note) => {
             await api.report(type, id, reporting.id, reason, note);
@@ -511,7 +557,7 @@ function Message({
       <div className={cn('min-w-0 max-w-[min(36rem,80vw)] rounded-card border px-3 py-2', m.mine ? 'rounded-ee-none border-primary-tint bg-primary-tint' : 'rounded-es-none border-border bg-card')}>
         {showName && (
           <p className="flex items-center gap-1.5 text-sm font-medium text-primary">
-            <bdi className="truncate">{m.author?.name ?? t('private.someone', 'Somebody who left')}</bdi>
+            <bdi className="truncate">{authorName(t, m)}</bdi>
             {m.author?.role && m.author.role !== 'person' && <Badge variant="outline">{m.author.role === 'manager' ? t('private.role.manager', 'Manager') : t('private.role.helper', 'Helper')}</Badge>}
           </p>
         )}
@@ -535,7 +581,11 @@ function Message({
             <button
               type="button"
               className="grid size-8 shrink-0 place-items-center rounded-control-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring max-sm:size-12"
-              aria-label={t('private.messageActions', 'Actions for this message')}
+              aria-label={
+                m.mine
+                  ? t('private.messageActionsYours', 'Actions for your message, {time}', { time: time(m.created_at) ?? '' })
+                  : t('private.messageActionsOf', 'Actions for the message of {name}, {time}', { name: authorName(t, m), time: time(m.created_at) ?? '' })
+              }
             >
               <Icon name="more" size={16} />
             </button>

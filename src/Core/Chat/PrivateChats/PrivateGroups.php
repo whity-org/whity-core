@@ -120,10 +120,10 @@ final class PrivateGroups
         $role = $list === null ? null : $this->rule->roleOn($tenantId, (int) $list['id'], $me);
         $byAdmins = $this->settings->get($tenantId)['groups_by'] === 'admins';
         if ($list === null || !$this->rule->counts($tenantId, (int) $list['id']) || (!$isAdmin && $role === null)) {
-            throw new ChatException('There is no such list, or it has ended.', 404);
+            throw new ChatException('There is no such list, or it has ended.', 404, 'list_gone');
         }
         if ($byAdmins ? !$isAdmin : $role !== PrivateChatRule::MANAGER) {
-            throw new ChatException($byAdmins ? 'In this workspace, administrators make these groups.' : 'Only the people who manage this list can make its group.', 403);
+            throw new ChatException($byAdmins ? 'In this workspace, administrators make these groups.' : 'Only the people who manage this list can make its group.', 403, $byAdmins ? 'admins_make_groups' : 'managers_make_group');
         }
         $listId = (int) $list['id'];
         $had = $this->groupOf($tenantId, $listId);
@@ -202,7 +202,7 @@ final class PrivateGroups
         [$row, $reads] = $this->reach($tenantId, $me, $id);
         $private = $reads === PrivateChatRule::PERSON;
         if ($private && !$this->effective($tenantId, $row)['show_names']) {
-            throw new ChatException('Names are not shown in this group.', 403);
+            throw new ChatException('Names are not shown in this group.', 403, 'names_hidden');
         }
 
         return array_map(static fn (array $p): array => [
@@ -283,7 +283,7 @@ final class PrivateGroups
         if ($reads !== PrivateChatRule::MANAGER) {
             throw new ChatException((int) ($line['author_profile_id'] ?? 0) === $me
                 ? 'A message can be deleted for everyone up to 2 days after it was sent.'
-                : 'Only the managers can remove what others wrote.', 403);
+                : 'Only the managers can remove what others wrote.', 403, (int) ($line['author_profile_id'] ?? 0) === $me ? 'delete_too_late' : 'managers_remove');
         }
         $this->lines->remove($tenantId, $line, PrivateChatLines::BY_MANAGERS);
         $this->audit($tenantId, $me, 'private_chat.message_removed', $id, ['message' => $messageId, 'author' => $line['author_profile_id']]);
@@ -299,10 +299,10 @@ final class PrivateGroups
         $listId = $this->managersOnly($tenantId, $me, $id);
         $role = $this->rule->readable($tenantId, $profileId, $listId)[$listId] ?? null;
         if ($role === null) {
-            throw new ChatException('They are not in this group.', 404);
+            throw new ChatException('They are not in this group.', 404, 'not_in_group');
         }
         if ($role === PrivateChatRule::MANAGER) {
-            throw new ChatException('A manager can\'t be stopped. Take them off the list instead.', 409);
+            throw new ChatException('A manager can\'t be stopped. Take them off the list instead.', 409, 'manager_not_stopped');
         }
         $this->stopFor($tenantId, $me, $id, $profileId, PrivateChatStops::check($for));
 
@@ -363,7 +363,7 @@ final class PrivateGroups
     {
         [$row] = $this->reach($tenantId, $me, $id);
         if ($this->rule->roleOn($tenantId, (int) $row['chat_list_id'], $me) !== PrivateChatRule::MANAGER) {
-            throw new ChatException('Only the people who manage this group can change it.', 403);
+            throw new ChatException('Only the people who manage this group can change it.', 403, 'managers_change');
         }
         $limits = $this->settings->get($tenantId);
         $set = [];
@@ -376,7 +376,7 @@ final class PrivateGroups
                 throw new ChatException('That is not a setting of this group.');
             }
             if ($value && $limits[PrivateChatSettings::LIMITS[$key]] === false) {
-                throw new ChatException('The workspace does not allow this.', 409);
+                throw new ChatException('The workspace does not allow this.', 409, 'workspace_forbids');
             }
             $set[$key] = $value;
         }
@@ -449,7 +449,7 @@ final class PrivateGroups
                 'paused' => 'Writing is paused for now.',
                 'stopped' => 'The managers have stopped you writing here for now.',
                 default => 'This group is read-only now.',
-            }, 403);
+            }, 403, $why);
         }
 
         return [$row, $reads];
@@ -459,7 +459,7 @@ final class PrivateGroups
     private function mustSendFiles(int $tenantId, array $row, string $role): void
     {
         if ($role === PrivateChatRule::PERSON && !$this->effective($tenantId, $row)['files']) {
-            throw new ChatException('Only the managers send files in this group.', 403);
+            throw new ChatException('Only the managers send files in this group.', 403, 'managers_send_files');
         }
     }
 
@@ -467,7 +467,7 @@ final class PrivateGroups
     {
         [$row, $reads] = $this->reach($tenantId, $me, $id);
         if ($reads !== PrivateChatRule::MANAGER) {
-            throw new ChatException('Only the people who manage this group can do this.', 403);
+            throw new ChatException('Only the people who manage this group can do this.', 403, 'managers_change');
         }
 
         return (int) $row['chat_list_id'];
@@ -598,7 +598,7 @@ final class PrivateGroups
     {
         $at = is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/D', $value) === 1 ? strtotime($value) : false;
         if ($at === false || $at <= time() || $at > time() + self::MAX_PAUSE_DAYS * 86400) {
-            throw new ChatException('A pause ends at a time in the next ' . self::MAX_PAUSE_DAYS . ' days.');
+            throw new ChatException('A pause ends at a time in the next ' . self::MAX_PAUSE_DAYS . ' days.', reason: 'pause_end', values: ['max' => self::MAX_PAUSE_DAYS]);
         }
 
         return gmdate('Y-m-d H:i:s', $at);
@@ -614,6 +614,8 @@ final class PrivateGroups
         $staffReads = $reads !== PrivateChatRule::PERSON;
         $marks = $staffReads && $lines !== [] ? $this->readMarks($tenantId, (int) $row['conversation_id'], (int) $row['chat_list_id']) : [];
         $details = $this->lines->details($tenantId, $lines);
+        // Those who wrote while everyone could were told their name shows then, and not for longer.
+        $hidesNames = !$staffReads && !$this->effective($tenantId, $row)['everyone_writes'];
         $out = [];
         foreach ($lines as $line) {
             $meta = PrivateChatLines::meta($line);
@@ -631,7 +633,7 @@ final class PrivateGroups
                 'author' => $event !== null ? null : [
                     // A private person's id is for the staff; to the others they are a name.
                     'profile_id' => $author > 0 && ($staffReads || $role === PrivateChatRule::MANAGER || $author === $me) ? $author : null,
-                    'name' => (string) ($line['author_name'] ?? ''),
+                    'name' => $hidesNames && $role === PrivateChatRule::PERSON && $author !== $me ? null : (string) ($line['author_name'] ?? ''),
                     'role' => $role,
                 ],
                 'mine' => $event === null && $author === $me,

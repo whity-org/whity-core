@@ -85,7 +85,7 @@ final class PrivateChatSettings
     {
         $contact = is_string($contact) || $contact === null ? trim((string) $contact) : throw new ChatException('The outside contact is text.');
         if (mb_strlen($contact) > SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX) {
-            throw new ChatException('The outside contact is too long (' . SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters at most).');
+            throw new ChatException('The outside contact is too long (' . SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters at most).', reason: 'contact_too_long', values: ['max' => SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX]);
         }
         if ($this->workspace === null) {
             throw new ChatException('That is not available here.', 503);
@@ -207,7 +207,7 @@ final class PrivateChatSettings
                 $periods[$key] = $value;
             } elseif ($key === 'invite_role_id') {
                 if ($value !== null && (!is_int($value) || !$this->mayInviteAs($tenantId, $value))) {
-                    throw new ChatException('Choose a private role that is safe for customers.');
+                    throw new ChatException('Choose a private role that is safe for customers.', reason: 'invite_role_unsafe');
                 }
                 $roleId = $value;
             } elseif ($key === 'invite_domains') {
@@ -222,16 +222,16 @@ final class PrivateChatSettings
             }
         }
         if ($on['enabled'] && !$now['enabled'] && $this->moderators($tenantId) < PrivateChatModerators::NEEDED) {
-            throw new ChatException('First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.', 409);
+            throw new ChatException('First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.', 409, 'moderators_missing');
         }
         if ($on['may_invite'] && $roleId === null) {
-            throw new ChatException('First choose the role that invited people get.', 409);
+            throw new ChatException('First choose the role that invited people get.', 409, 'invite_role_missing');
         }
         if ($on['may_invite'] && $domains === '' && !$on['invite_any_address']) {
-            throw new ChatException('First write the domains to invite at, or choose any address.', 409);
+            throw new ChatException('First write the domains to invite at, or choose any address.', 409, 'invite_domains_missing');
         }
         if ($on['may_invite'] && !$now['may_invite'] && ($this->workspace?->effective($tenantId)[SettingsRegistry::CUSTOMER_AREA_ENABLED] ?? 'true') !== 'true') {
-            throw new ChatException('First turn on the customer area in Settings. Invited people use it.', 409);
+            throw new ChatException('First turn on the customer area in Settings. Invited people use it.', 409, 'customer_area_off');
         }
         $stmt = $this->db->prepare(
             'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, read_only_after_days, keep_months, may_invite, invite_role_id, invite_domains, invite_any_address, changed_by_profile_id, changed_at)
@@ -312,11 +312,11 @@ final class PrivateChatSettings
     {
         $all = is_string($value) ? array_values(array_unique(preg_split('/[\s,;،]+/u', strtolower($value), -1, PREG_SPLIT_NO_EMPTY) ?: [])) : [''];
         if (count($all) > self::DOMAINS_MAX) {
-            throw new ChatException('Give ' . self::DOMAINS_MAX . ' domains at most.');
+            throw new ChatException('Give ' . self::DOMAINS_MAX . ' domains at most.', reason: 'too_many_domains', values: ['max' => self::DOMAINS_MAX]);
         }
         foreach ($all as $domain) {
             if (strlen($domain) > 253 || preg_match(self::DOMAIN, $domain) !== 1) {
-                throw new ChatException('Write each domain like example.com, with a space between them.');
+                throw new ChatException('Write each domain like example.com, with a space between them.', reason: 'bad_domain');
             }
         }
 

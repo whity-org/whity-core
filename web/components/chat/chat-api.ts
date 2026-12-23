@@ -32,7 +32,9 @@ type ApiClient = (path: string, init?: RequestInit) => Promise<Response>;
 export class ChatError extends Error {
   constructor(
     message: string,
-    readonly status: number
+    readonly status: number,
+    /** Why, as the server names it, and what the words for it need. */
+    readonly why: { code?: string; max?: number } = {}
   ) {
     super(message);
   }

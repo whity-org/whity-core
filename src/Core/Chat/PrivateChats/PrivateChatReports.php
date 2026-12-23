@@ -71,7 +71,7 @@ final class PrivateChatReports
         }
         $note = is_string($note) ? trim($note) : '';
         if (mb_strlen($note) > 500) {
-            throw new ChatException('What you wrote is too long (500 characters at most).');
+            throw new ChatException('What you wrote is too long (500 characters at most).', reason: 'note_too_long', values: ['max' => 500]);
         }
         $had = $this->reportOf($tenantId, $me, $messageId, $id);
         if ($had !== null && $had['decided_at'] === null) {
@@ -83,12 +83,12 @@ final class PrivateChatReports
         }
         $about = (int) ($line['author_profile_id'] ?? 0);
         if ($about === $me) {
-            throw new ChatException('This message is yours. You can delete it instead.');
+            throw new ChatException('This message is yours. You can delete it instead.', reason: 'your_message');
         }
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM private_chat_reports WHERE tenant_id = :tid AND reporter_profile_id = :me AND decided_at IS NULL');
         $stmt->execute([':tid' => $tenantId, ':me' => $me]);
         if ((int) $stmt->fetchColumn() >= self::MAX_OPEN) {
-            throw new ChatException('Your other reports are waiting for an answer. Please try again when some are handled.', 429);
+            throw new ChatException('Your other reports are waiting for an answer. Please try again when some are handled.', 429, 'too_many_reports');
         }
         $forModerators = $this->forModerators($tenantId, $listId, $line);
 
@@ -208,6 +208,13 @@ final class PrivateChatReports
         ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
+    /** Whether reports are anything to do with this person: they handle reports, or manage a group. */
+    public function decides(int $tenantId, int $me): bool
+    {
+        return $this->groups->on($tenantId) && $this->rule->isStaff($tenantId, $me)
+            && ($this->moderators->has($tenantId, $me) || $this->managedBy($tenantId, $me) !== []);
+    }
+
     /**
      * The reports this person decides, the longest waiting first. With
      * `$openOnly` false the last ones decided follow, the newest first.
@@ -216,14 +223,11 @@ final class PrivateChatReports
      */
     public function toDecide(int $tenantId, int $me, bool $openOnly = true): array
     {
-        if (!$this->groups->on($tenantId) || !$this->rule->isStaff($tenantId, $me)) {
+        if (!$this->decides($tenantId, $me)) {
             return [];
         }
-        $managed = array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
+        $managed = $this->managedBy($tenantId, $me);
         $moderates = $this->moderators->has($tenantId, $me);
-        if (!$moderates && $managed === []) {
-            return [];
-        }
         $out = [];
         foreach ([...$this->rows($tenantId, true), ...($openOnly ? [] : $this->rows($tenantId, false))] as $row) {
             if ($this->isFor($row, $me, $moderates, $managed)) {
@@ -277,7 +281,7 @@ final class PrivateChatReports
         $report = $this->reach($tenantId, $me, $reportId);
         $row = $this->lines->fileRow($tenantId, $fileId);
         if ($row === null || !in_array((int) ($row['message_id'] ?? 0), array_column($this->kept($tenantId, (int) $report['id']), 'message_id'), true)) {
-            throw new ChatException('File not found', 404);
+            throw new ChatException('File not found', 404, 'file_gone');
         }
 
         return $this->lines->open($row);
@@ -295,7 +299,7 @@ final class PrivateChatReports
     {
         $report = $this->reach($tenantId, $me, $reportId);
         if ($report['decided_at'] !== null) {
-            throw new ChatException('This report has been decided.', 409);
+            throw new ChatException('This report has been decided.', 409, 'report_decided');
         }
         foreach ($actions as $action) {
             if (!in_array($action, self::ACTIONS, true)) {
@@ -311,7 +315,7 @@ final class PrivateChatReports
             $stopFor = PrivateChatStops::check($stopFor);
             $about = (int) ($report['reported_profile_id'] ?? 0);
             if (($this->rule->readable($tenantId, $about, (int) $report['chat_list_id'])[(int) $report['chat_list_id']] ?? null) === PrivateChatRule::MANAGER) {
-                throw new ChatException('A manager can\'t be stopped. Take them off the list instead.', 409);
+                throw new ChatException('A manager can\'t be stopped. Take them off the list instead.', 409, 'manager_not_stopped');
             }
         }
         $actions = array_values(array_intersect(self::ACTIONS, $actions));
@@ -326,7 +330,7 @@ final class PrivateChatReports
             );
             $stmt->execute([':outcome' => $outcome, ':me' => $me, ':tid' => $tenantId, ':rid' => $reportId]);
             if ($stmt->rowCount() !== 1) {
-                throw new ChatException('This report has been decided.', 409);
+                throw new ChatException('This report has been decided.', 409, 'report_decided');
             }
             $this->db->prepare('DELETE FROM private_chat_report_lines WHERE tenant_id = :tid AND report_id = :rid')->execute([':tid' => $tenantId, ':rid' => $reportId]);
             if (in_array('remove', $actions, true)) {
@@ -358,7 +362,7 @@ final class PrivateChatReports
     {
         $report = $this->reach($tenantId, $me, $reportId);
         if (!self::closed($report) || !$this->directs->openAgain($tenantId, $me, (int) $report['conversation_id'], PrivateDirects::BY_MODERATORS)) {
-            throw new ChatException('This report has no closed chat to open again.', 409);
+            throw new ChatException('This report has no closed chat to open again.', 409, 'nothing_closed');
         }
 
         return $this->show($tenantId, $me, $reportId);
@@ -388,6 +392,12 @@ final class PrivateChatReports
 
         return $listId === null || (PrivateChatLines::meta($line)['role'] ?? null) === $manager
             || ($this->rule->readable($tenantId, (int) ($line['author_profile_id'] ?? 0), $listId)[$listId] ?? null) === $manager;
+    }
+
+    /** @return list<int> the lists this person manages */
+    private function managedBy(int $tenantId, int $me): array
+    {
+        return array_keys(array_filter($this->rule->readable($tenantId, $me), static fn (string $role): bool => $role === PrivateChatRule::MANAGER));
     }
 
     /** @return list<int> */
@@ -450,7 +460,7 @@ final class PrivateChatReports
             }
         }
 
-        throw new ChatException('Report not found', 404);
+        throw new ChatException('Report not found', 404, 'report_gone');
     }
 
     /**

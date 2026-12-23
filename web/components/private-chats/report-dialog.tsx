@@ -12,9 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
-import { chatErrorText } from '@/components/chat/chat-api';
 import type { ReportReason, WhoHandles } from './private-chat-api';
-import { reasonLabel } from './words';
+import { privateErrorText, reasonLabel } from './words';
 
 const REASONS: ReportReason[] = ['unkind', 'threat', 'sexual', 'spam', 'private_details', 'other'];
 
@@ -48,7 +47,7 @@ export function ReportDialog({ group, name, whoHandles, onReport, onClose }: { g
       await onReport(reason, note.trim());
       setDone(true);
     } catch (e) {
-      setError(chatErrorText(e, t('private.report.failed', 'Your report wasn’t sent. Check your connection and try again.')));
+      setError(privateErrorText(t, e, t('private.report.failed', 'Your report wasn’t sent. Check your connection and try again.')));
     } finally {
       setBusy(false);
     }

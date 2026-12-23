@@ -39779,7 +39779,8 @@ export interface components {
             body: string;
             author: {
                 profile_id?: number | null;
-                name?: string;
+                /** @description Null for a private person while only the managers write: another one, whose name is not shown. Empty when the account is gone */
+                name?: string | null;
                 /** @enum {string} */
                 role?: "manager" | "helper" | "person";
             } | null;

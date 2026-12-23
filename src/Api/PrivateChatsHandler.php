@@ -57,7 +57,7 @@ abstract class PrivateChatsHandler
         try {
             return $fn($tenantId, $me);
         } catch (ChatException $e) {
-            return Response::error($e->plain(), $e->status());
+            return Response::error($e->plain(), $e->status(), $e->details());
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[PrivateChatsApiHandler] request failed', $e);
 

@@ -105,11 +105,11 @@ final class ChatListInvites
         }
         $people = $this->mayInvite($tenantId, $me, $listId) ? $this->people($tenantId, $listId) : null;
         if ($people === null) {
-            throw new ChatException('You can\'t invite the people on this list.', 403);
+            throw new ChatException('You can\'t invite the people on this list.', 403, 'cannot_invite');
         }
         $chosen = self::who($people, $who);
         if (count($chosen) !== $count) {
-            throw new ChatException('The list changed: it is ' . count($chosen) . ' now. Look again before you send.', 409);
+            throw new ChatException('The list changed: it is ' . count($chosen) . ' now. Look again before you send.', 409, 'invite_list_changed');
         }
 
         $own = !$this->db->inTransaction();

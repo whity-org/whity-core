@@ -9149,7 +9149,7 @@ final class CoreApiSchemas
                 'body' => self::str(),
                 'author' => ['type' => 'object', 'nullable' => true, 'properties' => [
                     'profile_id' => ['type' => 'integer', 'nullable' => true],
-                    'name' => self::str(),
+                    'name' => self::str(true) + ['description' => 'Null for a private person while only the managers write: another one, whose name is not shown. Empty when the account is gone'],
                     'role' => ['type' => 'string', 'enum' => ['manager', 'helper', 'person']],
                 ]],
                 'mine' => self::bool(),

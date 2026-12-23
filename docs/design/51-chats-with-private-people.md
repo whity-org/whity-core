@@ -96,7 +96,7 @@ The host service `Chat\ChatLists` has `changed($type, $id)`, which the plugin ca
 
 - **Core keeps its own copy** (`chat_lists`, `chat_list_people`) and reads the plugin's answer in a job, within a minute of `changed()`. A nightly check catches a missed call. Every send checks the copy, so chat doesn't slow down or stop with the plugin.
 - **A role belongs to the list, not the person.** A learner who helps run another class is staff on that list and a learner on their own. Someone who appears on both sides of one list counts as staff there.
-- **A private person can be on the staff side** as a **helper**: they write in the group and see it as its managers do, through the same routes as everybody in it. They still have no team chat, and can't change settings.
+- **A private person can be on the staff side** as a **helper**: they write in the group and see it as its managers do, through the same routes as everybody in it. They still have no team chat, and can't change settings. So they also see the names of everybody in the group. That is somebody's deliberate act, and it happens on the plugin's own list: **the screen that makes a private person a helper says so before it is confirmed**, such as "They will see the names of everybody in this group."
 - **Lists overlap.** A class and one of its smaller sets can be two lists with two groups.
 - **The plugin is turned off or removed:** its chats become read-only. Nothing is deleted.
 - **Many plugins:** each owns its lists. Two people may chat when any open list has them both.
@@ -136,13 +136,14 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 - **Two levels in core:** the workspace's limits and the group's own setting. A plugin that wants a level between, such as a programme, sends it as `defaults` for new groups. A later change to the defaults doesn't touch groups that exist.
 - **A limit wins at once** and shows in the group as a locked row: "Set by Learnco". Loosening it brings back what the group had.
 - **Every change of who may write is a line in the group:** "Everyone can write now. Your name shows when you write." Settings show who changed them last.
-- **Letting everyone write asks first**, in one sentence: names of those who write become visible to the whole group.
+- **Letting everyone write asks first**, in one sentence: names of those who write become visible to the whole group, on earlier messages too.
+- **Back to managers only, the names go again**, on old messages too: a private person then sees "Somebody in the group" instead of another private person's name. Staff still see the names, and everybody sees their own. If everybody may write again, the names return. A workspace's limit does the same.
 
 ## 7. In a group
 
 - **Only managers write:** private people see announcements with **Reply privately**, which opens the one-to-one chat with the announcement's author and quotes it. The box is replaced by a line that says so. Nobody else learns that they replied.
 - **Everyone writes:** an ordinary group. Threads stay off for now: a guest doesn't see thread-only replies.
-- **What a private person sees of others:** the managers' names; how many are in the group; the names of those who write, on their messages. Never an email, a phone number, who joined or left, or who has read. "Joined" and "left" lines are not written in these groups.
+- **What a private person sees of others:** the managers' names; how many are in the group; the names of those who write, on their messages, while everyone may write. Never an email, a phone number, who joined or left, or who has read. "Joined" and "left" lines are not written in these groups.
 - **What managers see:** the names, which the plugin already shows them, and "Seen by 31 of 43" as a number.
 - **Joining late:** a new member reads the whole group from its start, so they have the earlier announcements.
 - **Leaving:** a person taken off the list loses the group at once. What they wrote stays, with their name.

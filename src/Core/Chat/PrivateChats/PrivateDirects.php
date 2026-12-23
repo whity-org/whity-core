@@ -115,10 +115,10 @@ final class PrivateDirects
         $why = $this->whyNot($tenantId, $me, $other);
         if ($why === 'ended') {
             // The same answer for somebody who isn't here and somebody they may not write to.
-            throw new ChatException('You can\'t write to this person.', 404);
+            throw new ChatException('You can\'t write to this person.', 404, 'cannot_write_to_them');
         }
         if ($why !== null) {
-            throw new ChatException(self::sentence($why), 403);
+            throw new ChatException(self::sentence($why), 403, $why);
         }
 
         $own = !$this->db->inTransaction();
@@ -181,7 +181,7 @@ final class PrivateDirects
             $this->mustSendFiles($tenantId, $role);
         }
         if ($quotes !== null && !$this->groups->mayReplyPrivately($tenantId, $me, $quotes, $other)) {
-            throw new ChatException('You can\'t reply privately to this message.', 409);
+            throw new ChatException('You can\'t reply privately to this message.', 409, 'cannot_reply_privately');
         }
         $line = $this->lines->write($tenantId, $id, $me, $role, $body, $clientId, $quotes, $files);
 
@@ -225,7 +225,7 @@ final class PrivateDirects
         if (!PrivateChatLines::canChange($me, $line)) {
             throw new ChatException((int) ($line['author_profile_id'] ?? 0) === $me
                 ? 'A message can be deleted for everyone up to 2 days after it was sent.'
-                : 'You can only delete your own messages. You can report this one.', 403);
+                : 'You can only delete your own messages. You can report this one.', 403, (int) ($line['author_profile_id'] ?? 0) === $me ? 'delete_too_late' : 'delete_own_only');
         }
         $this->lines->remove($tenantId, $line, PrivateChatLines::BY_AUTHOR);
     }
@@ -240,12 +240,12 @@ final class PrivateDirects
     {
         $row = $this->reach($tenantId, $me, $id);
         if ($this->roleOf($tenantId, $me, (int) $row['other']) !== self::STAFF) {
-            throw new ChatException('Only the member of staff can close this chat or open it again.', 403);
+            throw new ChatException('Only the member of staff can close this chat or open it again.', 403, 'staff_close');
         }
         if ($closed) {
             $this->closeAs($tenantId, $me, $id, self::BY_STAFF);
         } elseif ($row['closed_as'] === self::BY_MODERATORS) {
-            throw new ChatException('This chat was closed after a report. It can\'t be opened again here.', 403);
+            throw new ChatException('This chat was closed after a report. It can\'t be opened again here.', 403, 'closed_after_report');
         } else {
             $this->openAgain($tenantId, $me, $id, self::BY_STAFF);
         }
@@ -340,7 +340,7 @@ final class PrivateDirects
         $other = (int) $row['other'];
         $why = $this->whyNot($tenantId, $me, $other, $row['closed_as'] !== null);
         if ($why !== null) {
-            throw new ChatException(self::sentence($why), 403);
+            throw new ChatException(self::sentence($why), 403, $why);
         }
 
         return [$other, $this->roleOf($tenantId, $me, $other)];
@@ -349,7 +349,7 @@ final class PrivateDirects
     private function mustSendFiles(int $tenantId, string $role): void
     {
         if ($role === PrivateChatRule::PERSON && !$this->settings->get($tenantId)['may_send_files']) {
-            throw new ChatException('Files can\'t be sent here.', 403);
+            throw new ChatException('Files can\'t be sent here.', 403, 'no_files_here');
         }
     }
 
