@@ -9,6 +9,7 @@ import LooksPage from '@/app/(protected)/admin/settings/looks/page';
 import { LookResult, type Comparison, type Result } from '@/components/looks/look-result';
 import { api } from '@/lib/api/client';
 import { registerWebExtension } from '@/lib/plugin-web-extensions';
+import { defineWebExtension } from '@whity/plugin-sdk/web';
 
 jest.mock('@/lib/api/client', () => ({ api: { GET: jest.fn(), POST: jest.fn() } }));
 jest.mock('@/lib/branding-context', () => ({ useRefreshBranding: () => jest.fn() }));
@@ -98,7 +99,7 @@ describe('the result', () => {
   });
 
   it('names a job in plain words, never by its code', () => {
-    registerWebExtension({ plugin: 'Learnco', screens: {}, jobs: [{ id: 'write-question', label: { en: 'Write a question', ar: 'كتابة سؤال' } }] });
+    registerWebExtension(defineWebExtension({ plugin: 'Learnco', screens: { 'learnco-home': () => null }, jobs: [{ id: 'write-question', label: { en: 'Write a question', ar: 'كتابة سؤال' } }] }));
     const job = (name: string) => ({ job: name, started: 20, finished: 10, seconds: 90 });
     const looks = RESULT.looks.map((one) => ({ ...one, jobs: [job('Learnco:write-question'), job('Gone:old-job')] }));
     render(<LookResult comparison={COMPARISON} result={{ ...RESULT, looks }} />);

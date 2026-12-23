@@ -494,6 +494,7 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     recordTabs: Object.freeze(recordTabs.map((tab) => Object.freeze({ ...tab }))),
     recordLinks: Object.freeze(recordLinks.map((link) => Object.freeze({ ...link }))),
     slots: Object.freeze(slots.map((slot) => Object.freeze({ ...slot }))),
+    jobs: Object.freeze((extension.jobs ?? []).map((job) => Object.freeze({ ...job }))),
   });
 }
 
