@@ -109253,7 +109253,7 @@
                         "name": "order",
                         "in": "query",
                         "required": false,
-                        "description": "`newest` for the Inbox's list; omit for the oldest first",
+                        "description": "`newest` for the list of the Inbox and Home; omit for the oldest first",
                         "schema": {
                             "type": "string"
                         }

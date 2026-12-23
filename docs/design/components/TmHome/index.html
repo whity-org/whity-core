@@ -22,7 +22,7 @@
     h('div', { className: 'wm-dcard__why' }, 'Invoice INV-1042 is 12 days overdue. The reminder goes by WhatsApp, in Arabic.'),
     h('div', { className: 'wm-dcard__btns' }, h(W.Button, { variant: 'outline' }, 'Decline'), h(W.Button, { icon: 'check' }, 'Approve')))); }
   var stackHome = h(F, null, homeHead('5 things are waiting for you'),
-    h('div', { className: 'wm-body' }, h('div', { className: 'wm-sec' }, h('h2', null, 'Waiting for you'), h('a', { href: '#' }, 'See as list')), card(), h('div', { className: 'wm-count' }, '1 of 5 · oldest first'),
+    h('div', { className: 'wm-body' }, h('div', { className: 'wm-sec' }, h('h2', null, 'Waiting for you'), h('a', { href: '#' }, 'See as list')), card(), h('div', { className: 'wm-count' }, '1 of 5 · urgent first'),
       h('div', { className: 'wm-sec' }, h('h2', null, 'Today')), h('div', { className: 'wm-mini' }, h('div', null, h('span', null, 'Sales'), h('b', null, '$642')), h('div', null, h('span', null, 'Agents did'), h('b', null, '14 things')))),
     bottom({ active: 'home' }));
   function li(agent, ic, t, sub, amt, age) { return h('div', { className: 'wm-li' + (agent ? ' is-agent' : '') }, h('span', { className: 'wm-li__ic' }, I(agent ? 'robot' : ic, 20)), h('div', { style: { minWidth: 0 } }, h('b', null, t), h('small', null, sub)), h('div', { className: 'wm-li__end' }, amt ? h('strong', null, amt) : null, age)); }

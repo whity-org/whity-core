@@ -94,7 +94,7 @@ The first rule that finds something wins:
 
 | Order | What | Comes from |
 | --- | --- | --- |
-| 1 | Somebody waits for this person's decision or answer, oldest first | `GET /api/me/waiting`, the list Home already uses (H.2) |
+| 1 | Somebody waits for this person's decision or answer, oldest first | `GET /api/me/waiting`, the list behind Home, which shows it urgent first, then newest (H.2) |
 | 2 | Something of theirs is within the hour, such as a booking | The calendar |
 | 3 | Somebody wrote to them and has no answer | Chat |
 | 4 | Something they began and didn't finish, such as a form | Forms |

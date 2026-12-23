@@ -9,7 +9,7 @@ There is one home (H.1). Each card appears only when the person can see what it 
 | Part | Who sees it | What it holds |
 | --- | --- | --- |
 | Greeting | Everyone | "Good morning, Amro", the date and the workspace (and branch, if the person has one) |
-| Waiting for you | Everyone | Inbox documents and agent proposals, merged, oldest first, with inline decisions where the row shows the whole change and it can be undone (H.2) |
+| Waiting for you | Everyone | Inbox documents and agent proposals, merged, urgent first, then newest, as in the Inbox, with inline decisions where the row shows the whole change and it can be undone (H.2) |
 | Agents today | People with agents | The day's agent activity with a summary: done, waiting, undone |
 | Finish setting up | Owners and admins, and anyone an app's setup points are for, until done | The steps that block real work, each with why it matters, core's and the apps' (H.5) |
 | From your apps | Per app permission | One card per installed app (H.4) and the apps' widgets (H.5), in the person's own order |

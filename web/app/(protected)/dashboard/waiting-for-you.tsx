@@ -2,8 +2,9 @@
 
 /**
  * Waiting for you (H.2): inbox documents and agent proposals in one list,
- * oldest first, with the decision inline. The server merges them
- * (`/api/me/waiting`), and names any source it couldn't read.
+ * urgent first and then newest, with the decision inline. It is the start of
+ * the Inbox's own list (`/api/me/waiting?order=newest`), in the same order. The
+ * server merges the sources, and names any source it couldn't read.
  *
  * Proposals are dashed until a person decides. The home has no filled main
  * button, so every decision is an outline button.
@@ -12,6 +13,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';
@@ -40,11 +42,13 @@ interface WaitingRow {
   waited: string | null;
   proposal?: AgentProposal;
   href?: string;
+  /** Why it leads the list. */
+  urgent: boolean;
 }
 
 /** The body of `GET /api/me/waiting`. */
 interface WaitingResponse {
-  data: Array<{ key: string; kind: 'inbox' | 'proposal'; at: string; item?: InboxItem; proposal?: AgentProposal }>;
+  data: Array<{ key: string; kind: 'inbox' | 'proposal'; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }>;
   counts: { inbox: number; proposals: number; total: number };
   unavailable: string[];
 }
@@ -59,7 +63,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
   const failed = t('dashboard.waiting.error', 'What is waiting for you could not be loaded.');
 
   const waiting = useFetch<WaitingResponse>(async () => {
-    const { data: body, response } = await api.GET('/api/v1/me/waiting', { params: { query: { limit: MAX_ROWS } } });
+    const { data: body, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit: MAX_ROWS } } });
     if (!response.ok) throw new Error(failed);
     return body as unknown as WaitingResponse;
   }, []);
@@ -85,6 +89,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           from: (locale === 'ar' && proposal.agent?.nameAr) || proposal.agent?.name || unknownAgent,
           waited: dates.relative(row.at, ageLabels),
           proposal,
+          urgent: false,
         }];
       }
       if (row.item === undefined) return [];
@@ -97,6 +102,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         from: text.subtitle ?? '',
         waited: dates.relative(row.at, ageLabels),
         href: waitingHref(row.item),
+        urgent: row.item.urgent === true,
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,7 +174,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           </span>
         </h2>
         <p className="text-sm text-muted-foreground">
-          {t('dashboard.waiting.hint', 'Oldest first. Agents’ suggestions are dashed until you decide.')}
+          {t('dashboard.waiting.hint', 'Urgent first, then newest. Agents’ suggestions are dashed until you decide.')}
         </p>
       </div>
       <ul className="grid gap-3">
@@ -196,6 +202,11 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{row.title}</p>
               <p className="text-sm text-muted-foreground">
+                {row.urgent && (
+                  <Badge variant="destructive" className="me-2">
+                    {t('dashboard.waiting.urgent', 'Urgent')}
+                  </Badge>
+                )}
                 {[
                   row.from !== ''
                     ? `${row.from}${row.kind === 'proposal' ? ` ${t('dashboard.waiting.forYou', 'for you')}` : ''}`

@@ -130116,7 +130116,7 @@ export interface operations {
             query?: {
                 /** @description How many rows (default 6, max 200; with `order=newest` default 25, max 100) */
                 limit?: number;
-                /** @description `newest` for the Inbox's list; omit for the oldest first */
+                /** @description `newest` for the list of the Inbox and Home; omit for the oldest first */
                 order?: string;
                 /** @description With `order=newest`: `done` for what the caller has dealt with instead */
                 state?: string;

@@ -1,6 +1,6 @@
 /**
  * A01 Home: Waiting for you merges every inbox source and the person's
- * agent proposals, oldest first (H.2), and collapses to one line when empty.
+ * agent proposals, urgent first and then newest (H.2), and collapses to one line when empty.
  * From your apps and Finish setting up also carry what apps add (SDK 1.115, H.5).
  */
 
@@ -65,10 +65,10 @@ import { RecentDocuments } from '@/app/(protected)/dashboard/recent-documents';
 const json = (body: unknown, status = 200) =>
   Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
 
-/** The server's merged answer: oldest first, as `GET /api/me/waiting` gives it. */
+/** The server's merged answer: urgent first and then newest, as the Inbox gets it. */
 function serve(rows: unknown[], counts = { inbox: 0, proposals: 0, total: rows.length }, unavailable: string[] = []) {
   mockApiClient.mockImplementation((url: string) => {
-    if (url === '/api/v1/me/waiting?limit=6') return json({ data: rows, counts, unavailable });
+    if (url === '/api/v1/me/waiting?order=newest&limit=6') return json({ data: rows, counts, unavailable });
     return json({ data: {} });
   });
 }
@@ -99,6 +99,19 @@ const proposal = (id: number, createdAt: string) => ({
 beforeEach(() => jest.clearAllMocks());
 
 describe('WaitingForYou', () => {
+  it('says why an older item leads: it is urgent', async () => {
+    serve([
+      { key: 'inbox:1', kind: 'inbox', at: '2026-11-01 09:00:00', item: { ...item('1', '2026-11-01 09:00:00'), urgent: true } },
+      { key: 'inbox:2', kind: 'inbox', at: '2026-11-02 09:00:00', item: item('2', '2026-11-02 09:00:00') },
+    ]);
+    render(<WaitingForYou />);
+    await screen.findByText('Document 1');
+    const order = screen.getAllByRole('listitem').map((li) => li.textContent ?? '');
+    expect(order[0]).toContain('Urgent');
+    expect(order[1]).not.toContain('Urgent');
+    expect(screen.getByText(/Urgent first, then newest/)).toBeInTheDocument();
+  });
+
   it('shows the merged rows in the order the server gives', async () => {
     serve(
       [

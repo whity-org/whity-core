@@ -21004,7 +21004,7 @@ final class CoreApiSchemas
                     'tags' => ['inbox'],
                     'parameters' => [
                         self::queryParam('limit', 'integer', 'How many rows (default 6, max 200; with `order=newest` default 25, max 100)'),
-                        self::queryParam('order', 'string', '`newest` for the Inbox\'s list; omit for the oldest first'),
+                        self::queryParam('order', 'string', '`newest` for the list of the Inbox and Home; omit for the oldest first'),
                         self::queryParam('state', 'string', 'With `order=newest`: `done` for what the caller has dealt with instead'),
                         self::queryParam('source', 'string', 'With `order=newest`: only this kind, a key from `types`'),
                         self::queryParam('cursor', 'string', 'With `order=newest`: the next_cursor of the previous page'),
