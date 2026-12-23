@@ -241,6 +241,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
         from={operator ? productName : siteName}
         link={now.link}
         pictureUrl={now.picture_url}
+        required={now.kind === 'required'}
       />
       <div className="grid gap-1 text-sm" data-testid="splash-seen-by">
         <p>{t('splashes.seenBy', 'Seen by: {who}.', { who })}</p>

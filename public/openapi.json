@@ -244702,6 +244702,10 @@
                             "operator"
                         ]
                     },
+                    "required": {
+                        "type": "boolean",
+                        "description": "A required notice: offer Later and I've read it (`dismissed`), never Dismiss. `not_now` always brings it back."
+                    },
                     "texts": {
                         "type": "object",
                         "properties": {
@@ -244725,6 +244729,7 @@
                 "required": [
                     "id",
                     "from",
+                    "required",
                     "texts",
                     "link",
                     "picture_url"

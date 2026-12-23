@@ -147,6 +147,8 @@ describe('the kind of the operator’s splash', () => {
     await open(<SplashScreenPage />);
     expect(screen.getByText(/An offer or a new feature must not go out as a required notice/)).toBeInTheDocument();
     expect(screen.getByTestId('splash-seen-by')).toHaveTextContent('Shown in every workspace, on every plan');
+    expect(screen.getByTestId('splash-preview')).toHaveTextContent('I’ve read it');
+    expect(screen.getByTestId('splash-preview')).not.toHaveTextContent('Dismiss');
     await userEvent.click(screen.getByTestId('splash-publish'));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publish' }));
     expect(await screen.findByText('Choose what it is about.')).toBeInTheDocument();

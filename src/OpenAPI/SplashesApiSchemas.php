@@ -123,6 +123,7 @@ final class SplashesApiSchemas
             'SplashWaiting' => self::object([
                 'id' => self::INT,
                 'from' => self::STR + ['enum' => ['workspace', 'operator']],
+                'required' => self::BOOL + ['description' => 'A required notice: offer Later and I\'ve read it (`dismissed`), never Dismiss. `not_now` always brings it back.'],
                 'texts' => self::object(['en' => SchemaBuilder::ref('SplashTexts'), 'ar' => SchemaBuilder::ref('SplashTexts')], []),
                 'link' => $link,
                 'picture_url' => $picture,

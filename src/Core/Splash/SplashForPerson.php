@@ -19,7 +19,7 @@ use Whity\Core\Privacy\PrivatePeople;
  */
 final class SplashForPerson
 {
-    /** @var list<string> `not_now` is easy mode's only other answer: the second one dismisses. */
+    /** @var list<string> `not_now` is easy mode's: the second one dismisses, but never a required notice. */
     public const ANSWERS = ['shown', 'opened', 'dismissed', 'later', 'not_now'];
 
     /**
@@ -57,6 +57,7 @@ final class SplashForPerson
         return [
             'id' => (int) $row['id'],
             'from' => (int) $row['tenant_id'] === Splashes::OPERATOR ? 'operator' : 'workspace',
+            'required' => self::operatorKind($row) === OperatorKinds::REQUIRED,
             'texts' => array_filter(Splashes::textsOf($row['texts']), static fn (array $texts): bool => $texts['heading'] !== ''),
             'link' => (string) $row['link'],
             'picture_url' => Splashes::pictureUrl((int) $row['tenant_id'], (string) $row['picture']),
@@ -70,9 +71,11 @@ final class SplashForPerson
             throw new SplashRefused('Use one of: ' . implode(', ', self::ANSWERS) . '.', 422);
         }
         $owner = null;
+        $required = false;
         foreach ($this->addressed($tenantId, $profileId) as $row) {
             if ((int) $row['id'] === $splashId) {
                 $owner = (int) $row['tenant_id'];
+                $required = self::operatorKind($row) === OperatorKinds::REQUIRED;
             }
         }
         if ($owner !== null) {
@@ -92,7 +95,7 @@ final class SplashForPerson
             'opened' => "'opened'",
             'dismissed' => "'dismissed'",
             'later' => "'later'",
-            'not_now' => "CASE WHEN put_off >= 1 THEN 'dismissed' ELSE 'later' END",
+            'not_now' => $required ? "'later'" : "CASE WHEN put_off >= 1 THEN 'dismissed' ELSE 'later' END",
         };
         $putOff = in_array($answer, ['later', 'not_now'], true) ? 'put_off + 1' : 'put_off';
         // Final stays final: "later" on one device never undoes a dismissal on another.
