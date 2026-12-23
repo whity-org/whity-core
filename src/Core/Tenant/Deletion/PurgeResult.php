@@ -17,7 +17,7 @@ final class PurgeResult
     public const STUCK = 'stuck';
     public const DELETED = 'deleted';
 
-    /** @param list<string> $reasons what it waits for or what is left; for the operator */
+    /** @param list<DeletionWait> $reasons what it waits for or what is left; for the operator */
     public function __construct(public readonly string $state, public readonly array $reasons = [])
     {
     }

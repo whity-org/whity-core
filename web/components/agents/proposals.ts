@@ -185,8 +185,19 @@ export function agentName(subject: Pick<AgentProposal, 'agent'>, words: Proposal
 }
 
 /** What it did or would do in the reader's language; the server's own summary otherwise. */
-export function plainSummary(subject: Pick<AgentProposal, 'summary' | 'toolInfo'>, words: ProposalWords): string {
-  return (words.arabic && subject.toolInfo?.plainNameAr) || subject.summary;
+export function plainSummary(
+  subject: Pick<AgentProposal, 'summary' | 'toolInfo'> & Partial<Pick<AgentProposal, 'items'>>,
+  words: Pick<ProposalWords, 'arabic'>,
+): string {
+  const arabic = words.arabic && subject.toolInfo?.plainNameAr;
+  if (!arabic) return subject.summary;
+  // The server's summary of a list says how many; so does this one.
+  return subject.items ? `${arabic} × ${subject.items.length}` : arabic;
+}
+
+/** Whether a person has to open it to decide: anything not Ordinary, and every list (WHIT-1766). */
+export function opensAlone(proposal: Pick<AgentProposal, 'tier' | 'items'>): boolean {
+  return proposal.tier !== 1 || Boolean(proposal.items);
 }
 
 /** Oldest first: the queue's order (register 7.5b). */
@@ -212,7 +223,7 @@ export function proposalActivity(
       id: `${proposal.id}-asked`,
       kind: 'propose',
       actor: agent,
-      onBehalfOf: you,
+      onBehalfOf: true,
       text: words.asked.replace('{summary}', summary),
       timeLabel: time(proposal.createdAt),
       dateTime: proposal.createdAt,
@@ -252,17 +263,16 @@ export function actionActivity(
   actions: AgentAction[],
   options: {
     words: ProposalWords;
-    you: string;
     time: (value: string) => string;
     extra: (action: AgentAction) => AgentActivityItem['extra'];
   },
 ): AgentActivityItem[] {
-  const { words, you, time, extra } = options;
+  const { words, time, extra } = options;
   return actions.map((action) => ({
     id: `action-${action.id}`,
     kind: action.status === 'undone' ? 'undo' : 'act',
     actor: agentName(action, words),
-    onBehalfOf: you,
+    onBehalfOf: true,
     text: words.acted.replace('{summary}', plainSummary(action, words)),
     timeLabel: time(action.createdAt),
     dateTime: action.createdAt,

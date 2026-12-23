@@ -9447,6 +9447,15 @@ final class CoreApiSchemas
             ], ['type', 'label']),
             'SearchTypeListResponse' => self::listEnvelope('SearchType'),
             // ── Agent proposals (WHIT-784) ────────────────────────────────────
+            // WHIT-1766: one call of a list.
+            'AgentProposalItem' => self::object([
+                'item' => self::int(),
+                'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
+                'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'What the call carries, with secret-looking values covered'],
+                'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
+                'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out', 'running', 'unsure']],
+                'message' => self::str(true) + ['description' => 'What the operation answered when it ran'],
+            ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
                 // The agent by name ("Billing assistant"): its definition's for a workspace agent, in both
@@ -9472,6 +9481,7 @@ final class CoreApiSchemas
                 'declineReason' => self::str(true),
                             // WHIT-812: once approved and run, what can be undone and until when.
                 'action' => ['allOf' => [SchemaBuilder::ref('AgentAction')], 'nullable' => true],
+                'items' => ['type' => 'array', 'nullable' => true, 'items' => SchemaBuilder::ref('AgentProposalItem'), 'description' => 'For a list: the calls it holds. Null for a proposal of one call'],
                 'agentPaused' => ['type' => 'boolean', 'description' => 'The agent is paused, so this can be declined but not approved until it is resumed'],
                 'toolInfo' => ['allOf' => [SchemaBuilder::ref('AgentToolInfo')], 'nullable' => true, 'description' => 'What it would run, in plain words'],
             ], ['id', 'agent', 'status', 'tool', 'tier', 'summary', 'arguments', 'diff', 'permissions', 'undoWindowSeconds', 'result', 'decidedAt', 'expiresAt', 'createdAt', 'action']),
@@ -11081,7 +11091,25 @@ final class CoreApiSchemas
             'RoleSummaryListResponse' => self::listEnvelope('RoleSummary'),
 
             'Tenant' => $tenant,
-            'TenantListResponse' => self::paginatedListEnvelope('Tenant'),
+            'TenantListResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Tenant')],
+                'pagination' => SchemaBuilder::ref('Pagination'),
+                'waitingDeletions' => ['type' => 'array', 'items' => SchemaBuilder::ref('WaitingDeletion'), 'description' => 'For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else.'],
+            ], ['data', 'pagination', 'waitingDeletions']),
+            'WaitingDeletion' => self::object([
+                'id' => self::int(),
+                'name' => self::str(),
+                'nameLanguage' => self::str(),
+                'names' => self::localizedText(),
+                'closesAt' => self::str(true),
+                'since' => self::str() + ['description' => 'When it began to wait, or when that was noticed.'],
+                'ahead' => self::bool() + ['description' => 'Its 14 days are not over yet, and it will wait then.'],
+                'reasons' => ['type' => 'array', 'items' => self::object([
+                    'code' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionWait::SHOWN],
+                    'details' => ['type' => 'array', 'items' => self::str(), 'description' => 'Which tables or files, or what a plugin said. File names are left out for a connected AI app.'],
+                    'more' => self::int() + ['description' => 'How many more there are than the details name.'],
+                ], ['code', 'details', 'more'])],
+            ], ['id', 'name', 'nameLanguage', 'names', 'closesAt', 'since', 'ahead', 'reasons']),
             'TenantResponse' => self::dataEnvelope(SchemaBuilder::ref('Tenant')),
             // Create echoes the administrator it provisioned, so the caller can
             // report who now owns the tenant without a second round trip. Absent
@@ -21398,6 +21426,8 @@ final class CoreApiSchemas
                     'arguments' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Edited arguments to run with instead of the agent\'s (optional).'],
                     // AG.1: a Needs verifying proposal needs the person's fresh check.
                     'code' => ['type' => 'string', 'description' => 'For a Needs verifying (tier 3) proposal: the code from the person\'s authenticator, or the one emailed after identity-check.'],
+                    // WHIT-1766: approving a list names what the person kept.
+                    'items' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'minItems' => 1, 'maxItems' => 50, 'description' => 'Needed for a list (a proposal with `items`): the numbers of the items to run. The others are left out.'],
                     // WHIT-1042: the tick on a destructive impact plan.
                     'acknowledgedDestructive' => ['type' => 'boolean', 'description' => 'Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost.'],
                 ], [])

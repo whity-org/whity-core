@@ -49,6 +49,8 @@ final class WorkspaceDeletion
         private readonly ?AuditLogger $audit = null,
         private readonly ?WorkspaceRenewal $renewal = null,
         private readonly ?DeletedWorkspaces $list = null,
+        /** @var ?\Closure(): list<string> every table the installed plugins have described, in lower case */
+        private readonly ?\Closure $described = null,
     ) {
     }
 
@@ -242,6 +244,7 @@ final class WorkspaceDeletion
             // Another owner was a moment faster, and their request stands.
             throw new DeletionRefused(DeletionRefused::ALREADY_CLOSING);
         }
+        $progress->waitsFor($this->tablesNobodyDescribed($tenantId), true);
         $progress->save($this->db, $tenantId);
 
         $this->record($auditIn, $tenantId, $profileId, self::AUDIT_REQUESTED, $how + ['purge_at' => $until]);
@@ -249,6 +252,23 @@ final class WorkspaceDeletion
         $this->tell($tenantId, DeletionNoticeJob::SCHEDULED, $profileId);
 
         return $until;
+    }
+
+    /**
+     * It closes all the same: the operator has 14 days to see to them, and
+     * {@see WorkspacePurge::lookAhead()} looks again every hour.
+     *
+     * @return list<DeletionWait>
+     */
+    private function tablesNobodyDescribed(int $tenantId): array
+    {
+        try {
+            return $this->described === null ? [] : (new PurgeTables($this->db))->nobodyDescribed($tenantId, ($this->described)());
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[workspace-deletion] the tables of workspace ' . $tenantId, $e);
+
+            return [];
+        }
     }
 
     private function mustBeOpen(int $tenantId): void

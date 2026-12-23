@@ -1386,7 +1386,7 @@ The owner asked for "a tenant wide calendar, OU wide calendar events, and more c
 | SH.1 | Core or paid | Core and free on every plan and self-hosted. Built in order: workspace and unit calendars, categories and closures first; periods, working-day maths and public holidays next; the rest after |
 | SH.2 | Which calendars | One shared calendar for the workspace and one for each unit; an event names where it belongs, so there is nothing to create first |
 | SH.3 | Who sees a unit's events | The people in that unit and in every unit below it, the people whose reach includes it (OuReachResolver), and those who manage every shared calendar. Nobody else |
-| SH.4 | Who posts | `calendar:shared_manage` (the roles that run the workspace) posts anywhere and edits categories; `calendar:unit_post` (no role until an admin grants it) posts to the units in the person's reach |
+| SH.4 | Who posts | `calendar:shared_manage` (the roles that run the workspace) posts anywhere and edits categories; `calendar:unit_post` (the same roles, who grant it to others) posts to the units in the person's reach |
 | SH.5 | An event | Title and notes in English and Arabic; a category; a first and last day; all day by default, or times; the unit's branch zone, else the workspace's; at most 366 days |
 | SH.6 | Not busy | Shared events are nobody's busy time and never block a booking, except closures |
 | SH.7 | Categories | Per workspace, up to 30, each with names, a colour from the 2.7 series and whether it closes. Seven to start: Holiday or closure (closes), Term or period, Exam, Deadline, Meeting, Ceremony, Registration window. Archived, never deleted while used |

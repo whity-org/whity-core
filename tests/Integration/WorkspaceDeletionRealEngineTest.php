@@ -33,6 +33,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Tenant\Deletion\DeletionBlocks;
 use Whity\Core\Tenant\Deletion\DeletionNoticeJob;
+use Whity\Core\Tenant\Deletion\DeletionProgress;
 use Whity\Core\Tenant\Deletion\DeletionNotifier;
 use Whity\Core\Tenant\Deletion\DeletionRefused;
 use Whity\Core\Tenant\Deletion\PurgeResult;
@@ -386,7 +387,37 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         $says['now'] = new AccessSnapshot('tenant-1', true, 'team', 'active', subscriptionRef: 'sub_1');
         self::assertStringContainsString('charged again', implode($this->purge()->heldBy($this->northwind)));
         $says->exchangeArray([]);
-        self::assertSame(['The payment service does not answer.'], $this->purge()->heldBy($this->northwind));
+        self::assertSame('The payment service does not answer.', implode(' ', $this->purge()->heldBy($this->northwind)));
+    }
+
+    /** It closes, and the operator has 14 days to see to the table. */
+    public function testATableNobodyHasDescribedIsNoticedWhenItCloses(): void
+    {
+        $this->pdo->exec('CREATE TABLE acme_orders (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL)');
+        $this->pdo->exec("INSERT INTO acme_orders (id, tenant_id) VALUES (1, {$this->northwind})");
+        /** @var list<string> $described */
+        $described = [];
+        $deletion = new WorkspaceDeletion(
+            $this->pdo,
+            $this->settings,
+            new QueueService(new JobRepository($this->pdo)),
+            $this->hooks,
+            described: static function () use (&$described): array {
+                return $described;
+            },
+        );
+
+        $deletion->start($this->northwind, $this->sara);
+        $waiting = DeletionProgress::waiting($this->pdo);
+        self::assertSame([$this->northwind], array_column($waiting, 'id'));
+        self::assertTrue($waiting[0]['waits']['ahead']);
+        self::assertSame([['code' => 'plugin_table', 'details' => ['acme_orders'], 'more' => 0]], $waiting[0]['waits']['reasons']);
+        $deletion->keep($this->northwind, $this->sara);
+        self::assertSame([], DeletionProgress::waiting($this->pdo));
+
+        $described = ['acme_orders'];
+        $deletion->start($this->northwind, $this->sara);
+        self::assertSame([], DeletionProgress::waiting($this->pdo));
     }
 
     public function testItsPeopleAreToldAndNobodyElse(): void

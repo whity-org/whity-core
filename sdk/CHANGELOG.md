@@ -6,11 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.249
+
+APPROVALS THE PERSON CAN TRUST (WHIT-1766): three optional keys on a tool in `getMcpTools()`. A row of its `preview` with `'peopleOnly' => true` is shown to the person and never given back to the agent, which only learns that something was shown; any value but `false` counts. `version` names the version of the record a call acts on, and an approved call is refused when the record changed after the card was made. `title` and `titleAr` are what the card calls the tool, in the person's language. The same rules hold for one call and for a list of up to 50 (`call_operation_for_list`), where the first row of the preview without a `before` names the item.
+
+Additive: optional keys only. An older host ignores them, and would hand a `peopleOnly` row to the agent, so a plugin that marks one must require `^1.249`.
+
 ## 1.246
 
 INVITING THE PEOPLE ON A LIST (WHIT-1749): a plugin with lists for private chats can let the list's managers invite its people who have no account yet. The source implements `Chat\ChatListInviteSource`, whose `invitees()` names each person as a `Chat\ChatListInvitee`: your own key, a name, an email address, and their profile once you know it. Core decides who may invite and how many emails go out in a day, and asks the source again just before each one, so whoever left the list gets none. An invitation makes a customer of the workspace, never a member of staff. When one is accepted, `membership.customer_joined` carries `annotations.chat_list` with the list's `type` and `id`, your key as `person`, and the `name` you gave: store the profile and call `Chat\ChatLists::changed()`.
 
 Additive: one interface that extends `ChatListSource`, and one class. A source without it sees no change.
+
 ## 1.245
 
 A WORKSPACE CAN BE DELETED (WHIT-1368): an owner can delete a workspace, which first closes for 14 days. `workspace.deletion_scheduled` and `workspace.deletion_cancelled` say when that starts and when an owner keeps it; delete nothing on either. `tenant.deleting`, `tenant.deleted` and `tenant.deleted.async` still fire when the data goes, with the same payload. A payment plugin can implement `Billing\RenewalControl`, so that renewal stops when the workspace closes and starts again if it is kept.

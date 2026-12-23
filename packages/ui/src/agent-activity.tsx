@@ -24,7 +24,7 @@ export interface AgentActivityItem {
   kind: AgentActivityKind
   actor: string
   actorKind?: ActorKind
-  onBehalfOf?: string
+  onBehalfOf?: string | true
   text: React.ReactNode
   /**
    * Already formatted ("13:58") by the caller's date display, which honours a
@@ -41,6 +41,8 @@ export interface AgentActivityLabels {
   all?: string
   filter?: string
   for?: string
+  /** The whole phrase when `onBehalfOf` is `true`. */
+  forYou?: string
 }
 
 export interface AgentActivityProps {
@@ -74,7 +76,7 @@ function ActivityTime({ item }: { item: AgentActivityItem }) {
 }
 
 function AgentActivity({ items, filter = false, label = "Agent activity", labels, className }: AgentActivityProps) {
-  const L = { all: "All", filter: "Filter by agent", for: "for", ...labels }
+  const L = { all: "All", filter: "Filter by agent", for: "for", forYou: "for you", ...labels }
   const [agent, setAgent] = React.useState<string | null>(null)
 
   const agents = React.useMemo(() => {
@@ -113,7 +115,7 @@ function AgentActivity({ items, filter = false, label = "Agent activity", labels
                 kind={item.actorKind ?? "agent"}
                 name={item.actor}
                 onBehalfOf={item.onBehalfOf}
-                labels={{ for: L.for }}
+                labels={{ for: L.for, forYou: L.forYou }}
               />
               <span className={cn("text-sm", item.kind === "read" && "text-muted-foreground")}>{item.text}</span>
             </div>
