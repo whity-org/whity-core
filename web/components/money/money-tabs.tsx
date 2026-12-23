@@ -65,7 +65,7 @@ export function MoneyTabs({ current }: { current: MoneyTab }) {
         if (tab) router.push(tab.href);
       }}
     >
-      <TabsList data-testid="money-tabs" className="max-w-full overflow-x-auto">
+      <TabsList data-testid="money-tabs">
         {visible.map((tab) => (
           <TabsTrigger key={tab.id} value={tab.id}>
             {label[tab.id]}

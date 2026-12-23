@@ -178,10 +178,34 @@ it('never shows the full app first on a browser that does not know the person, a
 it('remembers that somebody has not chosen, so they wait once only', async () => {
   const { unmount } = render(app);
   expect(await screen.findByText('Sidebar')).toBeInTheDocument();
-  expect(localStorage.getItem('whity-app-mode')).toBe('7:none');
+  expect(localStorage.getItem('whity-app-mode')).toBe('7:none:4:full');
   unmount();
   mockAnswer = () => new Promise(() => {});
   render(app);
+  expect(screen.getByText('Sidebar')).toBeInTheDocument();
+});
+
+it('starts somebody who has not chosen with what their workspace wants, and their own answer wins', async () => {
+  mockStored = { appMode: null, appModeStart: 'easy' };
+  const first = render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  first.unmount();
+
+  // Another workspace may start them differently, so this browser asks the account there.
+  mockAnswer = () => new Promise(() => {});
+  const here = render(app);
+  expect(leaveButtons()).toHaveLength(2);
+  here.unmount();
+  mockUser = { id: 7, tenant_id: 5 };
+  const elsewhere = render(app);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading...');
+  elsewhere.unmount();
+
+  mockUser = { id: 7, tenant_id: 4 };
+  mockStored = { appMode: 'full', appModeStart: 'easy' };
+  mockAnswer = () => Promise.resolve({ data: { data: mockStored }, response: { ok: true } });
+  render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(0));
   expect(screen.getByText('Sidebar')).toBeInTheDocument();
 });
 

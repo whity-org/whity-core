@@ -442,3 +442,289 @@
   background: var(--skin-loader) center / contain no-repeat;
 }
 [data-skin-loader] [data-slot="spinner"][data-size="lg"]::before { width: 4rem; height: 4rem; }
+
+/* ── Character: icons, labels, titles, numbers and steps (SDK 1.257) ──── */
+
+/*
+ * Where people read long or mark, it stays quiet whatever the skin: tables,
+ * forms and long text, and any region marked `data-skin-calm` (a marking
+ * screen, an answer). Thick lines turn thin there and no title is marked.
+ */
+[data-skin] {
+  /* A thick line in the text's colour; on dark ground a full white one would glare. */
+  --skin-rule: var(--foreground);
+  --skin-mark: var(--highlighter, var(--primary-tint));
+  --skin-on-mark: var(--on-highlighter, var(--primary-tint-foreground));
+}
+.dark[data-skin] { --skin-rule: color-mix(in oklab, var(--foreground) 55%, var(--background)); }
+
+/* Icons. Every one in the app has this class, a plugin's too. */
+[data-skin-icon-weight="light"] svg.tabler-icon { stroke-width: 1.5; }
+[data-skin-icon-weight="bold"] svg.tabler-icon { stroke-width: 2.5; }
+[data-skin-icon-ends="square"] svg.tabler-icon { stroke-linecap: butt; stroke-linejoin: miter; }
+/* Not lines that enclose nothing: a filled arrow or tick is a blot. */
+[data-skin-icon-fill="two-tone"] svg.tabler-icon[fill="none"]:not([class*="chevron"], [class*="arrow"], [class*="icon-dots"], [class*="icon-align"], [class*="icon-list"], .tabler-icon-check, .tabler-icon-x, .tabler-icon-plus, .tabler-icon-minus, .tabler-icon-menu-2, .tabler-icon-search, .tabler-icon-link, .tabler-icon-selector, .tabler-icon-logout, .tabler-icon-loader-2) {
+  fill: currentColor;
+  fill-opacity: 0.24;
+}
+
+/* Behind the menu's icons. */
+:is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [data-slot="nav-icon"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+[data-skin-icon-container="circle"] [data-slot="nav-icon"] {
+  border: 2px solid color-mix(in oklab, currentColor 60%, transparent);
+  border-radius: 999px;
+}
+[data-skin-icon-container="tile"] [data-slot="nav-icon"] {
+  border-radius: 0.6875rem;
+  background: var(--card);
+  color: var(--link, var(--primary));
+}
+:is([data-skin-tone="brand"], [data-skin-tone="ink"])[data-skin-icon-container="tile"] [data-slot="app-sidebar"] [data-slot="nav-icon"] {
+  background: var(--sidebar-accent);
+  color: inherit;
+}
+:is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [data-slot="nav-icon"] > svg { width: 1.1875rem; height: 1.1875rem; }
+:is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [data-slot="app-sidebar-link"] { padding-block: 0.1875rem; }
+[data-skin-icon-container="circle"][data-skin-icon-open="filled"] [aria-current="page"] [data-slot="nav-icon"] {
+  background: var(--skin-mark);
+  border-color: var(--skin-mark);
+  color: var(--skin-on-mark);
+}
+[data-skin-icon-container="tile"][data-skin-icon-open="filled"] [aria-current="page"] [data-slot="nav-icon"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+/* In a phone's bar only the open tab has one: five in a row would be noise. */
+[data-slot="phone-tab-bar"] [data-slot="phone-tab"]:not([aria-current]) [data-slot="nav-icon"] {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+:is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [data-slot="phone-tab"] [data-slot="nav-icon"] { block-size: 1.875rem; inline-size: 1.875rem; }
+[data-skin-icon-container="circle"] [data-slot="phone-tab"][aria-current="page"] { color: var(--foreground); }
+/* On a small dark screen a filled circle outshines the page: there it is a ring. */
+.dark[data-skin-icon-container="circle"][data-skin-icon-open="filled"] [data-slot="phone-tab"][aria-current="page"] [data-slot="nav-icon"] { background: transparent; color: var(--foreground); }
+[data-skin-icon-container="circle"] [data-slot="phone-tab-create"] { border-radius: 999px; background: var(--foreground); color: var(--background); }
+@media (forced-colors: active) {
+  :is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [aria-current="page"] [data-slot="nav-icon"] { border: 4px solid Highlight !important; }
+}
+
+/* icon: the open page is its icon and a strong label, with no fill. */
+:root[data-skin-navigation="icon"] [data-slot="app-sidebar"] [data-slot="app-sidebar-link"][aria-current="page"],
+[data-skin-navigation="icon"] [data-easy-bar] a[aria-current="page"] {
+  background: transparent;
+  color: var(--sidebar-foreground);
+  font-weight: 600;
+}
+[data-skin-navigation="icon"] [data-easy-bar] a[aria-current="page"] { color: var(--foreground); }
+[data-skin-navigation="icon"] [data-slot="app-sidebar-link"][aria-current="page"]::before { display: none; }
+[data-skin-navigation="icon"] [data-slot="app-sidebar-link"]:hover { background: var(--sidebar-accent); }
+
+/* A menu darker than the page shows the logo drawn for dark ground, never a recoloured one. */
+:root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="light"] { display: none; }
+:root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="dark"] { display: block; }
+/* In forced colours the menu loses its dark ground, so the logo for dark ground brings its own. */
+@media (forced-colors: active) {
+  :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="dark"] { forced-color-adjust: none; padding: 0.25rem; background: var(--sidebar); }
+}
+
+/* Labels: buttons, the menu, tabs and badges. */
+[data-skin] :is([data-slot="button"], [data-slot="tabs-trigger"], [data-slot="badge"], [data-slot="app-sidebar-link"], [data-slot="phone-tab"], [data-slot="step"], [data-slot="brand-bar-link"]):where(:not(.font-mono)) { font-family: var(--font-label, revert-layer); }
+[data-skin-label-weight="500"] { --skin-label: 500; }
+[data-skin-label-weight="600"] { --skin-label: 600; }
+[data-skin-label-weight="700"] { --skin-label: 700; }
+[data-skin-label-weight="800"] { --skin-label: 800; }
+[data-skin-label-weight]:not([data-skin-label-weight="standard"]) :is([data-slot="button"]:not([data-variant="link"], [data-variant="ghost"]), [data-slot="badge"], [data-slot="tabs-trigger"][data-state="active"], [data-slot="app-sidebar-link"][aria-current="page"], [data-slot="app-sidebar-count"], [data-slot="phone-tab"][aria-current="page"], [data-easy-bar] a[aria-current="page"], [data-slot="step-label"], [data-slot="step-number"]) { font-weight: var(--skin-label); }
+
+/* Titles. Only a page's own title is marked: not a dialog's, a card's, a list's or an empty page's. */
+[data-skin-heading-weight="300"] { --skin-heading: 300; }
+[data-skin-heading-weight="400"] { --skin-heading: 400; }
+[data-skin-heading-weight="500"] { --skin-heading: 500; }
+[data-skin-heading-weight="800"] { --skin-heading: 800; }
+[data-skin-heading-weight="900"] { --skin-heading: 900; }
+[data-skin-heading-weight]:not([data-skin-heading-weight="standard"], [data-skin-heading-weight="bold"]) :is(h1, h2, h3, [data-slot="card-title"], [data-slot="skin-sign-in-headline"], [data-slot="kpi-value"]) { font-weight: var(--skin-heading); }
+[data-skin-heading-scale="poster"] h1:has(> [data-slot="page-title"]) {
+  font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.75rem);
+  line-height: 1.25;
+}
+[data-skin-heading-scale="poster"]:lang(ar) h1:has(> [data-slot="page-title"]) { line-height: 1.7; }
+[data-skin-heading-scale="poster"] :is([data-skin-calm], [data-slot="skin-sign-in"], [data-slot="dialog-content"]) h1:has(> [data-slot="page-title"]) { font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2.125rem); }
+/* More than two lines (PageTitle): a name to read, not a headline. */
+[data-skin-heading-scale="poster"] h1:has(> [data-slot="page-title"][data-long]):not([data-skin-calm] *, [data-slot="skin-sign-in"] *, [data-slot="dialog-content"] *) { font-size: clamp(1.375rem, 1.2rem + 0.7vw, 1.875rem); }
+[data-skin-heading-scale="poster"] [data-shell-content] [data-slot="card-title"] { font-size: var(--text-xl); }
+/* A marked or large title takes as many lines as it needs. */
+:is([data-skin-heading-scale="poster"], [data-skin-heading-mark="marker"], [data-skin-heading-mark="block"]) h1:has(> [data-slot="page-title"]) {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+  letter-spacing: 0;
+}
+/*
+ * A thick underline, not a background: it is measured from the line the letters
+ * stand on, so it sits the same under any font and in both scripts, follows
+ * each line, and is painted behind the letters. Along the foot in the light:
+ * the letters are dark on both the page and the mark.
+ */
+[data-skin-heading-mark="marker"] [data-slot="page-title"]:not([data-long], [data-skin-calm] *, [data-slot="dialog-content"] *) {
+  text-decoration: underline var(--skin-mark);
+  text-decoration-thickness: 0.3em;
+  text-underline-offset: -0.2em;
+  text-decoration-skip-ink: none;
+}
+/*
+ * Light letters can't cross a bright mark, so in the dark it is a thin line low
+ * under the words, below the dots of an Arabic letter. Under the last line
+ * only: under each it reads as a link.
+ */
+.dark[data-skin-heading-mark="marker"] [data-slot="page-title"]:not([data-long], [data-skin-calm] *, [data-slot="dialog-content"] *) { text-decoration: none; }
+.dark[data-skin-heading-mark="marker"] [data-slot="page-title"]:not([data-long], [data-skin-calm] *, [data-slot="dialog-content"] *) > [data-slot="page-title-end"]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.24em;
+  inset-inline-end: 0;
+  inline-size: var(--title-line, 0);
+  block-size: 0.14em;
+  border-radius: 999px;
+  background: var(--skin-mark);
+}
+.dark[data-skin-heading-mark="marker"]:lang(ar) [data-slot="page-title-end"]::before { inset-block-start: 0.42em !important; }
+/* block: the whole line, with letters of its own colour. It reaches below the dots too: outside it they could disappear. */
+[data-skin-heading-mark="block"] [data-slot="page-title"]:not([data-long], [data-skin-calm] *, [data-slot="dialog-content"] *) {
+  text-decoration: underline var(--skin-mark);
+  text-decoration-thickness: 1.25em;
+  text-underline-offset: -0.85em;
+  text-decoration-skip-ink: none;
+  color: var(--skin-on-mark);
+}
+[data-skin-heading-mark="block"]:lang(ar) [data-slot="page-title"]:not([data-long], [data-skin-calm] *, [data-slot="dialog-content"] *) {
+  text-decoration-thickness: 1.65em;
+  text-underline-offset: -1.1em;
+}
+@media (forced-colors: active) {
+  :root [data-slot="page-title"] { text-decoration: none !important; color: CanvasText !important; }
+  :root [data-slot="page-title-end"]::before { display: none; }
+}
+[data-skin-text-line="open"] :is([data-shell-content], [data-easy-page]) :is(p, li, dd):not([data-slot="table"] *, [data-slot^="kpi"], nav *, h1 *) { line-height: 1.75; }
+
+[data-skin-header="rule"] [data-slot="page-header"]:not([data-skin-calm] *) { border-bottom: 3px solid var(--skin-rule); }
+[data-skin-header="plain"] [data-slot="page-header"] { border-bottom: 0; padding-bottom: 0; }
+
+/* Figures in the heading face stay in columns too. */
+[data-skin-numbers="heading"] .font-mono.tabular-nums { font-family: var(--font-heading); }
+
+/* bold: the flat button, taller, and a thick line around the second one. */
+[data-skin-button="bold"] [data-slot="button"][data-variant="default"] {
+  margin: 0;
+  box-shadow: none;
+  translate: none;
+}
+[data-skin-button="bold"] [data-slot="button"][data-variant="default"][data-size="default"] { min-height: 2.875rem; padding-inline: 1.375rem; }
+[data-skin-button="bold"] [data-slot="button"][data-variant="outline"] { border: 2px solid var(--skin-rule); background: var(--card); }
+[data-skin-button="bold"] [data-slot="top-bar-search"] { border: 2px solid var(--skin-rule); border-radius: var(--wy-buttons-radius-control, var(--radius-control)); color: var(--foreground); }
+[data-skin-button="bold"] :is([data-slot="table"], [data-skin-calm], form) [data-slot="button"][data-variant="outline"] { border: 1px solid var(--input); }
+
+[data-skin-card="outlined"] [data-slot="card"]:not([data-skin-calm] *, [data-slot="card"] *, :has(form, textarea, [data-slot="table"], [data-slot="input"], [contenteditable])) {
+  border: 2px solid var(--skin-rule);
+  box-shadow: none;
+}
+
+[data-skin-field="soft"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="top-bar-search"]) { background: var(--primary-tint); }
+
+/* Headline numbers. */
+[data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 0.875rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+}
+[data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) [data-slot="kpi-value"] {
+  grid-area: 1 / 1 / span 2;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-inline-size: 4.25rem;
+  block-size: 4.25rem;
+  border: 3px solid var(--skin-rule);
+  border-radius: 999px;
+  font-size: 1.625rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+[data-skin-stat="circle"] [data-slot="kpi"] [data-slot="kpi-value"][data-long] { padding-inline: 1.125rem; }
+[data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) [data-slot="kpi-label"] { grid-area: 1 / 2 / span 2; color: var(--foreground); font-size: var(--text-base); font-weight: 600; }
+[data-skin-stat="circle"] [data-slot="kpi"]:has([data-slot="kpi-note"]) [data-slot="kpi-label"] { grid-row: 1 / 2; align-self: end; }
+[data-skin-stat="circle"] [data-slot="kpi"] [data-slot="kpi-note"] { grid-area: 2 / 2; align-self: start; }
+@media (width < 40rem) {
+  :is([data-skin-stat="circle"], [data-skin-stat="large"]) [data-slot="kpi-strip"]:not([data-skin-calm] *) { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
+  [data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) { display: flex; flex-direction: column; gap: 0.375rem; text-align: center; }
+  [data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) [data-slot="kpi-value"] { order: -1; }
+  [data-skin-stat="circle"] [data-slot="kpi"] [data-slot="kpi-label"] { align-self: center; font-size: var(--text-sm); }
+  [data-skin-stat="circle"] [data-slot="kpi"] [data-slot="kpi-note"] { align-self: center; }
+  /* Three in a row must fit a 360px screen, pills too. */
+  [data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) [data-slot="kpi-value"] { min-inline-size: 3.5rem; block-size: 3.5rem; font-size: 1.25rem; }
+  [data-skin-stat="circle"] [data-slot="kpi"] [data-slot="kpi-value"][data-long] { padding-inline: 0.75rem; }
+  [data-skin-stat="large"] [data-slot="kpi"] { padding: 0.75rem; }
+}
+[data-skin-stat="large"] [data-slot="kpi-value"] { font-size: 2.25rem; line-height: 1.15; color: var(--link, var(--primary)); }
+/* A figure reads left to right, and still stands under its Arabic label. */
+:is([data-skin-stat="large"], [data-skin-stat="strip"]):lang(ar) [data-slot="kpi-value"] { text-align: right; }
+[data-skin-stat="strip"] [data-slot="kpi-strip"] { gap: 0; border-block: 1px solid var(--border); }
+[data-skin-stat="strip"] [data-slot="kpi"] { border: 0; border-inline-end: 1px solid var(--border); border-radius: 0; background: transparent; }
+[data-skin-stat="strip"] [data-slot="kpi"]:last-child { border-inline-end: 0; }
+[data-skin-stat="strip"] [data-slot="kpi-value"] { font-size: 2.25rem; line-height: 1.2; }
+@media (width < 40rem) {
+  :is([data-skin-stat="large"], [data-skin-stat="strip"]) [data-slot="kpi-value"] { font-size: 1.625rem; }
+}
+
+/* Steps: the kit's stepper, and a plugin's own list with the same slots. */
+:is([data-skin-step="ring"], [data-skin-step="pill"]) [data-slot="step-number"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: 2.125rem;
+  block-size: 2.125rem;
+  padding-inline: 0.25rem;
+  border-radius: 999px;
+}
+[data-skin-step="ring"] [data-slot="step-number"] { border: 3px solid var(--skin-rule); background: transparent; color: var(--foreground); outline: 0; }
+[data-skin-step="ring"] [data-slot="step"][data-state="done"] [data-slot="step-number"] { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+[data-skin-step="ring"] [data-slot="step"][data-state="current"] [data-slot="step-number"] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+[data-skin-step="pill"] [data-slot="step-number"] { border: 0; background: var(--primary-tint); color: var(--primary-tint-foreground); outline: 0; }
+[data-skin-step="pill"] [data-slot="step"]:is([data-state="done"], [data-state="current"]) [data-slot="step-number"] { background: var(--primary); color: var(--primary-foreground); }
+:is([data-skin-step="ring"], [data-skin-step="pill"]) [data-slot="stepper"] [data-slot="step-label"] { padding-top: 0.125rem; }
+[data-skin-step="line"] [data-slot="step-number"] { border: 0; border-top: 2px solid var(--skin-rule); border-radius: 0; background: transparent; color: var(--foreground); outline: 0; }
+/* A step that is a link or a button is one shape: its box goes, the number carries it. */
+[data-skin-step="ring"] [data-slot="step"] > a, [data-skin-step="line"] [data-slot="step"] > a { border-color: transparent; background: transparent; padding-inline: 0; color: var(--foreground); }
+[data-skin-step="pill"] [data-slot="step"] > a { border-color: transparent; border-radius: 999px; background: var(--card); padding: 0.3125rem; padding-inline-end: 0.875rem; color: var(--foreground); }
+@media (forced-colors: active) {
+  [data-slot="step"][data-state="current"] [data-slot="step-number"] { border: 4px solid Highlight !important; }
+}
+
+[data-skin-tab="pill"] [data-slot="tabs-list"] { border: 0; gap: 0.25rem; }
+[data-skin-tab="pill"] [data-slot="tabs-trigger"] { border: 0; border-radius: 999px; }
+[data-skin-tab="pill"] [data-slot="tabs-trigger"][data-state="active"] { background: var(--primary); color: var(--primary-foreground); }
+[data-skin-tab="boxed"] [data-slot="tabs-trigger"] { border: 2px solid transparent; border-radius: var(--radius-control) var(--radius-control) 0 0; }
+[data-skin-tab="boxed"] [data-slot="tabs-trigger"][data-state="active"] { border-color: var(--skin-rule); border-bottom-color: transparent; color: var(--foreground); }
+@media (forced-colors: active) {
+  [data-slot="tabs-trigger"][data-state="active"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+/* The colours of a state stay: only its line changes. */
+[data-skin-badge="outlined"] [data-slot="badge"]:not([data-variant="default"]) { border: 2px solid currentColor; background: transparent; }
+[data-skin-badge="outlined"] [data-slot="badge"]:is([data-variant="outline"], [data-variant="secondary"]) { color: var(--foreground); }
+[data-skin-badge="outlined"] :is([data-slot="table"], [data-skin-calm], form, [data-slot="card"]:has(form, textarea, [data-slot="input"])) [data-slot="badge"] { border-width: 1px; }
+.dark[data-skin-badge="outlined"] [data-slot="badge"]:not([data-variant="default"]) { border-color: color-mix(in oklab, currentColor 45%, transparent); }
+[data-skin-badge="plain"] [data-slot="badge"]:not([data-variant="default"]) { padding-inline: 0; border: 0; border-bottom: 2px solid currentColor; border-radius: 0; background: transparent; }
+
+[data-skin-avatar="square"] [data-slot="avatar"], [data-skin-avatar="square"] [data-slot="avatar"] > :is(img, svg[data-slot]) { border-radius: var(--radius-control-sm); }

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://whity.dev/schema/skin/v1.json",
+  "schemaVersion": 1,
+  "id": "sample.sunnyside",
+  "version": "1.0.0",
+  "name": {
+    "en": "Sunnyside Nursery",
+    "ar": "حضانة الجانب المشمس"
+  },
+  "brand": {
+    "colour": "#f2a900",
+    "ink": "#2a1c00",
+    "name": {
+      "en": "Sunnyside Nursery",
+      "ar": "حضانة الجانب المشمس"
+    },
+    "logo": {
+      "light": "assets/logo.svg",
+      "dark": "assets/logo-dark.svg",
+      "ar": {
+        "light": "assets/logo.svg",
+        "dark": "assets/logo-dark.svg"
+      }
+    }
+  },
+  "theme": {
+    "colour": {
+      "scheme": "vibrant",
+      "neutral": "warm",
+      "overrides": {
+        "light": {
+          "highlighter": "#ffd45c",
+          "on-highlighter": "#2a1c00"
+        },
+        "dark": {
+          "highlighter": "#ffd45c",
+          "on-highlighter": "#2a1c00"
+        }
+      }
+    },
+    "type": {
+      "family": "cairo"
+    },
+    "shape": {
+      "preset": "soft",
+      "components": {
+        "buttons": "round"
+      }
+    }
+  },
+  "typography": {
+    "heading": {
+      "latin": "rubik",
+      "arabic": "rubik"
+    },
+    "labels": {
+      "latin": "rubik",
+      "arabic": "rubik"
+    },
+    "headingScale": "poster",
+    "numbers": "heading",
+    "labelWeight": 600,
+    "headingMark": "marker"
+  },
+  "icons": {
+    "fill": "two-tone",
+    "container": "tile",
+    "open": "filled",
+    "files": {
+      "home": "assets/icon-home.svg"
+    }
+  },
+  "components": {
+    "button": "flat",
+    "card": "raised",
+    "table": "cards",
+    "field": "soft",
+    "navigation": "raised",
+    "stat": "large",
+    "step": "pill",
+    "tab": "pill",
+    "header": "plain"
+  },
+  "signIn": {
+    "layout": "centred"
+  }
+}
