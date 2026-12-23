@@ -45,7 +45,7 @@ final class ChatListInviteMailer
                     : 'Open your account to read announcements and get messages. The invitation is only for this address: ' . $email,
             ],
             ctaLabel: $ar ? 'اقبل الدعوة' : 'Accept the invitation',
-            ctaUrl: $base . (str_contains($base, '?') ? '&' : '?') . 'token=' . urlencode($rawToken),
+            ctaUrl: $base . (str_contains($base, '?') ? '&' : '?') . 'token=' . urlencode($rawToken) . '&lang=' . ($ar ? 'ar' : 'en'),
             footnote: $ar
                 ? 'يعمل الرابط ' . $days . ' يومًا ولمرة واحدة. إن لم تكن تتوقع هذه الرسالة فتجاهلها، فلن يُنشأ شيء.'
                 : 'The link works for ' . $days . ' days and only once. If you weren\'t expecting this, ignore it: nothing is created until you accept.',

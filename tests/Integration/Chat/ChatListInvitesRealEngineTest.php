@@ -577,7 +577,7 @@ final class ChatListInvitesRealEngineTest extends TestCase
 
     private function token(int $mail): string
     {
-        self::assertSame(1, preg_match('/token=([0-9a-f]{64})/', $this->mail[$mail]['text'], $m));
+        self::assertSame(1, preg_match('/token=([0-9a-f]{64})&lang=en\b/', $this->mail[$mail]['text'], $m), 'the page opens in the email\'s language');
 
         return $m[1] ?? '';
     }

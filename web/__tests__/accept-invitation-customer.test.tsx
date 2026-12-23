@@ -5,11 +5,13 @@
  */
 
 import React from 'react';
+
+let mockQuery = 'token=abc';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 jest.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams('token=abc'),
+  useSearchParams: () => new URLSearchParams(mockQuery),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
   usePathname: () => '/accept-invitation',
 }));
@@ -25,7 +27,8 @@ jest.mock('@/components/auth/public-shell', () => ({
     </div>
   ),
 }));
-jest.mock('@/lib/auth-context', () => ({ useOptionalAuth: () => undefined }));
+let mockUser: { id: number } | null = null;
+jest.mock('@/lib/auth-context', () => ({ useOptionalAuth: () => (mockUser ? { user: mockUser, isLoading: false } : undefined) }));
 jest.mock('@/components/sso-login-buttons', () => ({ SsoLoginButtons: () => null }));
 
 const GET = jest.fn();
@@ -34,6 +37,7 @@ jest.mock('@/lib/api/client', () => ({
   api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
 }));
 
+import { LanguageContext } from '@whity/features/i18n';
 import AcceptInvitationPage from '@/app/accept-invitation/page';
 
 const ok = (data: unknown) => ({ data: { data }, response: new Response(null, { status: 200 }) });
@@ -103,6 +107,24 @@ describe('the invitation page (WHIT-1534)', () => {
     render(<AcceptInvitationPage />);
     expect(await screen.findByText('Read announcements and get messages in one place.')).toBeInTheDocument();
     expect(screen.queryByText(/bookings/)).toBeNull();
+  });
+
+  it('opens in the email’s language for a visitor, and leaves a signed-in person’s own alone', async () => {
+    GET.mockResolvedValue(ok(preview));
+    const setLanguage = jest.fn(() => Promise.resolve());
+    const words = { currentLanguage: 'en', availableLanguages: [{ code: 'en' }, { code: 'ar' }], isLoading: false, setLanguage, ensureDomain: jest.fn(), getTranslation: (_: string, __: string, english: string) => english };
+    const page = () => render(<LanguageContext.Provider value={words as never}><AcceptInvitationPage /></LanguageContext.Provider>);
+    mockQuery = 'token=abc&lang=ar';
+    const first = page();
+    await waitFor(() => expect(setLanguage).toHaveBeenCalledWith('ar'));
+    first.unmount();
+    setLanguage.mockClear();
+    mockUser = { id: 7 };
+    page();
+    await screen.findByText('Accept your invitation');
+    expect(setLanguage).not.toHaveBeenCalled();
+    mockUser = null;
+    mockQuery = 'token=abc';
   });
 
   it('keeps the form when there were too many tries, and says when it was the seats', async () => {
