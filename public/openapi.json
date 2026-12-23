@@ -99069,6 +99069,78 @@
                 }
             }
         },
+        "/api/v1/me/easy-mode": {
+            "get": {
+                "operationId": "get_api_v1_me_easy_mode",
+                "summary": "The big actions the caller's apps add to easy mode's Home, and the routes that say what is next",
+                "tags": [
+                    "home"
+                ],
+                "description": "Only from plugins on in this workspace, and only what the caller holds the permission for, in the caller's language. It carries no data: each `next` source is the plugin's own route, which applies its own permission and the caller's scope.",
+                "responses": {
+                    "200": {
+                        "description": "The actions and the routes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EasyModeResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/emails": {
             "get": {
                 "operationId": "get_api_v1_me_emails",
@@ -155504,13 +155576,13 @@
         "/api/v1/splashes/settings": {
             "get": {
                 "operationId": "get_api_v1_splashes_settings",
-                "summary": "Read whether news from the operator is off, and the roles to choose from",
+                "summary": "Read which of the operator's splash screens show here, and the roles to choose from",
                 "tags": [
                     "splash screens"
                 ],
                 "responses": {
                     "200": {
-                        "description": "The choice, and whether the plan allows it",
+                        "description": "What shows, and whether the plan lets the workspace choose",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -155586,11 +155658,11 @@
             },
             "put": {
                 "operationId": "put_api_v1_splashes_settings",
-                "summary": "Turn news from the operator on or off",
+                "summary": "Choose which of the operator's splash screens show here",
                 "tags": [
                     "splash screens"
                 ],
-                "description": "Turning it off needs a plan with `splash.hide_news`. What people need to know is always shown.",
+                "description": "By kind; what you leave out stays. Needs a plan with `splash.hide_news`: without it every kind shows, and the choice is kept for later. A required notice always shows.",
                 "requestBody": {
                     "required": true,
                     "content": {
@@ -199076,6 +199148,10 @@
                     "appModeAsked": {
                         "type": "boolean",
                         "description": "Whether a workspace of theirs asks its people after they sign in (WHIT-1812)."
+                    },
+                    "appModeOwn": {
+                        "type": "boolean",
+                        "description": "A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here."
                     }
                 },
                 "required": [
@@ -199086,7 +199162,8 @@
                     "appMode",
                     "askAppMode",
                     "appModeStart",
-                    "appModeAsked"
+                    "appModeAsked",
+                    "appModeOwn"
                 ]
             },
             "DisplayPreferencesResponse": {
@@ -204939,6 +205016,83 @@
                     "plugin",
                     "featureId",
                     "reason"
+                ]
+            },
+            "EasyModeAction": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "plugin": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "line": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "icon": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "href": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "key",
+                    "plugin",
+                    "label",
+                    "line",
+                    "icon",
+                    "href"
+                ]
+            },
+            "EasyModeNextSource": {
+                "type": "object",
+                "properties": {
+                    "plugin": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "plugin",
+                    "source"
+                ]
+            },
+            "EasyModeResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "actions": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EasyModeAction"
+                                }
+                            },
+                            "next": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EasyModeNextSource"
+                                }
+                            }
+                        },
+                        "required": [
+                            "actions",
+                            "next"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             },
             "EmailCodeRequest": {
@@ -244296,11 +244450,32 @@
                     },
                     "kind": {
                         "type": "string",
+                        "nullable": true,
                         "enum": [
-                            "news",
-                            "service"
+                            "required",
+                            "new",
+                            "tips",
+                            "offers",
+                            null
                         ],
-                        "description": "`service` is what people need to know; only the operator makes those."
+                        "description": "What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own."
+                    },
+                    "notice_for": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "security",
+                            "maintenance",
+                            "terms",
+                            "payment",
+                            null
+                        ],
+                        "description": "What a required notice is about. Null for the others."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 240,
+                        "description": "Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it."
                     },
                     "audience": {
                         "type": "string",
@@ -244373,6 +244548,8 @@
                     "id",
                     "status",
                     "kind",
+                    "notice_for",
+                    "reason",
                     "audience",
                     "reach",
                     "role_ids",
@@ -244430,13 +244607,38 @@
             "SplashRequest": {
                 "type": "object",
                 "properties": {
+                    "start_from": {
+                        "type": "string",
+                        "description": "When making one: the id of a ready-made splash screen, from the settings. Gives what you leave out, and the picture."
+                    },
                     "kind": {
                         "type": "string",
+                        "nullable": true,
                         "enum": [
-                            "news",
-                            "service"
+                            "required",
+                            "new",
+                            "tips",
+                            "offers",
+                            null
                         ],
-                        "description": "`service` is what people need to know; only the operator makes those."
+                        "description": "What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own."
+                    },
+                    "notice_for": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "security",
+                            "maintenance",
+                            "terms",
+                            "payment",
+                            null
+                        ],
+                        "description": "What a required notice is about. Null for the others."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "maxLength": 240,
+                        "description": "Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it."
                     },
                     "audience": {
                         "type": "string",
@@ -244544,11 +244746,49 @@
             "SplashSettings": {
                 "type": "object",
                 "properties": {
-                    "news_hidden": {
-                        "type": "boolean"
+                    "shows": {
+                        "type": "object",
+                        "properties": {
+                            "new": {
+                                "type": "boolean"
+                            },
+                            "tips": {
+                                "type": "boolean"
+                            },
+                            "offers": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "new",
+                            "tips",
+                            "offers"
+                        ]
                     },
-                    "may_hide_news": {
-                        "type": "boolean"
+                    "may_choose": {
+                        "type": "boolean",
+                        "description": "Whether the plan lets the workspace choose. When not, every kind shows."
+                    },
+                    "hidden_in": {
+                        "type": "object",
+                        "properties": {
+                            "new": {
+                                "type": "integer"
+                            },
+                            "tips": {
+                                "type": "integer"
+                            },
+                            "offers": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "new",
+                            "tips",
+                            "offers"
+                        ],
+                        "nullable": true,
+                        "description": "For the operator: how many workspaces turned each kind off. Never which ones. Null for a workspace."
                     },
                     "roles": {
                         "type": "array",
@@ -244568,23 +244808,72 @@
                             ]
                         },
                         "description": "The roles a splash screen can be for."
+                    },
+                    "ready": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "plugin": {
+                                    "type": "string",
+                                    "description": "The name of the plugin that brings it."
+                                },
+                                "heading": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "en",
+                                        "ar"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "plugin",
+                                "heading"
+                            ]
+                        },
+                        "description": "Ready-made ones to start from, brought by plugins."
                     }
                 },
                 "required": [
-                    "news_hidden",
-                    "may_hide_news",
-                    "roles"
+                    "shows",
+                    "may_choose",
+                    "hidden_in",
+                    "roles",
+                    "ready"
                 ]
             },
             "SplashSettingsRequest": {
                 "type": "object",
                 "properties": {
-                    "news_hidden": {
-                        "type": "boolean"
+                    "shows": {
+                        "type": "object",
+                        "properties": {
+                            "new": {
+                                "type": "boolean"
+                            },
+                            "tips": {
+                                "type": "boolean"
+                            },
+                            "offers": {
+                                "type": "boolean"
+                            }
+                        }
                     }
                 },
                 "required": [
-                    "news_hidden"
+                    "shows"
                 ]
             },
             "SplashTexts": {
@@ -244631,6 +244920,10 @@
                             "operator"
                         ]
                     },
+                    "required": {
+                        "type": "boolean",
+                        "description": "A required notice: offer Later and I've read it (`dismissed`), never Dismiss. `not_now` always brings it back."
+                    },
                     "texts": {
                         "type": "object",
                         "properties": {
@@ -244654,6 +244947,7 @@
                 "required": [
                     "id",
                     "from",
+                    "required",
                     "texts",
                     "link",
                     "picture_url"

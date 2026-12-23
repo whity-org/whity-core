@@ -198,6 +198,7 @@ const ColorPicker = React.forwardRef<HTMLDivElement, ColorPickerProps>(
             className={cn(
               "relative flex h-7 w-full items-center justify-start rounded-md border border-input bg-card ps-8 pe-8 py-0.5 text-xs font-medium text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
               !selectedColor && "text-muted-foreground font-normal",
+              clearable && selectedColor && !disabled && "pe-14",
               className
             )}
           >

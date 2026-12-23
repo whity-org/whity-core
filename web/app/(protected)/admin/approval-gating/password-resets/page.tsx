@@ -111,7 +111,7 @@ export default function PasswordResetApprovalsPage() {
 
   const moreAccess = t(
     'recovery.moreAccess',
-    "This person has access you don't have, so you can't approve this. An administrator with the same access can, or the people who run this Whity site.",
+    "This person has access you don't have, so you can't approve this. An administrator with the same access can, or the people who run this {product} site.",
   );
 
   /** AG.1: find out the check, and have the code emailed when that is the check. */

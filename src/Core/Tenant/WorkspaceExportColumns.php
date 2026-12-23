@@ -332,7 +332,7 @@ final class WorkspaceExportColumns
         'saved_block_versions' => 'id saved_block_id version blocks created_at',
         'saved_blocks' => 'id name description mode sharing owner_profile_id blocks per_document_keys version archived_at created_at updated_at per_document_parts',
         'splash_roles' => 'splash_id role_id',
-        'splashes' => 'id status kind audience reach place texts link picture starts_on ends_on published_at ended_at created_by_profile_id created_at updated_at',
+        'splashes' => 'id status kind audience reach place texts link picture starts_on ends_on published_at ended_at created_by_profile_id created_at updated_at notice_for reason',
         'state_changes' => 'id platform_id subject subject_id from_state to_state by_kind profile_id agent_id reason created_at',
         'stored_files' => 'id kind content_type byte_size checksum_sha256 filename created_by_profile_id created_at',
         'tag_groups' => 'id group_key display_name created_at updated_at',

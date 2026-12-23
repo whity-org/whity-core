@@ -93,6 +93,7 @@ export function SplashAfterSignIn({ easy = false }: { easy?: boolean }) {
             link={splash.link}
             pictureUrl={splash.picture_url}
             easy={easy}
+            required={splash.required}
             heading={(heading) => <DialogPrimitive.Title asChild>{heading}</DialogPrimitive.Title>}
             onOpen={() => answer('opened')}
             onLater={() => answer('later')}

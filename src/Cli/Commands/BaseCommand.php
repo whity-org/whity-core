@@ -750,6 +750,11 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             new \Whity\Core\Queue\QueueService(new \Whity\Core\Queue\JobRepository($db->getPdo())),
             $db->getPdo(),
         ));
+        // Who uses easy mode (SDK 1.252, WHIT-1820), for a plugin's jobs and commands.
+        \Whity\register_service(\Whity\Sdk\Easy\EasyMode::class, new \Whity\Core\EasyMode\HostEasyMode(
+            $db->getPdo(),
+            new \Whity\Core\EasyMode\EasyModeStart($db->getPdo(), $settingsService, static fn (int $tenantId): array => $pluginLoader->getEasyModes($tenantId)),
+        ));
         $walletIssuers = new \Whity\Core\Loyalty\WalletIssuers();
         $walletIssuers->setWorkspaceGate($pluginLoader);
         \Whity\register_service(\Whity\Core\Loyalty\WalletIssuers::class, $walletIssuers);

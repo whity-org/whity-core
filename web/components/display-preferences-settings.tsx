@@ -12,7 +12,7 @@ import { useThemeMode } from '@/lib/theme-mode-context';
 /** Text size, Show technical details (W.3) and Animations (LT.4). Moves into the Preferences tab with U04. */
 export function DisplayPreferencesSettings() {
   const t = useTranslation('auth');
-  const { textSize, showTechnicalDetails, animations, contrast, appMode, appModeStart, appModeAsked, askAppMode, update } = useDisplayPreferences();
+  const { textSize, showTechnicalDetails, animations, contrast, appMode, appModeStart, appModeAsked, appModeOwn, askAppMode, update } = useDisplayPreferences();
   // Light or dark lives in this browser (lib/theme-mode-context.tsx), unlike the
   // rest of this card, which is stored on the account; the card says so.
   const { preference: theme, setPreference: setTheme } = useThemeMode();
@@ -44,22 +44,25 @@ export function DisplayPreferencesSettings() {
           )}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
-        <div className="grid gap-2" data-testid="display-app-mode">
-          <span className="text-sm font-medium">{t('settings.display.appMode', 'How you use {product}')}</span>
-          <ToggleGroup
-            required
-            label={t('settings.display.appMode', 'How you use {product}')}
-            value={appMode ?? appModeStart ?? 'full'}
-            onChange={(value) => update({ appMode: value as AppMode })}
-            options={[
-              { value: 'easy', label: t('settings.display.appMode.easy', 'Easy') },
-              { value: 'full', label: t('settings.display.appMode.full', 'Full') },
-            ]}
-          />
-          <span className="text-xs text-muted-foreground">
-            {t('settings.display.appMode.help', 'Easy has large text, fewer buttons and no side menu. The pages and your work stay the same.')}
-          </span>
-        </div>
+        {/* A plugin's own easy mode has its own choice (WHIT-1820). */}
+        {appModeOwn !== true && (
+          <div className="grid gap-2" data-testid="display-app-mode">
+            <span className="text-sm font-medium">{t('settings.display.appMode', 'How you use {product}')}</span>
+            <ToggleGroup
+              required
+              label={t('settings.display.appMode', 'How you use {product}')}
+              value={appMode ?? appModeStart ?? 'full'}
+              onChange={(value) => update({ appMode: value as AppMode })}
+              options={[
+                { value: 'easy', label: t('settings.display.appMode.easy', 'Easy') },
+                { value: 'full', label: t('settings.display.appMode.full', 'Full') },
+              ]}
+            />
+            <span className="text-xs text-muted-foreground">
+              {t('settings.display.appMode.help', 'Easy has large text, fewer buttons and no side menu. The pages and your work stay the same.')}
+            </span>
+          </div>
+        )}
         {/* Only where a workspace asks; anywhere else the switch would do nothing (WHIT-1812). */}
         {appModeAsked === true && (
           <label className="flex items-start justify-between gap-4">
