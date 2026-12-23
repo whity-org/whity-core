@@ -25,6 +25,7 @@ use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\McpTokenService;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
+use Whity\Mcp\Tools\Discovery\ApprovedResult;
 use Whity\Mcp\Tools\ToolsCallHandler;
 
 /**
@@ -420,6 +421,8 @@ final class AgentProposalsApiHandler
             $failures = $status === ProposalList::DONE ? 0 : $failures + 1;
             $list['items'][$i]['status']  = $status;
             $list['items'][$i]['message'] = ProposalList::message($result);
+            // The message is cut to a length, so the record's number is taken from the whole answer.
+            $list['items'][$i]['record']  = $status === ProposalList::DONE ? ApprovedResult::recordOf($result) : null;
             unset($list['items'][$i]['startedAt']);
         }
         $save();

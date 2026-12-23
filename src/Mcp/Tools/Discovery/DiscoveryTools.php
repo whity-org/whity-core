@@ -698,8 +698,9 @@ final class DiscoveryTools
         if ($items === null) {
             return [];
         }
+        $records = array_map(static fn (array $item): mixed => $item['record'] ?? null, $proposal['item_list']['items']);
         $items   = array_map(static fn (array $item): array => array_intersect_key($item, ['item' => 1, 'name' => 1, 'status' => 1] + ($full ? ['message' => 1] : []))
-            + (!$full && $item['status'] === ProposalList::DONE && ($record = ApprovedResult::record($item['message'])) !== [] ? ['reference' => $record] : [])
+            + (!$full && isset($records[$item['item'] - 1]) ? ['reference' => ['id' => $records[$item['item'] - 1]]] : [])
             // SDK 1.249: that there is something for the person, never what it says.
             + (ProposalList::forAgent($item['diff'])[1] ? ['shownToPersonOnly' => true] : []), $items);
         $with    = static fn (string $status): array => array_column(array_filter($items, static fn (array $item): bool => $item['status'] === $status), 'item');

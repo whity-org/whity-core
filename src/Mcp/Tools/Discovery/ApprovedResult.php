@@ -27,13 +27,13 @@ final class ApprovedResult
         if ($result === null) {
             return null;
         }
-        $done = is_array($result) && ($result['isError'] ?? false) !== true;
-        $text = is_array($result) ? ($result['content'][0]['text'] ?? null) : null;
+        $done   = is_array($result) && ($result['isError'] ?? false) !== true;
+        $record = $done ? self::recordOf($result) : null;
 
         return [
             'done'      => $done,
             'operation' => $operation,
-            'reference' => ['proposal' => $proposalId] + ($done ? self::record($text) : []),
+            'reference' => ['proposal' => $proposalId] + ($record !== null ? ['id' => $record] : []),
         ] + ($done ? [] : ['message' => self::WHY]);
     }
 
@@ -41,17 +41,16 @@ final class ApprovedResult
      * The number of the record the call made or changed, when its answer has one
      * under `id`, at the top or in `data`. Only a number: any other id could be
      * something a person entered.
-     *
-     * @return array{id?: int}
      */
-    public static function record(mixed $answer): array
+    public static function recordOf(mixed $result): ?int
     {
-        $body = is_string($answer) ? json_decode($answer, true) : null;
+        $text = is_array($result) ? ($result['content'][0]['text'] ?? null) : null;
+        $body = is_string($text) ? json_decode($text, true) : null;
         if (!is_array($body)) {
-            return [];
+            return null;
         }
         $id = $body['id'] ?? (is_array($body['data'] ?? null) ? ($body['data']['id'] ?? null) : null);
 
-        return is_int($id) && $id > 0 ? ['id' => $id] : [];
+        return is_int($id) && $id > 0 ? $id : null;
     }
 }

@@ -49,6 +49,8 @@ final class AiAppsReadNoValuesRealEngineTest extends TestCase
         $this->seed('role.updated', 'role', 100, ['changes' => ['description' => 'Value-Four'], '_origin' => 'api_key', '_origin_api_key' => 5]);
         // A plugin names its own entries; a key called `tool` there is a value like any other.
         $this->seed('acme:task.done', 'acme:task', 4, ['tool' => 'Value-Five', 'outcome' => 'Value-Six', '_origin' => 'Value-Seven']);
+        // A list for an operation that does not exist is recorded under the name the app sent.
+        $this->seed('mcp.tools.call', 'tool', null, ['tool' => 'Value-Nine', 'list_of' => 2, 'outcome' => 'refused']);
         $this->seed('settings.changed', null, null, ['value' => 'Value-Eight', '_origin' => 'cli'], actor: null);
     }
 
@@ -78,7 +80,7 @@ final class AiAppsReadNoValuesRealEngineTest extends TestCase
     public function testEveryEntryIsStillThereWithWhenAndByWhom(): void
     {
         $rows = array_column(json_decode(self::asAiApp($this->reads()['list']), true)['data'], null, 'action');
-        self::assertCount(5, $rows, 'two calls share an action');
+        self::assertCount(5, $rows, 'three calls share an action');
 
         $call = array_values(array_filter(json_decode(self::asAiApp($this->reads()['list']), true)['data'], static fn (array $r): bool => $r['actor']['forPerson'] === 'Tala Teacher'))[0];
         self::assertEquals(['tool' => 'patch_api_users_id', 'outcome' => 'ok'], $call['metadata']);

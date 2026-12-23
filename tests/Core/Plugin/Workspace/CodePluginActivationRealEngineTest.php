@@ -13,10 +13,12 @@ use Whity\Core\Hooks\HookManager;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\McpCallerScope;
 
 /**
  * WHIT-1122: an installed code plugin, switched on per workspace. Covers the
@@ -196,6 +198,16 @@ PHP);
         $history = $this->json($this->api->history($this->request('GET'), ['plugin' => 'WsCakes']));
         $this->assertSame(['enabled', 'disabled', 'enabled'], array_column($history['data'], 'action'));
         $this->assertSame('Amro Saleh', $history['data'][0]['by']['name']);
+
+        // WHIT-1844: whoever switched it has only private roles here now, so an AI app doesn't read the name.
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, private_set_by, created_at) VALUES (101, 'learner', '', 1, 'admin', CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, is_primary) VALUES (7, 1, 101, 'active', TRUE)");
+        $names = fn (): array => [
+            $this->json($this->api->list($this->request('GET')))['data'][0]['changedBy']['name'],
+            $this->json($this->api->history($this->request('GET'), ['plugin' => 'WsCakes']))['data'][0]['by']['name'],
+        ];
+        $this->assertSame(['Amro Saleh', 'Amro Saleh'], $names());
+        $this->assertSame([PrivatePeople::NAME, PrivatePeople::NAME], McpCallerScope::runAs((object) ['profile_id' => 7], $names));
 
         TenantContext::reset();
         TenantContext::setTenantId(self::CAFE);

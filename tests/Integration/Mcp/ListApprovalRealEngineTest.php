@@ -58,6 +58,9 @@ final class ListApprovalRealEngineTest extends TestCase
     /** @var list<array{action: string, metadata: array<string, mixed>}> */
     private array $audited = [];
 
+    /** @var array<string, mixed> what the operation answers */
+    private array $answer = ['ok' => true];
+
     protected function setUp(): void
     {
         $this->whileRunning = static fn (int $question): null => null;
@@ -85,7 +88,7 @@ final class ListApprovalRealEngineTest extends TestCase
                 }
                 $this->ran[] = $arguments['question'];
                 ($this->whileRunning)($arguments['question']);
-                return ['ok' => true];
+                return $this->answer;
             },
             'requiredPermission' => $permission,
             'annotations'        => ['readOnlyHint' => $readOnly],
@@ -218,6 +221,18 @@ final class ListApprovalRealEngineTest extends TestCase
             self::assertSame('1 done, 1 not done, 0 left out.', $read['result']['content'][0]['text'], 'core\'s own count');
             self::assertSame($full, !str_contains((string) ($read['message'] ?? ''), 'see why in Approvals'));
         }
+    }
+
+    public function testADoneItemGivesItsRecordsNumberHoweverLongTheAnswer(): void
+    {
+        $this->answer = ['data' => ['id' => 57, 'body' => str_repeat('Rana ', 400)]];
+        $id = $this->ask([1, 2])['proposal']['id'];
+        $this->approve($id, [1]);
+
+        $read = $this->call('get_proposal', ['id' => $id])['proposal'];
+        self::assertSame(['id' => 57], $read['items'][0]['reference']);
+        self::assertArrayNotHasKey('reference', $read['items'][1], 'left out');
+        self::assertStringNotContainsString('Rana', (string) json_encode($read));
     }
 
     public function testAnItemCutOffWhileItRanIsNeverCalledNotStarted(): void

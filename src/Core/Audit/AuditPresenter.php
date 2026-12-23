@@ -129,8 +129,13 @@ final class AuditPresenter
     private static function factsOf(array $row): array
     {
         $metadata = self::metadataOf($row);
+        $keys = in_array($row['action'] ?? null, self::OPERATION_ACTIONS, true) ? ['tool', 'outcome'] : [];
+        if (isset($metadata['list_of']) && ($metadata['outcome'] ?? null) !== 'waiting') {
+            // A list that was refused is recorded under the name the app sent, which may be no operation at all.
+            $keys = array_diff($keys, ['tool']);
+        }
         $facts = [];
-        foreach (in_array($row['action'] ?? null, self::OPERATION_ACTIONS, true) ? ['tool', 'outcome'] : [] as $key) {
+        foreach ($keys as $key) {
             if (is_string($metadata[$key] ?? null)) {
                 $facts[$key] = $metadata[$key];
             }
