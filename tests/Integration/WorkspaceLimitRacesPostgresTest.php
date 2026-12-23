@@ -70,12 +70,13 @@ final class WorkspaceLimitRacesPostgresTest extends TestCase
         $founder->lockProfile($pid);
         $founder->found($pid, 'Example Bakery', $roleId, false);
 
+        $stopped = null;
         try {
             $second->createFor($pid, 'Example Cafe');
-            self::fail('it did not wait for the workspace being made');
-        } catch (\PDOException $e) {
-            self::assertSame('55P03', $e->getCode(), $e->getMessage()); // lock_not_available
+        } catch (\Throwable $e) {
+            $stopped = $e->getCode();
         }
+        self::assertSame('55P03', $stopped, 'it waits for the workspace being made (lock_not_available)');
         $this->a->commit();
 
         self::assertSame(WorkspaceCreator::LIMIT_REACHED, $second->createFor($pid, 'Example Cafe')['status']);

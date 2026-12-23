@@ -65,7 +65,7 @@ final class PaidWorkspacesOutsideLimitRealEngineTest extends TestCase
         RoleChecker::clearCache();
     }
 
-    /** @return iterable<string, array{0: string, 1: array<string, ?string>, 2: bool}> plan, its state, counts? */
+    /** @return iterable<string, array{0: string, 1: array{status?: ?string, current_period_end?: ?string, grace_until?: ?string, external_ref?: ?string}, 2: bool}> plan, its state, counts? */
     public static function kinds(): iterable
     {
         yield 'paid by card' => ['team', ['status' => 'active', 'external_ref' => 'sub_1', 'current_period_end' => self::FUTURE], false];
@@ -85,7 +85,7 @@ final class PaidWorkspacesOutsideLimitRealEngineTest extends TestCase
         yield 'ended trial' => ['team', ['status' => 'trialing', 'current_period_end' => self::PAST], true];
     }
 
-    /** @param array<string, ?string> $state */
+    /** @param array{status?: ?string, current_period_end?: ?string, grace_until?: ?string, external_ref?: ?string} $state */
     #[DataProvider('kinds')]
     public function testWhatCounts(string $plan, array $state, bool $counts): void
     {
@@ -183,7 +183,7 @@ final class PaidWorkspacesOutsideLimitRealEngineTest extends TestCase
         return (int) $made['tenant_id'];
     }
 
-    /** @param array<string, ?string> $state */
+    /** @param array{status?: ?string, current_period_end?: ?string, grace_until?: ?string, external_ref?: ?string} $state */
     private function put(int $tenantId, string $plan, array $state): void
     {
         (new PlanRepository($this->pdo))->setTenantPlan($tenantId, $this->plans[$plan], null);
