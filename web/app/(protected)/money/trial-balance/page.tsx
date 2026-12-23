@@ -14,6 +14,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Amount, Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -32,6 +33,12 @@ export default function TrialBalancePage() {
     return <NoAccess area={t('money.accounts.area', 'the accounts')} permission={ACCOUNTING_READ} />;
   }
   const data = tb.data;
+  // On a phone each figure says which of the six columns it is.
+  const label = (when: 'before' | 'inRange' | 'atEnd', side: 'debit' | 'credit') =>
+    [
+      { before: t('money.trialBalance.before', 'Before'), inRange: t('money.trialBalance.inRange', 'In these dates'), atEnd: t('money.trialBalance.atEnd', 'At the end') }[when],
+      side === 'debit' ? t('money.journal.debit', 'Debit') : t('money.journal.credit', 'Credit'),
+    ].join(' · ');
   const rows = (data?.rows ?? []).filter(
     (r) => r.opening_debit_minor || r.opening_credit_minor || r.debit_minor || r.credit_minor || r.closing_debit_minor || r.closing_credit_minor
   );
@@ -70,8 +77,8 @@ export default function TrialBalancePage() {
       ) : (
         data && (
           <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-sm" data-testid="trial-balance">
-              <thead className="bg-muted/50">
+            <table className={`w-full text-sm ${phoneTable}`} data-testid="trial-balance">
+              <thead className={`bg-muted/50 ${phoneHead}`}>
                 <tr>
                   <th rowSpan={2} className="px-4 py-3 text-start font-medium">
                     {t('money.accounts.account', 'Account')}
@@ -92,10 +99,10 @@ export default function TrialBalancePage() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className={`divide-y divide-border ${phoneBody}`}>
                 {rows.map((r) => (
-                  <tr key={r.account_id} className="h-12">
-                    <td className="px-4">
+                  <tr key={r.account_id} className={`h-12 ${phoneRow}`}>
+                    <td className={`px-4 ${phoneName}`}>
                       <Link href={`/money/accounts/${r.account_id}`} className="hover:underline">
                         <span className="me-2">
                           <Code>{r.code}</Code>
@@ -103,48 +110,48 @@ export default function TrialBalancePage() {
                         {accountName(r, language)}
                       </Link>
                     </td>
-                    <td className="px-4 text-end">
+                    <FigureCell label={label('before', 'debit')} empty={r.opening_debit_minor === 0}>
                       <Amount minor={r.opening_debit_minor} currency={data.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={label('before', 'credit')} empty={r.opening_credit_minor === 0}>
                       <Amount minor={r.opening_credit_minor} currency={data.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={label('inRange', 'debit')} empty={r.debit_minor === 0}>
                       <Amount minor={r.debit_minor} currency={data.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={label('inRange', 'credit')} empty={r.credit_minor === 0}>
                       <Amount minor={r.credit_minor} currency={data.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={label('atEnd', 'debit')} empty={r.closing_debit_minor === 0}>
                       <Amount minor={r.closing_debit_minor} currency={data.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={label('atEnd', 'credit')} empty={r.closing_credit_minor === 0}>
                       <Amount minor={r.closing_credit_minor} currency={data.currency} />
-                    </td>
+                    </FigureCell>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="border-t border-border">
-                <tr className="h-12 font-semibold">
-                  <td className="px-4">{t('money.invoice.total', 'Total')}</td>
-                  <td className="px-4 text-end">
+              <tfoot className={`border-t border-border ${phoneBody}`}>
+                <tr className={`h-12 font-semibold ${phoneRow}`}>
+                  <td className={`px-4 ${phoneName}`}>{t('money.invoice.total', 'Total')}</td>
+                  <FigureCell label={label('before', 'debit')} empty={(data.totals.opening_debit_minor ?? 0) === 0}>
                     <Amount minor={data.totals.opening_debit_minor ?? 0} currency={data.currency} strong />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={label('before', 'credit')} empty={(data.totals.opening_credit_minor ?? 0) === 0}>
                     <Amount minor={data.totals.opening_credit_minor ?? 0} currency={data.currency} strong />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={label('inRange', 'debit')} empty={data.totals.debit_minor === 0}>
                     <Amount minor={data.totals.debit_minor} currency={data.currency} strong />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={label('inRange', 'credit')} empty={data.totals.credit_minor === 0}>
                     <Amount minor={data.totals.credit_minor} currency={data.currency} strong />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={label('atEnd', 'debit')} empty={(data.totals.closing_debit_minor ?? 0) === 0}>
                     <Amount minor={data.totals.closing_debit_minor ?? 0} currency={data.currency} strong />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={label('atEnd', 'credit')} empty={(data.totals.closing_credit_minor ?? 0) === 0}>
                     <Amount minor={data.totals.closing_credit_minor ?? 0} currency={data.currency} strong />
-                  </td>
+                  </FigureCell>
                 </tr>
               </tfoot>
             </table>
