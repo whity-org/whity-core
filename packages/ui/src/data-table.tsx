@@ -92,7 +92,19 @@ export interface DataTableColumn<TData> {
   /** Initial/fixed width in px, also used as the resize starting point. */
   size?: number
   className?: string
+  /**
+   * Where the value stands in the phone's card. "top-end": at the end of the
+   * first line, beside the title, such as the state. "second" and "second-end":
+   * the start and end of one line under it, such as the customer and the total.
+   * These show no label to the eye, so only for values that need none. Without
+   * it the column is a line of its own, label and value.
+   */
+  phone?: DataTablePhonePlace
+  /** Leaves the value out of the phone's card when it says nothing: empty, or 0% done. */
+  phoneHide?: (row: TData) => boolean
 }
+
+export type DataTablePhonePlace = "top-end" | "second" | "second-end"
 
 /** Server-driven pagination: caller owns the page/pageSize/total, we just render controls. */
 export interface DataTableServerPagination {
@@ -751,7 +763,7 @@ export function DataTable<TData>({
         enableColumnFilter: column.enableColumnFilter ?? false,
         enableHiding: column.enableHiding ?? true,
         size: column.size,
-        meta: { className: column.className },
+        meta: { className: column.className, phone: column.phone, phoneHide: column.phoneHide },
       }
     })
     if (rowActions) {
@@ -1328,7 +1340,8 @@ export function DataTable<TData>({
                   className={cn(
                     onRowClick && "cursor-pointer",
                     selection?.selected.has(row.id) && "bg-primary-tint hover:bg-primary-tint",
-                    stack && "max-sm:flex max-sm:flex-wrap max-sm:items-start max-sm:gap-x-3 max-sm:px-4 max-sm:py-3"
+                    stack && "max-sm:flex max-sm:flex-wrap max-sm:items-start max-sm:gap-x-3 max-sm:px-4 max-sm:py-3",
+                    stack && row.getVisibleCells().some((cell) => phoneMeta(cell).phone?.startsWith("second")) && PHONE_SECOND_LINE
                   )}
                   onClick={
                     onRowClick
@@ -1339,16 +1352,17 @@ export function DataTable<TData>({
                   }
                 >
                   {row.getVisibleCells().map((cell, cellIndex, cells) => {
-                    const role = stack ? phoneCellRole(cell.column.id, cellIndex, cells) : undefined
+                    const role = stack ? phoneCellRole(cell, cellIndex, cells) : undefined
                     const header = cell.column.columnDef.header
                     return (
                     <TableCell
                       key={cell.id}
-                      data-label={role === "line" && typeof header === "string" ? header : undefined}
+                      data-label={role && LABELLED.has(role) && typeof header === "string" && header !== "" ? header : undefined}
                       className={cn(
                         (cell.column.columnDef.meta as { className?: string } | undefined)?.className,
                         role && PHONE_CELL[role],
-                        role === "select" && !phoneSelecting && "max-sm:hidden"
+                        role === "select" && !phoneSelecting && "max-sm:hidden",
+                        role && phoneMeta(cell).phoneHide?.(row.original) && "max-sm:hidden"
                       )}
                       style={enableColumnResizing ? { width: cell.column.getSize() } : undefined}
                     >
@@ -1682,22 +1696,42 @@ export function useDataTableQuery({
  * column as the title and the row's actions share the top line (`order`
  * moves the actions up from the end of the row); every other
  * column is a full-width line with its header as a muted label at the start
- * and the value at the end. The header row is hidden, since each line now
+ * and the value at the end, unless it names a place of its own (`phone`): at the
+ * end of the top line, or on one line under it, where only screen readers get
+ * the label. The header row is hidden, since each line now
  * names itself. Classes only, so the markup and every selector stay the same.
  * ────────────────────────────────────────────────────────────────────────── */
-type PhoneCellRole = "select" | "title" | "actions" | "line"
+type PhoneCellRole = "select" | "title" | "actions" | "line" | DataTablePhonePlace
+
+/** The column's name, for screen readers only. */
+const QUIET_LABEL = "max-sm:relative max-sm:before:sr-only max-sm:before:content-[attr(data-label)]"
+/** Ends the top line, so the second one starts under it. */
+const PHONE_SECOND_LINE = "max-sm:before:order-5 max-sm:before:basis-full max-sm:before:content-['']"
+/** A name in the other direction still stands on the page's side. */
+const PAGE_SIDE = "max-sm:[&_bdi]:[text-align:match-parent]"
+const LABELLED = new Set<PhoneCellRole>(["line", "top-end", "second", "second-end"])
 
 const PHONE_CELL: Record<PhoneCellRole, string> = {
   select: "max-sm:order-1 max-sm:h-auto max-sm:p-0 max-sm:pt-0.5",
-  title: "max-sm:order-2 max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium",
+  title: `${PAGE_SIDE} max-sm:order-2 max-sm:h-auto max-sm:min-w-0 max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:whitespace-normal max-sm:font-medium`,
   actions: "max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:p-0",
+  "top-end": `max-sm:order-3 max-sm:ms-auto max-sm:h-auto max-sm:max-w-[60%] max-sm:p-0 max-sm:text-end max-sm:whitespace-normal ${QUIET_LABEL}`,
+  second: `${PAGE_SIDE} max-sm:order-6 max-sm:h-auto max-sm:min-w-[35%] max-sm:flex-1 max-sm:overflow-hidden max-sm:p-0 max-sm:pt-1 max-sm:whitespace-normal max-sm:break-words ${QUIET_LABEL}`,
+  "second-end": `max-sm:order-6 max-sm:ms-auto max-sm:h-auto max-sm:max-w-full max-sm:p-0 max-sm:pt-1 max-sm:text-end ${QUIET_LABEL}`,
   line:
-    "max-sm:order-4 max-sm:flex max-sm:h-auto max-sm:min-w-0 max-sm:basis-full max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:p-0 max-sm:pt-1.5 max-sm:text-end max-sm:whitespace-normal max-sm:break-words max-sm:before:shrink-0 max-sm:before:text-start max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]",
+    "max-sm:order-7 max-sm:flex max-sm:h-auto max-sm:min-w-0 max-sm:basis-full max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:p-0 max-sm:pt-1.5 max-sm:text-end max-sm:whitespace-normal max-sm:break-words max-sm:before:shrink-0 max-sm:before:text-start max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]",
 }
 
-function phoneCellRole(columnId: string, index: number, cells: { column: { id: string } }[]): PhoneCellRole {
+type PhoneCell = { column: { id: string; columnDef: { meta?: unknown } } }
+
+function phoneMeta(cell: PhoneCell): { phone?: DataTablePhonePlace; phoneHide?: (row: unknown) => boolean } {
+  return (cell.column.columnDef.meta as ReturnType<typeof phoneMeta> | undefined) ?? {}
+}
+
+function phoneCellRole(cell: PhoneCell, index: number, cells: PhoneCell[]): PhoneCellRole {
+  const columnId = cell.column.id
   if (columnId === "__select") return "select"
   if (columnId === "__row-actions") return "actions"
   const firstData = cells.findIndex((c) => c.column.id !== "__select" && c.column.id !== "__row-actions")
-  return index === firstData ? "title" : "line"
+  return index === firstData ? "title" : (phoneMeta(cell).phone ?? "line")
 }

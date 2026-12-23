@@ -61,3 +61,31 @@ it('leaves the grid alone with phoneLayout="scroll"', () => {
   expect(screen.getByRole('table')).not.toHaveAttribute('data-phone-layout');
   for (const cell of cellsOfFirstRow()) expect(cell).not.toHaveAttribute('data-label');
 });
+
+it('gives a column its own place in the card, with its name for screen readers, and leaves out what says nothing', () => {
+  render(
+    <DataTable
+      data={data}
+      getRowId={(r) => String(r.id)}
+      columns={[
+        columns[0],
+        { ...columns[1], phone: 'top-end' },
+        { ...columns[2], phone: 'second' },
+        { id: 'total', header: 'Total', cell: () => 'JOD 12.000', phone: 'second-end' },
+        { id: 'done', header: 'Done', cell: () => '0%', phoneHide: () => true },
+      ]}
+    />,
+  );
+  const [title, state, customer, total, done] = cellsOfFirstRow();
+  expect(title.className).toContain('max-sm:order-2');
+  expect(state.className).toContain('max-sm:order-3');
+  expect(customer.className).toContain('max-sm:order-6');
+  expect(total.className).toContain('max-sm:order-6');
+  for (const cell of [state, customer, total]) {
+    expect(cell).toHaveAttribute('data-label');
+    expect(cell.className).toContain('max-sm:before:sr-only');
+  }
+  // The second line starts under the first.
+  expect(title.closest('tr')?.className).toContain('max-sm:before:basis-full');
+  expect(done.className).toContain('max-sm:hidden');
+});

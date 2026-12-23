@@ -118,6 +118,7 @@ export function ItemsTab({
     },
     {
       id: 'section',
+      phone: 'second',
       header: t('catalogue.column.section', 'Section'),
       cell: (row) => {
         const found = basics.sections.find((s) => s.id === row.category_id);
@@ -126,6 +127,7 @@ export function ItemsTab({
     },
     {
       id: 'price',
+      phone: 'second-end',
       header: t('catalogue.column.price', 'Price'),
       cell: (row) => (
         <span className="whitespace-nowrap">
@@ -136,6 +138,7 @@ export function ItemsTab({
     },
     {
       id: 'stock',
+      phoneHide: (row) => row.on_hand === null,
       header: t('catalogue.column.stock', 'In stock'),
       cell: (row) =>
         row.on_hand === null ? (
@@ -146,7 +149,7 @@ export function ItemsTab({
           </bdi>
         ),
     },
-    { id: 'status', header: t('catalogue.column.status', 'Status'), cell: (row) => <ListingStatus status={row.status} label={label(row.status)} /> },
+    { id: 'status', phone: 'top-end', header: t('catalogue.column.status', 'Status'), cell: (row) => <ListingStatus status={row.status} label={label(row.status)} /> },
     ...(canWrite
       ? [
           {
