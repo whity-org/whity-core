@@ -75,7 +75,8 @@ export function EasyPage({
   );
 }
 
-const TALL = 'h-auto min-h-15 w-full px-6 py-3 text-base whitespace-normal';
+// 60px: the frame's own 48px minimum is stronger than a min-height here, so the padding makes the height.
+const TALL = 'h-auto w-full px-6 py-3.5 text-base whitespace-normal';
 
 interface EasyButtonProps {
   label: string;
