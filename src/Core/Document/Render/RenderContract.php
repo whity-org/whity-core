@@ -38,7 +38,7 @@ namespace Whity\Core\Document\Render;
 final class RenderContract
 {
     /** The contract this release's app is written for, and its renderer speaks. */
-    public const CURRENT = 1;
+    public const CURRENT = 2;
 
     /** The oldest contract this release's renderer still prints unchanged. */
     public const OLDEST_SERVED = 1;

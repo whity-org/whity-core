@@ -23,11 +23,23 @@ SIGNING IN FROM A PLUGIN'S OWN APP (WHIT-1810): `'public' => 'token'` on POST `/
 
 Additive: one new value for `'public'`. An older host refuses a route that has it, so add the key only when `Sdk::VERSION` is 1.255.0 or higher.
 
+## 1.254
+
+THE MOMENT AFTER SIGN-IN (WHIT-1805): two ways in for a plugin. `useAfterSignIn({ id, kind, wants })` from `@whity/plugin-sdk/web`, in an overlay, takes a place in core's queue, so a plugin's own question (`setup`) or tour (`tour`) never opens on top of a splash screen or another plugin's. And `Contribute\PluginSplashesInterface` brings ready-made splash screens, each a `Splash\Splash` with words in English and Arabic, a picture and one link. They are offered in Settings where the plugin is on, start a draft that belongs to the workspace, and are seen by nobody until a person publishes them. One with problems is dropped with the reasons in the log; the plugin keeps loading.
+
+Additive: nothing changes for a plugin that uses neither. An older host never calls `getSplashes()`, and its web build has no `useAfterSignIn`, so a plugin that uses the hook must require `^1.254`.
+
 ## 1.253
 
 MORE OF A BRAND IN A SKIN (WHIT-1774): five things a skin couldn't say. `brand.ink` is the brand's own near-black: text on the brand colour where it reads at least as well as white, and the ground of an ink-toned menu. `theme.colour.overrides.<mode>.brand-foreground` now counts when it reads (4.5:1); before, it was replaced without a word. A heading font may have a 700 file, and headings, and only headings, are then drawn with it. `typography.numbers: "text"` draws figures in tables and totals in the text face, still in columns. Two new variants: `button: "flat"`, a plain fill and a bold label, and `navigation: "raised"`, the open page on the card colour with the highlight at its start. In PHP: `Skin::ink()` and `typography(numbers: 'text')`.
 
 Additive: a skin that sets none of these looks as before, unless it set a readable `brand-foreground`, which now shows. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.253`.
+
+## 1.252
+
+EASY MODE (WHIT-1820): a plugin can be part of the mode with large text and a few big buttons. `Contribute\PluginEasyModeInterface` adds up to four big actions to its Home, one GET route that says what is next for the person, names the plugin's roles that start in it, or says the plugin brings an easy mode of its own (`own`), and core's then stays out of the way in that workspace. In a web extension, `easyScreens` are easy versions of its screens at the same address, built from `@whity/ui/easy`, and the host has `easy` and `theme`, which reads and changes light and dark without a reload. `Easy\EasyMode` reads a person's mode on the server, and `adopt()` hands over an answer they already gave the plugin, with "don't ask me again". `Testing\FakeEasyMode` stands in for it. See docs/wiki/Plugin-Easy-Mode.md.
+
+Additive: a plugin without it works in easy mode as before, except that a screen with `<ScreenLayout focus />` now keeps core's bar there, with Home and Leave easy mode. An older host ignores the interface and `easyScreens`, and has neither `host.easy` nor `host.theme`, so a plugin that reads those must require `^1.252`.
 
 ## 1.250
 

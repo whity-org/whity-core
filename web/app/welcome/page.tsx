@@ -304,7 +304,7 @@ export default function WelcomePage() {
           <p className="text-center text-muted-foreground">
             {t(
               'welcome.invite.body',
-              'This Whity doesn’t let people make their own workspace. Ask your company’s {product} administrator to invite this address:'
+              'This {product} doesn’t let people make their own workspace. Ask your company’s {product} administrator to invite this address:'
             )}
           </p>
           <CopyAddress

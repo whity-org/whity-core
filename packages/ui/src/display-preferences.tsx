@@ -31,7 +31,8 @@ export type AppMode = "easy" | "full"
 
 /**
  * The localStorage key: `<person's id>:<mode>`, or `<person's id>:none:<workspace's id>:<mode>`
- * for somebody who hasn't chosen, with what that workspace starts them with. A
+ * for somebody who hasn't chosen, with what that workspace starts them with, or
+ * `<person's id>:own:<workspace's id>` where a plugin brings its own easy mode. A
  * shared computer never shows one person another's.
  */
 export const APP_MODE_STORAGE_KEY = "whity-app-mode"
@@ -56,6 +57,8 @@ export interface DisplayPreferencesValue extends DisplayPreferences {
   appModeStart?: AppMode
   /** Whether a workspace of theirs asks its people after they sign in. Null while the account hasn't answered. */
   appModeAsked?: boolean | null
+  /** A plugin on in this workspace brings an easy mode of its own, so core's stays out of the way (WHIT-1820). */
+  appModeOwn?: boolean
   update: (patch: Partial<DisplayPreferences>) => void
 }
 

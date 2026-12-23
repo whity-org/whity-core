@@ -23,6 +23,8 @@ use Whity\Core\Response;
  * which shows what the workspace starts people with: `appModeStart`, full unless
  * it says otherwise. `askAppMode` is the person's own "ask me after I sign in",
  * and `appModeAsked` whether a workspace of theirs asks at all (WHIT-1812).
+ * `appModeOwn`: a plugin on in this workspace brings an easy mode of its own, so
+ * core shows neither its easy frame nor the choice here (WHIT-1820).
  *
  * Session-gated and strictly self-scoped: the profile comes from the validated
  * token, never the body. No RBAC permission (self-service, like language).
@@ -147,7 +149,7 @@ final class DisplayPreferencesApiHandler
     }
 
     /**
-     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string, appMode: string|null, askAppMode: bool, appModeStart: string, appModeAsked: bool}|null
+     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string, appMode: string|null, askAppMode: bool, appModeStart: string, appModeAsked: bool, appModeOwn: bool}|null
      */
     private function read(int $profileId, int $tenantId): ?array
     {
@@ -168,6 +170,7 @@ final class DisplayPreferencesApiHandler
             'askAppMode'           => filter_var($row['ask_app_mode'] ?? true, FILTER_VALIDATE_BOOLEAN),
             'appModeStart'         => $this->easyMode?->startsWith($profileId, $tenantId) ?? EasyModeStart::FULL,
             'appModeAsked'         => $this->easyMode?->asks($profileId, $tenantId) ?? false,
+            'appModeOwn'           => $this->easyMode?->ownIn($tenantId) ?? false,
         ];
     }
 

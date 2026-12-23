@@ -1492,6 +1492,7 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.17 | A request's facts | The total first with its currency, then up to three main fields, only what the document prints. It says so when there is no amount | Decided |
 | EZ.18 | Numbers | Home and the lists count by one rule and in the same words | Decided |
 | EZ.19 | The product's logo | Always in the bar, beside the workspace's name when there is more than one; the square mark is enough on a phone. White-labeling and skins change it as in the full app | Decided |
+| EZ.20 | Apps' places on Home | Core's actions first; where core has enough to fill the four, two are for apps, in load order | Proposed |
 
 ## Carried forward, to be re-confirmed in their own stage
 

@@ -140,6 +140,11 @@ export function useResolvedMode(): 'light' | 'dark' {
   return useContext(ThemeModeContext)?.resolved === 'dark' ? 'dark' : 'light';
 }
 
+/** {@link useThemeMode}, or null outside the provider. */
+export function useOptionalThemeMode(): ThemeModeContextValue | null {
+  return useContext(ThemeModeContext) ?? null;
+}
+
 export function useThemeMode(): ThemeModeContextValue {
   const ctx = useContext(ThemeModeContext);
   if (!ctx) {

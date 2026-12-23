@@ -31,15 +31,19 @@ let mockRoutes: unknown[];
 let mockDocument: () => { ok: boolean; facts?: unknown };
 const mockPost = jest.fn();
 let mockInbox: unknown[] = [];
+let mockEasy: { actions: unknown[]; next: { plugin: string; source: string }[] };
+let mockPluginRoute: () => Promise<unknown>;
 jest.mock('@/lib/api/client', () => ({
   api: {
     GET: async (path: string) => {
       if (path === '/api/v1/documents/{id}') return { response: { ok: mockDocument().ok }, data: { data: { key_facts: mockDocument().facts } } };
+      if (path === '/api/v1/me/easy-mode') return { response: { ok: true }, data: { data: mockEasy } };
       return { response: { ok: true }, data: path === '/api/v1/me/waiting' ? mockWaiting : { data: mockRoutes } };
     },
     POST: (...args: unknown[]) => mockPost(...args),
   },
-  apiFetch: async () => ({ ok: true, status: 200, json: async () => ({ data: mockInbox, customers: false }) }),
+  apiFetch: async (path: string) =>
+    path.includes('easy-next') ? mockPluginRoute() : { ok: true, status: 200, json: async () => ({ data: mockInbox, customers: false }) },
 }));
 
 import { EasyAnswer } from '@/components/easy/easy-answer';
@@ -65,6 +69,7 @@ beforeEach(() => {
   mockMenu = {};
   mockCan = [];
   mockInbox = [];
+  mockEasy = { actions: [], next: [] };
   mockWaiting = waits();
   mockRoutes = [{ id: 5, steps: [{ id: 6, decision: true, kind: 'decide', inputs: [] }] }];
   mockDocument = () => ({ ok: true, facts: { amounts: [], facts: [] } });
@@ -126,6 +131,57 @@ describe('Home', () => {
     render(<EasyHome greeting="Good morning" />);
     expect(await screen.findByRole('heading', { name: 'Awss Haddad wrote to you' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Read the message' })).toHaveAttribute('href', '/chat?c=41');
+  });
+
+  describe('with what an app adds', () => {
+    const answers = (...rows: Record<string, unknown>[]) => {
+      mockEasy = { ...mockEasy, next: [{ plugin: 'LearncoCourses', source: '/api/v1/learnco/easy-next' }] };
+      mockPluginRoute = async () => ({ ok: true, status: 200, json: async () => ({ data: rows }) });
+    };
+    const homework = { id: 'h1', title: 'Homework is waiting', line: 'Grade 4', action: 'See the homework', path: '/admin/x/learnco-courses/12', kind: 'waiting', at: '2026-12-23T06:00:00Z' };
+
+    it('shows the app’s row when it has waited longest, and counts what core still has', async () => {
+      mockWaiting = waits(requestRow);
+      answers(homework);
+      render(<EasyHome greeting="Good morning" />);
+      expect(await screen.findByRole('heading', { name: 'Homework is waiting' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'See the homework' })).toHaveAttribute('href', '/admin/x/learnco-courses/12');
+      expect(screen.getByRole('link', { name: '1 more thing is waiting' })).toBeInTheDocument();
+    });
+
+    it('keeps core’s request first when that has waited longer', async () => {
+      mockWaiting = waits(requestRow);
+      answers({ ...homework, at: '2026-12-23T07:30:00Z' });
+      render(<EasyHome greeting="Good morning" />);
+      expect(await screen.findByRole('heading', { name: 'Ahmad Khalil is waiting for you' })).toBeInTheDocument();
+    });
+
+    it('puts something unfinished last, and leaves out a row that would leave the app', async () => {
+      answers({ ...homework, path: '//example.com/x' }, { ...homework, path: 'https://example.com' }, { ...homework, id: 'd', title: 'Your draft', kind: 'unfinished' });
+      render(<EasyHome greeting="Good morning" />);
+      expect(await screen.findByRole('heading', { name: 'Your draft' })).toBeInTheDocument();
+    });
+
+    it('goes on without an app that fails or never answers', async () => {
+      answers(homework);
+      mockPluginRoute = async () => ({ ok: false, status: 500, json: async () => ({}) });
+      const { unmount } = render(<EasyHome greeting="Good morning" />);
+      expect(await screen.findByText('Nothing is waiting for you.')).toBeInTheDocument();
+      unmount();
+      mockPluginRoute = () => new Promise(() => {});
+      render(<EasyHome greeting="Good morning" />);
+      expect(await screen.findByText('Nothing is waiting for you.', undefined, { timeout: 4500 })).toBeInTheDocument();
+    }, 10_000);
+
+    it('gives apps two of the four places when core fills its own', async () => {
+      const action = (n: number) => ({ key: `L:${n}`, plugin: 'L', label: `App action ${n}`, line: null, icon: null, href: `/admin/x/learnco-courses/${n}` });
+      mockEasy = { actions: [1, 2, 3].map(action), next: [] };
+      mockMenu = { contacts: '/contacts', chat: '/chat', 'member-forms': '/forms', calendar: '/calendar' };
+      mockCan = ['calendar:read', 'invoices:write'];
+      render(<EasyHome greeting="Good morning" />);
+      const names = Array.from((await screen.findByRole('list', { name: 'Choose what to do' })).querySelectorAll('a .font-semibold'), (el) => el.textContent);
+      expect(names).toEqual(['Reply to messages', 'See today’s bookings', 'App action 1', 'App action 2']);
+    });
   });
 
   it('offers only what the person may do, four at most', async () => {

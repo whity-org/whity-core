@@ -11,11 +11,13 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\DisplayPreferencesApiHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\EasyMode\EasyModeStart;
+use Whity\Core\EasyMode\HostEasyMode;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\McpExposure;
 use Whity\OpenAPI\CoreApiSchemas;
 
@@ -30,10 +32,13 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
     private const ROLE = 9001;
 
     /** What every workspace starts with: full, and nobody asked. */
-    private const UNASKED = ['askAppMode' => true, 'appModeStart' => 'full', 'appModeAsked' => false];
+    private const UNASKED = ['askAppMode' => true, 'appModeStart' => 'full', 'appModeAsked' => false, 'appModeOwn' => false];
 
     private PDO $pdo;
     private SettingsService $settings;
+
+    /** @var array<int, list<array{plugin: string, startsEasy: list<string>, own: bool}>> what plugins say, by workspace */
+    private array $plugins = [];
 
     protected function setUp(): void
     {
@@ -48,7 +53,12 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $tv = $this->createMock(TokenValidator::class);
         $tv->method('validateAccessToken')->willReturn($claims);
 
-        return new DisplayPreferencesApiHandler($tv, $this->pdo, new EasyModeStart($this->pdo, $this->settings));
+        return new DisplayPreferencesApiHandler($tv, $this->pdo, $this->easyModeStart());
+    }
+
+    private function easyModeStart(): EasyModeStart
+    {
+        return new EasyModeStart($this->pdo, $this->settings, fn (int $tenantId): array => $this->plugins[$tenantId] ?? []);
     }
 
     private function authed(): DisplayPreferencesApiHandler
@@ -182,6 +192,56 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         // Changing the mode later doesn't start the question again.
         self::assertFalse($this->data($this->authed()->update($this->put('{"appMode":"full"}')))['askAppMode']);
         self::assertTrue($this->data($this->authed()->update($this->put('{"askAppMode":true}')))['askAppMode']);
+    }
+
+    public function testAPluginsRolesStartInEasyModeUntilTheWorkspaceSaysOtherwise(): void
+    {
+        $this->memberships();
+        $this->plugins = [1 => [['plugin' => 'EasySchool', 'startsEasy' => ['counter'], 'own' => false]]];
+        self::assertSame(['full', false], $this->start(1), 'a role of the same name that is not the plugin\'s');
+
+        $this->pdo->exec("UPDATE roles SET plugin_key = 'EasySchool' WHERE id = " . self::ROLE);
+        self::assertSame(['easy', false], $this->start(1));
+        self::assertSame(['full', false], $this->start(2), 'only where the plugin is on');
+
+        $this->settings->setTenant(1, SettingsRegistry::EASY_MODE_START, 'full');
+        self::assertSame(['full', false], $this->start(1));
+    }
+
+    public function testWhereAPluginBringsItsOwnEasyModeCoreStaysOut(): void
+    {
+        $this->memberships();
+        $this->settings->setGlobal(SettingsRegistry::EASY_MODE_ASK, 'true');
+        $this->settings->setGlobal(SettingsRegistry::EASY_MODE_START, 'easy');
+        $this->plugins = [1 => [['plugin' => 'EasySchool', 'startsEasy' => [], 'own' => true]]];
+
+        self::assertSame(['full', false], $this->start(1));
+        self::assertSame(['easy', true], $this->start(2));
+        $own = fn (int $tenantId): mixed => $this->data($this->handler(['profile_id' => self::CALLER, 'active_tenant_id' => $tenantId])->get(new Request('GET', '/api/me/display-preferences')))['appModeOwn'];
+        self::assertSame([true, false], [$own(1), $own(2)]);
+    }
+
+    public function testAPluginReadsAPersonsModeAndHandsOverAnAnswerOnce(): void
+    {
+        $this->memberships();
+        $easyMode = new HostEasyMode($this->pdo, $this->easyModeStart());
+        try {
+            self::assertFalse($easyMode->adopt(self::CALLER, 'easy'), 'no workspace');
+            TenantContext::setTenantId(1);
+            self::assertSame('full', $easyMode->of(self::CALLER));
+            self::assertFalse($easyMode->adopt(self::OTHER, 'easy'), 'not in this workspace');
+
+            self::assertTrue($easyMode->adopt(self::CALLER, 'easy', true));
+            self::assertSame('easy', $easyMode->of(self::CALLER));
+            self::assertFalse($this->data($this->authed()->get(new Request('GET', '/api/me/display-preferences')))['askAppMode']);
+
+            self::assertFalse($easyMode->adopt(self::CALLER, 'full'), 'an answer they have is never changed');
+            self::assertSame('easy', $easyMode->of(self::CALLER));
+            $this->expectException(\InvalidArgumentException::class);
+            $easyMode->adopt(self::CALLER, 'large');
+        } finally {
+            TenantContext::reset();
+        }
     }
 
     /** The caller works in two workspaces, with a role in each. */

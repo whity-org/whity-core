@@ -102,6 +102,17 @@ describe('the splash after sign-in', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
     await waitFor(() => expect(answers()).toEqual(['shown', 'not_now']));
   });
+
+  it.each([
+    ['Show me later', false],
+    ['Not now', true],
+  ])('asks whether a required notice was read, beside %s, and never offers Dismiss', async (later, easy) => {
+    await signIn({ ...SPLASH, from: 'operator', required: true }, { easy });
+    await screen.findByRole('dialog');
+    expect(screen.getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['I’ve read it', later].sort());
+    await userEvent.click(screen.getByRole('button', { name: 'I’ve read it' }));
+    await waitFor(() => expect(answers()).toEqual(['shown', 'dismissed']));
+  });
 });
 
 describe('the card', () => {

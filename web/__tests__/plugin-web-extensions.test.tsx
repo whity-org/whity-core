@@ -18,7 +18,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpa
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import {
   defineWebExtension,
   resolveExtensionHref,
@@ -27,6 +27,8 @@ import {
   type WebExtensionScreenProps,
 } from '@whity/plugin-sdk/web';
 import type { PluginFeature } from '@/lib/plugin-features';
+import { DisplayPreferencesContextProvider, type DisplayPreferencesValue } from '@whity/ui/display-preferences';
+import { ThemeModeProvider } from '@/lib/theme-mode-context';
 
 let params: Record<string, string | string[]> = {};
 let pathname = '/admin/x/demo-catalog';
@@ -131,6 +133,10 @@ describe('defineWebExtension', () => {
     expect(() => defineWebExtension({ plugin: 'Learnco', screens: { 'Learnco Questions': Screen } })).toThrow(
       /not a feature id/
     );
+  });
+
+  it('refuses an easy screen without an ordinary one', () => {
+    expect(() => defineWebExtension({ plugin: 'Learnco', screens: { a: Screen }, easyScreens: { b: Screen } })).toThrow(/no ordinary screen/);
   });
 });
 
@@ -365,6 +371,55 @@ describe('the DemoCatalog extension in the host', () => {
     expect(notFound).toHaveBeenCalled();
   });
 
+  it('shows the easy screen at the same address in easy mode, and the ordinary one with whole=1', () => {
+    let seen: ReturnType<typeof useWhityHost> | null = null;
+    const Ordinary = () => {
+      seen = useWhityHost();
+      return <p>ordinary</p>;
+    };
+    registerWebExtension(defineWebExtension({ plugin: 'EasyProbe', screens: { 'easy-probe': Ordinary }, easyScreens: { 'easy-probe': () => <p>easy</p> } }));
+    features = [feature({ id: 'easy-probe', plugin: 'EasyProbe' })];
+    params = { featureId: 'easy-probe' };
+    pathname = '/admin/x/easy-probe';
+    window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+    const page = (preferences: Partial<DisplayPreferencesValue>) => {
+      const value: DisplayPreferencesValue = { textSize: 'standard', showTechnicalDetails: false, animations: 'full', update: () => {}, ...preferences };
+      return render(
+        <ThemeModeProvider>
+          <DisplayPreferencesContextProvider value={value}>
+            <PluginFeaturePage />
+          </DisplayPreferencesContextProvider>
+        </ThemeModeProvider>
+      ).unmount;
+    };
+
+    try {
+      let unmount = page({ appMode: 'easy' });
+      expect(screen.getByText('easy')).toBeInTheDocument();
+      unmount();
+
+      search = 'whole=1';
+      unmount = page({ appMode: 'easy' });
+      expect(screen.getByText('ordinary')).toBeInTheDocument();
+      expect(seen!.easy).toBe(true);
+      // Light and dark change at once, without a reload.
+      act(() => seen!.theme.set('dark'));
+      expect(seen!.theme).toMatchObject({ mode: 'dark', preference: 'dark' });
+      expect(document.documentElement).toHaveClass('dark');
+      unmount();
+
+      search = '';
+      page({ appMode: 'easy', appModeOwn: true });
+      expect(screen.getByText('ordinary')).toBeInTheDocument();
+      expect(seen!.easy).toBe(false);
+    } finally {
+      search = '';
+      localStorage.clear();
+      document.documentElement.classList.remove('dark');
+      unregisterPluginScreen('easy-probe');
+    }
+  });
+
   it('gives a screen the person, language, direction, permissions and its path', () => {
     let seen: ReturnType<typeof useWhityHost> | null = null;
     function Probe({ feature: probed }: WebExtensionScreenProps) {
@@ -437,6 +492,8 @@ describe('ScreenLayout', () => {
     const css = readFileSync(path.join(WEB, 'app', 'globals.css'), 'utf8');
     expect(css).toMatch(/body:has\(\[data-whity-focus\]\) \[data-shell-chrome\]/);
     expect(css).toMatch(/@media print \{\s*\[data-shell-chrome\]/);
+    // Easy mode's own bars stay on a screen in focus (SDK 1.252).
+    expect(css).toMatch(/\[data-shell-root\] > nav:not\(\[data-easy-bar\]\)/);
   });
 });
 
