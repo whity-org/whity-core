@@ -1,6 +1,6 @@
 /**
- * The queue for the moment after sign-in (WHIT-1798): one thing opens, in
- * order, on home only, and never over somebody who has started to work.
+ * The queue for the moment after sign-in (WHIT-1798): one question, then one
+ * other thing opens, in order, on home only, and never over somebody who has started to work.
  */
 
 import React from 'react';
@@ -56,12 +56,39 @@ afterEach(() => jest.useRealTimers());
 
 const splash = <Wants key="s" id="splash" kind="splash" wants />;
 
-it('gives the moment to one, a question before a splash, and nothing opens after it', async () => {
-  await show(<>{splash}<Wants id="easy-mode" kind="question" wants /><Wants id="tour" kind="tour" wants /></>);
-  expect(screen.getAllByRole('button')).toHaveLength(1);
+const open = () => screen.queryAllByRole('button').map((button) => button.textContent);
+
+it('opens one question, then one other thing, and nothing after that', async () => {
+  await show(
+    <>
+      <Wants id="tour" kind="tour" wants />
+      {splash}
+      <Wants id="easy-mode" kind="question" wants />
+      <Wants id="second-question" kind="question" wants />
+    </>
+  );
+  expect(open()).toEqual(['easy-mode']);
   fireEvent.click(screen.getByText('easy-mode'));
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(open()).toEqual(['splash']);
+  fireEvent.click(screen.getByText('splash'));
+  expect(open()).toEqual([]);
   expect(state()).toBe('taken');
+});
+
+it('goes on after a question that closes itself, and waits only so long for what follows', async () => {
+  const again = await show(<><Wants key="q" id="easy-mode" kind="question" wants /><Wants key="s" id="splash" kind="splash" wants={null} /></>);
+  act(() => jest.advanceTimersByTime(10 * AFTER_SIGN_IN_WAIT_MS));
+  expect(open()).toEqual(['easy-mode']);
+  await again(<><Wants key="s" id="splash" kind="splash" wants={null} /></>);
+  act(() => jest.advanceTimersByTime(AFTER_SIGN_IN_WAIT_MS));
+  await again(<><Wants key="s" id="splash" kind="splash" wants /></>);
+  expect(open()).toEqual([]);
+});
+
+it('opens one thing when there is no question', async () => {
+  await show(<>{splash}<Wants id="tour" kind="tour" wants /></>);
+  fireEvent.click(screen.getByText('splash'));
+  expect(open()).toEqual([]);
 });
 
 it('waits for one further ahead that does not know yet, then goes on without it', async () => {

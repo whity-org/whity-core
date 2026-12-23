@@ -10,7 +10,7 @@ use Whity\Database\Database;
  * Whether something already had the moment after this sign-in (WHIT-1798).
  *
  * A splash, a guided set-up, a tour and a plugin's own question all want the
- * moment after somebody signs in. One of them gets it, once for each sign-in.
+ * moment after somebody signs in. They share one queue, once for each sign-in.
  * A session row is one sign-in: it stays the same row when it renews itself, so
  * a reload, a new tab and a renewed session find the moment already taken.
  *
