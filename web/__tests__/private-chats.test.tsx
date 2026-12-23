@@ -30,11 +30,13 @@ jest.mock('@whity/features/datetime', () => {
 import { areaBase, privateChatApi, SESSION_BASE } from '@/components/private-chats/private-chat-api';
 import { GroupPanel } from '@/components/private-chats/group-panel';
 import { PrivateChatsHome } from '@/components/private-chats/private-chats-home';
+import { PrivateComposer } from '@/components/private-chats/private-composer';
 import { PrivateStaffSection } from '@/components/private-chats/staff-section';
 import { usePrivateChats } from '@/components/private-chats/use-private-chats';
 import { sinceMessage, withFresh } from '@/components/private-chats/private-thread';
 import { daysLine } from '@/components/private-chats/words';
 import { receiveNudge } from '@/lib/live-updates';
+import { nameInSentence } from '@/lib/chat-format';
 import { forgetPrivateDrafts } from '@/lib/private-chat-drafts';
 
 const AREA = areaBase('learnco');
@@ -467,4 +469,43 @@ test('a plugin’s question about a file waits for an answer before anything is 
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(asked(`POST ${AREA}/4/messages`)).toHaveLength(1));
   expect(JSON.parse(asked(`POST ${AREA}/4/messages`)[0][1].body).files).toEqual([32, 33]);
+});
+
+describe('a name with Arabic and Latin letters on an Arabic page (WHIT-1840)', () => {
+  const NAME = 'هياكل البيانات CS 201 · الفصل الأول';
+  const real = window.matchMedia;
+  const narrow = (phone: boolean) => {
+    window.matchMedia = ((q: string) => ({ matches: phone === q.includes('max-width'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
+  };
+  const composer = () => <PrivateComposer api={privateChatApi(AREA)} chat={{ type: 'group', id: 4 }} title={NAME} files={false} quote={null} editing={null} onDone={() => undefined} onStop={() => undefined} />;
+  beforeEach(() => {
+    document.documentElement.dir = 'rtl';
+  });
+  afterEach(() => {
+    document.documentElement.dir = '';
+    window.matchMedia = real;
+  });
+
+  test('the hint keeps the name in one piece and follows the page until something is typed', async () => {
+    narrow(false);
+    render(composer());
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(box).toHaveAttribute('placeholder', `Message \u2068${NAME}\u2069`);
+    // An empty field with dir="auto" is laid out left to right, hint and all.
+    expect(box).not.toHaveAttribute('dir');
+    await userEvent.type(box, 'Hello');
+    expect(box).toHaveAttribute('dir', 'auto');
+  });
+
+  test('on a phone the hint is one word', () => {
+    narrow(true);
+    render(composer());
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message…');
+  });
+
+  test('it is kept together in an English sentence too, and a Latin name is left alone', () => {
+    document.documentElement.dir = 'ltr';
+    expect(nameInSentence(NAME)).toBe(`\u2068${NAME}\u2069`);
+    expect(nameInSentence('Class 4B')).toBe('Class 4B');
+  });
 });

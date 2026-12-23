@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
+import { nameInSentence } from '@/lib/chat-format';
 import type { ReportReason, WhoHandles } from './private-chat-api';
 import { privateErrorText, reasonLabel } from './words';
 
@@ -64,10 +65,10 @@ export function ReportDialog({ group, name, whoHandles, onReport, onClose }: { g
                 ? t('private.report.keptBody', 'Nobody else here can read it yet. We keep it, and whoever is chosen to handle reports finds it waiting.')
                 : t('private.report.sentBody', 'Somebody who isn’t part of it will look. The message says so once it was handled.')
               : nobody
-                ? t('private.report.whoNobody', 'It would hold this message and up to five before it. {name} isn’t told.', { name })
+                ? t('private.report.whoNobody', 'It would hold this message and up to five before it. {name} isn’t told.', { name: nameInSentence(name) })
                 : group
-                ? t('private.report.whoGroup', 'The people who handle reports see this message and up to five before it. {name} isn’t told. If it is about a manager, the managers don’t get it.', { name })
-                : t('private.report.whoDirect', 'The people who handle reports see this message and up to five before it. {name} isn’t told.', { name })}
+                ? t('private.report.whoGroup', 'The people who handle reports see this message and up to five before it. {name} isn’t told. If it is about a manager, the managers don’t get it.', { name: nameInSentence(name) })
+                : t('private.report.whoDirect', 'The people who handle reports see this message and up to five before it. {name} isn’t told.', { name: nameInSentence(name) })}
           </DialogDescription>
         </DialogHeader>
         {nobody && (!done || who.outside_contact !== null) && (

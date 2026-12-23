@@ -449,6 +449,37 @@ final class InvitationsApiRealEngineTest extends TestCase
         );
     }
 
+    /** WHIT-1840: what the server words for them (a card on their Home) is then in Arabic from the first visit. */
+    public function testANewAccountStartsInTheLanguageOfTheInvitation(): void
+    {
+        $this->pdo->exec("DELETE FROM languages WHERE code IN ('ar', 'fr')");
+        $this->pdo->exec("INSERT INTO languages (code, name, direction, enabled) VALUES ('ar', 'العربية', 'rtl', true), ('fr', 'Français', 'ltr', false)");
+        $languageOf = function (string $email): mixed {
+            $stmt = $this->pdo->prepare('SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id WHERE e.email = ?');
+            $stmt->execute([$email]);
+
+            return $stmt->fetchColumn();
+        };
+        $join = function (string $email, mixed $language): void {
+            $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $email]);
+            $res = $this->accept($this->tokenFromMail(count($this->mailer->sent) - 1), 'a-long-enough-password', $language);
+            self::assertSame(200, $res->getStatusCode(), $res->getBody());
+        };
+
+        $join('arabic@example.test', 'ar');
+        self::assertSame('ar', $languageOf('arabic@example.test'));
+
+        // Not on offer, unknown, not a word, or not said: they follow the default.
+        foreach (['off@example.test' => 'fr', 'unknown@example.test' => 'xx', 'odd@example.test' => ['ar'], 'none@example.test' => null] as $email => $language) {
+            $join($email, $language);
+            self::assertNull($languageOf($email), $email);
+        }
+
+        // Somebody who had an account keeps what they had, a default included.
+        $join('bob@elsewhere.example', 'ar');
+        self::assertNull($languageOf('bob@elsewhere.example'));
+    }
+
     public function testANewAddressAcceptingWithNoPasswordIs422AndTheLinkStillWorks(): void
     {
         $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'new@example.test']);
@@ -606,12 +637,15 @@ final class InvitationsApiRealEngineTest extends TestCase
         return $this->acceptHandler->preview($request);
     }
 
-    private function accept(string $token, ?string $password): Response
+    private function accept(string $token, ?string $password, mixed $language = null): Response
     {
         TenantContext::reset();
         $body = ['token' => $token];
         if ($password !== null) {
             $body['password'] = $password;
+        }
+        if ($language !== null) {
+            $body['language'] = $language;
         }
         $request = new Request(
             'POST',

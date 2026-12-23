@@ -9,6 +9,8 @@ import { Textarea } from '@whity/ui/textarea';
 import { PendingFiles, type PendingFile } from '@/components/chat/attachments';
 import { useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
+import { nameInSentence } from '@/lib/chat-format';
+import { usePhone } from '@/lib/use-phone';
 import { keepPrivateDraft, privateDraftKey, readPrivateDraft } from '@/lib/private-chat-drafts';
 import { ComposerBanner } from '@/components/chat/message-parts';
 import type { PrivateChatApi, PrivateMessage, PrivateRow, UploadedFile } from './private-chat-api';
@@ -43,6 +45,7 @@ export function PrivateComposer({
 }) {
   const t = useTranslation('chat');
   const nameOf = usePrivateName();
+  const phone = usePhone();
   const { user } = useAuth();
   const key = privateDraftKey(user?.id, api.base, chat.id);
   const [text, setText] = useState(() => editing?.body ?? readPrivateDraft(key));
@@ -144,7 +147,7 @@ export function PrivateComposer({
               </span>
             </p>
             <span className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" className="max-sm:min-h-12" aria-label={t('file.remove', 'Remove {name}', { name: f.name })} onClick={() => setPending((all) => all.filter((one) => one.key !== f.key))}>
+              <Button type="button" variant="outline" className="max-sm:min-h-12" aria-label={t('file.remove', 'Remove {name}', { name: nameInSentence(f.name) })} onClick={() => setPending((all) => all.filter((one) => one.key !== f.key))}>
                 {t('private.file.leave', 'Remove')}
               </Button>
               <Button type="button" variant="ghost" className="max-sm:min-h-12" onClick={() => put(f.key, { ask: null })}>
@@ -183,7 +186,8 @@ export function PrivateComposer({
           value={text}
           rows={1}
           maxLength={4000}
-          dir="auto"
+          // Empty, "auto" means left to right, and an Arabic hint would be laid out backwards.
+          dir={text === '' ? undefined : 'auto'}
           onChange={(e) => write(e.target.value)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -195,7 +199,7 @@ export function PrivateComposer({
             if (e.key === 'Escape' && (editing || quote)) onStop();
           }}
           aria-label={t('compose.label', 'Message')}
-          placeholder={t('compose.placeholderShort', 'Message {name}', { name: title })}
+          placeholder={phone ? t('compose.placeholderPhone', 'Message…') : t('compose.placeholderShort', 'Message {name}', { name: nameInSentence(title) })}
           className="max-h-36 min-h-10 min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent p-0 px-1 py-2 text-base shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none max-sm:min-h-12 max-sm:py-3 max-sm:text-lg md:text-base"
         />
         <Button type="button" size="icon" className="max-sm:size-12 rtl:[&_svg]:-scale-x-100" disabled={!can} loading={busy} onClick={() => void send()} aria-label={editing ? t('compose.save', 'Save') : t('compose.send', 'Send')}>
