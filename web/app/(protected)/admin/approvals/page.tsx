@@ -198,7 +198,7 @@ export default function ApprovalsPage() {
     const canUndo = action !== null && undoSecondsLeft(action, now) !== null;
     return {
     agent: agentName(proposal, words),
-    onBehalfOf: true,
+    onBehalfOf: true as const,
     title: proposal.summary,
     changes: proposalChanges(proposal),
     scope: proposal.permissions,
