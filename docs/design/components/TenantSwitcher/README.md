@@ -1,3 +1,3 @@
 # TenantSwitcher
 
-At the top of the sidebar: the current workspace's logo and name. It opens a list of every workspace the person belongs to, each with its own logo colour and the person's role there, a search box when there are more than four, and "Create workspace". The current one is tinted and ticked. Switching reloads the app in that tenant's brand.
+At the top of the sidebar: the current workspace's logo and name. It opens a list of every workspace the person belongs to, each with its own logo colour and the person's role there, a search box when there are more than four, and "Create workspace". The current one is tinted and ticked. Switching reloads the app in that tenant's brand. The ones used last come first, on every device. The arrow keys, Home and End move through the list, from the search box too. On a phone it sits at the start of the top bar on every page for somebody in more than one workspace, and each row is 48px tall (WHIT-1801).

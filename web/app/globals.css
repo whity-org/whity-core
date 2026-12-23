@@ -627,6 +627,38 @@ body:has([data-whity-focus]) [data-shell-content] {
   max-width: none;
 }
 
+/* Easy mode (WHIT-1800, docs/design/53-easy-mode.md section 3): while the easy
+   frame is on the page its text is 18px with small print at 16, and buttons and
+   fields are 48px. On :root, so dialogs and menus follow. It stands after Larger
+   text above and is never smaller than it. */
+:root:has([data-easy-frame]) {
+  --text-2xs: 1rem;
+  --text-xs: 1rem;
+  --text-sm: 1.125rem;
+  --text-base: 1.25rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.375rem;
+  --text-4xl: 2.75rem;
+}
+:root:has([data-easy-frame]) [data-slot="button"]:is([data-size="default"], [data-size="lg"], [data-size="icon"], [data-size="icon-lg"]):not([data-variant="link"]),
+:root:has([data-easy-frame]) :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"]) {
+  min-block-size: 3rem;
+}
+:root:has([data-easy-frame]) [data-slot="button"]:is([data-size="icon"], [data-size="icon-lg"]) {
+  min-inline-size: 3rem;
+}
+/* Chat fills the room between the two easy bars, which are taller than the usual ones. */
+@media (width < 40rem) {
+  :root:has([data-easy-frame]) [data-fills-phone] {
+    height: calc(100dvh - 12rem - env(safe-area-inset-bottom));
+  }
+}
+body:has([data-whity-focus]) [data-easy-bar] {
+  display: none;
+}
+
 /* Filling in a form (WHIT-1709): the page's bars give their room to the questions.
    Search has nothing for somebody answering questions, so the top bar goes; a customer's
    header scrolls away instead, and the notifications ask waits for the next page. "full" is a form whose own top row holds Finish later, so

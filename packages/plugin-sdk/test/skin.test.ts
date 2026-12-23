@@ -130,6 +130,30 @@ test('menu entries and texts that do not exist are named, with the nearest one',
 
 const TWO_LOGOS = { light: 'assets/logo.svg', dark: 'assets/logo-dark.svg', ar: { light: 'assets/logo-ar.svg' } };
 
+test("a brand's own ink, label and bold headings (SDK 1.253)", () => {
+  const skin: Skin = { schemaVersion: 1, id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit' }, brand: { colour: '#0c95d4', ink: '#032230' } };
+  const light = (more: Partial<Skin>) => compileSkin({ ...skin, ...more }).theme.light;
+  assert.deepEqual([light({}).ink, light({})['brand-foreground']], ['#032230', '#032230']);
+  assert.equal(light({ brand: { colour: '#123456', ink: '#032230' } })['brand-foreground'], '#ffffff');
+  const pale = light({ brand: { colour: '#0c95d4', ink: '#88aabb' } }).ink;
+  assert.ok(contrast(pale, '#ffffff') >= 7, pale);
+
+  const own = (hex: `#${string}`) => ({ theme: { colour: { overrides: { light: { 'brand-foreground': hex } } } } });
+  assert.equal(light(own('#001018'))['brand-foreground'], '#001018');
+  assert.equal(light(own('#ffffff'))['brand-foreground'], '#032230');
+  assert.ok(validateSkin({ ...skin, ...own('#ffffff') }).issues.some((issue) => issue.path === 'theme.colour.overrides.light.brand-foreground'));
+
+  const fonts = (weight: 600 | 700): Partial<Skin> => ({
+    fonts: [{ id: 'own', family: 'Own', scripts: ['latin'], files: [{ path: 'assets/own.woff2', weight }], licence: { id: 'OFL-1.1', file: 'assets/own.txt' } }],
+    typography: { heading: { latin: 'skin:own' } },
+  });
+  const bold = compileSkin({ ...skin, ...fonts(700) });
+  assert.equal(bold.payload.attributes['heading-weight'], 'bold');
+  assert.match(skinCss(bold), /font-weight:400 700/);
+  assert.equal(compileSkin({ ...skin, ...fonts(600) }).payload.attributes['heading-weight'], 'standard');
+  assert.equal(validateSkin({ ...skin, ...fonts(700) }).ok, true);
+});
+
 test('a picture has a version for a language, else the default, and light where there is no dark', () => {
   const skin = defineSkin({ id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' }, brand: { colour: '#1b5e8c', logo: TWO_LOGOS }, art: { empty: { light: 'assets/empty.svg', ar: { light: 'assets/empty-ar.svg' } } } });
   const { payload } = compileSkin(skin, { assetUrl: (path) => `/${path}` });

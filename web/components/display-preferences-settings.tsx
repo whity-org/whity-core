@@ -1,7 +1,7 @@
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import { useDisplayPreferences, type TextSize } from '@whity/ui/display-preferences';
+import { useDisplayPreferences, type AppMode, type TextSize } from '@whity/ui/display-preferences';
 import type { MotionMode } from '@whity/ui/lottie';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Switch } from '@whity/ui/switch';
@@ -12,7 +12,7 @@ import { useThemeMode } from '@/lib/theme-mode-context';
 /** Text size, Show technical details (W.3) and Animations (LT.4). Moves into the Preferences tab with U04. */
 export function DisplayPreferencesSettings() {
   const t = useTranslation('auth');
-  const { textSize, showTechnicalDetails, animations, contrast, update } = useDisplayPreferences();
+  const { textSize, showTechnicalDetails, animations, contrast, appMode, update } = useDisplayPreferences();
   // Light or dark lives in this browser (lib/theme-mode-context.tsx), unlike the
   // rest of this card, which is stored on the account; the card says so.
   const { preference: theme, setPreference: setTheme } = useThemeMode();
@@ -40,10 +40,26 @@ export function DisplayPreferencesSettings() {
         <CardTitle>{t('settings.display.title', 'Display')}</CardTitle>
         <CardDescription>{t(
             'settings.display.description',
-            'Text size, technical details and animations follow you to every device. Light or dark is saved on this device.',
+            'Easy mode, text size, technical details and animations follow you to every device. Light or dark is saved on this device.',
           )}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
+        <div className="grid gap-2" data-testid="display-app-mode">
+          <span className="text-sm font-medium">{t('settings.display.appMode', 'How you use {product}')}</span>
+          <ToggleGroup
+            required
+            label={t('settings.display.appMode', 'How you use {product}')}
+            value={appMode ?? 'full'}
+            onChange={(value) => update({ appMode: value as AppMode })}
+            options={[
+              { value: 'easy', label: t('settings.display.appMode.easy', 'Easy') },
+              { value: 'full', label: t('settings.display.appMode.full', 'Full') },
+            ]}
+          />
+          <span className="text-xs text-muted-foreground">
+            {t('settings.display.appMode.help', 'Easy has large text, fewer buttons and no side menu. The pages and your work stay the same.')}
+          </span>
+        </div>
         <div className="grid gap-2" data-testid="display-theme">
           <span className="text-sm font-medium">{t('settings.display.theme', 'Light or dark')}</span>
           <ToggleGroup

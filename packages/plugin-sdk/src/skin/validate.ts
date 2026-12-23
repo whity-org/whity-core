@@ -148,7 +148,7 @@ function meaning(skin: Skin, options: ValidateOptions, issues: SkinIssue[]): voi
 
   (skin.fonts ?? []).forEach((font, i) => {
     const at = `fonts[${i}]`;
-    if (!font.files.some((f) => f.weight === 400) && !font.files.some((f) => f.weight === 600)) add('error', 'font-weight', `${at}.files`, `${font.family} has neither a 400 nor a 600 file.`, 'Add the regular cut as 400 or the strong cut as 600.');
+    if (!font.files.some((f) => f.weight !== 500)) add('error', 'font-weight', `${at}.files`, `${font.family} has neither a 400 nor a 600 file.`, 'Add the regular cut as 400 or the strong cut as 600.');
     if (font.licence.id !== 'commercial' && !font.licence.file) {
       add('error', 'font-licence', `${at}.licence`, `${font.family} is open, and its licence asks for its text to travel with it.`, 'Put the licence text in `assets/` and name it in `licence.file`.');
     }
@@ -249,7 +249,7 @@ const PLAIN: Record<string, string> = {
   'brand-foreground': 'text on the brand colour', 'primary-tint-foreground': 'text on the soft brand tint',
   'sidebar-primary-foreground': 'the open page in the menu', ring: 'the focus ring', highlight: 'the marker on the open tab',
   heading: 'headings', link: 'text links', 'muted-foreground': 'quiet text', input: 'the edge of a field', tertiary: 'the accent colour',
-  'on-highlighter': 'text on the highlighter', background: 'the page', card: 'cards', sidebar: 'the menu', foreground: 'text',
+  'on-highlighter': 'text on the highlighter', ink: 'your ink', background: 'the page', card: 'cards', sidebar: 'the menu', foreground: 'text',
   'primary-tint': 'the soft brand tint', 'sidebar-primary': 'the open page\'s fill', 'primary-hover': 'the main button while pointed at',
   'primary-pressed': 'the main button while pressed',
 };
