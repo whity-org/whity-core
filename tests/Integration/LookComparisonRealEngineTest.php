@@ -297,7 +297,7 @@ final class LookComparisonRealEngineTest extends TestCase
         }
         self::assertSame([null, null, null], $this->said($id));
         self::assertCount(5, $soft);
-        $this->mine('answer', end($soft), ['ease' => 4, 'note' => 'A larger font']);
+        $this->mine('answer', $soft[4] ?? 0, ['ease' => 4, 'note' => 'A larger font']);
         self::assertSame([5, 4.8, ['A larger font', 'Clear', 'Clear', 'Clear', 'Clear']], $this->said($id));
     }
 

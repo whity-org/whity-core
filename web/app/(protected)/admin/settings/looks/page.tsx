@@ -124,7 +124,8 @@ function Confirm({ asking, onClose, onConfirm }: { asking: Asking | null; onClos
 function One({ comparison, ask }: { comparison: Comparison; ask: (asking: Asking) => void }) {
   const t = useTranslation('admin');
   const language = useLanguageCode() ?? 'en';
-  const dates = useDateDisplay();
+  const { date } = useDateDisplay();
+  const [from, to] = [date(comparison.starts_on), date(comparison.ends_on)];
   const running = comparison.status === 'running';
   const {
     data: result,
@@ -148,7 +149,7 @@ function One({ comparison, ask }: { comparison: Comparison; ask: (asking: Asking
           {comparison.looks.map((look) => `${resolveText(look.name, language) ?? look.skin} ${look.share}%`).join(' · ')}
           <Badge variant={running ? 'default' : 'secondary'}>{status}</Badge>
         </CardTitle>
-        <CardDescription>{t('looks.dates', '{from} to {to}', { from: dates.date(comparison.starts_on) ?? comparison.starts_on, to: dates.date(comparison.ends_on) ?? comparison.ends_on })}</CardDescription>
+        {from && to && <CardDescription>{t('looks.dates', '{from} to {to}', { from, to })}</CardDescription>}
       </CardHeader>
       <CardContent className="grid gap-4">
         {running && comparison.ends_on < dayAhead(0) && (
