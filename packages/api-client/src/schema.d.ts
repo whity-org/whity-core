@@ -14784,6 +14784,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/private-chats/direct/{id}/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Choose what the caller is told of in this chat (WHIT-1746) */
+        patch: operations["patch_api_v1_me_private_chats_direct_id_notify"];
+        trace?: never;
+    };
     "/api/v1/me/private-chats/direct/{id}/read": {
         parameters: {
             query?: never;
@@ -15043,6 +15060,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/private-chats/{id}/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Choose what the caller is told of in this chat (WHIT-1746) */
+        patch: operations["patch_api_v1_me_private_chats_id_notify"];
         trace?: never;
     };
     "/api/v1/me/private-chats/{id}/people": {
@@ -39611,6 +39645,11 @@ export interface components {
             ends_on: string | null;
             /** @description When the caller may write again, if the managers stopped them for a time */
             stopped_until: string | null;
+            /**
+             * @description usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email
+             * @enum {string}
+             */
+            notify: "usual" | "all" | "nothing";
             /** @description For managers: who may not write now */
             stopped?: {
                 profile_id: number;
@@ -39757,6 +39796,16 @@ export interface components {
         PrivateChatName: {
             en: string;
             ar: string | null;
+        };
+        PrivateChatNotify: {
+            /**
+             * @description usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email
+             * @enum {string}
+             */
+            level: "usual" | "all" | "nothing";
+        };
+        PrivateChatNotifyResponse: {
+            data: components["schemas"]["PrivateChatNotify"];
         };
         PrivateChatPeopleResponse: {
             data: {
@@ -39998,6 +40047,11 @@ export interface components {
                     next?: string;
                 } | null;
             } | null;
+            /**
+             * @description usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email
+             * @enum {string}
+             */
+            notify: "usual" | "all" | "nothing";
         };
         PrivateDirectListResponse: {
             data: components["schemas"]["PrivateDirect"][];
@@ -126120,6 +126174,95 @@ export interface operations {
             };
         };
     };
+    patch_api_v1_me_private_chats_direct_id_notify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivateChatNotify"];
+            };
+        };
+        responses: {
+            /** @description The choice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatNotifyResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conversation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description level is none of the choices */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_me_private_chats_direct_id_read: {
         parameters: {
             query?: never;
@@ -127750,6 +127893,95 @@ export interface operations {
             };
             /** @description Too many reports are waiting */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_me_private_chats_id_notify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivateChatNotify"];
+            };
+        };
+        responses: {
+            /** @description The choice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatNotifyResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conversation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description level is none of the choices */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

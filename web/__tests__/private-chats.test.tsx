@@ -44,9 +44,10 @@ const groupDetail = {
   paused_until: null,
   ends_on: null,
   stopped_until: null,
+  notify: 'usual',
 };
 const direct = { id: 9, type: 'direct', with: { profile_id: 10, name: 'Carla Coach' }, my_role: 'person', can_write: true, why_not: null, closed_as: null, unread: 0, last_message_at: '2026-12-22T08:00:00Z' };
-const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } } };
+const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } }, notify: 'usual' };
 const line = (over: Record<string, unknown>) => ({ id: 70, body: 'Bring your books', author: { profile_id: 10, name: 'Carla Coach', role: 'manager' }, mine: false, can_edit: false, can_delete: false, can_report: true, files: [], edited_at: null, removed: null, created_at: '2026-12-22T09:00:00Z', ...over });
 
 type Answer = { status?: number; data?: unknown; error?: string };
@@ -130,6 +131,25 @@ test('a message that failed keeps its words, and trying again sends the same one
   await waitFor(() => expect(box).toHaveValue(''));
   const [first, second] = asked(`POST ${AREA}/direct/9/messages`).map(([, init]) => JSON.parse(init.body).client_id);
   expect(second).toBe(first);
+});
+
+test('somebody chooses what one chat tells them, from the choices that differ', async () => {
+  serve(AREA);
+  answers['PATCH /4/notify'] = { data: { level: 'nothing' } };
+  render(<Home start={4} />);
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
+  // Announcements only: as usual already is every one of them.
+  expect(screen.getAllByRole('menuitemradio').map((one) => one.textContent)).toEqual(['Every announcement', 'Nothing']);
+  expect(screen.getByRole('menuitemradio', { name: 'Every announcement' })).toBeChecked();
+  answers['GET /4'] = { data: { ...groupDetail, notify: 'nothing', settings: { ...groupDetail.settings, everyone_writes: true } } };
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Nothing' }));
+
+  await waitFor(() => expect(asked(`PATCH ${AREA}/4/notify`)).toHaveLength(1));
+  expect(JSON.parse(asked(`PATCH ${AREA}/4/notify`)[0][1].body)).toEqual({ level: 'nothing' });
+  await userEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
+  await waitFor(() => expect(screen.getAllByRole('menuitemradio')).toHaveLength(3));
+  expect(screen.getByRole('menuitemradio', { name: 'Nothing' })).toBeChecked();
 });
 
 test('a report asks for a reason and says who sees it', async () => {

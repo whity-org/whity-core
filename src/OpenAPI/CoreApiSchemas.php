@@ -9123,6 +9123,8 @@ final class CoreApiSchemas
             'GuestConversationReadRequest' => self::object(['message_id' => self::int()], ['message_id']),
             'GuestConversationReadResponse' => self::dataEnvelope(self::object(['read' => self::int()], ['read'])),
             // Chats between private people and the staff who look after them (WHIT-1742, design section 51).
+            'PrivateChatNotify' => self::object(['level' => self::privateNotify()], ['level']),
+            'PrivateChatNotifyResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatNotify')),
             'PrivateChatName' => self::object(['en' => self::str(), 'ar' => self::str(true)], ['en', 'ar']),
             'PrivateChat' => self::object(self::privateChat(), array_keys(self::privateChat())),
             'PrivateChatDetail' => self::object(self::privateChat() + [
@@ -9132,12 +9134,13 @@ final class CoreApiSchemas
                 'paused_until' => self::str(true),
                 'ends_on' => self::str(true),
                 'stopped_until' => ['type' => 'string', 'nullable' => true, 'description' => 'When the caller may write again, if the managers stopped them for a time'],
+                'notify' => self::privateNotify(),
                 'stopped' => ['type' => 'array', 'description' => 'For managers: who may not write now', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str(), 'until' => self::str(true)], ['profile_id', 'name', 'until'])],
                 'locked' => ['type' => 'array', 'items' => self::str(), 'description' => 'For managers: the settings the workspace has fixed to off'],
                 'without_account' => ['type' => 'integer', 'description' => 'For managers: how many on the list have no account yet'],
                 'changed_by' => self::str(true),
                 'changed_at' => self::str(true),
-            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on', 'stopped_until']),
+            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on', 'stopped_until', 'notify']),
             'PrivateChatMessage' => self::object([
                 'id' => self::int(),
                 'kind' => ['type' => 'string', 'enum' => ['message', 'event']],
@@ -9250,7 +9253,8 @@ final class CoreApiSchemas
                 'lists' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrivateChatName'), 'description' => 'The open lists that join the two'],
                 'files' => ['type' => 'boolean', 'description' => 'Whether they may send files here'],
                 'staff' => ['type' => 'object', 'nullable' => true, 'description' => 'For a private person: what the member of staff says about answering', 'properties' => self::privateStaffState()],
-            ], [...array_keys(self::privateDirect()), 'lists', 'files', 'staff']),
+                'notify' => self::privateNotify(),
+            ], [...array_keys(self::privateDirect()), 'lists', 'files', 'staff', 'notify']),
             'PrivateDirectMessage' => self::object([
                 'id' => self::int(),
                 'body' => self::str(),
@@ -17957,6 +17961,22 @@ final class CoreApiSchemas
                 ],
             ],
             [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/{id:\d+}/notify',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Choose what the caller is told of in this chat (WHIT-1746)',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatNotify',
+                    'responses' => [
+                        200 => self::jsonResponse('The choice', 'PrivateChatNotifyResponse'),
+                        422 => self::errorResponse('level is none of the choices'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
                 'method' => 'POST',
                 'path' => '/api/me/private-chats/{id:\d+}/read',
                 'requiredRole' => null,
@@ -18104,6 +18124,22 @@ final class CoreApiSchemas
                         201 => self::jsonResponse('The message', 'PrivateDirectMessageResponse'),
                         409 => self::errorResponse('This message can\'t be replied to privately'),
                         422 => self::errorResponse('The message is empty or too long'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PATCH',
+                'path' => '/api/me/private-chats/direct/{id:\d+}/notify',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Choose what the caller is told of in this chat (WHIT-1746)',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'PrivateChatNotify',
+                    'responses' => [
+                        200 => self::jsonResponse('The choice', 'PrivateChatNotifyResponse'),
+                        422 => self::errorResponse('level is none of the choices'),
                     ] + $notFound + self::authErrors(),
                 ],
             ],
@@ -26942,6 +26978,12 @@ final class CoreApiSchemas
             'unread' => self::int(),
             'last_message_at' => self::str(),
         ];
+    }
+
+    /** @return array<string, mixed> what somebody is told of in one private chat */
+    private static function privateNotify(): array
+    {
+        return ['type' => 'string', 'enum' => ['usual', 'all', 'nothing'], 'description' => 'usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email'];
     }
 
     /** @return array<string, mixed> */

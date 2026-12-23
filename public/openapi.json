@@ -105050,6 +105050,117 @@
                 }
             }
         },
+        "/api/v1/me/private-chats/direct/{id}/notify": {
+            "patch": {
+                "operationId": "patch_api_v1_me_private_chats_direct_id_notify",
+                "summary": "Choose what the caller is told of in this chat (WHIT-1746)",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrivateChatNotify"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The choice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatNotifyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Conversation not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "level is none of the choices",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/private-chats/direct/{id}/read": {
             "post": {
                 "operationId": "post_api_v1_me_private_chats_direct_id_read",
@@ -107051,6 +107162,117 @@
                     },
                     "429": {
                         "description": "Too many reports are waiting",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/private-chats/{id}/notify": {
+            "patch": {
+                "operationId": "patch_api_v1_me_private_chats_id_notify",
+                "summary": "Choose what the caller is told of in this chat (WHIT-1746)",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrivateChatNotify"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The choice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatNotifyResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Conversation not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "level is none of the choices",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -224994,6 +225216,15 @@
                         "nullable": true,
                         "description": "When the caller may write again, if the managers stopped them for a time"
                     },
+                    "notify": {
+                        "type": "string",
+                        "enum": [
+                            "usual",
+                            "all",
+                            "nothing"
+                        ],
+                        "description": "usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email"
+                    },
                     "stopped": {
                         "type": "array",
                         "description": "For managers: who may not write now",
@@ -225052,7 +225283,8 @@
                     "settings",
                     "paused_until",
                     "ends_on",
-                    "stopped_until"
+                    "stopped_until",
+                    "notify"
                 ]
             },
             "PrivateChatEditRequest": {
@@ -225564,6 +225796,34 @@
                 "required": [
                     "en",
                     "ar"
+                ]
+            },
+            "PrivateChatNotify": {
+                "type": "object",
+                "properties": {
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "usual",
+                            "all",
+                            "nothing"
+                        ],
+                        "description": "usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email"
+                    }
+                },
+                "required": [
+                    "level"
+                ]
+            },
+            "PrivateChatNotifyResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/PrivateChatNotify"
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             },
             "PrivateChatPeopleResponse": {
@@ -226436,6 +226696,15 @@
                                 }
                             }
                         }
+                    },
+                    "notify": {
+                        "type": "string",
+                        "enum": [
+                            "usual",
+                            "all",
+                            "nothing"
+                        ],
+                        "description": "usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email"
                     }
                 },
                 "required": [
@@ -226450,7 +226719,8 @@
                     "last_message_at",
                     "lists",
                     "files",
-                    "staff"
+                    "staff",
+                    "notify"
                 ]
             },
             "PrivateDirectListResponse": {

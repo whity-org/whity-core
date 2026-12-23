@@ -28,6 +28,7 @@ import { plainChatText } from '@/lib/chat-format';
 import { useLivePoll } from '@/lib/live-updates';
 import { cn } from '@/lib/utils';
 import { GroupPanel, StopDialog } from './group-panel';
+import { NotifyMenu } from './notify-menu';
 import { PAGE, type PrivateChatApi, type PrivateDetail, type PrivateMessage, type PrivateRow } from './private-chat-api';
 import { PrivateComposer } from './private-composer';
 import { ReportDialog } from './report-dialog';
@@ -278,6 +279,7 @@ export function PrivateThread({
               : chat.lists.map(nameOf).join(' · ')}
           </p>
         </div>
+        <NotifyMenu chat={chat} onChoose={(level) => void act(() => api.notify(type, id, level), t('private.error.change', 'That wasn’t saved. Try again.'))} />
         {chat.type === 'group' && <IconButton tooltip="bottom-end" icon={manages ? 'settings' : 'info'} label={manages ? t('private.group.settings', 'Group settings') : t('private.group.about', 'About this group')} className="max-sm:[&_button]:size-12" onClick={() => setPanel(true)} />}
         {chat.type === 'direct' && staff && chat.why_not !== 'ended' && (
           <DropdownMenu>

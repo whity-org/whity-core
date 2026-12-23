@@ -41,6 +41,8 @@ final class PrivatePeopleListsTest extends TestCase
         'Auth/AuthHandler.php',
         // Reads the manager who asked, to put their own name in the invitation.
         'Core/Chat/Invites/ChatListInviteSending.php',
+        // Reads the two people of a chat one to one. Only the staff member's name goes into a notification, never the private person's.
+        'Core/Chat/PrivateChats/PrivateChatNotices.php',
         'Core/Contacts/ContactRepository.php',
         // Reads one person at a time, to write to them by their own name.
         'Core/Form/FormDraftReminders.php',

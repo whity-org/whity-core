@@ -417,6 +417,7 @@ GET /api/me/private-chats/{id:\d+}/messages
 POST /api/me/private-chats/{id:\d+}/messages
 GET /api/me/private-chats/{id:\d+}/people
 POST /api/me/private-chats/{id:\d+}/read
+PATCH /api/me/private-chats/{id:\d+}/notify
 GET /api/me/private-chats/contacts
 GET /api/me/private-chats/contacts/{id:\d+}
 GET /api/me/private-chats/preferences
@@ -427,6 +428,7 @@ GET /api/me/private-chats/direct/{id:\d+}
 GET /api/me/private-chats/direct/{id:\d+}/messages
 POST /api/me/private-chats/direct/{id:\d+}/messages
 POST /api/me/private-chats/direct/{id:\d+}/read
+PATCH /api/me/private-chats/direct/{id:\d+}/notify
 POST /api/me/private-chats/{id:\d+}/files
 GET /api/me/private-chats/{id:\d+}/files/{file:\d+}
 PATCH /api/me/private-chats/{id:\d+}/messages/{message:\d+}

@@ -441,6 +441,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'The most invitations to the people on plugins’ lists that this whole installation emails in 24 hours. The rest wait, so sign-in email always gets through. 0 stops them.'
       ),
     },
+    'private_chats.emails_per_day': {
+      label: t('settings.meta.private_chats.emails_per_day.label', 'Emails about unread announcements in a day'),
+      help: t(
+        'settings.meta.private_chats.emails_per_day.help',
+        'The most emails about unread announcements in private chats that this whole installation sends in a day. Whoever is left out is told the next day, so sign-in email always gets through. 0 stops them.'
+      ),
+    },
     'workspaces.max_owned_per_person': {
       label: t('settings.meta.workspaces.max_owned_per_person.label', 'Workspaces one person may own'),
       help: t(
@@ -774,6 +781,8 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'workspaces.max_owned_per_person',
         // Invitations to the people on plugins' lists (WHIT-1749).
         'private_chats.invitations_per_day',
+        // And the emails about what they haven't read (WHIT-1746).
+        'private_chats.emails_per_day',
         // Deleting them (WHIT-1368).
         'workspaces.self_delete',
         'workspaces.backup_days',

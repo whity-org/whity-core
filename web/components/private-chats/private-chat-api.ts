@@ -15,6 +15,7 @@ export type PrivateGroup = Schemas['PrivateChat'];
 export type PrivateGroupDetail = Schemas['PrivateChatDetail'];
 export type PrivateDirect = Schemas['PrivateDirect'];
 export type PrivateDirectDetail = Schemas['PrivateDirectDetail'];
+export type NotifyLevel = Schemas['PrivateChatNotify']['level'];
 export type PrivateContacts = Schemas['PrivateChatContactsResponse']['data'];
 export type PrivateStaff = PrivateContacts['staff'][number];
 export type PrivatePerson = Schemas['PrivateChatPeopleResponse']['data'][number];
@@ -108,6 +109,7 @@ export function privateChatApi(base: string) {
     decide: (id: number, actions: ReportAction[], stopFor?: StopFor) => call<PrivateReportDetail>(`/reports/${id}/decide`, 'POST', { actions, ...(stopFor === undefined ? {} : { stop_for: stopFor }) }),
     openAfterReport: (id: number) => call<PrivateReportDetail>(`/reports/${id}/open-again`, 'POST'),
     reportFileUrl: (id: number, fileId: number) => `${base}/reports/${id}/files/${fileId}`,
+    notify: (type: Kind, id: number, level: NotifyLevel) => call<unknown>(`${at(type, id)}/notify`, 'PATCH', { level }),
     read: (type: Kind, id: number, messageId: number) => call<unknown>(`${at(type, id)}/read`, 'POST', { message_id: messageId }),
     upload: (type: Kind, id: number, file: File) => {
       const form = new FormData();

@@ -10133,7 +10133,23 @@ $privateChatModerators = new \Whity\Core\Chat\PrivateChats\PrivateChatModerators
 );
 $privateChatSettings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($db->getPdo(), $privateChatModerators, $settingsService);
 $privateChatFiles = new \Whity\Core\Chat\ChatAttachments($db->getPdo(), $storageDriver);
-$privateChatChanged = (new \Whity\Core\Chat\PrivateChats\PrivateChatNews($db->getPdo(), $privateChatRule, $realtimeHub))->changed(...);
+$privateChatNews = new \Whity\Core\Chat\PrivateChats\PrivateChatNews($db->getPdo(), $privateChatRule, $realtimeHub);
+// WHIT-1746: only queues what a worker sends, so whether somebody has a device is never asked here.
+$privateChatPushes = new \Whity\Core\Chat\PrivateChats\PrivateChatPushes(
+    new \Whity\Core\Chat\PrivateChats\PrivateChatNotices(
+        $db->getPdo(),
+        $privateChatRule,
+        new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($db->getPdo(), $chatListRegistry, $privateChatSettings),
+        $privateChatSettings,
+        static fn (int $tenantId): ?string => null,
+    ),
+    $queueService,
+    static fn (int $tenantId, int $profileId): bool => false,
+);
+$privateChatChanged = static function (int $tenantId, int $id) use ($privateChatNews, $privateChatPushes): void {
+    $privateChatNews->changed($tenantId, $id);
+    $privateChatPushes->changed($tenantId, $id);
+};
 $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $db->getPdo(),
     $chatRepository,
@@ -10182,6 +10198,7 @@ $router->register('GET',   '/api/me/private-chats/{id:\d+}/people',   [$privateC
 $router->register('GET',   '/api/me/private-chats/{id:\d+}/messages', [$privateChatsHandler, 'messages'],       null);
 $router->register('POST',  '/api/me/private-chats/{id:\d+}/messages', [$privateChatsHandler, 'post'],           null);
 $router->register('POST',  '/api/me/private-chats/{id:\d+}/read',     [$privateChatsHandler, 'read'],           null);
+$router->register('PATCH', '/api/me/private-chats/{id:\d+}/notify',   [$privateChatsHandler, 'notify'],         null);
 $router->register('GET',   '/api/private-chats/settings',             [$privateChatsHandler, 'settings'],       null);
 $router->register('PATCH', '/api/private-chats/settings',             [$privateChatsHandler, 'changeSettings'], null);
 // One to one, for two people who are on a list together (WHIT-1743).
@@ -10212,6 +10229,7 @@ $router->register('GET',   '/api/me/private-chats/direct/{id:\d+}',          [$p
 $router->register('GET',   '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'messages'],          null);
 $router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/messages', [$privateDirectsHandler, 'post'],              null);
 $router->register('POST',  '/api/me/private-chats/direct/{id:\d+}/read',     [$privateDirectsHandler, 'read'],              null);
+$router->register('PATCH', '/api/me/private-chats/direct/{id:\d+}/notify',   [$privateDirectsHandler, 'notify'],            null);
 // Files, taking back, stopping, closing and reports, in both kinds (WHIT-1744).
 $privateChatReports = new \Whity\Core\Chat\PrivateChats\PrivateChatReports(
     $db->getPdo(),
