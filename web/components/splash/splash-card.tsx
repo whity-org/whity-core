@@ -51,7 +51,7 @@ export function outsideHost(link: string): string | null {
 const has = (texts: SplashTexts | undefined): texts is SplashTexts => !!texts && texts.heading !== '';
 
 /** The person's language when it is written, otherwise the other one. */
-export function splashWords(texts: SplashCardProps['texts'], language: string): { language: 'en' | 'ar'; words: SplashTexts } {
+export function splashWords(texts: SplashCardProps['texts'], language: string | null): { language: 'en' | 'ar'; words: SplashTexts } {
   const wanted = language === 'ar' ? 'ar' : 'en';
   const other = wanted === 'ar' ? 'en' : 'ar';
   const use = !has(texts[wanted]) && has(texts[other]) ? other : wanted;
@@ -112,7 +112,7 @@ export function SplashCard({ texts, from, link, pictureUrl, easy = false, headin
               <Button variant="outline" size="lg" className={cn('h-auto w-full whitespace-normal', TALL)} onClick={onLater}>
                 {t('splash.later', 'Show me later')}
               </Button>
-              <Button variant="outline" size="lg" className={cn('h-auto w-full whitespace-normal', TALL)} onClick={onDismiss}>
+              <Button variant="ghost" size="lg" className={cn('h-auto w-full whitespace-normal', TALL)} onClick={onDismiss}>
                 {t('splash.dismiss', 'Dismiss')}
               </Button>
             </div>
