@@ -454,7 +454,12 @@ final class InvitationsApiRealEngineTest extends TestCase
     {
         $this->pdo->exec("DELETE FROM languages WHERE code IN ('ar', 'fr')");
         $this->pdo->exec("INSERT INTO languages (code, name, direction, enabled) VALUES ('ar', 'العربية', 'rtl', true), ('fr', 'Français', 'ltr', false)");
-        $languageOf = fn (string $email): mixed => $this->pdo->query("SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id WHERE e.email = '{$email}'")->fetchColumn();
+        $languageOf = function (string $email): mixed {
+            $stmt = $this->pdo->prepare('SELECT p.language_code FROM profiles p JOIN profile_emails e ON e.profile_id = p.id WHERE e.email = ?');
+            $stmt->execute([$email]);
+
+            return $stmt->fetchColumn();
+        };
         $join = function (string $email, mixed $language): void {
             $this->create(self::TENANT_A, self::ADMIN_A, ['email' => $email]);
             $res = $this->accept($this->tokenFromMail(count($this->mailer->sent) - 1), 'a-long-enough-password', $language);
