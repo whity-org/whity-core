@@ -1183,6 +1183,8 @@ final class SettingsRegistry
     public const CUSTOMER_AREA_HOW_TO_PAY_AR = 'customer_area.how_to_pay_ar';
     // WHIT-1744 (section 51 §8): who outside the workspace a person can turn to
     // when nobody inside can handle what they report.
+    /** The operator's news after sign-in is off (WHIT-1802); {@see \Whity\Core\Splash\OperatorNews} decides. */
+    public const SPLASH_HIDE_NEWS = 'splash.hide_news';
     public const PRIVATE_CHATS_OUTSIDE_CONTACT = 'private_chats.outside_contact';
     public const PRIVATE_CHATS_OUTSIDE_CONTACT_MAX = 200;
     // WHIT-1749 (section 51 §11): invitations from plugins' lists that the whole
@@ -1258,6 +1260,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR,
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
+        self::SPLASH_HIDE_NEWS,
         self::PRIVATE_CHATS_OUTSIDE_CONTACT,
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
         self::PRIVATE_CHATS_EMAILS_PER_DAY,
@@ -1399,6 +1402,7 @@ final class SettingsRegistry
      */
     private const BOOL_KEYS = [
         self::SIGNUP_CUSTOMER_INVITES,
+        self::SPLASH_HIDE_NEWS,
         self::CUSTOMER_AREA_ENABLED,
         self::MESSAGING_WEBCHAT_ENABLED,
         self::CHAT_CHANNELS_ADMINS_ONLY,
@@ -1887,6 +1891,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
+        self::SPLASH_HIDE_NEWS => 'false',
         self::PRIVATE_CHATS_OUTSIDE_CONTACT => '',
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY => '1000',
         self::PRIVATE_CHATS_EMAILS_PER_DAY => '500',
@@ -2475,7 +2480,7 @@ final class SettingsRegistry
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
             self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
-            self::CUSTOMER_AREA_ENABLED => self::validateBoolean($value, $key),
+            self::CUSTOMER_AREA_ENABLED, self::SPLASH_HIDE_NEWS => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300
                 ? null

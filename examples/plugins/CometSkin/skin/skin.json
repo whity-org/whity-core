@@ -9,6 +9,7 @@
   },
   "brand": {
     "colour": "#ff5a1f",
+    "ink": "#1d1035",
     "name": {
       "en": "Comet Juniors",
       "ar": "كوميت للناشئين"
@@ -74,7 +75,8 @@
       "arabic": "skin:lalezar"
     },
     "headingCase": "upper",
-    "headingScale": "loud"
+    "headingScale": "loud",
+    "numbers": "text"
   },
   "components": {
     "button": "poster",

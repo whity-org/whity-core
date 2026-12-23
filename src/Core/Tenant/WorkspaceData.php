@@ -52,6 +52,9 @@ final class WorkspaceData
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
             'form_draft_reminders', 'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
+        "What each person did with a splash screen: the workspace sees only totals." => [
+            'splash_answers',
+        ],
         "Chats with private people: an owner can't read them in Whity either." => [
             'private_chat_people', 'private_chat_settings', 'private_chat_staff', 'private_chat_stopped', 'private_chats',
         ],

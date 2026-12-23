@@ -7,6 +7,7 @@ import {
   COMPONENT_VARIANTS,
   HEADING_CASES,
   HEADING_SCALES,
+  NUMBER_FACES,
   SHELL_LAYOUTS,
   SHELL_TONES,
   SIGN_IN_LAYOUTS,
@@ -29,6 +30,8 @@ const ATTRIBUTES: Record<string, readonly string[]> = {
   tone: SHELL_TONES,
   'heading-case': HEADING_CASES,
   'heading-scale': HEADING_SCALES,
+  'heading-weight': ['standard', 'bold'],
+  numbers: NUMBER_FACES,
 };
 
 type Raw = Record<string, unknown>;

@@ -84,6 +84,13 @@ Good to know:
 
   `whity skin check` says so when the logo is one file. If one file is right for
   both, name it again under `ar`.
+- **Bold headings** come from your own heading font: give it a file with
+  `"weight": 700` (SDK 1.253). Whity's faces stop at 600, and text never goes
+  above it.
+- **Your near-black** goes in `brand.ink` (SDK 1.253). It is the text on your
+  colour where it reads, and the ground of a menu with `"tone": "ink"`.
+- **Figures** in tables and totals use a fixed-width face. For your own, set
+  `"numbers": "text"` in `typography` (SDK 1.253).
 - **A font needs a licence.** Put an open font's licence text in `assets/`. For
   a commercial font say who holds the licence and that it covers web use. You
   are responsible for it, and the file is public.
