@@ -170,6 +170,15 @@ final class Splashes
         return $was + ['picture' => $this->pictureOf($was)];
     }
 
+    /** @return list<array{id: int, name: string}> the roles an author may choose from; never a private one */
+    public function rolesToChoose(int $tenantId): array
+    {
+        $stmt = $this->db->prepare('SELECT id, name FROM roles WHERE (tenant_id = :tid OR tenant_id IS NULL) AND private_set_by IS NULL ORDER BY name, id');
+        $stmt->execute([':tid' => $tenantId]);
+
+        return array_map(static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     /** The address that serves a picture, or null. */
     public static function pictureUrl(int $tenantId, string $picture): ?string
     {

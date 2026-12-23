@@ -49,7 +49,7 @@ final class SplashesApiSchemas
                 'responses' => [201 => self::json('The draft', $splash)] + $refused,
             ]),
             self::route('GET', '/api/splashes/settings', $manage, [
-                'summary' => 'Read whether news from the operator is off',
+                'summary' => 'Read whether news from the operator is off, and the roles to choose from',
                 'responses' => [200 => self::json('The choice, and whether the plan allows it', $settings)],
             ]),
             self::route('PUT', '/api/splashes/settings', $manage, [
@@ -152,7 +152,11 @@ final class SplashesApiSchemas
                 'starts_on' => self::DAY + ['description' => 'The first day, in each workspace\'s time zone. From publishing when null.'],
                 'ends_on' => self::DAY + ['description' => 'The last day. Until ended when null.'],
             ], []),
-            'SplashSettings' => self::object(['news_hidden' => self::BOOL, 'may_hide_news' => self::BOOL]),
+            'SplashSettings' => self::object([
+                'news_hidden' => self::BOOL,
+                'may_hide_news' => self::BOOL,
+                'roles' => self::list(self::object(['id' => self::INT, 'name' => self::STR])) + ['description' => 'The roles a splash screen can be for.'],
+            ]),
             'SplashSettingsRequest' => self::object(['news_hidden' => self::BOOL]),
         ];
     }

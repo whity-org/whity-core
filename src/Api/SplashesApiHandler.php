@@ -173,7 +173,7 @@ final class SplashesApiHandler
     /** @param array<string, string> $params */
     public function settings(Request $request, array $params = []): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => $this->newsJson($tenantId));
+        return $this->run($request, fn (int $tenantId): Response => $this->settingsJson($tenantId));
     }
 
     /** @param array<string, string> $params */
@@ -193,15 +193,20 @@ final class SplashesApiHandler
                 ]);
             }
 
-            return $this->newsJson($tenantId);
+            return $this->settingsJson($tenantId);
         });
     }
 
     // ── inside ───────────────────────────────────────────────────────────
 
-    private function newsJson(int $tenantId): Response
+    private function settingsJson(int $tenantId): Response
     {
-        return Response::json(['data' => ['news_hidden' => $this->news->isHidden($tenantId), 'may_hide_news' => $this->news->mayHide($tenantId)]]);
+        return Response::json(['data' => [
+            'news_hidden' => $this->news->isHidden($tenantId),
+            'may_hide_news' => $this->news->mayHide($tenantId),
+            // The operator's splashes reach every workspace, and roles belong to one.
+            'roles' => $tenantId === Splashes::OPERATOR ? [] : $this->splashes->rolesToChoose($tenantId),
+        ]]);
     }
 
     /**
