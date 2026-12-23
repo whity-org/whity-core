@@ -26651,6 +26651,16 @@ export interface components {
                 branding_host: string | null;
                 /** @description Whether the workspace's plan includes its own web address (WHIT-932). Absent for the system tenant. */
                 included_in_plan?: boolean;
+                /** @description Present when the product's own logo, name and icon stay because the workspace's plan doesn't include replacing them (brand.replace_product, WHIT-1808). */
+                product_brand?: {
+                    /** @description The product's name. */
+                    name: string;
+                    /** @description The workspace's own logos, which its papers use. */
+                    own: {
+                        logoWideUrl: string | null;
+                        logoSquareUrl: string | null;
+                    };
+                };
             };
         };
         BrandingHostRequest: {
@@ -37124,6 +37134,10 @@ export interface components {
                 /** @enum {string} */
                 kind?: "member" | "customer";
                 is_owner?: boolean;
+                logo_url?: string | null;
+                logo_dark_url?: string | null;
+                /** @description When you last used this workspace, on any device; null when never. */
+                last_used_at?: string | null;
             }[];
         };
         MeIdentity: {

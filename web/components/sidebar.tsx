@@ -35,6 +35,7 @@ import { RoleSummary } from '@whity/ui/role-summary';
 import { useMembershipRoles, useRoleWords } from '@/hooks/useRoleWords';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
+import { recentFirst } from '@/lib/workspaces/recent';
 import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { NOTIFICATIONS_HREF } from '@/lib/pwa/push';
 import {
@@ -71,9 +72,10 @@ interface TenantSwitcherProps {
   activeTenantId: number | undefined;
   /** Whether the sidebar is in icon-only (collapsed) mode. */
   collapsed: boolean;
+  className?: string;
 }
 
-export function TenantSwitcher({ memberships, activeTenantId, collapsed }: TenantSwitcherProps) {
+export function TenantSwitcher({ memberships, activeTenantId, collapsed, className }: TenantSwitcherProps) {
   const { switchTenant } = useAuth();
   const router = useRouter();
   const canCreate = useCanOfferWorkspaceCreate();
@@ -89,16 +91,19 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
 
   const workspaces = useMemo(
     () =>
-      memberships.map((m) => ({
+      recentFirst(memberships, activeTenantId).map((m) => ({
         id: String(m.tenant_id),
         // #821: the reader's language, else the original name.
         name: localizedText(m.tenant_names, currentLanguage, m.tenant_name_language, m.tenant_name),
+        otherNames: [m.tenant_name, ...Object.values(m.tenant_names ?? {})],
+        logoUrl: m.logo_url,
+        logoDarkUrl: m.logo_dark_url,
         // "Owner" first when they own it (WHIT-1169), then the first role and
         // "+N more" on one line (WHIT-1175).
         roleBefore: m.is_owner ? t('sidebar.tenantSwitcher.owner', 'Owner') : undefined,
         roles: membershipRoles(m),
       })),
-    [memberships, currentLanguage, t, membershipRoles],
+    [memberships, activeTenantId, currentLanguage, t, membershipRoles],
   );
 
   const handleSwitch = useCallback(
@@ -136,6 +141,7 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
       currentId={activeTenantId !== undefined ? String(activeTenantId) : undefined}
       onChange={handleSwitch}
       collapsed={collapsed}
+      className={className}
       disabled={isSwitching}
       onCreate={canCreate ? () => router.push('/workspaces/new') : undefined}
       onManage={canManage ? () => router.push(MY_WORKSPACES_HREF) : undefined}
@@ -143,6 +149,7 @@ export function TenantSwitcher({ memberships, activeTenantId, collapsed }: Tenan
         create: t('sidebar.tenantSwitcher.create', 'Create workspace'),
         manage: t('sidebar.tenantSwitcher.manage', 'Manage workspaces'),
         trigger: t('sidebar.tenantSwitcher.trigger', 'Switch workspace, current: {name}'),
+        list: t('sidebar.tenantSwitcher.list', 'Workspaces'),
         find: t('sidebar.tenantSwitcher.find', 'Find a workspace'),
         noResults: t('sidebar.tenantSwitcher.noResults', 'No workspace matches'),
         roles: roleSummaryLabels,

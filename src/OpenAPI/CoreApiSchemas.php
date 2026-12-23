@@ -5410,6 +5410,14 @@ final class CoreApiSchemas
             'is_owner' => self::bool(),
         ], ['tenant_id', 'tenant_name', 'role']);
 
+        // GET /api/me only (WHIT-1801): what the workspace switcher shows beside the name.
+        $myMembershipEntry = $membershipEntry;
+        $myMembershipEntry['properties'] += [
+            'logo_url' => self::str(true),
+            'logo_dark_url' => self::str(true),
+            'last_used_at' => self::str(true) + ['description' => 'When you last used this workspace, on any device; null when never.'],
+        ];
+
         // Token mode (`X-Auth-Mode: token`, WC-ddcd16ad): every endpoint that
         // issues a session returns the pair in the body instead of setting
         // cookies. Absent in cookie mode, hence never required.
@@ -5862,7 +5870,7 @@ final class CoreApiSchemas
                 'user' => $sessionUser,
                 'memberships' => [
                     'type' => 'array',
-                    'items' => $membershipEntry,
+                    'items' => $myMembershipEntry,
                 ],
             ], ['user', 'memberships']),
 
@@ -14834,6 +14842,11 @@ final class CoreApiSchemas
             'BrandingHostReadResponse' => self::dataEnvelope(self::object([
                 'branding_host' => self::str(true) + ['description' => 'The workspace\'s own web address, or null when none is set.'],
                 'included_in_plan' => ['type' => 'boolean', 'description' => 'Whether the workspace\'s plan includes its own web address (WHIT-932). Absent for the system tenant.'],
+                'product_brand' => self::object([
+                    'name' => self::str() + ['description' => 'The product\'s name.'],
+                    'own' => self::object(['logoWideUrl' => self::str(true), 'logoSquareUrl' => self::str(true)], ['logoWideUrl', 'logoSquareUrl'])
+                        + ['description' => 'The workspace\'s own logos, which its papers use.'],
+                ], ['name', 'own']) + ['description' => 'Present when the product\'s own logo, name and icon stay because the workspace\'s plan doesn\'t include replacing them (brand.replace_product, WHIT-1808).'],
             ], ['branding_host'])),
             // PUT /api/tenants/{id}/branding-host response body.
             'BrandingHostResponse' => self::dataEnvelope(self::object([

@@ -109,7 +109,7 @@ test.describe('Switching workspace refreshes the page and the other tabs (2026-1
 
       // Switch in tab one.
       await switcher(page).click();
-      await page.getByRole('option').filter({ hasText: ownName }).getByRole('button').click();
+      await page.getByRole('option').filter({ hasText: ownName }).click();
 
       // Tab one: the switcher and the list are the new workspace's, on the same page.
       await expect(switcher(page)).toHaveAccessibleName(new RegExp(ownName));
@@ -126,7 +126,7 @@ test.describe('Switching workspace refreshes the page and the other tabs (2026-1
 
       // And back from tab two: tab one follows, and the contact leaves its list.
       await switcher(second).click();
-      await second.getByRole('option').filter({ hasNotText: ownName }).first().getByRole('button').click();
+      await second.getByRole('option').filter({ hasNotText: ownName }).first().click();
       await expect(switcher(page)).not.toHaveAccessibleName(new RegExp(ownName));
       await expect(page.getByText(contactName)).toHaveCount(0);
       expect(await stillMarked(page), 'tab one did not reload').toBe(true);
