@@ -64,7 +64,7 @@ import { identityTranslate } from '../nav/types';
 import { ROLES_WRITE, ROLES_DELETE } from './capabilities';
 import { CreateRoleModal } from './create-modal';
 import { DeleteRoleModal } from './delete-modal';
-import { roleLabel } from './role-label';
+import { useRoleLabel } from './use-role-label';
 import type { Role, RolesScreenProps, RolesTranslate } from './types';
 
 /**
@@ -84,6 +84,7 @@ export function RolesScreen({
   className,
 }: RolesScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
+  const roleLabel = useRoleLabel();
 
   const canCreate = can(ROLES_WRITE);
   const canEdit = can(ROLES_WRITE);

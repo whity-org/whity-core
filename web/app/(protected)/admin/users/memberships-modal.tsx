@@ -1,6 +1,6 @@
 'use client';
 
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { useEffect, useState } from 'react';
 import { isLastReportHandler } from '@/lib/last-report-handler';
 import { api, apiFetch } from '@/lib/api/client';
@@ -76,6 +76,7 @@ export function MembershipsModal({
   const { user: actor } = useAuth();
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const isSystemAdmin = actor?.tenant_id === SYSTEM_TENANT_ID;
 
   const [memberships, setMemberships] = useState<Membership[]>([]);

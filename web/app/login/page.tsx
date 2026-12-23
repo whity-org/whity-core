@@ -23,6 +23,7 @@ import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-c
 import { SsoLoginButtons, type SignUpHint, type SsoSignInInfo } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
 import { useLanguageCode, useTranslation, type TranslateFn } from '@whity/features/i18n';
+import { useRoleLabel } from '@whity/features/roles/use-role-label';
 import { oneEntryPerWorkspace, roleLabels } from '@/lib/workspace-memberships';
 import { RoleSummary } from '@whity/ui/role-summary';
 import { useRoleSummaryLabels } from '@/hooks/useRoleSummaryLabels';
@@ -152,6 +153,7 @@ export default function LoginPage() {
   const { addToast } = useToast();
   const branding = useBranding();
   const t = useTranslation('auth');
+  const roleLabel = useRoleLabel();
   const roleSummaryLabels = useRoleSummaryLabels();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -870,7 +872,7 @@ export default function LoginPage() {
                 </span>
                 {/* First role and "+N more", never wider than its half (WHIT-1175). */}
                 <RoleSummary
-                  roles={roleLabels(m)}
+                  roles={roleLabels(m, roleLabel)}
                   labels={roleSummaryLabels}
                   className="max-w-[50%] shrink text-xs capitalize text-muted-foreground"
                 />

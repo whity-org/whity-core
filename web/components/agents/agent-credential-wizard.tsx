@@ -28,7 +28,7 @@ import { ScopeGrant, type ScopeGrantMode } from '@whity/ui/scope-grant';
 import { Stepper } from '@whity/ui/stepper';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useFetch } from '@/hooks/useFetch';
 import { apiFetch } from '@/lib/api/client';
@@ -73,6 +73,7 @@ function permissionWords(permission: string): string {
 
 export function AgentCredentialWizard() {
   const t = useTranslation('admin');
+  const roleLabel = useRoleLabel();
   const arabic = useFormattingLocale() === 'ar';
   const dates = useDateDisplay();
   const router = useRouter();

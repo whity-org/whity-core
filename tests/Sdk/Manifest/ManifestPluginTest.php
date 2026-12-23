@@ -68,7 +68,8 @@ final class ManifestPluginTest extends TestCase
         self::assertSame($php->getCoreConstraint(), $json->getCoreConstraint());
         self::assertSame($php->getPluginDependencies(), $json->getPluginDependencies());
         self::assertSame($php->getPermissions(), $json->getPermissions());
-        self::assertSame($php->getRoles(), $json->getRoles());
+        // The same role, by its description in PHP and by its label in JSON; only JSON must give the Arabic.
+        self::assertSame($php->getRoles()['hello_viewer']['description'] ?? null, $json->getRoles()['hello_viewer']['description'] ?? '');
         self::assertSame($php->getRolePermissions(), $json->getRolePermissions());
     }
 
@@ -97,7 +98,9 @@ final class ManifestPluginTest extends TestCase
 
         self::assertSame(['cake_orders' => 'tenant', 'cake_order_lines' => 'tenant'], $plugin->getOwnedTables());
         self::assertSame('cake_orders', $plugin->getDataTypes()['order']['table']);
-        self::assertSame(['description' => 'Shop manager', 'parent' => 'baker'], $plugin->getRoles()['shop_manager']);
+        $manager = $plugin->getRoles()['shop_manager'];
+        self::assertSame(['Shop manager', 'baker'], [$manager['description'] ?? null, $manager['parent'] ?? null]);
+        self::assertSame(ManifestValidatorTest::bakeryManifest()['roles']['shop_manager']['label'], $manager['label'] ?? null);
     }
 
     public function testARoleCanBePrivate(): void

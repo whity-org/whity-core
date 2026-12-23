@@ -9,7 +9,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { TenantLogo } from '@whity/ui/tenant-logo';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { roleLabel } from '@whity/features/roles/role-label';
+import { useRoleLabel } from '@whity/features/roles/use-role-label';
 import { useAuth } from '@/lib/auth-context';
 import { localizedText } from '@whity/ui/localized-text';
 import { roleNames } from '@/lib/workspace-memberships';
@@ -19,6 +19,7 @@ import { MySettingsHeader, useCurrentWorkspace } from '@/components/settings/sco
 
 export default function RoleSettingsPage() {
   const t = useTranslation('auth');
+  const roleLabel = useRoleLabel();
   const language = useLanguageCode() ?? 'en';
   const { user, memberships } = useAuth();
   const { id: currentId, name: workspace } = useCurrentWorkspace();
