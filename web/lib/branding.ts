@@ -67,12 +67,10 @@ const FALLBACK: Branding = {
 export const fetchBranding = cache(async (): Promise<Record<string, unknown> | null> => {
   try {
     const h = await headers();
-    const cookieHeader = (await cookies())
-      .getAll()
-      .map((c) => `${c.name}=${c.value}`)
-      .join('; ');
+    const sent = (await cookies()).getAll();
+    const cookieHeader = sent.map((c) => `${c.name}=${c.value}`).join('; ');
     // WHIT-1819: the session stays with the browser, so the look it had last says how to draw this page.
-    const look = (await cookies()).get(LOOK_COOKIE)?.value;
+    const look = sent.find((c) => c.name === LOOK_COOKIE)?.value;
     // Never the browser's own X-Forwarded-Host (WHIT-1295, #2195).
     const host = trustedForwardedHostFrom(h);
 
