@@ -52,14 +52,27 @@ final class ReadySplash
         $texts = [];
         foreach (SplashFields::LANGUAGES as $language) {
             $texts[$language] = [
-                'heading' => $splash->heading[$language] ?? '',
-                'body' => $splash->text[$language] ?? '',
-                'button' => $splash->button[$language] ?? '',
-                'alt' => $splash->pictureText[$language] ?? '',
+                'heading' => self::words($splash->heading, $language),
+                'body' => self::words($splash->text, $language),
+                'button' => self::words($splash->button, $language),
+                'alt' => self::words($splash->pictureText, $language),
             ];
         }
 
         return ['texts' => $texts, 'link' => $splash->link];
+    }
+
+    /**
+     * A plugin may leave a language out or give something that isn't text: PHP
+     * checks only that it is an array.
+     *
+     * @param array<string, mixed> $both
+     */
+    private static function words(array $both, string $language): string
+    {
+        $words = $both[$language] ?? '';
+
+        return is_string($words) ? $words : '';
     }
 
     /** @return array{0: string, 1: string}|null the bytes and the extension */

@@ -51,6 +51,8 @@ final class Plugin implements PluginInterface, PluginSplashesInterface
             $this->splash('script', link: 'javascript:alert(1)'),
             $this->splash('no-picture', picture: __DIR__ . '/Plugin.php'),
             $this->splash('half', heading: ['en' => 'Only English', 'ar' => '']),
+            $this->splash('one-language', heading: ['en' => 'Only English']),
+            $this->splash('no-text', heading: ['en' => ['Hello'], 'ar' => 5]),
             'not a splash',
         ];
     }
