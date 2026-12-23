@@ -105,7 +105,7 @@ schema() { # the schema without what a dump says about itself; a column put back
 
 walk() { # <name> <sign-in|keep> <all|main>
   echo "::group::Pages: $1"
-  PASSWORD="$password" OUT="$OUT" PLAYWRIGHT="$PLAYWRIGHT" node "$repo/scripts/ci-upgrade-rehearsal-pages.mjs" "$@"
+  PASSWORD="$password" OUT="$OUT" PLAYWRIGHT="$PLAYWRIGHT" node "$repo/scripts/ci-upgrade-rehearsal-pages.mjs" "$@" | tee "$OUT/pages-$1.txt"
   echo "::endgroup::"
 }
 

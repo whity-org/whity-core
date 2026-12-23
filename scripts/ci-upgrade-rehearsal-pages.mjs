@@ -98,13 +98,12 @@ for (const { who, email, pages } of PEOPLE) {
 }
 await browser.close();
 
-writeFileSync(join(OUT, `pages-${name}.json`), JSON.stringify(problems, null, 2));
 console.log(`${name}: ${opened} pages opened, ${problems.length} with a problem`);
 for (const { who, path, found } of problems) console.log(`  ${who} ${path}: ${found.join('; ')}`);
 
 // What the last release got wrong too is not this upgrade's doing.
-const beforePath = join(OUT, 'pages-before.json');
-const before = new Set(name === 'before' ? [] : JSON.parse(readFileSync(beforePath, 'utf8')).map((p) => `${p.who} ${p.path}`));
+// The script that runs this keeps what it prints, in pages-<name>.txt.
+const before = new Set(name === 'before' ? [] : [...readFileSync(join(OUT, 'pages-before.txt'), 'utf8').matchAll(/^ {2}(\S+ \S+): /gm)].map((line) => line[1]));
 const worse = name === 'before' ? [] : problems.filter((p) => !before.has(`${p.who} ${p.path}`));
 if (name === 'before' && problems.some((p) => MAIN.includes(p.path) && p.found.includes('asked to sign in'))) {
   console.error('::error::The last release itself could not be signed in to.');
