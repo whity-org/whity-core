@@ -36,7 +36,7 @@ interface EasyMode
      *
      * Call it for people who really answered, never to choose for them.
      *
-     * @param 'easy'|'full' $mode
+     * @param string $mode 'easy' or 'full'
      * @return bool whether it was kept; false when they had an answer or aren't in this workspace
      * @throws \InvalidArgumentException when $mode is neither
      */
