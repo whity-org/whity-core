@@ -31710,10 +31710,19 @@ export interface components {
              */
             contrast: "standard" | "high";
             /**
-             * @description Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app.
+             * @description Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows `appModeStart`.
              * @enum {string|null}
              */
             appMode: "easy" | "full" | null;
+            /** @description The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again. */
+            askAppMode: boolean;
+            /**
+             * @description What the workspace starts people with who haven't chosen (WHIT-1812). The person's own answer always wins.
+             * @enum {string}
+             */
+            appModeStart: "easy" | "full";
+            /** @description Whether a workspace of theirs asks its people after they sign in (WHIT-1812). */
+            appModeAsked: boolean;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -31734,6 +31743,8 @@ export interface components {
              * @enum {string}
              */
             appMode?: "easy" | "full";
+            /** @description The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again. */
+            askAppMode?: boolean;
         };
         Document: {
             id: number;

@@ -10,6 +10,7 @@
  * `data-easy-frame` also carries the larger sizes (globals.css), so dialogs and
  * menus, which render outside the shell, are larger too.
  */
+import { useId } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Icon, type IconName } from '@whity/ui/icon';
@@ -38,6 +39,8 @@ const isUnder = (pathname: string, href: string) => pathname === href || pathnam
 export function EasyThemeSwitch({ compact = false }: { compact?: boolean }) {
   const t = useTranslation('common');
   const { resolved, setPreference } = useThemeMode();
+  // The question after sign-in shows this switch over the frame's own.
+  const name = useId();
   const options: { value: 'light' | 'dark'; icon: IconName; label: string }[] = [
     { value: 'light', icon: 'sun', label: t('easy.theme.light', 'Light') },
     { value: 'dark', icon: 'moon', label: t('easy.theme.dark', 'Dark') },
@@ -55,7 +58,7 @@ export function EasyThemeSwitch({ compact = false }: { compact?: boolean }) {
         >
           <input
             type="radio"
-            name="easy-theme"
+            name={name}
             className="sr-only"
             checked={resolved === option.value}
             onChange={() => setPreference(option.value)}
