@@ -77,6 +77,11 @@ test.describe('What a private chat tells somebody', () => {
           const thread = page.getByTestId('private-thread');
           await expect(thread).toContainText('Is it the blue book?');
           await expect(thread.getByRole('textbox')).toBeInViewport();
+          if (device === 'phone') {
+            const people = thread.getByTestId('private-thread-people');
+            await expect(people).toContainText('24');
+            expect(await people.evaluate((el) => el.scrollWidth - el.clientWidth), 'the number of people is not cut').toBeLessThanOrEqual(0);
+          }
           await shot('1-chat');
 
           await thread.getByRole('button', { name: words.bell }).click();
