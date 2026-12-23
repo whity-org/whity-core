@@ -92,7 +92,7 @@ describe('the person’s look (WHIT-1819)', () => {
       wrapper: ({ children }) => <WhityHostProvider host={host}>{children}</WhityHostProvider>,
     });
     expect(job).not.toHaveBeenCalled();
-    for (const of of [true, false, true]) rerender({ of });
+    for (const started of [true, false, true]) rerender({ of: started });
     expect(job).toHaveBeenCalledTimes(1);
     act(() => result.current());
     act(() => result.current());
