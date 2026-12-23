@@ -1,0 +1,77 @@
+# An upgrade from the last release to develop and back, on the published images,
+# with sample data and a real browser: scripts/ci-upgrade-rehearsal.sh says what
+# it does. It runs on a release PR, and by hand before one: Actions, or
+# `gh workflow run upgrade-rehearsal.yml`.
+#
+# On the release PR it tests the `develop` images: the release's own don't exist
+# until main moves, and release.yml then runs the quick upgrade check on them.
+# The quick check on every other PR is in automated-tests.yml.
+name: Upgrade rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'Release to start from (default: the latest)'
+        required: false
+        type: string
+      to:
+        description: 'Published image tag to upgrade to'
+        required: false
+        default: develop
+        type: string
+  # CoreVersion.php changes only on a release PR.
+  pull_request:
+    paths:
+      - src/Core/CoreVersion.php
+      - .github/workflows/upgrade-rehearsal.yml
+      - scripts/ci-upgrade-rehearsal.sh
+      - scripts/ci-upgrade-rehearsal-pages.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upgrade-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    name: Last release to develop and back
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install a browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/playwright" && cd "$RUNNER_TEMP/playwright"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "playwright@$(node -p "require('$GITHUB_WORKSPACE/package-lock.json').packages['node_modules/playwright'].version")"
+          npx playwright install --with-deps chromium
+
+      - name: Upgrade, and go back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+          TO_TAG: ${{ inputs.to || 'develop' }}
+          OUT: ${{ runner.temp }}/rehearsal
+          PLAYWRIGHT: ${{ runner.temp }}/playwright
+        run: |
+          export FROM_TAG="${FROM:-$(gh release view --json tagName --jq .tagName)}"
+          bash scripts/ci-upgrade-rehearsal.sh
+
+      # Sample data only. The browser's sign-ins start with a dot and stay out.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: upgrade-rehearsal
+          path: ${{ runner.temp }}/rehearsal
+          if-no-files-found: ignore
