@@ -217703,6 +217703,10 @@
                         "type": "integer",
                         "description": "People who work in them. Somebody in two counts once."
                     },
+                    "in_several": {
+                        "type": "integer",
+                        "description": "People who work in more than one of them."
+                    },
                     "taking_part": {
                         "type": "array",
                         "items": {
@@ -217766,6 +217770,7 @@
                 "required": [
                     "workspaces",
                     "people",
+                    "in_several",
                     "taking_part",
                     "left_out"
                 ]

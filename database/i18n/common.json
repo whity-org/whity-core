@@ -324,7 +324,7 @@
         "look.ask.notNow": "Not now",
         "look.ask.note": "What would make it easier? (optional)",
         "look.ask.send": "Send",
-        "look.ask.title": "How easy is it to use?",
+        "look.ask.title": "How easy is {product} to use with this look?",
         "look.failed": "The look didn’t change. Try again.",
         "look.first": "Go back to the first look",
         "look.other": "Try the other look",

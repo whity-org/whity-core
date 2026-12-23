@@ -37244,6 +37244,8 @@ export interface components {
             workspaces: number;
             /** @description People who work in them. Somebody in two counts once. */
             people: number;
+            /** @description People who work in more than one of them. */
+            in_several: number;
             taking_part: {
                 id: number;
                 name: string;
