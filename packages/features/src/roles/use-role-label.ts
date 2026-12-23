@@ -11,5 +11,6 @@ import { roleLabel } from "./role-label"
  */
 export function useRoleLabel(): (name: string) => string {
   const t = useTranslation("roles")
+  // @i18n-dynamic-ignore: role names come from plugins and workspaces, so no list in the code can hold them.
   return useCallback((name: string) => (name === "" ? "" : t(name, roleLabel(name))), [t])
 }
