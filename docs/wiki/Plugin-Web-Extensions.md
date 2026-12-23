@@ -126,6 +126,25 @@ export default defineWebExtension({
 - It hides for printing and on a screen in focus mode, with the rest of the shell.
 - If it throws, the host drops it and the page carries on.
 
+### After sign-in
+
+Don't open a question or a tour by yourself when somebody has just signed in: a splash screen or another plugin may want the same moment. Take a place in the queue (SDK 1.254), from the overlay's first render:
+
+```tsx
+import { useAfterSignIn } from '@whity/plugin-sdk/web';
+
+function LevelQuestion() {
+  const level = useMyLevel(); // undefined while loading, null when never answered
+  const place = useAfterSignIn({ id: 'level', kind: 'setup', wants: level === undefined ? null : level === null });
+  if (!place.active) return null;
+  return <LevelDialog onClose={place.done} />;
+}
+```
+
+- `kind` is `setup` for a question you need answered, or `tour`. Core's own short question goes first, then one of: a `setup`, a splash screen, a `tour`.
+- `wants` is `null` while you don't know yet. After 3 seconds, or once the person starts to click or type, nothing opens.
+- It opens once for each sign-in, on the home page only: never on a reload, nor over a link somebody followed. If another one took the moment, ask again at the next sign-in.
+
 ## Tabs and links on core records
 
 A plugin can add a tab to a core record page, after core's own tabs, or a link on a core record, beside core's own buttons. It adds; it never replaces or reorders what core shows.

@@ -15,8 +15,9 @@ final class SplashFields
     /** @var array<string, int> each text and its most characters */
     public const TEXTS = ['heading' => 60, 'body' => 240, 'button' => 30, 'alt' => 160];
     public const PLACES = ['first' => 1, 'usual' => 2, 'last' => 3];
-    /** @var list<string> */
-    public const KINDS = ['news', 'service'];
+    /** @var list<string> what a required notice may be about; an offer has no place here */
+    public const NOTICES = ['security', 'maintenance', 'terms', 'payment'];
+    public const REASON_MAX = 240;
 
     private const LINK_MAX = 2048;
     /** A page in Whity, or https with a host. Never `//host`, a backslash, credentials or another scheme. */
@@ -30,8 +31,8 @@ final class SplashFields
      * The values to store. What is not sent keeps `$before`.
      *
      * @param array<array-key, mixed> $body
-     * @param array{kind: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>} $before
-     * @return array{kind: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>}
+     * @param array{kind: ?string, notice_for: ?string, reason: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>} $before
+     * @return array{kind: ?string, notice_for: ?string, reason: string, reach: string, place: int, texts: array<string, array<string, string>>, link: string, starts_on: ?string, ends_on: ?string, role_ids: list<int>}
      * @throws SplashRefused
      */
     public static function read(array $body, array $before, bool $operator): array
@@ -40,10 +41,30 @@ final class SplashFields
         $out = $before;
 
         if (array_key_exists('kind', $body)) {
-            $out['kind'] = is_string($body['kind']) ? $body['kind'] : '';
-            if (!in_array($out['kind'], self::KINDS, true) || ($out['kind'] !== 'news' && !$operator)) {
-                $errors['kind'] = $operator ? 'Choose news or service.' : 'A workspace\'s splash is always news.';
+            $kind = $body['kind'];
+            if ($kind !== null && (!$operator || !in_array($kind, OperatorKinds::ALL, true))) {
+                $errors['kind'] = $operator ? 'Choose one of: ' . implode(', ', OperatorKinds::ALL) . '.' : 'Only the operator\'s splash screens have a kind.';
+            } else {
+                $out['kind'] = $kind;
             }
+        }
+        if (array_key_exists('notice_for', $body)) {
+            $about = $body['notice_for'];
+            if ($about !== null && !in_array($about, self::NOTICES, true)) {
+                $errors['notice_for'] = 'Choose one of: ' . implode(', ', self::NOTICES) . '.';
+            } else {
+                $out['notice_for'] = $about;
+            }
+        }
+        if (array_key_exists('reason', $body)) {
+            $out['reason'] = is_string($body['reason']) ? self::clean($body['reason']) : '';
+            if (mb_strlen($out['reason']) > self::REASON_MAX) {
+                $errors['reason'] = 'Use at most ' . self::REASON_MAX . ' characters.';
+            }
+        }
+        if ($out['kind'] !== OperatorKinds::REQUIRED) {
+            $out['notice_for'] = null;
+            $out['reason'] = '';
         }
         if (array_key_exists('audience', $body) && $body['audience'] !== 'staff') {
             $errors['audience'] = 'Splash screens are for staff only.';
@@ -108,13 +129,26 @@ final class SplashFields
     /**
      * What publishing still needs: every text in at least one language and in
      * each one that was started, the picture, the button's link and the roles.
+     * The operator's also need a kind, and a required notice what it is about
+     * and why everybody must see it.
      *
-     * @param array{reach: string, texts: array<string, array<string, string>>, link: string, picture: string, role_ids: list<int>, ends_on: ?string} $splash
+     * @param array{kind: ?string, notice_for: ?string, reason: string, reach: string, texts: array<string, array<string, string>>, link: string, picture: string, role_ids: list<int>, ends_on: ?string} $splash
      * @return array<string, string>
      */
-    public static function missing(array $splash, string $today): array
+    public static function missing(array $splash, string $today, bool $operator = false): array
     {
         $missing = [];
+        if ($operator && $splash['kind'] === null) {
+            $missing['kind'] = 'Choose what kind it is.';
+        }
+        if ($splash['kind'] === OperatorKinds::REQUIRED) {
+            if ($splash['notice_for'] === null) {
+                $missing['notice_for'] = 'Choose what it is about.';
+            }
+            if ($splash['reason'] === '') {
+                $missing['reason'] = 'Say why everybody must see it.';
+            }
+        }
         $started = array_keys(array_filter($splash['texts'], static fn (array $texts): bool => implode('', $texts) !== ''));
         foreach ($started === [] ? [self::LANGUAGES[0]] : $started as $language) {
             foreach (array_keys(self::TEXTS) as $text) {
@@ -158,8 +192,7 @@ final class SplashFields
                 if (!isset(self::TEXTS[$name]) || !is_string($text)) {
                     return [$before, ['texts' => 'Each language has a heading, body, button and alt.']];
                 }
-                // One paragraph, no control characters.
-                $clean = trim((string) preg_replace('/[\p{Cc}\s]+/u', ' ', $text));
+                $clean = self::clean($text);
                 if (mb_strlen($clean) > self::TEXTS[$name]) {
                     $errors["texts.{$language}.{$name}"] = 'Use at most ' . self::TEXTS[$name] . ' characters.';
                 }
@@ -168,6 +201,12 @@ final class SplashFields
         }
 
         return [$out, $errors];
+    }
+
+    /** One paragraph, no control characters. */
+    private static function clean(string $text): string
+    {
+        return trim((string) preg_replace('/[\p{Cc}\s]+/u', ' ', $text));
     }
 
     private static function isDay(string $day): bool

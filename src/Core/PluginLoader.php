@@ -1224,6 +1224,63 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /**
+     * Each plugin's checked ready-made splash screens (SDK 1.254, WHIT-1805), by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Splash\Splash>>
+     */
+    private array $splashes = [];
+
+    /**
+     * The ready-made splash screens of the plugins that are on in a workspace.
+     *
+     * @return list<array{plugin: string, splash: \Whity\Sdk\Splash\Splash}>
+     */
+    public function getPluginSplashes(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            foreach ($this->splashes[$pluginKey] ?? [] as $splash) {
+                $out[] = ['plugin' => $info['plugin']->getName(), 'splash' => $splash];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<\Whity\Sdk\Splash\Splash> */
+    private function collectSplashes(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginSplashesInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getSplashes();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getSplashes');
+
+            return [];
+        }
+        $out = [];
+        foreach ($declared as $i => $splash) {
+            $problems = $splash instanceof \Whity\Sdk\Splash\Splash ? \Whity\Core\Splash\ReadySplash::problems($splash) : ['it is not a Splash']; // @phpstan-ignore instanceof.alwaysTrue (plugin-supplied value; the SDK type is PHPDoc only)
+            if ($problems === [] && isset($out[$splash->id])) {
+                $problems = ["another one has the id {$splash->id}"];
+            }
+            if ($problems !== []) {
+                $this->logWarning("[Plugin:{$pluginKey}] getSplashes(): splash {$i} dropped: " . implode('; ', array_slice($problems, 0, 5)));
+                continue;
+            }
+            $out[$splash->id] = $splash;
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * Each plugin's checked contact fields (SDK 1.119), by plugin key.
      *
      * @var array<string, list<array{key: string, label: array{en: string, ar: string}, kind: string, options: list<string>, required: bool, in_list: bool, edit_permission: ?string}>>
@@ -6305,6 +6362,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // 4d'. Themes (SDK 1.125, WHIT-1225): data only, each checked alone.
         $this->themes[$pluginKey] = $this->collectThemes($plugin, $pluginKey);
         $this->skins[$pluginKey] = $this->collectSkins($plugin, $pluginKey);
+        $this->splashes[$pluginKey] = $this->collectSplashes($plugin, $pluginKey);
 
         // 4e. Fields on contacts (SDK 1.119, WHIT-1209): data only, each
         //     checked alone and named under the plugin.

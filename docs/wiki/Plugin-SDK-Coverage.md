@@ -1089,6 +1089,8 @@ Planned: 0.2.28.
 - Live updates for plugin data: a plugin declares topics with the permission needed to hear them (Contribute\PluginLiveTopicsInterface) and says one changed with PluginScope::liveUpdates() (Live\LiveUpdates); data-bound blocks follow a topic with liveTopic, poll with refreshSeconds when the line is not open, and say how old their data is (SDK 1.223)
 - Cascading selectors: a selector filtered by another (params), a default selection (default, defaultField), an All option (allowAll), and selections kept in the screen's URL (syncToUrl) (SDK 1.231)
 - Print or save a blocks screen as a dated PDF snapshot of what the person sees, made with their own session; printable false opts a screen out and printOrientation picks the paper (SDK 1.232)
+- Take a place in the queue after sign-in for a question or a tour (useAfterSignIn), so it never opens on top of a splash screen (SDK 1.254)
+- Bring ready-made splash screens a person can start from (Contribute\PluginSplashesInterface) (SDK 1.254)
 
 **Missing**
 

@@ -24,7 +24,7 @@ A **splash** is one large card, shown once a person has signed in, over their ho
 | **Dismiss** | They never see this splash again, on any device |
 | **Show me later**, Escape, or closes the browser | It comes back at their next sign-in: not on a reload, in a new tab, or when the session renews itself |
 
-**In easy mode** (section 53) it follows that mode's sizes: 20px text, a 60px button, one button and the link "Not now". There is no Dismiss to choose; the second "Not now" counts as one.
+**In easy mode** (section 53) it follows that mode's sizes: 20px text, a 60px button, one button and the link "Not now". There is no Dismiss to choose; the second "Not now" counts as one. A required notice also has **I've read it**, and there "Not now" always brings it back.
 
 ## 2. When it shows
 
@@ -54,7 +54,7 @@ A splash opens on the home page only. Password, two-step code, choosing a worksp
 | **Offers and marketing** | Plans, prices, events | Turns it off or on | Shown |
 
 - The operator **must choose** a kind to publish. Nothing is chosen at first.
-- A **required notice** also needs what it is about and why everybody must see it. Both go in the audit log with the author's name; the people who see the notice don't see the reason. The editor says that an offer or a new feature must not go out as one. A copy asks for the reason again.
+- A **required notice** also needs what it is about and why everybody must see it. Both go in the audit log with the author's name; the people who see the notice don't see the reason. They choose **Show me later** or **I've read it**, never Dismiss, or the main button. The editor says that an offer or a new feature must not go out as one. A copy asks for the reason again.
 - The three switches are in the workspace's Settings → Splash screens, all on at first. On a free plan they are visible, on and locked, with one line saying why.
 - The server decides at each sign-in, from the plan feature `splash.hide_news`. An installation without plans has it. When the plan no longer includes it, every kind shows again and the choices are kept for later.
 - The editor and the publish question tell the operator who will not see it: "Not shown in 12 workspaces that turned off “Offers and marketing”". A total, never which ones.

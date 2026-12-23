@@ -720,6 +720,7 @@
         "splash.later": "Show me later",
         "splash.notNow": "Not now",
         "splash.opens": "Opens {host} in a new tab",
+        "splash.read": "I’ve read it",
         "system.error.body": "Nothing you did caused this, and nothing was lost. Try again in a minute.",
         "system.error.bodyWithReference": "Nothing you did caused this, and nothing was lost. Try again in a minute. Reference: {reference}.",
         "system.error.copied": "Copied",

@@ -22,11 +22,14 @@
  *     {@link isWebExtensionScreen}).
  */
 
-import { Component, Suspense, useCallback, useMemo, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
+  AfterSignInHost,
   WhityHostProvider,
   resolveExtensionHref,
+  type AfterSignInPlace,
+  type AfterSignInRequest,
   type WebExtension,
   type WebExtensionAction,
   type WebExtensionOverlay,
@@ -47,6 +50,7 @@ import { useOptionalThemeMode } from '@/lib/theme-mode-context';
 import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
 import { useLanguageCode } from '@whity/features/i18n';
+import { useAfterSignIn } from '@/lib/after-sign-in';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -431,6 +435,29 @@ class ExtensionBoundary extends Component<{ name: string; children: ReactNode },
   }
 }
 
+/** An overlay's way into the queue after sign-in, under its own name so two plugins never share a place. */
+function useOverlayPlace({ id, kind, wants }: AfterSignInRequest): AfterSignInPlace {
+  const overlay = useContext(OverlayName);
+  // Core's own kinds are not for plugins, whatever a plugin built without types says.
+  return useAfterSignIn({ id: `${overlay}/${id}`, kind: kind === 'tour' ? 'tour' : 'setup', wants });
+}
+
+const OverlayName = createContext('');
+
+/**
+ * Stands in while an overlay's code is still coming, so a splash doesn't take
+ * the turn of a question that hasn't had the chance to ask. The parent hears it
+ * too and holds on until after the overlays' own first effects.
+ */
+function OverlaysComing({ onChange }: { onChange: (coming: boolean) => void }) {
+  useAfterSignIn({ id: 'plugins-coming', kind: 'setup', wants: null });
+  useLayoutEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
+}
+
 /**
  * Every plugin overlay this person may see (a tour's step card, say), mounted
  * once in the shell beside the page. Hidden for printing and in focus mode
@@ -438,12 +465,18 @@ class ExtensionBoundary extends Component<{ name: string; children: ReactNode },
  * with its feature's base path, and every page's {@link WhityHost.pathname}.
  */
 export function WebExtensionOverlays(): ReactNode {
-  const features = useOptionalPluginFeatures()?.features;
+  const plugins = useOptionalPluginFeatures();
+  const features = plugins?.features;
   const { has } = useCapabilitiesContext();
   const visible = useMemo(
     () => visibleWebExtensionOverlays(registeredWebExtensionOverlays(), features ?? [], has),
     [features, has]
   );
+  // An overlay mounts only when the features are known and its code is here. Until
+  // then nothing that goes after a plugin's question may take the moment after sign-in.
+  const [coming, setComing] = useState(false);
+  const unknown = plugins?.isLoading === true && registeredWebExtensionOverlays().length > 0;
+  useAfterSignIn({ id: 'plugins', kind: 'setup', wants: unknown || coming ? null : false });
 
   if (visible.length === 0) {
     return null;
@@ -451,14 +484,18 @@ export function WebExtensionOverlays(): ReactNode {
 
   return (
     <div data-shell-chrome="" data-plugin-overlays="" className="contents print:hidden">
-      <Suspense fallback={null}>
+      <Suspense fallback={<OverlaysComing onChange={setComing} />}>
         {visible.map(({ overlay, feature }) => {
           const Overlay = overlay.component;
           const name = `${overlay.plugin}/${overlay.id}`;
           return (
             <ExtensionBoundary key={name} name={name}>
               <ExtensionHost feature={feature} assets={overlay.assets}>
-                <Overlay feature={feature} />
+                <OverlayName.Provider value={name}>
+                  <AfterSignInHost use={useOverlayPlace}>
+                    <Overlay feature={feature} />
+                  </AfterSignInHost>
+                </OverlayName.Provider>
               </ExtensionHost>
             </ExtensionBoundary>
           );

@@ -454,6 +454,58 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
   });
 }
 
+/**
+ * What wants the moment after sign-in (SDK 1.254): `setup`, a question the
+ * plugin needs answered before it can help; `tour`, which can always wait.
+ */
+export type AfterSignInKind = 'setup' | 'tour';
+
+export interface AfterSignInRequest {
+  /** Unique within the plugin, kebab-case: `level-question`. */
+  id: string;
+  kind: AfterSignInKind;
+  /** Whether you have something to show; `null` while you don't know yet. */
+  wants: boolean | null;
+}
+
+export interface AfterSignInPlace {
+  /** True while the moment is yours: show yourself. */
+  active: boolean;
+  /** Call it when the person has answered or closed you. */
+  done: () => void;
+}
+
+const AfterSignInContext = createContext<((request: AfterSignInRequest) => AfterSignInPlace) | null>(null);
+
+/** Provided by the host around every overlay. `use` is a hook, and always the same one. Plugins don't render it. */
+export function AfterSignInHost({ use, children }: { use: (request: AfterSignInRequest) => AfterSignInPlace; children?: ReactNode }) {
+  return createElement(AfterSignInContext.Provider, { value: use }, children);
+}
+
+/**
+ * Take a place in the queue for the moment after sign-in (SDK 1.254), in an
+ * overlay. At most one splash screen, question or tour opens for each sign-in,
+ * so a person is never met by two:
+ *
+ * ```tsx
+ * const place = useAfterSignIn({ id: 'level-question', kind: 'setup', wants: level === undefined ? null : level === null });
+ * if (!place.active) return null;
+ * return <LevelQuestion onAnswer={place.done} />;
+ * ```
+ *
+ * Ask from the overlay's first render, with `wants: null` until you know. After
+ * 3 seconds, or once the person starts to click or type, nothing opens and the
+ * next sign-in is yours to ask again. It never opens for somebody who followed
+ * a link, nor on a reload.
+ */
+export function useAfterSignIn(request: AfterSignInRequest): AfterSignInPlace {
+  const usePlace = useContext(AfterSignInContext);
+  if (usePlace === null) {
+    throw new Error('useAfterSignIn() is only available inside an overlay the host renders.');
+  }
+  return usePlace(request);
+}
+
 const WhityHostContext = createContext<WhityHost | null>(null);
 
 /** Provided by the host around every plugin web screen. Plugins don't render it. */
