@@ -512,7 +512,8 @@ final class CorePermissions
     // WHIT-1565 (design section 49 §6, SH.4, migration 422): the shared
     // calendars. shared_manage posts to the workspace's and every unit's and
     // changes their categories (roles holding settings:write); unit_post posts
-    // to the units in the person's reach (no role: an admin grants it).
+    // to the units in the person's reach (the same roles since migration 479,
+    // so that an admin can give it to others).
     public const CALENDAR_SHARED_MANAGE = 'calendar:shared_manage';
     public const CALENDAR_UNIT_POST = 'calendar:unit_post';
 
