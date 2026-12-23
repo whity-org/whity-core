@@ -75,6 +75,18 @@ final class GatedApproval
     }
 
     /**
+     * Whether this is a purpose somebody may sign in again for. The page sends
+     * it to the sign-in start, so a kind or a subject that fails here can't be
+     * confirmed by anybody who signs in through a provider.
+     */
+    public static function isPurpose(string $purpose): bool
+    {
+        [$kind, $subject] = explode(':', $purpose, 2) + [1 => ''];
+
+        return in_array($kind, self::KINDS, true) && preg_match('/^[A-Za-z0-9_\-]{1,64}$/D', $subject) === 1;
+    }
+
+    /**
      * Start the check for this approval: names the method and, for an email
      * code, sends one. Null when too many codes were sent lately or there is no
      * address to send to.

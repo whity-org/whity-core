@@ -231,6 +231,7 @@ final class GivenPermissionsApiHandler
 
     private static function subject(int $roleId, string $permission): string
     {
-        return $roleId . ':' . $permission;
+        // Letters, digits, - and _ only: GatedApproval::isPurpose().
+        return $roleId . '-' . str_replace(':', '-', $permission);
     }
 }
