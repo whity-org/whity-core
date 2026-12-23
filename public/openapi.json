@@ -93350,6 +93350,101 @@
                 ]
             }
         },
+        "/api/v1/look-comparisons/{id}/result": {
+            "get": {
+                "operationId": "get_api_v1_look_comparisons_id_result",
+                "summary": "Read what a comparison showed",
+                "tags": [
+                    "looks"
+                ],
+                "description": "Totals for each look, by the look people were given first. Null stands for a group of one to four people, which is never shown.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The result",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/LookResult"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such comparison",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/look-comparisons/{id}/stop": {
             "post": {
                 "operationId": "post_api_v1_look_comparisons_id_stop",
@@ -102316,6 +102411,243 @@
                     },
                     "404": {
                         "description": "There is no other look to try",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Values that need fixing: `fields` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/look/answer": {
+            "post": {
+                "operationId": "post_api_v1_me_look_answer",
+                "summary": "Answer the one question about the look",
+                "tags": [
+                    "looks"
+                ],
+                "description": "When `look.ask` is true. Without `ease` it means \"Not now\", and it isn't asked again.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LookAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Kept",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "kept": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "kept"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "There is nothing to answer",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Values that need fixing: `fields` says which",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/look/events": {
+            "post": {
+                "operationId": "post_api_v1_me_look_events",
+                "summary": "Say a named job started or ended, or something broke",
+                "tags": [
+                    "looks"
+                ],
+                "description": "For the totals of a comparison of looks. A start answers a token, which its end sends back; outside a comparison the token is null and nothing is counted. Nothing says who it was or what they worked on.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LookEventRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Counted, if there is something to count",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "token": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            "required": [
+                                                "token"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -217151,13 +217483,35 @@
                             "type": "string"
                         },
                         "description": "The skins compared."
+                    },
+                    "ask": {
+                        "type": "boolean",
+                        "description": "They have had their look for two weeks and weren't asked about it yet."
                     }
                 },
                 "required": [
                     "shown",
                     "given",
-                    "looks"
+                    "looks",
+                    "ask"
                 ]
+            },
+            "LookAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "ease": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5,
+                        "nullable": true,
+                        "description": "1 hard to 5 easy. Null or left out: \"Not now\"."
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 1000
+                    }
+                },
+                "required": []
             },
             "LookChangeRequest": {
                 "type": "object",
@@ -217314,6 +217668,30 @@
                     "ends_on"
                 ]
             },
+            "LookEventRequest": {
+                "type": "object",
+                "properties": {
+                    "event": {
+                        "type": "string",
+                        "enum": [
+                            "start",
+                            "finish",
+                            "error"
+                        ]
+                    },
+                    "job": {
+                        "type": "string",
+                        "description": "For a start: `Plugin:job-id`."
+                    },
+                    "token": {
+                        "type": "string",
+                        "description": "For an end: what the start answered."
+                    }
+                },
+                "required": [
+                    "event"
+                ]
+            },
             "LookPreview": {
                 "type": "object",
                 "properties": {
@@ -217324,6 +217702,28 @@
                     "people": {
                         "type": "integer",
                         "description": "People who work in them. Somebody in two counts once."
+                    },
+                    "taking_part": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "people": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name",
+                                "people"
+                            ]
+                        }
                     },
                     "left_out": {
                         "type": "array",
@@ -217366,6 +217766,7 @@
                 "required": [
                     "workspaces",
                     "people",
+                    "taking_part",
                     "left_out"
                 ]
             },
@@ -217382,6 +217783,152 @@
                     }
                 },
                 "required": []
+            },
+            "LookResult": {
+                "type": "object",
+                "properties": {
+                    "people": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "People who were given a look."
+                    },
+                    "tried": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Of them, those who tried another one."
+                    },
+                    "verdict": {
+                        "type": "string",
+                        "description": "`too_few`: under 30 for each look who tried both. `no_difference`: it could be chance. Otherwise the skin more people keep."
+                    },
+                    "more_kept": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The skin most of those who tried both use now, however few they are."
+                    },
+                    "looks": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "skin": {
+                                    "type": "string"
+                                },
+                                "people": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "tried": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "People given this look who tried another."
+                                },
+                                "kept": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "People who tried both and use this one now."
+                                },
+                                "range": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "number"
+                                    },
+                                    "nullable": true,
+                                    "description": "Where the real share of `kept` is, in percent, 95 times of 100."
+                                },
+                                "answers": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "not_now": {
+                                    "type": "integer",
+                                    "nullable": true
+                                },
+                                "ease": {
+                                    "type": "number",
+                                    "nullable": true,
+                                    "description": "The average, 1 to 5."
+                                },
+                                "eases": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "integer"
+                                    },
+                                    "nullable": true,
+                                    "description": "How many chose 1, 2, 3, 4 and 5."
+                                },
+                                "notes": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "nullable": true,
+                                    "description": "What people wrote, once five of them did."
+                                },
+                                "days": {
+                                    "type": "integer",
+                                    "nullable": true,
+                                    "description": "Days of use: a person on one day counts one."
+                                },
+                                "errors": {
+                                    "type": "number",
+                                    "nullable": true,
+                                    "description": "Errors in the browser for each 100 days of use."
+                                },
+                                "jobs": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "job": {
+                                                "type": "string"
+                                            },
+                                            "started": {
+                                                "type": "integer"
+                                            },
+                                            "finished": {
+                                                "type": "integer"
+                                            },
+                                            "seconds": {
+                                                "type": "integer",
+                                                "nullable": true,
+                                                "description": "The usual time."
+                                            }
+                                        },
+                                        "required": [
+                                            "job",
+                                            "started",
+                                            "finished",
+                                            "seconds"
+                                        ]
+                                    }
+                                }
+                            },
+                            "required": [
+                                "skin",
+                                "people",
+                                "tried",
+                                "kept",
+                                "range",
+                                "answers",
+                                "not_now",
+                                "ease",
+                                "eases",
+                                "notes",
+                                "days",
+                                "errors",
+                                "jobs"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "people",
+                    "tried",
+                    "verdict",
+                    "more_kept",
+                    "looks"
+                ]
             },
             "LoyaltyAdjustRequest": {
                 "type": "object",

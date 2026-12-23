@@ -185,6 +185,8 @@ GET /api/me
 PATCH /api/me
 POST /api/me/after-sign-in
 POST /api/me/look
+POST /api/me/look/answer
+POST /api/me/look/events
 GET /api/me/splash
 POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions
