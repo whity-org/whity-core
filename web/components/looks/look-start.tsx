@@ -122,16 +122,17 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
                   {label}
                 </label>
                 {on && (
-                  <Input
-                    type="number"
-                    min={1}
-                    max={99}
-                    inputMode="numeric"
-                    className="w-24"
-                    aria-label={t('looks.start.share', 'Share for {look}, in percent', { look: label })}
-                    value={shares[skin.id]}
-                    onChange={(event) => setShares((all) => ({ ...all, [skin.id]: event.target.value }))}
-                  />
+                  <div className="w-36">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={99}
+                      inputMode="numeric"
+                      aria-label={t('looks.start.share', 'Share for {look}, in percent', { look: label })}
+                      value={shares[skin.id]}
+                      onChange={(event) => setShares((all) => ({ ...all, [skin.id]: event.target.value }))}
+                    />
+                  </div>
                 )}
               </div>
             );
@@ -143,11 +144,11 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
         </fieldset>
 
         <div className="flex flex-wrap gap-4">
-          <label className="grid gap-1.5 text-sm font-medium">
+          <label className="grid w-60 gap-1.5 text-sm font-medium">
             {t('looks.start.from', 'First day')}
             <Input type="date" value={startsOn} min={dayAhead(0)} onChange={(event) => setStartsOn(event.target.value)} />
           </label>
-          <label className="grid gap-1.5 text-sm font-medium">
+          <label className="grid w-60 gap-1.5 text-sm font-medium">
             {t('looks.start.to', 'Last day')}
             <Input type="date" value={endsOn} min={startsOn} onChange={(event) => setEndsOn(event.target.value)} />
           </label>
