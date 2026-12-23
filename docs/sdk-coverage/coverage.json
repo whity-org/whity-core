@@ -1393,6 +1393,10 @@
             "rating": "full",
             "has": [
                 {
+                    "what": "Contribute\\PluginEasyModeInterface: up to four big actions on easy mode's Home, one route that says what is next for the person, the plugin's roles that start in easy mode, or an easy mode of the plugin's own",
+                    "since": "1.252"
+                },
+                {
                     "what": "One home card per plugin",
                     "since": "1.62"
                 },
@@ -1772,8 +1776,13 @@
             "id": "preferences",
             "group": "runtime",
             "name": "Personal preferences",
-            "rating": "none",
-            "has": [],
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Easy\\EasyMode: whether a person uses easy mode, and handing over an answer they already gave the plugin; Testing\\FakeEasyMode",
+                    "since": "1.252"
+                }
+            ],
             "missing": [
                 "Reading the person's language, calendar and density",
                 "Plugin preference keys"
@@ -1787,6 +1796,10 @@
             "name": "Plugin screens and blocks",
             "rating": "full",
             "has": [
+                {
+                    "what": "Easy versions of a plugin's web screens (easyScreens, @whity/ui/easy), whether the person uses easy mode and light or dark in the host (useWhityHost: easy, theme)",
+                    "since": "1.252"
+                },
                 {
                     "what": "Frontend features (crud, action, custom)",
                     "since": "1.2"
@@ -1870,6 +1883,14 @@
                 {
                     "what": "Print or save a blocks screen as a dated PDF snapshot of what the person sees, made with their own session; printable false opts a screen out and printOrientation picks the paper",
                     "since": "1.232"
+                },
+                {
+                    "what": "Take a place in the queue after sign-in for a question or a tour (useAfterSignIn), so it never opens on top of a splash screen",
+                    "since": "1.254"
+                },
+                {
+                    "what": "Bring ready-made splash screens a person can start from (Contribute\\PluginSplashesInterface)",
+                    "since": "1.254"
                 }
             ],
             "missing": [

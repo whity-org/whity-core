@@ -43,8 +43,8 @@ export function ThemeList({
   const subtitle = (row: ThemeRow) => {
     if (row.ref === STANDARD_REF) {
       return row.ref === workspaceRef
-        ? t('themes.list.standardDefault', 'Whity · workspace default · can’t be changed')
-        : t('themes.list.standard', 'Whity · can’t be changed');
+        ? t('themes.list.standardDefault', '{product} · workspace default · can’t be changed')
+        : t('themes.list.standard', '{product} · can’t be changed');
     }
     const base = row.extends ? byRef.get(row.extends) : undefined;
     const based = base ? t('themes.list.basedOn', 'based on {name}', { name: themeName(base, ar) }) : '';

@@ -9,11 +9,13 @@ use Whity\Core\Form\FormBanner;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
-use Whity\Core\Splash\OperatorNews;
+use Whity\Core\Splash\OperatorKinds;
+use Whity\Core\Splash\ReadySplash;
 use Whity\Core\Splash\SplashRefused;
 use Whity\Core\Splash\Splashes;
 use Whity\Core\Splash\SplashForPerson;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Sdk\Splash\Splash;
 use Whity\Storage\MimeTypes;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageKey;
@@ -27,12 +29,14 @@ use Whity\Storage\StorageKey;
  */
 final class SplashesApiHandler
 {
+    /** @param null|\Closure(int): list<array{plugin: string, splash: Splash}> $ready the plugins' own, ready made */
     public function __construct(
         private readonly Splashes $splashes,
         private readonly SplashForPerson $person,
-        private readonly OperatorNews $news,
+        private readonly OperatorKinds $kinds,
         private readonly StorageDriverInterface $storage,
         private readonly ?AuditLogger $audit = null,
+        private readonly ?\Closure $ready = null,
     ) {
     }
 
@@ -78,7 +82,14 @@ final class SplashesApiHandler
     public function create(Request $request, array $params = []): Response
     {
         return $this->run($request, function (int $tenantId, ?int $me) use ($request): Response {
-            $splash = $this->splashes->create($tenantId, self::body($request), $me);
+            $body = self::body($request);
+            $from = isset($body['start_from']) ? $this->readyMade($tenantId, $body['start_from']) : null;
+            unset($body['start_from']);
+            $picture = $from === null ? null : ReadySplash::picture($from);
+            $splash = $this->splashes->create($tenantId, $from === null ? $body : $body + ReadySplash::body($from), $me);
+            if ($picture !== null) {
+                $splash = $this->usePicture($tenantId, $splash['id'], ...$picture);
+            }
             $this->record('splash.created', $tenantId, $me, $splash);
 
             return Response::json(['data' => $splash], 201);
@@ -106,19 +117,7 @@ final class SplashesApiHandler
         return $this->run($request, function (int $tenantId, ?int $me) use ($request, $params): Response {
             $id = (int) $params['id'];
             $this->splashes->get($tenantId, $id);
-            [$bytes, $ext] = self::uploaded($request);
-            $name = 'splash-' . substr(hash('sha256', $bytes), 0, 24) . '.' . $ext;
-            $this->storage->put(StorageKey::build($tenantId, 'branding', $name), $bytes, ['ContentType' => MimeTypes::forExtension($ext)]);
-            try {
-                $previous = $this->splashes->setPicture($tenantId, $id, $name);
-            } catch (SplashRefused $e) {
-                $this->forget($tenantId, $name);
-                throw $e;
-            }
-            if ($previous !== $name) {
-                $this->forget($tenantId, $previous);
-            }
-            $splash = $this->splashes->get($tenantId, $id);
+            $splash = $this->usePicture($tenantId, $id, ...self::uploaded($request));
             $this->record('splash.changed', $tenantId, $me, $splash, ['changed' => ['picture_url']]);
 
             return Response::json(['data' => $splash]);
@@ -180,16 +179,17 @@ final class SplashesApiHandler
     public function changeSettings(Request $request, array $params = []): Response
     {
         return $this->run($request, function (int $tenantId, ?int $me) use ($request): Response {
-            $hidden = self::body($request)['news_hidden'] ?? null;
-            if (!is_bool($hidden)) {
-                throw new SplashRefused('Some values need fixing.', 422, ['news_hidden' => 'Use true or false.']);
+            $shows = self::body($request)['shows'] ?? null;
+            if (!is_array($shows)) {
+                throw new SplashRefused('Some values need fixing.', 422, ['shows' => 'Give true or false for each kind.']);
             }
-            $was = $this->news->isHidden($tenantId);
-            $this->news->set($tenantId, $hidden);
-            if ($was !== $this->news->isHidden($tenantId)) {
-                $this->audit?->record('splash.news.changed', [
+            $was = $this->kinds->shows($tenantId);
+            $this->kinds->choose($tenantId, $shows);
+            $changed = array_diff_assoc($this->kinds->shows($tenantId), $was);
+            if ($changed !== []) {
+                $this->audit?->record('splash.kinds.changed', [
                     'tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'tenant', 'target_id' => $tenantId,
-                    'metadata' => ['hidden' => $hidden],
+                    'metadata' => ['shows' => $changed],
                 ]);
             }
 
@@ -199,13 +199,46 @@ final class SplashesApiHandler
 
     // ── inside ───────────────────────────────────────────────────────────
 
+    /** @return array<string, mixed> the splash with its new picture */
+    private function usePicture(int $tenantId, int $id, string $bytes, string $ext): array
+    {
+        $name = 'splash-' . substr(hash('sha256', $bytes), 0, 24) . '.' . $ext;
+        $this->storage->put(StorageKey::build($tenantId, 'branding', $name), $bytes, ['ContentType' => MimeTypes::forExtension($ext)]);
+        try {
+            $previous = $this->splashes->setPicture($tenantId, $id, $name);
+        } catch (SplashRefused $e) {
+            $this->forget($tenantId, $name);
+            throw $e;
+        }
+        if ($previous !== $name) {
+            $this->forget($tenantId, $previous);
+        }
+
+        return $this->splashes->get($tenantId, $id);
+    }
+
+    private function readyMade(int $tenantId, mixed $id): Splash
+    {
+        foreach ($this->ready === null ? [] : ($this->ready)($tenantId) as $one) {
+            if ($id === $one['plugin'] . '/' . $one['splash']->id) {
+                return $one['splash'];
+            }
+        }
+        throw new SplashRefused('Some values need fixing.', 422, ['start_from' => 'This ready-made splash screen is not here any more.']);
+    }
+
     private function settingsJson(int $tenantId): Response
     {
         return Response::json(['data' => [
-            'news_hidden' => $this->news->isHidden($tenantId),
-            'may_hide_news' => $this->news->mayHide($tenantId),
+            'shows' => $this->kinds->shows($tenantId),
+            'may_choose' => $this->kinds->mayChoose($tenantId),
+            'hidden_in' => $tenantId === Splashes::OPERATOR ? $this->kinds->hiddenIn() : null,
             // The operator's splashes reach every workspace, and roles belong to one.
             'roles' => $tenantId === Splashes::OPERATOR ? [] : $this->splashes->rolesToChoose($tenantId),
+            'ready' => array_map(
+                static fn (array $one): array => ['id' => $one['plugin'] . '/' . $one['splash']->id, 'plugin' => $one['plugin'], 'heading' => $one['splash']->heading],
+                $this->ready === null ? [] : ($this->ready)($tenantId),
+            ),
         ]]);
     }
 
@@ -217,6 +250,12 @@ final class SplashesApiHandler
     {
         $texts = is_array($splash['texts']) ? $splash['texts'] : [];
         $name = ($texts['en']['heading'] ?? '') !== '' ? $texts['en']['heading'] : ($texts['ar']['heading'] ?? '');
+        if ($splash['kind'] !== null) {
+            $extra += ['kind' => $splash['kind']];
+        }
+        if ($splash['kind'] === OperatorKinds::REQUIRED) {
+            $extra += ['notice_for' => $splash['notice_for'], 'reason' => $splash['reason']];
+        }
         $this->audit?->record($action, [
             'tenant_id' => $tenantId, 'actor_user_id' => $me, 'target_type' => 'splash', 'target_id' => $splash['id'],
             'metadata' => ['name' => $name === '' ? '#' . $splash['id'] : $name, 'reach' => $splash['reach'], 'link' => $splash['link']] + $extra,

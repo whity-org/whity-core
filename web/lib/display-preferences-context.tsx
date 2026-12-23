@@ -75,6 +75,8 @@ function toAppMode(value: unknown): AppMode | null {
 interface ModeFound {
   value: AppMode | null;
   start: AppMode;
+  /** A plugin on in this workspace brings an easy mode of its own. */
+  own: boolean;
 }
 
 /**
@@ -87,18 +89,19 @@ function storedAppMode(userId: number, tenantId: number): ModeFound | undefined 
     const stored = localStorage.getItem(APP_MODE_STORAGE_KEY) ?? '';
     if (!stored.startsWith(`${userId}:`)) return undefined;
     const own = toAppMode(stored.slice(`${userId}:`.length));
-    if (own !== null) return { value: own, start: 'full' };
+    if (own !== null) return { value: own, start: 'full', own: false };
+    if (stored === `${userId}:own:${tenantId}`) return { value: null, start: 'full', own: true };
     const unanswered = `${userId}:none:${tenantId}:`;
     const start = stored.startsWith(unanswered) ? toAppMode(stored.slice(unanswered.length)) : null;
-    return start === null ? undefined : { value: null, start };
+    return start === null ? undefined : { value: null, start, own: false };
   } catch {
     return undefined;
   }
 }
 
-function storeAppMode(userId: number, tenantId: number, { value, start }: ModeFound): void {
+function storeAppMode(userId: number, tenantId: number, { value, start, own }: ModeFound): void {
   try {
-    localStorage.setItem(APP_MODE_STORAGE_KEY, `${userId}:${value ?? `none:${tenantId}:${start}`}`);
+    localStorage.setItem(APP_MODE_STORAGE_KEY, `${userId}:${own ? `own:${tenantId}` : (value ?? `none:${tenantId}:${start}`)}`);
   } catch {
     // As for the text size.
   }
@@ -152,7 +155,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
       try {
         const { data, response } = await api.GET('/api/v1/me/display-preferences');
         if (!response.ok || cancelled) return;
-        const body = (data ?? {}) as { data?: Partial<DisplayPreferences> & { appModeStart?: unknown; appModeAsked?: unknown } };
+        const body = (data ?? {}) as { data?: Partial<DisplayPreferences> & { appModeStart?: unknown; appModeAsked?: unknown; appModeOwn?: unknown } };
         if (cancelled || body.data === undefined) return;
         accept({
           textSize: body.data.textSize === 'larger' ? 'larger' : 'standard',
@@ -161,7 +164,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
           contrast: body.data.contrast === 'high' ? 'high' : 'standard',
           askAppMode: body.data.askAppMode !== false,
         });
-        const found = { value: toAppMode(body.data.appMode), start: toAppMode(body.data.appModeStart) ?? 'full' };
+        const found = { value: toAppMode(body.data.appMode), start: toAppMode(body.data.appModeStart) ?? 'full', own: body.data.appModeOwn === true };
         setMode({ ...found, userId, tenantId, asked: body.data.appModeAsked === true });
         storeAppMode(userId, tenantId, found);
       } catch {
@@ -180,8 +183,8 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     (patch: Partial<DisplayPreferences>) => {
       const value = patch.appMode;
       if (value !== undefined && userId !== null) {
-        setMode((current) => ({ start: 'full', asked: false, ...(current?.userId === userId ? current : {}), userId, tenantId, value }));
-        storeAppMode(userId, tenantId, { value, start: 'full' });
+        setMode((current) => ({ start: 'full', asked: false, own: false, ...(current?.userId === userId ? current : {}), userId, tenantId, value }));
+        storeAppMode(userId, tenantId, { value, start: 'full', own: false });
       }
       setPreferences((current) => {
         const next = { ...current, ...patch };
@@ -202,11 +205,13 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
   const waitedFor = gaveUp === `${userId}:${tenantId}`;
   const appMode = found?.value ?? null;
   const appModeStart = found?.start ?? 'full';
+  // About this workspace, unlike the person's answer, which holds in all of them.
+  const appModeOwn = found?.own === true && (answered === null || answered.tenantId === tenantId);
   const appModeKnown = found !== undefined || waitedFor;
   const appModeAsked = answered?.asked ?? (waitedFor ? false : null);
   const value = useMemo(
-    () => ({ ...preferences, appMode, appModeStart, appModeKnown, appModeAsked, update }),
-    [preferences, appMode, appModeStart, appModeKnown, appModeAsked, update],
+    () => ({ ...preferences, appMode, appModeStart, appModeKnown, appModeAsked, appModeOwn, update }),
+    [preferences, appMode, appModeStart, appModeKnown, appModeAsked, appModeOwn, update],
   );
 
   return <DisplayPreferencesContextProvider value={value}>{children}</DisplayPreferencesContextProvider>;

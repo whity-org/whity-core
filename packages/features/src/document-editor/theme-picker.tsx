@@ -84,7 +84,7 @@ export function ThemePicker({
       <Popover>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" icon="branding" iconEnd="chevron-down" disabled={disabled}>
-            {t('themes.picker.trigger', 'Theme: {name}', { name: shown ? name(shown) : t('themes.picker.standard', 'Whity standard') })}
+            {t('themes.picker.trigger', 'Theme: {name}', { name: shown ? name(shown) : t('themes.picker.standard', '{product} standard') })}
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="grid w-80 gap-3">

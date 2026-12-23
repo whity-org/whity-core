@@ -94,6 +94,7 @@
     "./editor/suggestions": "./src/editor/suggestions.ts",
     "./editor/table-keys": "./src/editor/table-keys.ts",
     "./editor/toolbar": "./src/editor/toolbar.tsx",
+    "./easy": "./src/easy.tsx",
     "./empty-state": "./src/empty-state.tsx",
     "./confirm-action": "./src/confirm-action.tsx",
     "./display-preferences": "./src/display-preferences.tsx",

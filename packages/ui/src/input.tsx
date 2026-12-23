@@ -96,6 +96,14 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
 }
 
+/** A caller's width classes (`w-24`, `sm:max-w-40`), apart from the others. */
+function splitWidth(className?: string): { width: string; rest: string } {
+  const all = (className ?? "").split(/\s+/).filter(Boolean)
+  // After the variants: "sm:max-w-40" is about "max-w-40".
+  const isWidth = (name: string) => /^(?:min-w|max-w|w|flex|grow|shrink|basis)-/.test(name.slice(name.lastIndexOf(":") + 1))
+  return { width: all.filter(isWidth).join(" "), rest: all.filter((name) => !isWidth(name)).join(" ") }
+}
+
 /** The picked day as YYYY-MM-DD, as the person sees it. toISOString() would give UTC's day. */
 function toDateValue(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0")
@@ -472,8 +480,10 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
       }
 
       if (isNumber) {
+        // The buttons sit in the wrapper's corners, so a width the caller gives belongs to the wrapper.
+        const { width, rest } = splitWidth(className)
         return (
-          <div className="relative flex items-center w-full">
+          <div className={cn("relative flex w-full items-center", width)}>
             <button
               type="button"
               tabIndex={-1}
@@ -500,7 +510,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 .join(" ") || undefined}
               className={cn(
                 "h-10 w-full min-w-0 rounded-control border border-input bg-card px-8 py-0.5 text-center text-sm transition-colors outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
-                className
+                rest
               )}
               {...props}
             />

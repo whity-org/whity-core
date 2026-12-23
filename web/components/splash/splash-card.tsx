@@ -6,6 +6,9 @@
  * `@container-size` around it, not of the screen, so the editor's preview is the
  * same card.
  *
+ * A required notice from the operator is read, not dismissed: "I've read it"
+ * takes the place of Dismiss, in easy mode too.
+ *
  * In easy mode there is one button and "Not now". The larger text comes from
  * the easy frame's own sizes.
  */
@@ -33,6 +36,8 @@ export interface SplashCardProps {
   /** For the author: keeps the picture's place while there is none yet. */
   pictureRoom?: boolean;
   easy?: boolean;
+  /** A required notice from the operator. */
+  required?: boolean;
   /** Wraps the heading, so a dialog can take its name from it. */
   heading?: (heading: ReactNode) => ReactNode;
   onOpen?: () => void;
@@ -63,7 +68,7 @@ export function splashWords(texts: SplashCardProps['texts'], language: string | 
 
 const TALL = 'min-h-11 @max-[40rem]:min-h-12';
 
-export function SplashCard({ texts, from, link, pictureUrl, pictureRoom = false, easy = false, heading, onOpen, onLater, onDismiss, onNotNow }: SplashCardProps) {
+export function SplashCard({ texts, from, link, pictureUrl, pictureRoom = false, easy = false, required = false, heading, onOpen, onLater, onDismiss, onNotNow }: SplashCardProps) {
   const t = useTranslation('common');
   const { language, words } = splashWords(texts, useLanguageCode());
   const host = outsideHost(link);
@@ -115,16 +120,23 @@ export function SplashCard({ texts, from, link, pictureUrl, pictureRoom = false,
             </p>
           )}
           {easy ? (
-            <Button variant="ghost" size="lg" className="min-h-15 w-full text-lg underline underline-offset-4" onClick={onNotNow}>
-              {t('splash.notNow', 'Not now')}
-            </Button>
+            <>
+              {required && (
+                <Button variant="outline" size="lg" className="min-h-15 w-full text-lg" onClick={onDismiss}>
+                  {t('splash.read', 'I’ve read it')}
+                </Button>
+              )}
+              <Button variant="ghost" size="lg" className="min-h-15 w-full text-lg underline underline-offset-4" onClick={onNotNow}>
+                {t('splash.notNow', 'Not now')}
+              </Button>
+            </>
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
               <Button variant="outline" size="lg" className={cn('h-auto w-full whitespace-normal', TALL)} onClick={onLater}>
                 {t('splash.later', 'Show me later')}
               </Button>
               <Button variant="ghost" size="lg" className={cn('h-auto w-full whitespace-normal', TALL)} onClick={onDismiss}>
-                {t('splash.dismiss', 'Dismiss')}
+                {required ? t('splash.read', 'I’ve read it') : t('splash.dismiss', 'Dismiss')}
               </Button>
             </div>
           )}

@@ -87,7 +87,7 @@ export function NewTemplateDialog({
         <DialogHeader>
           <DialogTitle>{t('documentTemplates.new.title', 'New template')}</DialogTitle>
           <DialogDescription>
-            {t('documentTemplates.new.description', 'Start from nothing, from one of Whity’s starters, or from a copy.')}
+            {t('documentTemplates.new.description', 'Start from nothing, from one of {product}’s starters, or from a copy.')}
           </DialogDescription>
         </DialogHeader>
 

@@ -108,6 +108,7 @@ final class SettingsApiHandler
      *   settings.tab.signup = Sign-up
      *   settings.tab.customer_signup = Sign-up
      *   settings.tab.customer_area = Customer area
+     *   settings.tab.splash_screens = Splash screens
      *   settings.tab.private_chats = Private chats
      *   settings.tab.desktop = Desktop app
      *   settings.tab.sso = Single sign-on
@@ -191,6 +192,8 @@ final class SettingsApiHandler
         ['id' => 'customer-signup', 'href' => '/admin/settings/customer-signup', 'label' => 'Sign-up', 'requiredPermission' => CorePermissions::SIGNUP_MANAGE, 'workspaceOnly' => true],
         // WHIT-1416: the workspace's customer area at /@handle (design section 41, CA.22).
         ['id' => 'customer-area', 'href' => '/admin/settings/customer-area', 'label' => 'Customer area', 'requiredPermission' => CorePermissions::SETTINGS_READ, 'workspaceOnly' => true],
+        // WHIT-1804: splash screens after sign-in. In the system workspace, the operator's for all.
+        ['id' => 'splash-screens', 'href' => '/admin/settings/splash-screens', 'label' => 'Splash screens', 'requiredPermission' => CorePermissions::SPLASH_MANAGE],
         // WHIT-1745: private chats. Only where a plugin supplies a list of people for them.
         ['id' => 'private-chats', 'href' => '/admin/settings/private-chats', 'label' => 'Private chats', 'requiredPermission' => CorePermissions::SETTINGS_WRITE, 'workspaceOnly' => true, 'visibleIf' => 'private-chats-possible'],
         // WHIT-1699: where each desktop module starts on people's computers.

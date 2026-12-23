@@ -4,10 +4,11 @@
  * Home in easy mode (docs/design/53-easy-mode.md section 4): the greeting, the
  * one thing that is next, and up to four large actions. What is next is the
  * first of: somebody waits for an answer, something within the hour, an unread
- * message. The filled button names what it does; with nothing waiting there is
- * none.
+ * message, something unfinished; the person's apps add to each (SDK 1.252). The
+ * filled button names what it does; with nothing waiting there is none.
  */
 import { Icon } from '@whity/ui/icon';
+import { ICONS, type IconName } from '@whity/ui/icon-map';
 import { localizedText } from '@whity/ui/localized-text';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
@@ -17,6 +18,7 @@ import { useAuth } from '@/lib/auth-context';
 import { CALENDAR_READ } from '@/lib/calendar/api';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
 import { useEasyMessages } from '@/lib/easy-messages';
+import { firstOf, sharePlaces, timeOf, useEasyPlugins, type PluginNext } from '@/lib/easy-plugins';
 import { useDayLeft, useEasyDay } from '@/lib/easy-today';
 import { EASY_ANSWER_PATH, useEasyWaiting } from '@/lib/easy-waiting';
 import { firstWords, useCounted } from '@/lib/easy-words';
@@ -49,6 +51,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
   const waiting = useEasyWaiting(1);
   const messages = useEasyMessages(chatHref !== undefined);
   const today = useEasyDay(calendarHref !== undefined);
+  const plugins = useEasyPlugins();
   const time = useDateDisplay({ timeZone: today.data?.timeZone });
   const { left, now, line: bookingsLine } = useDayLeft(today.data);
 
@@ -56,8 +59,18 @@ export function EasyHome({ greeting }: { greeting: string }) {
   const soon = left.find((booking) => booking.status === 'confirmed' && booking.profile_id === user?.id && Date.parse(booking.starts_at) - now <= HOUR);
   const wrote = unread.filter((conversation) => conversation.personal).at(-1);
 
+  const theirs = (row: PluginNext): Next => ({ title: row.title, line: row.line, button: row.action, href: row.path });
+  /** A plugin's row when it is older than core's, or core has none of the kind. */
+  const before = (kind: PluginNext['kind'], core: string | null | undefined): PluginNext | undefined => {
+    const row = firstOf(plugins.next, kind, now);
+    return row && !(core && timeOf(core) <= row.at) ? row : undefined;
+  };
+  const first = waiting.rows[0];
+  const waitsElsewhere = before('waiting', first?.at);
+
   const next = ((): Next | null => {
-    const row = waiting.rows[0];
+    if (waitsElsewhere) return theirs(waitsElsewhere);
+    const row = first;
     if (row?.proposal) {
       return {
         title: row.title,
@@ -76,6 +89,8 @@ export function EasyHome({ greeting }: { greeting: string }) {
         href: row.href,
       };
     }
+    const theirSoon = before('soon', calendarHref ? soon?.starts_at : null);
+    if (theirSoon) return theirs(theirSoon);
     if (soon && calendarHref) {
       return {
         title: t('easy.next.booking', '{name} at {time}', { name: soon.customer.name ?? t('easy.customer', 'A customer'), time: time.time(soon.starts_at) ?? '' }),
@@ -84,6 +99,8 @@ export function EasyHome({ greeting }: { greeting: string }) {
         href: `${calendarHref}?booking=${soon.id}`,
       };
     }
+    const theirUnanswered = before('unanswered', wrote?.at);
+    if (theirUnanswered) return theirs(theirUnanswered);
     if (wrote) {
       return {
         title: t('easy.next.wrote', '{name} wrote to you', { name: wrote.name }),
@@ -92,11 +109,13 @@ export function EasyHome({ greeting }: { greeting: string }) {
         href: wrote.href,
       };
     }
-    return null;
+    const unfinished = firstOf(plugins.next, 'unfinished', now);
+    return unfinished ? theirs(unfinished) : null;
   })();
-  const more = Math.max(0, waiting.total - 1);
+  // What the list behind the link has, besides the one shown here.
+  const more = Math.max(0, waiting.total - (waitsElsewhere ? 0 : 1));
   // Nothing says "nothing is waiting" before every list has been read.
-  const reading = waiting.loading || (waiting.rows.length === 0 && (messages.loading || (today.loading && today.data === null)));
+  const reading = waiting.loading || plugins.loading || (waiting.rows.length === 0 && (messages.loading || (today.loading && today.data === null)));
 
   // Each one only where the person's own menu has its page, or they hold its permission.
   const actions: EasyChoice[] = [];
@@ -116,13 +135,24 @@ export function EasyHome({ greeting }: { greeting: string }) {
     actions.push({ key: 'form', icon: 'form', title: t('easy.action.form', 'Fill in a form'), line: t('easy.action.formLine', 'Choose one and answer it'), href: formsHref });
   }
 
+  const pluginActions = plugins.actions.map(
+    (action): EasyChoice => ({
+      key: action.key,
+      icon: action.icon !== null && action.icon in ICONS ? (action.icon as IconName) : 'plugin',
+      title: action.label,
+      line: action.line ?? undefined,
+      href: action.href,
+    }),
+  );
+  const places = sharePlaces(actions, pluginActions, MOST_ACTIONS);
+
   return (
     <EasyPage title={greeting} wide>
       {reading ? (
         <EasyCard>
           <p role="status">{t('easy.loading', 'One moment…')}</p>
         </EasyCard>
-      ) : waiting.failed ? (
+      ) : waiting.failed && !waitsElsewhere ? (
         <EasyCard>
           <h2 className="text-lg font-semibold">{t('easy.next.failed', 'What waits for you did not load.')}</h2>
           <EasyButton main label={t('easy.tryAgain', 'Try again')} onClick={() => void waiting.refetch()} />
@@ -162,10 +192,10 @@ export function EasyHome({ greeting }: { greeting: string }) {
           </p>
         </EasyCard>
       )}
-      {actions.length > 0 && (
+      {!plugins.actionsLoading && places.length > 0 && (
         <section className="grid gap-4">
           <h2 className="text-lg font-semibold">{next || reading ? t('easy.choose', 'Or choose what to do') : t('easy.chooseOnly', 'Choose what to do')}</h2>
-          <EasyChoices label={t('easy.chooseOnly', 'Choose what to do')} choices={actions.slice(0, MOST_ACTIONS)} pairs />
+          <EasyChoices label={t('easy.chooseOnly', 'Choose what to do')} choices={places} pairs />
         </section>
       )}
     </EasyPage>
