@@ -186,6 +186,8 @@ function lookPaper(direction, look) {
       { type: 'question', number: '2', text: t('صف الجدول.', 'Describe the table.'), ...marks, ...chain },
       { type: 'table', lookRole: 'question-part', columns: ['x', '1', '2'], rows: [['y', '3', '4']], ...chain },
       { type: 'question', text: '\u200b', answer: { kind: 'lines', lines: 3 } },
+      // A part of a question with words of its own: they stand above its options (WHIT-1827).
+      { type: 'question', text: t('(1) الناتج زوجي.', '(1) The result is even.'), choices: { columns: 2, items: [{ text: t('صح', 'True') }, { text: t('خطأ', 'False') }] } },
     ],
   };
 }

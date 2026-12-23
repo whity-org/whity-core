@@ -84,6 +84,10 @@ html[dir="rtl"] body.flow-look {
   color: var(--ink);
   white-space: nowrap;
 }
+.flow-look.flow-long-name .flow-running-has-sub .flow-running-text {
+  font-size: 10pt;
+  line-height: 1.25;
+}
 /* the university's own head, on page 1 */
 .flow-look .flow-letterhead {
   font-size: 10.5pt;
@@ -318,11 +322,11 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   font-weight: 600;
   color: var(--ink);
 }
-.flow-look .flow-question-number-none ~ .flow-question-text {
+.flow-look .flow-question-number-none ~ .flow-question-text-none {
   padding: 0;
   height: 0;
 }
-.flow-look .flow-question-number-none ~ .flow-question-body {
+.flow-look .flow-question-text-none ~ .flow-question-body {
   margin-top: 0;
 }
 .flow-look .flow-choice-mark {
@@ -742,7 +746,15 @@ html[dir="rtl"] body.flow-for-letter {
   display: inline;
   font-size: inherit;
 }
+/* a translation above the options it belongs to */
+.flow-look .flow-question-note + .flow-choices {
+  margin-top: 1.6mm;
+}
 /* long names, and marks of any shape (scaled, never stretched) */
+.flow-look .flow-running-header .flow-running-image {
+  max-width: 40mm;
+  object-fit: contain;
+}
 .flow-look .flow-letterhead-logo {
   max-width: 48mm;
   object-fit: contain;
