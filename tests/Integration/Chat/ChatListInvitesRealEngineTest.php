@@ -486,9 +486,9 @@ final class ChatListInvitesRealEngineTest extends TestCase
         $this->ask(3);
         self::assertTrue(ChatListInviteSending::anyWaiting($this->pdo));
         // A workspace that is closing invites nobody; its rows wait in case it opens again.
-        $this->pdo->exec("UPDATE tenants SET lifecycle = 'closing' WHERE id = 1");
+        $this->pdo->exec("UPDATE tenants SET lifecycle = 'closing', deletion_purge_at = '2099-01-01 00:00:00' WHERE id = 1");
         self::assertFalse(ChatListInviteSending::anyWaiting($this->pdo));
-        $this->pdo->exec("UPDATE tenants SET lifecycle = 'active' WHERE id = 1");
+        $this->pdo->exec("UPDATE tenants SET lifecycle = 'active', deletion_purge_at = NULL WHERE id = 1");
         self::assertSame(['workspaces' => 1], $job->handle([]));
         self::assertSame(1, $this->int("SELECT COUNT(*) FROM jobs WHERE name = 'core.chat.invites' AND tenant_id = 1 AND priority = 50"));
         TenantContext::setTenantId(self::LEARNCO);
