@@ -18,18 +18,21 @@
 import { useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
+import { useAfterSignInState } from '@/lib/after-sign-in';
 import { dismissPushAsk, pushAskDismissed, pushSupport, usePush } from '@/lib/pwa/push';
 
 export function PushOffer({ className = '' }: { className?: string }) {
   const t = useTranslation('common');
   const push = usePush();
+  const afterSignIn = useAfterSignInState();
   // Browser-only reads. On the server this is hidden; in the browser nothing
   // shows before the devices load either, so both first renders are empty.
   const [hidden, setHidden] = useState(
     () => typeof window === 'undefined' || pushAskDismissed() || pushSupport() !== 'ready' || Notification.permission !== 'default'
   );
 
-  if (hidden || push.loading || push.on) return null;
+  // One question at a time: not while something has the moment after sign-in, nor right after it.
+  if (hidden || push.loading || push.on || afterSignIn !== 'free') return null;
 
   const close = (how: 'snooze' | 'never') => {
     dismissPushAsk(how);

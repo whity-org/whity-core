@@ -2115,6 +2115,8 @@ $sessionsHandler = new \Whity\Api\SessionsApiHandler($tokenValidator, new \Whity
 $router->register('GET',    '/api/me/sessions',      [$sessionsHandler, 'list'], null);
 $router->register('DELETE', '/api/me/sessions/{id}', [$sessionsHandler, 'revoke'], null);
 $router->register('DELETE', '/api/me/sessions',      [$sessionsHandler, 'revokeOthers'], null);
+// WHIT-1798: whether something may open in front of the first page after signing in.
+$router->register('POST',   '/api/me/after-sign-in', [$sessionsHandler, 'afterSignIn'], null);
 
 // Wrong proofs on disable and regenerate count on their own, with the login
 // limits: a stolen session guessing here must not lock the owner out of signing in.

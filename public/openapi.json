@@ -95806,6 +95806,108 @@
                 }
             }
         },
+        "/api/v1/me/after-sign-in": {
+            "post": {
+                "operationId": "post_api_v1_me_after_sign_in",
+                "summary": "Take the moment after this sign-in, once (WHIT-1798)",
+                "tags": [
+                    "auth"
+                ],
+                "description": "The web app asks once, when its first signed-in page loads. `turn` is true for one caller in each sign-in, on the home page, within ten minutes of signing in. A reload, another tab, a renewed session or another workspace gets false. `elsewhere` spends the moment: somebody who followed a link is not interrupted.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AfterSignInRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Whether something may open now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AfterSignInResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "landed is neither home nor elsewhere",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/agent-actions": {
             "get": {
                 "operationId": "get_api_v1_me_agent_actions",
@@ -178216,6 +178318,40 @@
                         "nullable": true
                     }
                 }
+            },
+            "AfterSignInRequest": {
+                "type": "object",
+                "properties": {
+                    "landed": {
+                        "type": "string",
+                        "enum": [
+                            "home",
+                            "elsewhere"
+                        ]
+                    }
+                },
+                "required": [
+                    "landed"
+                ]
+            },
+            "AfterSignInResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "turn": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "turn"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "Agent": {
                 "type": "object",
