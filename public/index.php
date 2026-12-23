@@ -2101,6 +2101,8 @@ $sessionsHandler = new \Whity\Api\SessionsApiHandler($tokenValidator, new \Whity
 $router->register('GET',    '/api/me/sessions',      [$sessionsHandler, 'list'], null);
 $router->register('DELETE', '/api/me/sessions/{id}', [$sessionsHandler, 'revoke'], null);
 $router->register('DELETE', '/api/me/sessions',      [$sessionsHandler, 'revokeOthers'], null);
+// WHIT-1798: whether something may open in front of the first page after signing in.
+$router->register('POST',   '/api/me/after-sign-in', [$sessionsHandler, 'afterSignIn'], null);
 
 // Wrong proofs on disable and regenerate count on their own, with the login
 // limits: a stolen session guessing here must not lock the owner out of signing in.
@@ -4913,6 +4915,8 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
     static fn (): array => $pluginLoader->getPluginThemes(),
     $skinLibrary,
 );
+// WHIT-1801: the workspace switcher shows each workspace's own logo.
+$authHandler->useWorkspaceLogo($brandingService->squareLogo(...));
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
     $documentQrService,
     $documentRepository,
@@ -8267,6 +8271,37 @@ $brandingHandler = new \Whity\Api\BrandingApiHandler(
 );
 $router->register('GET',    '/api/skins/{skin}/{file}', [$brandingHandler, 'serveSkinAsset'], null, null, null, ['mcp' => ['expose' => false]]);
 $router->register('GET',    '/api/branding',                        [$brandingHandler, 'get'],          null, null, null);
+// WHIT-1802 (design section 52): splash screens after sign-in. Everyone reads
+// and answers their own; nothing shows until somebody with splash:manage
+// publishes one. The system workspace makes the operator's, for all.
+$splashToday = static fn (int $tenantId): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'))))->format('Y-m-d');
+$operatorNews = new \Whity\Core\Splash\OperatorNews($entitlementService, $settingsService);
+$splashesHandler = new \Whity\Api\SplashesApiHandler(
+    new \Whity\Core\Splash\Splashes($db->getPdo(), $splashToday),
+    new \Whity\Core\Splash\SplashForPerson(
+        $db->getPdo(),
+        $splashToday,
+        static fn (int $tenantId, int $profileId): bool => $roleChecker->hasPermissionForProfile($profileId, CorePermissions::SETTINGS_WRITE, $tenantId),
+        $operatorNews,
+    ),
+    $operatorNews,
+    $storageDriver,
+    $auditLogger,
+);
+$splashOnly = ['mcp' => ['expose' => false]];
+$router->register('GET',    '/api/me/splash',                  [$splashesHandler, 'waiting'],        null, null, null, $splashOnly);
+$router->register('POST',   '/api/me/splash/{id:\d+}',         [$splashesHandler, 'answer'],         null, null, null, $splashOnly);
+$router->register('GET',    '/api/splashes',                   [$splashesHandler, 'list'],           null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('POST',   '/api/splashes',                   [$splashesHandler, 'create'],         null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('GET',    '/api/splashes/settings',          [$splashesHandler, 'settings'],       null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('PUT',    '/api/splashes/settings',          [$splashesHandler, 'changeSettings'], null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('GET',    '/api/splashes/{id:\d+}',          [$splashesHandler, 'get'],            null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('PATCH',  '/api/splashes/{id:\d+}',          [$splashesHandler, 'change'],         null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('DELETE', '/api/splashes/{id:\d+}',          [$splashesHandler, 'delete'],         null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('POST',   '/api/splashes/{id:\d+}/picture',  [$splashesHandler, 'picture'],        null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('POST',   '/api/splashes/{id:\d+}/publish',  [$splashesHandler, 'publish'],        null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('POST',   '/api/splashes/{id:\d+}/end',      [$splashesHandler, 'end'],            null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
+$router->register('POST',   '/api/splashes/{id:\d+}/copy',     [$splashesHandler, 'copy'],           null, null, CorePermissions::SPLASH_MANAGE, $splashOnly);
 // WHIT-1605: in-app messages for the phone and desktop apps. Reading and
 // counting are public (EnforceTenantIsolation), for the workspace a handle,
 // the session or token, or the host names, as branding resolves it; each

@@ -360,6 +360,9 @@ saved_block_uses.saved_block_id -> saved_blocks CASCADE
 saved_block_uses.source_id -> document_sources CASCADE
 saved_block_versions.saved_block_id -> saved_blocks CASCADE
 tags.group_id -> tag_groups CASCADE
+splash_answers.splash_id -> splashes CASCADE
+splash_roles.role_id -> roles CASCADE
+splash_roles.splash_id -> splashes CASCADE
 tenant_email_domains.default_role_id -> roles CASCADE
 time_codes.contact_id -> contacts SET NULL
 time_codes.proposal_item_id -> prop_proposal_items SET NULL (PostgreSQL)

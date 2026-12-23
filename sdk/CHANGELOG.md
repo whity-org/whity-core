@@ -6,6 +6,18 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.253
+
+MORE OF A BRAND IN A SKIN (WHIT-1774): five things a skin couldn't say. `brand.ink` is the brand's own near-black: text on the brand colour where it reads at least as well as white, and the ground of an ink-toned menu. `theme.colour.overrides.<mode>.brand-foreground` now counts when it reads (4.5:1); before, it was replaced without a word. A heading font may have a 700 file, and headings, and only headings, are then drawn with it. `typography.numbers: "text"` draws figures in tables and totals in the text face, still in columns. Two new variants: `button: "flat"`, a plain fill and a bold label, and `navigation: "raised"`, the open page on the card colour with the highlight at its start. In PHP: `Skin::ink()` and `typography(numbers: 'text')`.
+
+Additive: a skin that sets none of these looks as before, unless it set a readable `brand-foreground`, which now shows. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.253`.
+
+## 1.250
+
+ASKING FIRST ABOUT A FILE (WHIT-1794): a list for private chats can have a question about a file its staff attach, such as one the plugin made that isn't meant for the people on the list yet. The source implements `Chat\ChatListFileQuestion`, whose `askBeforeAttaching()` gets the list and the file's SHA-256 and answers a sentence in English and Arabic, or null. The message box shows it with "Remove" and "Attach anyway". It asks and never refuses: a plugin that throws or answers something else is logged, and the file is attached as before. Private people are not asked.
+
+Additive: a source without it works as before. An older host never calls it.
+
 ## 1.249
 
 APPROVALS THE PERSON CAN TRUST (WHIT-1766): three optional keys on a tool in `getMcpTools()`. A row of its `preview` with `'peopleOnly' => true` is shown to the person and never given back to the agent, which only learns that something was shown; any value but `false` counts. `version` names the version of the record a call acts on, and an approved call is refused when the record changed after the card was made. `title` and `titleAr` are what the card calls the tool, in the person's language. The same rules hold for one call and for a list of up to 50 (`call_operation_for_list`), where the first row of the preview without a `before` names the item.

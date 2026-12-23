@@ -189,16 +189,18 @@ final class PrivateDirects
     }
 
     /**
-     * Store a file for this chat, not yet on a message.
+     * Store a file for this chat, not yet on a message. `ask` as in {@see PrivateGroups::upload()}.
      *
      * @return array<string, mixed>
      */
     public function upload(int $tenantId, int $me, int $id, string $bytes, ?string $type, ?string $filename): array
     {
-        [, $role] = $this->mustWrite($tenantId, $me, $id);
+        [$other, $role] = $this->mustWrite($tenantId, $me, $id);
         $this->mustSendFiles($tenantId, $role);
+        $file = $this->lines->upload($tenantId, $id, $me, $role === PrivateChatRule::PERSON ? $this->settings->get($tenantId)['file_max_mb'] : null, $bytes, $type, $filename);
+        $lists = $role === PrivateChatRule::PERSON ? [] : array_column(array_filter($this->rule->shared($tenantId, $me, $other), static fn (array $l): bool => $l['staff'] === $me), 'id');
 
-        return $this->lines->upload($tenantId, $id, $me, $role === PrivateChatRule::PERSON ? $this->settings->get($tenantId)['file_max_mb'] : null, $bytes, $type, $filename);
+        return $file + ['ask' => $this->groups->askAbout($tenantId, $lists, $bytes)];
     }
 
     /** @return array{bytes: string, content_type: string, filename: string, inline: bool} */

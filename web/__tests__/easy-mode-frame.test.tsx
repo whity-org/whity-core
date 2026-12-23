@@ -1,0 +1,181 @@
+/**
+ * Easy mode's stored choice and frame (WHIT-1800, docs/design/53-easy-mode.md):
+ * off until the person chooses, always a way out, the page kept where it is, and
+ * never one person's frame for the next person on the same computer.
+ */
+import React from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/more',
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
+let mockUser: { id: number; tenant_id: number } | null = { id: 7, tenant_id: 4 };
+let mockMemberships = [{ tenant_id: 4, tenant_name: 'Example Bakery', role: 'owner' }];
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: mockUser, memberships: mockMemberships }) }));
+
+let mockStored: Record<string, unknown> = {};
+let mockAnswer: () => Promise<unknown>;
+const mockPut = jest.fn();
+jest.mock('@/lib/api/client', () => ({
+  api: { GET: () => mockAnswer(), PUT: async (...args: unknown[]) => mockPut(...args) },
+}));
+
+jest.mock('@/lib/branding-context', () => ({
+  useBranding: () => ({ siteName: 'Example Bakery', skin: null }),
+  useHomePath: () => '/dashboard',
+}));
+jest.mock('@/components/sidebar', () => ({
+  Sidebar: () => <aside>Sidebar</aside>,
+  TenantSwitcher: () => <button type="button">Change workspace</button>,
+}));
+jest.mock('@/components/shell/phone-nav', () => ({ MORE_PATH: '/more', PhoneNav: () => <div>Phone tabs</div> }));
+jest.mock('@/components/shell/top-bar', () => ({ TopBar: () => <div>Top bar</div> }));
+jest.mock('@/components/skin/brand-bar', () => ({ BrandBar: () => <div>Brand bar</div> }));
+jest.mock('@/components/pwa/push-offer', () => ({ PushOffer: () => <div>Notifications ask</div> }));
+jest.mock('@/components/pwa/app-switch-sheet', () => ({ AppSwitchSheet: () => null }));
+jest.mock('@/components/auth-gate', () => ({ AuthGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+jest.mock('@/components/customer-area/customer-area-return', () => ({ CustomerAreaReturn: () => null }));
+jest.mock('@/components/customer-area/customer-pages', () => ({ CustomerPages: ({ staff }: { staff: React.ReactNode }) => <>{staff}</> }));
+jest.mock('@/components/shell/live-updates', () => ({ LiveUpdates: () => null }));
+jest.mock('@/components/shell/app-command-palette', () => ({ AppCommandPalette: () => null }));
+jest.mock('@/lib/plugin-web-extensions', () => ({ WebExtensionOverlays: () => null }));
+jest.mock('@/components/shell/maintenance-notice', () => ({ MaintenanceNotice: () => <div>Maintenance tonight</div> }));
+jest.mock('@/components/billing/plan-limit-banner', () => ({ PlanLimitBanner: () => null }));
+jest.mock('@/components/billing/workspace-trial-banner', () => ({ WorkspaceTrialBanner: () => null }));
+jest.mock('@/components/auth/two-step-reminder-banner', () => ({ TwoStepReminderBanner: () => null }));
+jest.mock('@/components/shell/data-table-labels', () => ({ DataTableLabels: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+jest.mock('@/components/billing/workspace-pause', () => ({
+  WorkspacePauseBanner: () => null,
+  WorkspacePauseGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  WorkspacePauseProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+
+import ProtectedLayout from '@/app/(protected)/layout';
+import { DisplayPreferencesProvider } from '@/lib/display-preferences-context';
+import { ThemeModeProvider } from '@/lib/theme-mode-context';
+import { ToastProvider, useToast } from '@/lib/toast-context';
+
+function Messages() {
+  return (
+    <>
+      {useToast().toasts.map((toast) => (
+        <div key={toast.id} role="status">
+          {toast.message}
+          {toast.action && <button type="button" onClick={toast.action.onClick}>{toast.action.label}</button>}
+        </div>
+      ))}
+    </>
+  );
+}
+
+const app = (
+  <ThemeModeProvider>
+    <ToastProvider>
+      <DisplayPreferencesProvider>
+        <ProtectedLayout>
+          <input aria-label="A note" />
+        </ProtectedLayout>
+        <Messages />
+      </DisplayPreferencesProvider>
+    </ToastProvider>
+  </ThemeModeProvider>
+);
+
+const leaveButtons = () => screen.queryAllByRole('button', { name: 'Leave easy mode' });
+
+beforeEach(() => {
+  window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+  localStorage.clear();
+  document.documentElement.className = '';
+  mockUser = { id: 7, tenant_id: 4 };
+  mockMemberships = [{ tenant_id: 4, tenant_name: 'Example Bakery', role: 'owner' }];
+  mockStored = { appMode: null };
+  mockAnswer = () => Promise.resolve({ data: { data: mockStored }, response: { ok: true } });
+  mockPut.mockClear();
+});
+
+it('shows the full app to somebody who has not chosen, and to one whose server has no such setting', async () => {
+  for (const stored of [{ appMode: null }, {}, { appMode: 'full' }]) {
+    mockStored = stored;
+    const { unmount } = render(app);
+    await act(async () => {});
+    expect(screen.getByText('Sidebar')).toBeInTheDocument();
+    expect(leaveButtons()).toHaveLength(0);
+    unmount();
+  }
+});
+
+it('puts the easy bars in place of the menu, and keeps notices about the workspace', async () => {
+  mockStored = { appMode: 'easy' };
+  render(app);
+  // One in the top bar and one in the phone's bar; CSS shows one of them.
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  for (const gone of ['Sidebar', 'Top bar', 'Phone tabs', 'Notifications ask']) {
+    expect(screen.queryByText(gone)).toBeNull();
+  }
+  expect(screen.getByText('Maintenance tonight')).toBeInTheDocument();
+  const [bar] = screen.getAllByRole('navigation', { name: 'Main' });
+  expect(within(bar).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/dashboard');
+  expect(within(bar).getByRole('link', { name: 'All of Whity' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('leaves at once without losing what was typed, and offers the way back', async () => {
+  mockStored = { appMode: 'easy' };
+  render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  await userEvent.type(screen.getByLabelText('A note'), 'flour');
+
+  await userEvent.click(leaveButtons()[0]);
+  expect(leaveButtons()).toHaveLength(0);
+  expect(screen.getByLabelText('A note')).toHaveValue('flour');
+  expect(mockPut).toHaveBeenLastCalledWith('/api/v1/me/display-preferences', { body: { appMode: 'full' } });
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back to easy mode' }));
+  expect(leaveButtons()).toHaveLength(2);
+  expect(screen.getByLabelText('A note')).toHaveValue('flour');
+  expect(mockPut).toHaveBeenLastCalledWith('/api/v1/me/display-preferences', { body: { appMode: 'easy' } });
+});
+
+it('shows the right frame before the account answers, for that person only', async () => {
+  localStorage.setItem('whity-app-mode', '7:easy');
+  mockAnswer = () => new Promise(() => {});
+  const { unmount } = render(app);
+  expect(leaveButtons()).toHaveLength(2);
+  unmount();
+
+  mockUser = { id: 8, tenant_id: 4 };
+  render(app);
+  expect(leaveButtons()).toHaveLength(0);
+});
+
+it('changes light and dark with the setting the rest of the app uses', async () => {
+  mockStored = { appMode: 'easy' };
+  render(app);
+  const dark = await screen.findByRole('radio', { name: 'Dark' });
+  expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+  await userEvent.click(dark);
+  expect(dark).toBeChecked();
+  expect(document.documentElement).toHaveClass('dark');
+  expect(localStorage.getItem('whity.theme')).toBe('dark');
+});
+
+it('offers another workspace only to somebody who has one', async () => {
+  mockStored = { appMode: 'easy' };
+  const { unmount } = render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  expect(screen.queryByRole('button', { name: 'Change workspace' })).toBeNull();
+  unmount();
+  mockMemberships = [...mockMemberships, { tenant_id: 5, tenant_name: 'Learnco', role: 'member' }];
+  render(app);
+  expect(await screen.findByRole('button', { name: 'Change workspace' })).toBeInTheDocument();
+});
+
+it('goes to the page itself from the first link', async () => {
+  mockStored = { appMode: 'easy' };
+  render(app);
+  await userEvent.click(await screen.findByRole('link', { name: 'Skip to the page' }));
+  expect(document.activeElement).toContainElement(screen.getByLabelText('A note'));
+});

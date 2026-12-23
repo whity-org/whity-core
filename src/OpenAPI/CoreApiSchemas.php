@@ -195,6 +195,7 @@ final class CoreApiSchemas
             LoyaltyApiSchemas::routes(),
             ReferralsApiSchemas::routes(),
             SharedCalendarApiSchemas::routes(),
+            SplashesApiSchemas::routes(),
             TimeLogApiSchemas::routes(),
             RemoteApiSchemas::routes(),
             self::privateChatSafetyRoutes(),
@@ -5410,6 +5411,14 @@ final class CoreApiSchemas
             'is_owner' => self::bool(),
         ], ['tenant_id', 'tenant_name', 'role']);
 
+        // GET /api/me only (WHIT-1801): what the workspace switcher shows beside the name.
+        $myMembershipEntry = $membershipEntry;
+        $myMembershipEntry['properties'] += [
+            'logo_url' => self::str(true),
+            'logo_dark_url' => self::str(true),
+            'last_used_at' => self::str(true) + ['description' => 'When you last used this workspace, on any device; null when never.'],
+        ];
+
         // Token mode (`X-Auth-Mode: token`, WC-ddcd16ad): every endpoint that
         // issues a session returns the pair in the body instead of setting
         // cookies. Absent in cookie mode, hence never required.
@@ -5862,7 +5871,7 @@ final class CoreApiSchemas
                 'user' => $sessionUser,
                 'memberships' => [
                     'type' => 'array',
-                    'items' => $membershipEntry,
+                    'items' => $myMembershipEntry,
                 ],
             ], ['user', 'memberships']),
 
@@ -9122,6 +9131,9 @@ final class CoreApiSchemas
             ], ['body']),
             'GuestConversationReadRequest' => self::object(['message_id' => self::int()], ['message_id']),
             'GuestConversationReadResponse' => self::dataEnvelope(self::object(['read' => self::int()], ['read'])),
+            // The moment after sign-in (WHIT-1798).
+            'AfterSignInRequest' => self::object(['landed' => ['type' => 'string', 'enum' => ['home', 'elsewhere']]], ['landed']),
+            'AfterSignInResponse' => self::dataEnvelope(self::object(['turn' => self::bool()], ['turn'])),
             // Chats between private people and the staff who look after them (WHIT-1742, design section 51).
             'PrivateChatNotify' => self::object(['level' => self::privateNotify()], ['level']),
             'PrivateChatNotifyResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatNotify')),
@@ -9224,7 +9236,15 @@ final class CoreApiSchemas
                 'byte_size' => self::int(),
                 'filename' => self::str(true),
             ], ['id', 'kind', 'content_type', 'byte_size', 'filename']),
-            'PrivateChatFileResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatFile')),
+            // `ask` (WHIT-1794): what to ask the staff before this file goes, from the list's plugin.
+            'PrivateChatFileResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['image', 'video', 'file', 'voice']],
+                'content_type' => self::str(),
+                'byte_size' => self::int(),
+                'filename' => self::str(true),
+                'ask' => ['type' => ['object', 'null'], 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar']],
+            ], ['id', 'kind', 'content_type', 'byte_size', 'filename', 'ask'])),
             'PrivateChatEditRequest' => self::object(['body' => self::str()], ['body']),
             'PrivateChatStopRequest' => self::object(['profile_id' => self::int(), 'for' => ['type' => 'string', 'enum' => ['day', 'week', 'undone']]], ['profile_id', 'for']),
             'PrivateChatReportRequest' => self::object(['reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS], 'note' => self::str()], ['reason']),
@@ -14189,7 +14209,8 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
-            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast']),
+                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app."],
+            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode']),
             'DisplayPreferencesResponse' => self::object([
                 'data' => SchemaBuilder::ref('DisplayPreferences'),
             ], ['data']),
@@ -14198,6 +14219,7 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
+                'appMode' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => 'Easy mode or the full app (WHIT-1800), in every workspace.'],
             ], []),
             'NotificationPreferencesUpdateRequest' => self::object([
                 'preferences' => ['type' => 'array', 'items' => SchemaBuilder::ref('NotificationPreferenceEntry'), 'description' => 'Entries of `{type, channel, enabled}` to set for the signed-in user. Transactional notification types cannot be turned off.'],
@@ -15648,7 +15670,7 @@ final class CoreApiSchemas
                 'counts' => SchemaBuilder::ref('DataTypeBulkCounts'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('DataTypeBulkResult')],
             ], ['key', 'action', 'counts', 'results'])),
-        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
+        ] + self::workspacePluginComponents() + self::desktopAppUpdateComponents() + self::appsLicenceComponents() + ContactsApiSchemas::components() + InventoryApiSchemas::components() + ImportApiSchemas::components() + SalesApiSchemas::components() + CrmApiSchemas::components() + CatalogueApiSchemas::components() + PlatformApiSchemas::components() + CustomerAccountApiSchemas::components() + LoyaltyApiSchemas::components() + ReferralsApiSchemas::components() + SharedCalendarApiSchemas::components() + SplashesApiSchemas::components() + TimeLogApiSchemas::components() + RemoteApiSchemas::components() + GoalsApiSchemas::components() + WebhooksApiSchemas::components() + ConnectorsApiSchemas::components() + PaymentsApiSchemas::components() + ProposalsApiSchemas::components() + AccountingApiSchemas::components() + CustomerAreaApiSchemas::components();
     }
 
     /**
@@ -17977,6 +17999,25 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('The choice', 'PrivateChatNotifyResponse'),
                         422 => self::errorResponse('level is none of the choices'),
                     ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/after-sign-in',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take the moment after this sign-in, once (WHIT-1798)',
+                    'description' => 'The web app asks once, when its first signed-in page loads. `turn` is true for one caller in each sign-in, '
+                        . 'on the home page, within ten minutes of signing in. A reload, another tab, a renewed session or another workspace gets false. '
+                        . '`elsewhere` spends the moment: somebody who followed a link is not interrupted.',
+                    'tags' => ['auth'],
+                    'mcp' => ['expose' => false],
+                    'request' => 'AfterSignInRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Whether something may open now', 'AfterSignInResponse'),
+                        422 => self::errorResponse('landed is neither home nor elsewhere'),
+                    ] + self::authErrors(),
                 ],
             ],
             [
