@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrandingProvider, useRefreshBranding } from '@/lib/branding-context';
 import { useLookSwitch } from '@/lib/look';
@@ -44,7 +44,7 @@ describe('the person’s look (WHIT-1819)', () => {
     document.cookie = `${LOOK_COOKIE}=comet.old; Path=/`;
     answer();
     show();
-    await act(async () => userEvent.click(screen.getByText('refresh')));
+    await userEvent.click(screen.getByText('refresh'));
     await waitFor(() => expect(document.cookie).not.toContain(LOOK_COOKIE));
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
