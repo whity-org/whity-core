@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, allow, answer, expectAboveTheBar, expectAmountsWhole, expectNothingSideways, speak, withLargerText, type Language } from './support/phone';
+import { PHONE, PICTURE_PHONES, allow, answer, expectAboveTheBar, expectAmountsWhole, expectFitsTheSmallest, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
 
 /**
  * WHIT-1843: a list's row on a phone is a short card. The name and the state
@@ -63,6 +63,7 @@ test.describe('Short cards on a phone', () => {
       await expectNothingSideways(page);
       await expectAmountsWhole(page);
       await expectAboveTheBar(page, row.locator('xpath=..').getByRole('row').last());
+      await expectFitsTheSmallest(page);
     });
   }
 
@@ -85,18 +86,20 @@ test.describe('Pictures of short cards on a phone', { tag: '@pictures' }, () => 
     await speak(page, 'en');
   });
 
-  for (const colorScheme of ['light', 'dark'] as const) test.describe(colorScheme, () => {
-    test.use({ ...PHONE, colorScheme, deviceScaleFactor: 2 });
+  for (const { width, use } of PICTURE_PHONES) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
+    test.use({ ...use, colorScheme });
     for (const language of ['en', 'ar'] as const) for (const text of ['standard', 'larger'] as const) {
       test(`${language} ${text}`, async ({ page }, testInfo) => {
         test.setTimeout(90_000);
         if (text === 'larger') await withLargerText(page);
         for (const each of PAGES) {
           const row = await open(page, language, each);
-          await picture(page, testInfo, `cards-${each[0]}-${language}-${colorScheme}-${text}-1`);
+          await still(page);
+          await picture(page, testInfo, `cards-${each[0]}-${language}-${colorScheme}-${text}-${width}-1`);
           await row.locator('xpath=..').getByRole('row').last().scrollIntoViewIfNeeded();
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-          await picture(page, testInfo, `cards-${each[0]}-${language}-${colorScheme}-${text}-2`);
+          await still(page);
+          await picture(page, testInfo, `cards-${each[0]}-${language}-${colorScheme}-${text}-${width}-2`);
         }
       });
     }

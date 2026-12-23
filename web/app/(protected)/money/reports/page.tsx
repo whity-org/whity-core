@@ -517,9 +517,9 @@ function ReportTable({ compareHeader, testId, children }: { compareHeader: strin
   const t = useTranslation('admin');
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm max-sm:[&_td]:px-3 max-sm:[&_td]:py-2 max-sm:[&_th]:px-3" data-testid={testId}>
-        <thead className="bg-muted/50">
-          <tr>
+      <table className="w-full text-sm max-sm:block max-sm:[&_td]:px-3 max-sm:[&_td]:py-2 max-sm:[&_th]:px-3" data-testid={testId}>
+        <thead className="bg-muted/50 max-sm:block">
+          <tr className="max-sm:flex max-sm:items-center max-sm:justify-between">
             <th className="px-4 py-3 text-start font-medium">{t('money.accounts.account', 'Account')}</th>
             <th className="px-4 py-3 text-end font-medium">
               {t('money.report.amount', 'Amount')}
@@ -545,14 +545,14 @@ function SectionRows({ title, section, currency, withCompare }: { title: string;
         ? t('money.report.profitPastYears', 'Profit from past years not yet closed')
         : line;
   return (
-    <tbody className="divide-y divide-border border-b border-border">
-      <tr className="h-10 bg-muted/20">
-        <th colSpan={withCompare ? 4 : 2} className="px-4 text-start font-semibold">
+    <tbody className="divide-y divide-border border-b border-border max-sm:block">
+      <tr className="h-10 bg-muted/20 max-sm:block max-sm:h-auto">
+        <th colSpan={withCompare ? 4 : 2} className="px-4 text-start max-sm:block max-sm:py-2.5 font-semibold">
           {title}
         </th>
       </tr>
       {section.rows.map((r, i) => (
-        <tr key={r.account_id ?? r.line ?? i} className="h-12">
+        <tr key={r.account_id ?? r.line ?? i} className={ROW}>
           <td className={NAME}>
             {r.account_id ? (
               <Link href={`/money/accounts/${r.account_id}`} className="hover:underline">
@@ -568,7 +568,7 @@ function SectionRows({ title, section, currency, withCompare }: { title: string;
           <FigureCells minor={r.amount_minor} compare={r.compare_minor ?? 0} currency={currency} withCompare={withCompare} />
         </tr>
       ))}
-      <tr className="h-12 font-semibold">
+      <tr className={`${ROW} font-semibold`}>
         <td className={NAME}>{t('money.report.totalOf', 'Total {what}', { what: title.toLowerCase() })}</td>
         <FigureCells
           minor={section.total_minor}
@@ -600,8 +600,8 @@ function TotalLine({
   testId?: string;
 }) {
   return (
-    <tbody>
-      <tr className={`h-12 ${strong ? 'font-semibold' : ''}`} data-testid={testId}>
+    <tbody className="max-sm:block">
+      <tr className={`${ROW} ${strong ? 'font-semibold' : ''}`} data-testid={testId}>
         <td className={NAME}>{label}</td>
         <FigureCells minor={minor} compare={compare ?? 0} currency={currency} withCompare={withCompare} />
       </tr>
@@ -609,8 +609,9 @@ function TotalLine({
   );
 }
 
-/** The name beside an amount: on a phone it gives way, so the amount is always whole. */
-const NAME = 'px-4 max-sm:pe-2 max-sm:[overflow-wrap:anywhere]';
+/** On a phone the amount stands beside the name, or under it when the two don't fit: both stay whole. */
+const ROW = 'h-12 max-sm:flex max-sm:h-auto max-sm:flex-wrap max-sm:items-center';
+const NAME = 'px-4 max-sm:min-w-[45%] max-sm:flex-1 max-sm:break-words';
 
 /**
  * The amount, what it is compared with, and the change. A phone has room for one
@@ -620,7 +621,7 @@ function FigureCells({ minor, compare, currency, withCompare, change = true }: {
   const changed = change ? <Change now={minor} then={compare} /> : null;
   return (
     <>
-      <td className="px-4 text-end max-sm:ps-0">
+      <td className="px-4 text-end max-sm:ms-auto">
         <Money minor={minor} currency={currency} />
         {withCompare && (
           <span className="flex flex-wrap justify-end gap-x-2 text-xs font-normal text-muted-foreground sm:hidden">

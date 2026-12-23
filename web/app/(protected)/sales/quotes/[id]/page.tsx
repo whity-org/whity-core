@@ -24,6 +24,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable, phoneTotal } from '@/components/money/phone-figures';
 import { PrintMenu } from '@/components/inventory/print-menu';
 import { QuoteForm } from '@/components/sales/quote-form';
 import { QuoteAnswerDialog, QuoteLinkDialog, SendQuoteDialog } from '@/components/sales/quote-dialogs';
@@ -430,8 +431,8 @@ function QuoteBody({ quote, lines }: { quote: SalesQuote; lines: NonNullable<Sal
   const t = useTranslation('admin');
   return (
     <section className="overflow-x-auto rounded-lg border border-border" data-testid="quote-lines">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-sm text-muted-foreground">
+      <table className={`${phoneTable} w-full text-sm`}>
+        <thead className={`${phoneHead} bg-muted/50 text-sm text-muted-foreground`}>
           <tr>
             <th className="px-4 py-3 text-start font-medium">{t('sales.column.description', 'Description')}</th>
             <th className="px-4 py-3 text-end font-medium">{t('sales.column.quantity', 'Quantity')}</th>
@@ -441,10 +442,10 @@ function QuoteBody({ quote, lines }: { quote: SalesQuote; lines: NonNullable<Sal
             <th className="px-4 py-3 text-end font-medium">{t('sales.column.amount', 'Amount')}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className={`${phoneBody} divide-y divide-border`}>
           {lines.map((line) => (
-            <tr key={line.id} className="h-12">
-              <td className="px-4 py-2">
+            <tr key={line.id} className={`${phoneRow} h-12`}>
+              <td className={`px-4 py-2 ${phoneName}`}>
                 <UserText className="block">{line.description}</UserText>
                 {line.sku && (
                   <bdi dir="ltr" className="font-mono text-sm text-muted-foreground">
@@ -452,28 +453,28 @@ function QuoteBody({ quote, lines }: { quote: SalesQuote; lines: NonNullable<Sal
                   </bdi>
                 )}
               </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              <FigureCell label={t('sales.column.quantity', 'Quantity')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <bdi dir="ltr" className="font-mono tabular-nums">
                   {quantityText(line.quantity)} {line.unit && <span className="text-sm text-muted-foreground">{line.unit}</span>}
                 </bdi>
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              </FigureCell>
+              <FigureCell label={t('sales.column.price', 'Price')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <Money minor={line.price_minor} currency={quote.currency} />
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end font-mono tabular-nums" dir="ltr">
-                {line.discount_bp ? `${percentText(line.discount_bp)}%` : '–'}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end font-mono tabular-nums" dir="ltr">
-                {line.tax_bp ? `${percentText(line.tax_bp)}%` : '–'}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              </FigureCell>
+              <FigureCell label={t('sales.column.discount', 'Discount')} empty={!line.discount_bp} className="whitespace-nowrap py-2 max-sm:py-0">
+                <bdi dir="ltr" className="font-mono tabular-nums">{line.discount_bp ? `${percentText(line.discount_bp)}%` : '–'}</bdi>
+              </FigureCell>
+              <FigureCell label={t('sales.column.tax', 'Tax')} empty={!line.tax_bp} className="whitespace-nowrap py-2 max-sm:py-0">
+                <bdi dir="ltr" className="font-mono tabular-nums">{line.tax_bp ? `${percentText(line.tax_bp)}%` : '–'}</bdi>
+              </FigureCell>
+              <FigureCell label={t('sales.column.amount', 'Amount')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <Money minor={line.line_total_minor} currency={quote.currency} />
-              </td>
+              </FigureCell>
             </tr>
           ))}
         </tbody>
-        <tfoot className="border-t border-border text-sm">
-          <tr>
+        <tfoot className={`${phoneBody} border-t border-border text-sm`}>
+          <tr className={phoneTotal}>
             <td className="px-4 py-2 text-muted-foreground" colSpan={5}>
               {quote.prices_include_tax ? t('sales.subtotalIncl', 'Subtotal (prices include tax)') : t('sales.subtotal', 'Subtotal')}
             </td>
@@ -481,7 +482,7 @@ function QuoteBody({ quote, lines }: { quote: SalesQuote; lines: NonNullable<Sal
               <Money minor={quote.subtotal_minor} currency={quote.currency} />
             </td>
           </tr>
-          <tr>
+          <tr className={phoneTotal}>
             <td className="px-4 py-2 text-muted-foreground" colSpan={5}>
               {t('sales.tax', 'Sales tax')}
             </td>
@@ -489,7 +490,7 @@ function QuoteBody({ quote, lines }: { quote: SalesQuote; lines: NonNullable<Sal
               <Money minor={quote.tax_minor} currency={quote.currency} />
             </td>
           </tr>
-          <tr className="font-semibold">
+          <tr className={`${phoneTotal} font-semibold`}>
             <td className="px-4 py-3" colSpan={5}>
               {t('sales.total', 'Total')}
             </td>

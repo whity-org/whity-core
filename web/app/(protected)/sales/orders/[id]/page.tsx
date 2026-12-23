@@ -24,6 +24,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable, phoneTotal } from '@/components/money/phone-figures';
 import { OrderForm } from '@/components/sales/order-form';
 import { CancelOrderDialog, DeliverDialog, InvoiceDialog } from '@/components/sales/order-dialogs';
 import { OrderStatus, Progress, useOrderStatusLabel } from '@/components/sales/order-status';
@@ -180,11 +181,11 @@ export default function SalesOrderPage({ params }: { params: Promise<{ id: strin
       ) : (
         <>
           <section className="flex flex-wrap gap-6 rounded-lg border border-border p-4 text-sm" data-testid="order-progress">
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">{t('sales.order.column.delivered', 'Delivered')}</span>
               <Progress percent={order.delivered_percent} label={t('sales.order.column.delivered', 'Delivered')} />
             </span>
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <span className="text-muted-foreground">{t('sales.order.column.invoiced', 'Invoiced')}</span>
               <Money minor={order.invoiced_minor ?? 0} currency={order.currency} />
               <span className="text-muted-foreground">{t('sales.order.ofTotal', 'of')}</span>
@@ -255,8 +256,8 @@ function OrderLines({ order }: { order: SalesOrder }) {
   const withStock = order.lines.some((l) => l.stock);
   return (
     <section className="overflow-x-auto rounded-lg border border-border" data-testid="order-lines">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-sm text-muted-foreground">
+      <table className={`${phoneTable} w-full text-sm`}>
+        <thead className={`${phoneHead} bg-muted/50 text-sm text-muted-foreground`}>
           <tr>
             <th className="px-4 py-3 text-start font-medium">{t('sales.column.description', 'Description')}</th>
             <th className="px-4 py-3 text-end font-medium">{t('sales.order.column.ordered', 'Ordered')}</th>
@@ -268,10 +269,10 @@ function OrderLines({ order }: { order: SalesOrder }) {
             <th className="px-4 py-3 text-end font-medium">{t('sales.column.amount', 'Amount')}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className={`${phoneBody} divide-y divide-border`}>
           {order.lines.map((line) => (
-            <tr key={line.id} className="h-12">
-              <td className="px-4 py-2">
+            <tr key={line.id} className={`${phoneRow} h-12`}>
+              <td className={`px-4 py-2 ${phoneName}`}>
                 <UserText className="block">{line.description}</UserText>
                 {line.sku && (
                   <bdi dir="ltr" className="font-mono text-sm text-muted-foreground">
@@ -279,17 +280,17 @@ function OrderLines({ order }: { order: SalesOrder }) {
                   </bdi>
                 )}
               </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              <FigureCell label={t('sales.order.column.ordered', 'Ordered')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <Qty value={line.quantity} unit={line.unit} />
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              </FigureCell>
+              <FigureCell label={t('sales.order.column.delivered', 'Delivered')} className="whitespace-nowrap py-2 max-sm:py-0">
                 {line.needs_delivery ? <Qty value={line.delivered} /> : <span className="text-muted-foreground">{t('sales.order.noDelivery', 'No delivery')}</span>}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              </FigureCell>
+              <FigureCell label={t('sales.order.column.invoiced', 'Invoiced')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <Qty value={line.invoiced} />
-              </td>
+              </FigureCell>
               {withStock && (
-                <td className="whitespace-nowrap px-4 py-2 text-end">
+                <FigureCell label={t('sales.order.column.stock', 'Held / available')} empty={!line.stock} className="whitespace-nowrap py-2 max-sm:py-0">
                   {line.stock ? (
                     <bdi dir="ltr" className="font-mono tabular-nums">
                       {quantityText(line.stock.reserved ?? '0')} / {quantityText(line.stock.available ?? '0')}
@@ -298,27 +299,27 @@ function OrderLines({ order }: { order: SalesOrder }) {
                   ) : (
                     <span className="text-muted-foreground">–</span>
                   )}
-                </td>
+                </FigureCell>
               )}
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              <FigureCell label={t('sales.column.price', 'Price')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <Money minor={line.price_minor} currency={order.currency} />
                 {line.discount_bp ? (
                   <span className="block text-sm text-muted-foreground">
                     {t('sales.order.lessDiscount', 'less {percent}', { percent: `${percentText(line.discount_bp)}%` })}
                   </span>
                 ) : null}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end font-mono tabular-nums" dir="ltr">
-                {line.tax_bp ? `${percentText(line.tax_bp)}%` : '–'}
-              </td>
-              <td className="whitespace-nowrap px-4 py-2 text-end">
+              </FigureCell>
+              <FigureCell label={t('sales.column.tax', 'Tax')} empty={!line.tax_bp} className="whitespace-nowrap py-2 max-sm:py-0">
+                <bdi dir="ltr" className="font-mono tabular-nums">{line.tax_bp ? `${percentText(line.tax_bp)}%` : '–'}</bdi>
+              </FigureCell>
+              <FigureCell label={t('sales.column.amount', 'Amount')} className="whitespace-nowrap py-2 max-sm:py-0">
                 <Money minor={line.line_total_minor} currency={order.currency} />
-              </td>
+              </FigureCell>
             </tr>
           ))}
         </tbody>
-        <tfoot className="border-t border-border text-sm">
-          <tr>
+        <tfoot className={`${phoneBody} border-t border-border text-sm`}>
+          <tr className={phoneTotal}>
             <td className="px-4 py-2 text-muted-foreground" colSpan={withStock ? 7 : 6}>
               {order.prices_include_tax ? t('sales.subtotalIncl', 'Subtotal (prices include tax)') : t('sales.subtotal', 'Subtotal')}
             </td>
@@ -326,7 +327,7 @@ function OrderLines({ order }: { order: SalesOrder }) {
               <Money minor={order.subtotal_minor} currency={order.currency} />
             </td>
           </tr>
-          <tr>
+          <tr className={phoneTotal}>
             <td className="px-4 py-2 text-muted-foreground" colSpan={withStock ? 7 : 6}>
               {t('sales.tax', 'Sales tax')}
             </td>
@@ -334,7 +335,7 @@ function OrderLines({ order }: { order: SalesOrder }) {
               <Money minor={order.tax_minor} currency={order.currency} />
             </td>
           </tr>
-          <tr className="font-semibold">
+          <tr className={`${phoneTotal} font-semibold`}>
             <td className="px-4 py-3" colSpan={withStock ? 7 : 6}>
               {t('sales.total', 'Total')}
             </td>

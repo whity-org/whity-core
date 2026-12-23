@@ -22,6 +22,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { UserText } from '@/components/ui/user-text';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable, phoneTotal } from '@/components/money/phone-figures';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { PrintMenu } from '@/components/inventory/print-menu';
 import { PurchaseOrderStatus } from '@/components/inventory/purchase-orders-tab';
@@ -247,8 +248,8 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
             </h2>
             <p className="text-sm text-muted-foreground">{t('inventory.po.linesHint', 'Ordered and received, line by line')}</p>
           </div>
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 text-xs text-muted-foreground">
+          <table className={`${phoneTable} w-full text-sm`}>
+            <thead className={`${phoneHead} bg-muted/50 text-xs text-muted-foreground`}>
               <tr>
                 <th className="px-4 py-3 text-start font-medium">{t('inventory.column.item', 'Item')}</th>
                 <th className="px-4 py-3 text-end font-medium">{t('inventory.po.ordered', 'Ordered')}</th>
@@ -258,34 +259,34 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                 <th className="px-4 py-3" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className={`${phoneBody} divide-y divide-border`}>
               {lines.map((line) => {
                 const short = shortBy(line);
                 return (
-                  <tr key={line.id} className="h-12">
-                    <td className="px-4 py-2">
+                  <tr key={line.id} className={`${phoneRow} h-12`}>
+                    <td className={`px-4 py-2 ${phoneName}`}>
                       <UserText className="block">{nameIn(line.item_names, line.item_name, language)}</UserText>
                       <bdi dir="ltr" className="font-mono text-xs text-muted-foreground">
                         {line.sku}
                       </bdi>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2 text-end">
+                    <FigureCell label={t('inventory.po.ordered', 'Ordered')} className="whitespace-nowrap py-2 max-sm:py-0">
                       <bdi dir="ltr" className="font-mono tabular-nums">
                         {quantityText(line.quantity)} <span className="text-xs text-muted-foreground">{line.unit}</span>
                       </bdi>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2 text-end">
+                    </FigureCell>
+                    <FigureCell label={t('inventory.po.received', 'Received')} className="whitespace-nowrap py-2 max-sm:py-0">
                       <bdi dir="ltr" className={`font-mono tabular-nums ${receivable && short > 0 && Number(line.received) > 0 ? 'text-destructive' : ''}`}>
                         {quantityText(line.received)}
                       </bdi>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2 text-end">
+                    </FigureCell>
+                    <FigureCell label={t('inventory.po.price', 'Price')} className="whitespace-nowrap py-2 max-sm:py-0">
                       <Money minor={line.price_minor} currency={order.currency} />
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2 text-end">
+                    </FigureCell>
+                    <FigureCell label={t('inventory.po.total', 'Total')} className="whitespace-nowrap py-2 max-sm:py-0">
                       <Money minor={line.line_total_minor} currency={order.currency} />
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2 text-end">
+                    </FigureCell>
+                    <td className="whitespace-nowrap px-4 py-2 text-end max-sm:px-0 max-sm:whitespace-normal max-sm:empty:hidden">
                       {line.is_closed ? (
                         <Badge variant="outline">{t('inventory.po.closed', 'Closed short')}</Badge>
                       ) : line.is_over ? (
@@ -321,10 +322,10 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                 );
               })}
             </tbody>
-            <tfoot className="border-t border-border text-sm">
+            <tfoot className={`${phoneBody} border-t border-border text-sm`}>
               {order.tax_minor > 0 && (
                 <>
-                  <tr>
+                  <tr className={phoneTotal}>
                     <td className="px-4 py-2 text-muted-foreground" colSpan={4}>
                       {t('inventory.po.subtotal', 'Subtotal')}
                     </td>
@@ -333,7 +334,7 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                     </td>
                     <td />
                   </tr>
-                  <tr>
+                  <tr className={phoneTotal}>
                     <td className="px-4 py-2 text-muted-foreground" colSpan={4}>
                       {t('inventory.po.tax', 'Tax')}
                     </td>
@@ -344,7 +345,7 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
                   </tr>
                 </>
               )}
-              <tr className="font-semibold">
+              <tr className={`${phoneTotal} font-semibold`}>
                 <td className="px-4 py-3" colSpan={4}>
                   {t('inventory.po.total', 'Total')}
                 </td>

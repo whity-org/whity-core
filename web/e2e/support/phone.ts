@@ -6,6 +6,9 @@ const HEADERS = { 'X-Requested-With': 'XMLHttpRequest' };
 
 export const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } as const;
 
+/** Pictures show the smallest phone in use and a common one. */
+export const PICTURE_PHONES = [320, 390].map((width) => ({ width, use: { ...PHONE, viewport: { width, height: width === 320 ? 640 : 844 }, deviceScaleFactor: 2 } }));
+
 export type Language = 'en' | 'ar';
 export const speak = (page: Page, language: Language) => page.request.patch('/api/v1/settings/language', { data: { language_code: language }, headers: HEADERS });
 
@@ -51,16 +54,23 @@ export async function expectNothingSideways(page: Page): Promise<void> {
   expect(wide).toEqual([]);
 }
 
-/** Every amount in the page is whole: inside the screen from side to side. */
+/** Every amount in the page is whole: inside the screen, and inside its row, from side to side. */
 export async function expectAmountsWhole(page: Page): Promise<void> {
   const amounts = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('main [data-slot="money"]')]
-      .map((amount) => ({ text: amount.textContent, box: amount.getBoundingClientRect() }))
+      .map((amount) => ({ text: amount.textContent, box: amount.getBoundingClientRect(), row: amount.closest('tr')?.getBoundingClientRect() }))
       .filter(({ box }) => box.width > 0)
-      .map(({ text, box }) => ({ text, whole: box.left >= 0 && box.right <= window.innerWidth })),
+      .map(({ text, box, row }) => ({ text, whole: box.left >= Math.max(0, row?.left ?? 0) - 1 && box.right <= Math.min(window.innerWidth, row?.right ?? window.innerWidth) + 1 })),
   );
   expect(amounts.length).toBeGreaterThan(0);
   expect(amounts.filter(({ whole }) => !whole)).toEqual([]);
+}
+
+/** The same page on the smallest phone in use: nothing sideways, every amount whole. */
+export async function expectFitsTheSmallest(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNothingSideways(page);
+  await expectAmountsWhole(page);
 }
 
 /** Scrolled to the end, `last` stands above the bar at the bottom. */
@@ -71,4 +81,15 @@ export async function expectAboveTheBar(page: Page, last: ReturnType<Page['locat
   expect(end).not.toBeNull();
   expect(bar).not.toBeNull();
   expect(end!.y + end!.height).toBeLessThanOrEqual(bar!.y + 1);
+}
+
+/** For a picture: the page's words and records have arrived, so nothing changes any more. */
+export async function still(page: Page): Promise<void> {
+  let before = '';
+  await expect.poll(async () => {
+    const now = await page.locator('main').first().innerText();
+    const same = now === before;
+    before = now;
+    return same;
+  }, { intervals: [600] }).toBe(true);
 }

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, allow, answer, expectNothingSideways, speak, withLargerText, type Language } from './support/phone';
+import { PHONE, PICTURE_PHONES, allow, answer, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
 
 /**
  * WHIT-1845: on a phone nothing is a strip to swipe. A board names its open
@@ -110,8 +110,8 @@ test.describe('Pictures without strips', { tag: '@pictures' }, () => {
     await speak(page, 'en');
   });
 
-  for (const colorScheme of ['light', 'dark'] as const) test.describe(colorScheme, () => {
-    test.use({ ...PHONE, colorScheme, deviceScaleFactor: 2 });
+  for (const { width, use } of PICTURE_PHONES) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
+    test.use({ ...use, colorScheme });
     for (const language of ['en', 'ar'] as const) for (const text of ['standard', 'larger'] as const) {
       test(`${language} ${text}`, async ({ page }, testInfo) => {
         test.setTimeout(90_000);
@@ -120,17 +120,20 @@ test.describe('Pictures without strips', { tag: '@pictures' }, () => {
         for (const [name, path, control] of PAGES) {
           await page.goto(path);
           await expect(control(page)).toBeVisible();
-          await picture(page, testInfo, `strips-${name}-${language}-${colorScheme}-${text}`);
+          await still(page);
+          await picture(page, testInfo, `strips-${name}-${language}-${colorScheme}-${text}-${width}`);
           if (name === 'pipeline') {
             await control(page).click();
-            await picture(page, testInfo, `strips-${name}-open-${language}-${colorScheme}-${text}`);
+            await still(page);
+            await picture(page, testInfo, `strips-${name}-open-${language}-${colorScheme}-${text}-${width}`);
             await page.keyboard.press('Escape');
           }
         }
         await page.setViewportSize({ width: 700, height: 900 });
         await page.goto('/settings');
         await expect(page.getByTestId('settings-menu')).toBeVisible();
-        await picture(page, testInfo, `strips-settings-${language}-${colorScheme}-${text}`);
+        await still(page);
+        await picture(page, testInfo, `strips-settings-${language}-${colorScheme}-${text}-${width}`);
       });
     }
   });
