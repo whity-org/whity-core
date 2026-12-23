@@ -155504,7 +155504,7 @@
         "/api/v1/splashes/settings": {
             "get": {
                 "operationId": "get_api_v1_splashes_settings",
-                "summary": "Read whether news from the operator is off",
+                "summary": "Read whether news from the operator is off, and the roles to choose from",
                 "tags": [
                     "splash screens"
                 ],
@@ -244416,11 +244416,31 @@
                     },
                     "may_hide_news": {
                         "type": "boolean"
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        },
+                        "description": "The roles a splash screen can be for."
                     }
                 },
                 "required": [
                     "news_hidden",
-                    "may_hide_news"
+                    "may_hide_news",
+                    "roles"
                 ]
             },
             "SplashSettingsRequest": {

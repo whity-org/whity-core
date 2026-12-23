@@ -188,13 +188,17 @@ final class SplashesRealEngineTest extends TestCase
         self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'The workspace\'s own goes first');
         $this->call('end', ['id' => (string) $own]);
 
-        self::assertSame(['news_hidden' => true, 'may_hide_news' => true], $this->data($this->call('changeSettings', [], ['news_hidden' => true])));
+        $settings = $this->data($this->call('changeSettings', [], ['news_hidden' => true]));
+        self::assertSame([true, true], [$settings['news_hidden'], $settings['may_hide_news']]);
+        self::assertContains(['id' => 102, 'name' => 'staff'], $settings['roles']);
+        self::assertNotContains(103, array_column($settings['roles'], 'id'), 'Never a private role');
         self::assertNull($this->waiting(self::AWSS));
         self::assertSame($service, $this->waiting(self::AMRO)['id'] ?? null, 'What people need to know stays');
         self::assertSame($news, $this->waiting(self::ELSEWHERE, 2)['id'] ?? null);
 
         $this->entitlements->set(1, EntitlementRegistry::SPLASH_HIDE_NEWS, 'false');
-        self::assertSame(['news_hidden' => false, 'may_hide_news' => false], $this->data($this->call('settings')));
+        $settings = $this->data($this->call('settings'));
+        self::assertSame([false, false], [$settings['news_hidden'], $settings['may_hide_news']]);
         self::assertSame($news, $this->waiting(self::AWSS)['id'] ?? null);
         self::assertSame(403, $this->call('changeSettings', [], ['news_hidden' => true])->getStatusCode());
 

@@ -21898,7 +21898,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read whether news from the operator is off */
+        /** Read whether news from the operator is off, and the roles to choose from */
         get: operations["get_api_v1_splashes_settings"];
         /**
          * Turn news from the operator on or off
@@ -45141,6 +45141,11 @@ export interface components {
         SplashSettings: {
             news_hidden: boolean;
             may_hide_news: boolean;
+            /** @description The roles a splash screen can be for. */
+            roles: {
+                id: number;
+                name: string;
+            }[];
         };
         SplashSettingsRequest: {
             news_hidden: boolean;
