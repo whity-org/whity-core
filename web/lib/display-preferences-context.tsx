@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
+  APP_MODE_STORAGE_KEY,
+  type AppMode,
   DisplayPreferencesContextProvider,
   MOTION_STORAGE_KEY,
   CONTRAST_STORAGE_KEY,
@@ -65,6 +67,29 @@ function storeContrast(contrast: Contrast): void {
   }
 }
 
+function toAppMode(value: unknown): AppMode | null {
+  return value === 'easy' || value === 'full' ? value : null;
+}
+
+/** What this browser remembers for this person, so the right frame shows before the account answers. */
+function storedAppMode(userId: number): AppMode | null {
+  try {
+    const stored = localStorage.getItem(APP_MODE_STORAGE_KEY) ?? '';
+    return stored.startsWith(`${userId}:`) ? toAppMode(stored.slice(`${userId}:`.length)) : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeAppMode(userId: number, mode: AppMode | null): void {
+  try {
+    if (mode === null) localStorage.removeItem(APP_MODE_STORAGE_KEY);
+    else localStorage.setItem(APP_MODE_STORAGE_KEY, `${userId}:${mode}`);
+  } catch {
+    // As for the text size.
+  }
+}
+
 function toMotion(value: unknown): MotionMode {
   return (MOTION_MODES as readonly unknown[]).includes(value) ? (value as MotionMode) : 'full';
 }
@@ -84,6 +109,13 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     animations: 'full',
     contrast: 'standard',
   });
+
+  // Kept with whose it is: the next person to sign in here never gets the last one's frame.
+  const [mode, setMode] = useState<{ userId: number; value: AppMode | null } | null>(null);
+  const acceptMode = useCallback((owner: number, value: AppMode | null) => {
+    setMode({ userId: owner, value });
+    storeAppMode(owner, value);
+  }, []);
 
   const accept = useCallback((next: DisplayPreferences) => {
     setPreferences(next);
@@ -111,6 +143,7 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
           animations: toMotion(body.data.animations),
           contrast: body.data.contrast === 'high' ? 'high' : 'standard',
         });
+        acceptMode(userId, toAppMode(body.data.appMode));
       } catch {
         // Offline or a failed request: keep what's showing.
       }
@@ -118,10 +151,11 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
     return () => {
       cancelled = true;
     };
-  }, [userId, accept]);
+  }, [userId, accept, acceptMode]);
 
   const update = useCallback(
     (patch: Partial<DisplayPreferences>) => {
+      if (patch.appMode !== undefined && userId !== null) acceptMode(userId, patch.appMode);
       setPreferences((current) => {
         const next = { ...current, ...patch };
         accept(next);
@@ -131,10 +165,15 @@ export function DisplayPreferencesProvider({ children }: { children: ReactNode }
         // The browser keeps the choice; the next change retries the account.
       });
     },
-    [accept],
+    [accept, acceptMode, userId],
   );
 
-  const value = useMemo(() => ({ ...preferences, update }), [preferences, update]);
+  // Read only once somebody is signed in, which is never so on the server.
+  const appMode = useMemo(() => {
+    if (userId === null) return null;
+    return mode?.userId === userId ? mode.value : storedAppMode(userId);
+  }, [userId, mode]);
+  const value = useMemo(() => ({ ...preferences, appMode, update }), [preferences, appMode, update]);
 
   return <DisplayPreferencesContextProvider value={value}>{children}</DisplayPreferencesContextProvider>;
 }

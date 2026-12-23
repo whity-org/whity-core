@@ -938,6 +938,7 @@ Planned: 0.2.27. Tracked in [#521](https://github.com/whity-org/whity-core/issue
 - Fill two named places, sign-in.aside and home.hero, while the plugin's own skin is in use (SDK 1.238)
 - Check that the menu entries and texts a skin names exist, with MENU_IDS and validateSkin's texts option, or with whity skin check (SDK 1.242)
 - Give a skin's logo, mark, sign-in artwork and empty-list drawing a version for Arabic or English, with a light and a dark file (SDK 1.248)
+- Give a skin its own ink, headings in its own bold, figures in its text face, a flat button and a raised menu entry (SDK 1.253)
 - Ship theme files a workspace can choose (Contribute\PluginThemesInterface) (SDK 1.125)
 - Read the workspace's compiled theme and the themes it can choose (Theme\WorkspaceTheme, from the context) (SDK 1.125)
 
