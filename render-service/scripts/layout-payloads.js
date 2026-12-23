@@ -149,6 +149,23 @@ function questionPaper(direction) {
   };
 }
 
+/** A shared text and its question that no page holds together (WHIT-1827): the heading goes on with the text. */
+function longSharedText() {
+  const chain = { keepWithNext: true, keepChain: true };
+  const text = 'A bakery sells three kinds of bread. '.repeat(24);
+  return {
+    title: 'A long shared text',
+    direction: 'ltr',
+    page: A4,
+    content: [
+      { type: 'question', number: '1', text: 'Explain.', answer: { kind: 'lines', lines: 23 } },
+      { type: 'heading', level: 3, unnumbered: true, text: 'Read this first', ...chain },
+      ...Array.from({ length: 5 }, () => ({ type: 'paragraph', text, ...chain })),
+      { type: 'question', number: '2', text: 'Which bread sells best?', answer: { kind: 'lines', lines: 3 } },
+    ],
+  };
+}
+
 const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="none" stroke="#000" stroke-width="3"/></svg>').toString('base64')}`;
 
 /** An example of a caller's own heading font: heavy Noto Sans files kept for tests, never shipped in the image. */
@@ -229,6 +246,7 @@ module.exports = {
     'form-response': flow(formResponse()),
     'question-paper-en': flow(questionPaper('ltr')),
     'question-paper-ar': flow(questionPaper('rtl')),
+    'long-shared-text': flow(longSharedText()),
     'look-framed-paper-en': flow(lookPaper('ltr', 'framed')),
     'look-framed-paper-ar': flow(lookPaper('rtl', 'framed')),
     'look-poster-paper-en': flow(lookPaper('ltr', 'poster')),

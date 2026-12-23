@@ -352,6 +352,10 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   height: 9mm;
   border-bottom: 0.3mm solid #555;
 }
+/* a long answer: up to 25 lines and their question fit one page */
+.flow-look .flow-answer-lines:has(> :nth-child(17)) .flow-answer-line {
+  height: 8mm;
+}
 .flow-look .flow-answer-box {
   height: 12mm;
   border: 0.6mm solid var(--ink);
