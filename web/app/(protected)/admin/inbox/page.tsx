@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { usePageSearch } from '@whity/ui/page-search';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { EasyAnswer } from '@/components/easy/easy-answer';
@@ -26,6 +27,7 @@ import { InboxList } from '@/components/inbox/inbox-list';
 import { InboxNotices } from '@/components/inbox/inbox-notices';
 import { TypeFilter } from '@/components/inbox/type-filter';
 import { useInboxList } from '@/components/inbox/use-inbox-list';
+import { useInboxSearch } from '@/components/inbox/use-inbox-search';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
@@ -83,6 +85,15 @@ function Inbox() {
   // Read on every tab: To do's number is this list's own.
   const list = useInboxList(done ? 'done' : 'open', isList ? source : null, t('inbox.error.list', 'Your inbox could not be loaded.'));
 
+  // The shell's one field searches this list first; the words stay when the tab or the type changes.
+  const [words, setWords] = useState('');
+  const search = useInboxSearch(list, done, isList ? words : '');
+  usePageSearch(
+    isList
+      ? { name: t('inbox.title', 'Inbox'), hint: t('inbox.search.hint', 'Title, person or company'), words, onWords: setWords, found: search.found }
+      : null
+  );
+
   const unread = useFetch<{ mentions: number; updates: number }>(async () => {
     const { data } = await api.GET('/api/v1/me/notifications', { params: { query: { per_page: 1 } } });
     const body = (data ?? null) as { unread?: { mentions?: number; updates?: number } } | null;
@@ -137,7 +148,7 @@ function Inbox() {
         </div>
         <TabsContent value={tab} className="text-base">
           {isList ? (
-            <InboxList key={listKey} list={list} done={done} query="" onAllTypes={() => show({ tab, source: null })} />
+            <InboxList key={listKey} list={list} done={done} search={search} onAllTypes={() => show({ tab, source: null })} />
           ) : (
             <InboxNotices key={tab} tab={tab} onChanged={() => window.dispatchEvent(new Event(WAITING_CHANGED_EVENT))} />
           )}

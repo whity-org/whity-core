@@ -11,7 +11,8 @@
 
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { createPageSearchStore, PageSearchProvider } from '@whity/ui/page-search';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
@@ -178,6 +179,27 @@ describe('InboxPage', () => {
     serve(Array.from({ length: 60 }, (_, n) => ({ ...document({}, `Order ${n}`), key: `document_routing:${n}` })));
     render(<InboxPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(60));
+  });
+
+  it('is searched from the shell’s one field, items not loaded yet included', async () => {
+    serve(Array.from({ length: 60 }, (_, n) => ({ ...document({}, `Order ${n}`), key: `document_routing:${n}` })));
+    const store = createPageSearchStore('7:1');
+    const labels = { showing: (words: string) => `Showing ${words}`, nothing: (words: string) => `Nothing for ${words}`, clear: 'Clear', everywhere: 'Everywhere' };
+    render(<PageSearchProvider value={{ store, labels, onEverywhere: () => {} }}><InboxPage /></PageSearchProvider>);
+    await screen.findByText('Order 0');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Order 57')).not.toBeInTheDocument();
+
+    act(() => store.view()?.onWords('order 57'));
+    // Not "nothing" while the rest is still being read.
+    expect(store.view()?.found).toBeNull();
+    expect(await screen.findByText('Order 57')).toBeInTheDocument();
+    await waitFor(() => expect(store.view()?.found).toBe(1));
+
+    act(() => store.view()?.onWords('zzz'));
+    expect(await screen.findByText('Nothing for zzz')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(60));
   });
 

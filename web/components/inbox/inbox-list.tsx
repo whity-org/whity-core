@@ -8,11 +8,12 @@
  * Enter opens one.
  */
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
+import { PageSearchNote } from '@whity/ui/page-search';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -20,43 +21,18 @@ import { RowChanges } from '@/components/agents/decide-in-row';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useWhen } from '@/lib/use-when';
 import { cn } from '@/lib/utils';
-import { useRowWords, type InboxRow, type RowWords } from './inbox-kinds';
+import type { InboxRow, RowWords } from './inbox-kinds';
 import { QuietLine } from './quiet-line';
 import type { useInboxList } from './use-inbox-list';
+import type { InboxSearch } from './use-inbox-search';
 
-/** A search reads the rest of the list, up to this many rows. */
-const SEARCH_MOST = 1000;
-
-/** Letters only, without case or marks, so "احمد" finds "أحمد". */
-function plain(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
-}
-
-export function InboxList({ list, done, query, onAllTypes }: { list: ReturnType<typeof useInboxList>; done: boolean; query: string; onAllTypes: () => void }) {
+export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType<typeof useInboxList>; search: InboxSearch; done: boolean; onAllTypes: () => void }) {
   const t = useTranslation('documents');
-  const rowWords = useRowWords();
   const [busy, setBusy] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const { rows, hasMore, loadingMore, moreFailed, loadMore } = list;
+  const { shown, searching } = search;
   const decide = useDecideProposal(() => undefined);
-
-  const { types } = list;
-  const written = useMemo(
-    () =>
-      rows.map((row) => {
-        const words = rowWords(row, done);
-        // A plugin's kind goes by the name it registered, which comes with the types.
-        return { row, words: words.from !== '' ? words : { ...words, from: types.find((type) => type.key === row.source)?.label ?? '' } };
-      }),
-    [rows, rowWords, done, types]
-  );
-  const wanted = plain(query.trim());
-  const shown = wanted === '' ? written : written.filter(({ words }) => plain([words.title, words.state, words.detail, words.from].join(' ')).includes(wanted));
-
-  const searching = wanted !== '' && hasMore && !moreFailed && rows.length < SEARCH_MOST;
-  useEffect(() => {
-    if (searching && !loadingMore) void loadMore();
-  }, [searching, loadingMore, loadMore]);
 
   // A decided row goes away; the keyboard stays in the list, on the one after it.
   const focusNext = useRef<string | null>(null);
@@ -115,42 +91,40 @@ export function InboxList({ list, done, query, onAllTypes }: { list: ReturnType<
   }
 
   return (
-    <div ref={box} tabIndex={-1} onKeyDown={move} data-page-search-results="" className="outline-none">
-      <p role="status" className="sr-only">
-        {wanted === '' || searching ? '' : t('inbox.search.found', 'Found: {count}', { count: shown.length })}
-      </p>
-
-      {shown.length > 0 && (
-        <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
-          {shown.map(({ row, words }, index) => (
-            <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} />
-          ))}
-        </ul>
-      )}
-      {shown.length === 0 && !searching && <p className="px-4 py-6 text-base text-foreground">{t('inbox.search.nothing', 'Nothing here matches “{query}”.', { query: query.trim() })}</p>}
-
-      {searching ? (
-        <p className="px-4 py-3 text-sm text-muted-foreground">{t('inbox.search.more', 'Looking through the rest of the list…')}</p>
-      ) : (
-        hasMore && (
-          <div className="border-t border-border p-3">
-            <Button variant="outline" className="max-sm:h-11 max-sm:w-full" loading={loadingMore} onClick={() => void loadMore()}>
-              {t('inbox.showMore', 'Show more')}
+    <>
+      {/* Says what the list is searched for, above it, so nobody thinks an item is gone. */}
+      <PageSearchNote className="border-b border-border px-4 py-1" />
+      <div ref={box} tabIndex={-1} onKeyDown={move} data-page-search-results="" className="outline-none">
+        {shown.length > 0 && (
+          <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
+            {shown.map(({ row, words }, index) => (
+              <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} />
+            ))}
+          </ul>
+        )}
+        {searching ? (
+          <p className="px-4 py-3 text-sm text-muted-foreground">{t('inbox.search.more', 'Looking through the rest of the list…')}</p>
+        ) : (
+          hasMore && (
+            <div className="border-t border-border p-3">
+              <Button variant="outline" className="max-sm:h-11 max-sm:w-full" loading={loadingMore} onClick={() => void loadMore()}>
+                {t('inbox.showMore', 'Show more')}
+              </Button>
+            </div>
+          )
+        )}
+        {moreFailed && <p className="px-4 pb-3 text-sm text-error-text">{t('inbox.more.failed', 'The rest could not be loaded. Try again.')}</p>}
+        {list.cutShort && <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">{t('inbox.cutShort', 'The oldest items are not listed here.')}</p>}
+        {list.incomplete && (
+          <p className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 text-sm text-muted-foreground">
+            {t('inbox.incomplete', 'Some items could not be loaded, so this list is not complete.')}
+            <Button variant="ghost" size="sm" onClick={() => void list.refetch()}>
+              {t('inbox.tryAgain', 'Try again')}
             </Button>
-          </div>
-        )
-      )}
-      {moreFailed && <p className="px-4 pb-3 text-sm text-error-text">{t('inbox.more.failed', 'The rest could not be loaded. Try again.')}</p>}
-      {list.cutShort && <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">{t('inbox.cutShort', 'The oldest items are not listed here.')}</p>}
-      {list.incomplete && (
-        <p className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 text-sm text-muted-foreground">
-          {t('inbox.incomplete', 'Some items could not be loaded, so this list is not complete.')}
-          <Button variant="ghost" size="sm" onClick={() => void list.refetch()}>
-            {t('inbox.tryAgain', 'Try again')}
-          </Button>
-        </p>
-      )}
-    </div>
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
