@@ -511,7 +511,7 @@
 [data-skin-icon-container="circle"] [data-slot="phone-tab"][aria-current="page"] { color: var(--foreground); }
 [data-skin-icon-container="circle"] [data-slot="phone-tab-create"] { border-radius: 999px; background: var(--foreground); color: var(--background); }
 @media (forced-colors: active) {
-  [data-skin-icon-open="filled"] [aria-current="page"] [data-slot="nav-icon"] { border: 2px solid Highlight; }
+  :is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [aria-current="page"] [data-slot="nav-icon"] { border: 4px solid Highlight !important; }
 }
 
 /* icon: the open page is its icon and a strong label, with no fill. */
@@ -528,6 +528,10 @@
 /* A menu darker than the page shows the logo drawn for dark ground, never a recoloured one. */
 :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="light"] { display: none; }
 :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="dark"] { display: block; }
+/* In forced colours the menu loses its dark ground, so the logo for dark ground brings its own. */
+@media (forced-colors: active) {
+  :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="dark"] { forced-color-adjust: none; padding: 0.25rem; background: var(--sidebar); }
+}
 
 /* Labels: buttons, the menu, tabs and badges. */
 [data-skin] :is([data-slot="button"], [data-slot="tabs-trigger"], [data-slot="badge"], [data-slot="app-sidebar-link"], [data-slot="phone-tab"], [data-slot="step"], [data-slot="brand-bar-link"]):where(:not(.font-mono)) { font-family: var(--font-label, revert-layer); }
@@ -588,7 +592,7 @@
   text-underline-offset: -1.1em;
 }
 @media (forced-colors: active) {
-  :root [data-slot="page-title"] { text-decoration: none; color: CanvasText; }
+  :root [data-slot="page-title"] { text-decoration: none !important; color: CanvasText !important; }
 }
 [data-skin-text-line="open"] :is([data-shell-content], [data-easy-page]) :is(p, li, dd):not([data-slot="table"] *, [data-slot^="kpi"], nav *, h1 *) { line-height: 1.75; }
 
@@ -686,7 +690,7 @@
 [data-skin-step="ring"] [data-slot="step"] > a, [data-skin-step="line"] [data-slot="step"] > a { border-color: transparent; background: transparent; padding-inline: 0; color: var(--foreground); }
 [data-skin-step="pill"] [data-slot="step"] > a { border-color: transparent; border-radius: 999px; background: var(--card); padding: 0.3125rem; padding-inline-end: 0.875rem; color: var(--foreground); }
 @media (forced-colors: active) {
-  [data-slot="step"][data-state="current"] [data-slot="step-number"] { border: 3px solid Highlight; }
+  [data-slot="step"][data-state="current"] [data-slot="step-number"] { border: 4px solid Highlight !important; }
 }
 
 [data-skin-tab="pill"] [data-slot="tabs-list"] { border: 0; gap: 0.25rem; }
