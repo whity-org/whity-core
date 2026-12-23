@@ -158,7 +158,7 @@ final class PushTransport implements NotificationTransport
 
         $language = $this->language($message->locale, $profileId, $tenantId);
         $notificationId = (int) ($message->data['_notification_id'] ?? 0);
-        $brand = $this->brand($tenantId);
+        $brand = $this->brand($tenantId, $language);
         $payload = PushPayload::build($message, $language, $brand['name'], $notificationId, $brand);
         if ($security) {
             $payload['tag'] = 'security' . $notificationId;
@@ -185,8 +185,8 @@ final class PushTransport implements NotificationTransport
         if ($this->isQuiet($tenantId, $profileId)) {
             return SendResult::sent(self::PROVIDER_QUIET);
         }
-        $brand = $this->brand($tenantId);
         $language = $this->language(null, $profileId, $tenantId);
+        $brand = $this->brand($tenantId, $language);
         $payload = PushPayload::digest($held, $language, $brand['name'], $tenantId, $brand);
 
         return $this->deliverEverywhere($tenantId, $profileId, $devices, $payload, false, self::DIGEST_TYPE, 0, $language);
@@ -397,11 +397,11 @@ final class PushTransport implements NotificationTransport
     }
 
     /** @return array{name: string, icon?: string, badge?: string} */
-    private function brand(int $tenantId): array
+    private function brand(int $tenantId, string $language): array
     {
         if ($this->branding !== null) {
             try {
-                return $this->branding->forWorkspace($tenantId);
+                return $this->branding->forWorkspace($tenantId, $language);
             } catch (\Throwable) {
                 // Fall back to the bare name below.
             }

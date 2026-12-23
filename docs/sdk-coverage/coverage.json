@@ -1329,6 +1329,10 @@
                     "since": "1.242"
                 },
                 {
+                    "what": "Give a skin's logo, mark, sign-in artwork and empty-list drawing a version for Arabic or English, with a light and a dark file",
+                    "since": "1.248"
+                },
+                {
                     "what": "Ship theme files a workspace can choose (Contribute\\PluginThemesInterface)",
                     "since": "1.125"
                 },

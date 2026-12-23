@@ -6,7 +6,7 @@ import { PublicShell } from '@/components/auth/public-shell';
 import { SkinPicker } from '@/components/skin/skin-picker';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { BrandingProvider } from '@/lib/branding-context';
-import { parseSkin } from '@/lib/skin';
+import { brandingIn, parseSkin } from '@/lib/skin';
 import compiled from '../../tests/fixtures/skin/compiled.json';
 
 jest.mock('@whity/features/i18n', () => ({ ...jest.requireActual('@whity/features/i18n'), LanguageSwitcher: () => null }));
@@ -34,7 +34,7 @@ test('with a skin they are its sign-in page, without the way in to verify a docu
 test('a page that is not there shows the brand, and Whity’s own without a skin', () => {
   const { unmount, container } = inBrand(<NotFound />, { skin: comet, siteName: 'Comet Juniors' });
   expect(screen.getByText('Comet Juniors')).toBeInTheDocument();
-  expect(container.querySelector('img')?.getAttribute('src')).toBe(comet?.art.empty);
+  expect(container.querySelector('img')?.getAttribute('src')).toBe(comet?.art.empty?.light);
   unmount();
   const plain = inBrand(<NotFound />);
   expect(plain.container.querySelector('img')).toBeNull();
@@ -78,4 +78,34 @@ test('of a light and a dark logo one shows at a time, whatever the caller asks f
   expect(light).toHaveClass('block', 'dark:hidden');
   expect(dark).toHaveClass('hidden', 'dark:block');
   expect(dark).not.toHaveClass('block');
+});
+
+describe('pictures per language (SDK 1.248)', () => {
+  const file = (name: string) => `/api/v1/skins/comet.juniors/${name}.svg?v=1`;
+  const raw = {
+    ...compiled.comet.payload,
+    brand: {
+      ...compiled.comet.payload.brand,
+      logo: { light: file('logo'), dark: file('logo-dark'), ar: { light: file('logo-ar'), dark: null } },
+      mark: { light: file('mark'), dark: null, ar: { light: file('mark-ar'), dark: null } },
+    },
+    art: { empty: { light: file('empty'), dark: file('empty-dark'), ar: { light: file('empty-ar'), dark: null } } },
+  };
+  const branding = { siteName: 'Comet Juniors', logoWideUrl: file('logo'), logoWideDarkUrl: file('logo-dark'), logoSquareUrl: file('mark'), faviconUrl: null, builtOnWhity: true, skin: parseSkin(raw) };
+
+  test('a reader sees the logo of their language, else the default', () => {
+    expect(brandingIn(branding, 'ar')).toMatchObject({ logoWideUrl: file('logo-ar'), logoWideDarkUrl: null, logoSquareUrl: file('mark-ar') });
+    expect(brandingIn(branding, 'en')).toMatchObject({ logoWideUrl: file('logo'), logoWideDarkUrl: file('logo-dark'), logoSquareUrl: file('mark') });
+    expect(brandingIn(branding, 'ar').skin?.art.empty).toEqual({ light: file('empty-ar'), dark: null });
+  });
+
+  test('a logo the workspace uploaded stays, in every language', () => {
+    const own = { ...branding, logoWideUrl: '/uploaded.png', logoWideDarkUrl: null, skin: parseSkin({ ...raw, brand: { ...raw.brand, logo: null } }) };
+    expect(brandingIn(own, 'ar')).toMatchObject({ logoWideUrl: '/uploaded.png', logoWideDarkUrl: null });
+  });
+
+  test('an address that is not the skin’s own is dropped with its language', () => {
+    const bad = parseSkin({ ...raw, brand: { ...raw.brand, logo: { ...raw.brand.logo, ar: { light: 'https://example.com/x.svg' } } } });
+    expect(bad?.brand.logo).toEqual({ light: file('logo'), dark: file('logo-dark') });
+  });
 });

@@ -12,6 +12,12 @@ APPROVALS THE PERSON CAN TRUST (WHIT-1766): three optional keys on a tool in `ge
 
 Additive: optional keys only. An older host ignores them, and would hand a `peopleOnly` row to the agent, so a plugin that marks one must require `^1.249`.
 
+## 1.248
+
+A SKIN'S PICTURES PER LANGUAGE (WHIT-1767): a wordmark in Arabic letters can now show to Arabic readers and the Latin one to everybody else. `brand.logo`, `brand.mark`, `signIn.artwork` and `art.empty` may have an `en` and an `ar`, each with a `light` and a `dark` file. A language without its own shows the default, and one without a dark file shows its light one. `art.empty` may also be a picture with a dark file, not only one file. In PHP, `Skin::logo()`, `signIn()` and `emptyArt()` take a language. `artIn(picture, language)` chooses in TypeScript, and `WorkspaceSkin::current()['brand']` has `names`, `logo` and `mark` for server code. `validateSkin` and `whity skin check` point out a logo that is one file for both alphabets, until the skin names a file for one of them. A child skin's picture now replaces its base's whole, so its own logo never shows its base's dark one.
+
+Additive in the file: a skin with one file works as before. In a compiled skin, `payload.art.empty` is a picture instead of an address; no release had it.
+
 ## 1.247
 
 WORDS FOR PRIVATE CHATS (WHIT-1745): a plugin with lists for private chats can name them in its own words. `Contribute\PluginChatListLabelsInterface` returns `section`, the heading over the chats in the staff's Chat, and `people`, the heading over the staff a private person can write to, each in English and Arabic. Without them Whity says "Private chats" and "People you can write to", and it does so too where two plugins with lists don't say the same. Settings, roles and reports keep Whity's words.

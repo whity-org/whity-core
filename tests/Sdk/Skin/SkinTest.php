@@ -50,4 +50,19 @@ final class SkinTest extends TestCase
             @rmdir($folder);
         }
     }
+
+    public function test_a_logo_has_a_version_for_a_language_and_one_file_is_written_as_before(): void
+    {
+        $skin = Skin::make('orbit.one', 'Orbit')->emptyArt('assets/empty.svg')
+            ->logo('assets/logo.svg', 'assets/logo-dark.svg')
+            ->logo('assets/logo-ar.svg', language: 'ar');
+
+        self::assertSame(['light' => 'assets/logo.svg', 'dark' => 'assets/logo-dark.svg', 'ar' => ['light' => 'assets/logo-ar.svg']], $skin->toArray()['brand']['logo']);
+        self::assertSame('assets/empty.svg', $skin->toArray()['art']['empty']);
+        self::assertSame([], SkinValidator::validate($skin->toArray()));
+        self::assertSame('assets/logo-ar.svg', SkinValidator::assets($skin->toArray())['brand.logo.ar.light']);
+
+        $wrong = $skin->emptyArt('assets/empty.svg', 'https://example.com/dark.svg');
+        self::assertSame('art.empty.dark', SkinValidator::validate($wrong->toArray())[0]['path']);
+    }
 }

@@ -74,6 +74,20 @@ final readonly class Branding
     }
 
     /**
+     * The name in each language, when the name shown is the skin's own. Null
+     * when it was set by hand, which has one form.
+     *
+     * @return array<string, string>|null
+     */
+    public function skinNames(): ?array
+    {
+        /** @var array<string, string>|null $names */
+        $names = $this->skin['brand']['name'] ?? null;
+
+        return $names !== null && ($names['en'] ?? null) === $this->siteName ? $names : null;
+    }
+
+    /**
      * The main colour (2.8) and the light and dark token sets derived from it
      * are null until the workspace sets one; clients then keep Whity Blue.
      *

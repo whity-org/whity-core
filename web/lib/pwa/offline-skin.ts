@@ -1,11 +1,11 @@
-import { fullColours, skinFontCss, type SkinPayload } from '@whity/plugin-sdk/skin';
+import { fullColours, skinFontCss, type Art, type SkinPayload } from '@whity/plugin-sdk/skin';
 import type { ThemeTokens } from '@/lib/skin';
 
 /** What the worker needs to draw the offline page in the skin (WHIT-1754). */
 export type OfflineSkin = {
   css: string;
-  logo: { light: string; dark: string | null } | null;
-  art: string | null;
+  logo: Art | null;
+  art: Art | null;
   /** The skin's public files the page shows, which the worker keeps. */
   files: string[];
 };
@@ -43,6 +43,6 @@ export function offlineSkin(skin: SkinPayload | null, tokens: ThemeTokens): Offl
       `@media (prefers-color-scheme:dark){:root{${colours(tokens, 'dark')}}}`,
     logo,
     art: skin.art.empty,
-    files: [...new Set([logo?.light, logo?.dark, skin.art.empty, ...fonts.flatMap((font) => font.faces.map((face) => face.url))])].filter((file): file is string => typeof file === 'string'),
+    files: [...new Set([...[logo, skin.art.empty].flatMap((art) => [art, art?.en, art?.ar].flatMap((files) => [files?.light, files?.dark])), ...fonts.flatMap((font) => font.faces.map((face) => face.url))])].filter((file): file is string => typeof file === 'string'),
   };
 }

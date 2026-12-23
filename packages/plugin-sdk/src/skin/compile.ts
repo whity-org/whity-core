@@ -6,7 +6,7 @@
 import { BASE_COLOURS } from '#skin/base.generated';
 import { bestLabel, contrast, moveAway, type Tokens } from '#skin/colour';
 import { compileTheme, fontStack, themeFaces, type Adjustment, type Mode } from '#skin/theme';
-import { COMPONENT_VARIANTS, type AssetPath, type Bilingual, type FaceRef, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
+import { COMPONENT_VARIANTS, type AssetPath, type Bilingual, type FaceRef, type Picture, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
 
 /** What the app needs beside the theme's tokens. Every value comes from a closed list, a checked text or a file of the skin's. */
 export interface SkinPayload {
@@ -19,12 +19,23 @@ export interface SkinPayload {
   brand: { name: Bilingual | null; logo: Art | null; mark: Art | null };
   shell: { layout: string; tone: string; menus: SkinMenu[] };
   signIn: { layout: string; artwork: Art | null; headline: Bilingual | null; message: Bilingual | null };
-  art: { empty: string | null };
+  art: { empty: Art | null };
   words: { strings: Record<string, Bilingual> };
 }
-export interface Art {
+export interface ArtFiles {
   light: string;
   dark: string | null;
+}
+/** A picture's addresses. A language is there only when it has files of its own; {@link artIn} chooses. */
+export interface Art extends ArtFiles {
+  en?: ArtFiles;
+  ar?: ArtFiles;
+}
+
+/** The files of a picture for a reading language: its own, else the default ones. */
+export function artIn(art: Art | null | undefined, language: string | null): ArtFiles | null {
+  const own = language === 'ar' ? art?.ar : language === 'en' ? art?.en : undefined;
+  return own ?? (art ? { light: art.light, dark: art.dark } : null);
 }
 
 export interface ResolvedSkin {
@@ -42,13 +53,14 @@ export interface CompileOptions {
   base?: Skin;
 }
 
-/** One step of inheritance: objects merge key by key, lists and values replace. */
+/** One step of inheritance: objects merge key by key; lists, values and whole pictures replace. */
 export function resolveSkin(skin: Skin, base?: Skin): Skin {
   if (!base) return skin;
   const merge = (low: unknown, high: unknown): unknown => {
     if (high === undefined) return low;
     const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-    if (!plain(low) || !plain(high)) return high;
+    // A child's logo never shows its base's dark or Arabic one.
+    if (!plain(low) || !plain(high) || typeof high.light === 'string') return high;
     return Object.fromEntries([...new Set([...Object.keys(low), ...Object.keys(high)])].map((k) => [k, merge(low[k], high[k])]));
   };
   const { extends: _done, description: _d, author: _a, ...rest } = base;
@@ -69,7 +81,12 @@ export function themeOf(skin: Skin): ThemeChoices {
 export function compileSkin(input: Skin, options: CompileOptions = {}): ResolvedSkin {
   const skin = resolveSkin(input, options.base);
   const url = options.assetUrl ?? ((path: string) => path);
-  const art = (a?: { light: string; dark?: string }): Art | null => (a ? { light: url(a.light), dark: a.dark ? url(a.dark) : null } : null);
+  const files = (a: { light: AssetPath; dark?: AssetPath }): ArtFiles => ({ light: url(a.light), dark: a.dark ? url(a.dark) : null });
+  const art = (a?: Picture | AssetPath): Art | null => {
+    if (!a) return null;
+    const all: Picture = typeof a === 'string' ? { light: a } : a;
+    return { ...files(all), ...(all.en ? { en: files(all.en) } : {}), ...(all.ar ? { ar: files(all.ar) } : {}) };
+  };
   const theme = themeOf(skin);
   const compiled = compileTheme(theme);
   const adjustments = [...compiled.adjustments];
@@ -128,7 +145,7 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
       brand: { name: skin.brand?.name ?? null, logo: art(skin.brand?.logo), mark: art(skin.brand?.mark) },
       shell,
       signIn: { layout: skin.signIn?.layout ?? 'split', artwork: art(skin.signIn?.artwork), headline: skin.signIn?.headline ?? null, message: skin.signIn?.message ?? null },
-      art: { empty: skin.art?.empty ? url(skin.art.empty) : null },
+      art: { empty: art(skin.art?.empty) },
       words: { strings: { ...skin.words?.strings } },
     },
     theme: { light: compiled.light, dark: compiled.dark, vars },

@@ -266,10 +266,10 @@ Whity is now on ${to}.
   skinLogoNoColour: (path) => `There is no plain colour in ${path}. Give the brand colour with --colour instead.`,
   skinBadColour: (colour) => `"${colour}" isn't a colour like #0f766e. In most shells it needs quotes.`,
   skinMade: (folder) => `Made ${folder}`,
-  skinMadeNext: (id, cover) => '\nNext:\n  1. Have the plugin ship it. With a plugin.json: "skins": ["skin"]. With a PHP class: implement\n'
+  skinMadeNext: (id, cover, logo) => '\nNext:\n  1. Have the plugin ship it. With a plugin.json: "skins": ["skin"]. With a PHP class: implement\n'
     + '     PluginSkinsInterface and return [__DIR__ . \'/skin\'] from getSkins().\n'
     + `  2. In product.json, put "skin": "${id}" in place of "theme".\n`
-    + `  3. whity skin preview${cover ? '\n  This look has a picture behind the sign-in: add signIn.artwork.' : ''}`,
+    + `  3. whity skin preview${cover ? '\n  This look has a picture behind the sign-in: add signIn.artwork.' : ''}${logo ? '\n  The logo shows in English and in Arabic. If it has letters in it, add the other wordmark as brand.logo.ar or brand.logo.en.' : ''}`,
 
   saveNeedsVersion: () => '--save moves the product to a release, so name one: whity check --whity v0.2.41 --save',
   checkSource: () => 'Getting Whity\'s source',

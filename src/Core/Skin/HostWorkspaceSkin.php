@@ -68,8 +68,17 @@ final class HostWorkspaceSkin implements WorkspaceSkin
                 'colour' => $colours['light']['brand'],
                 'logoUrl' => $branding->logoWideUrl,
                 'markUrl' => $branding->logoSquareUrl,
+                'names' => $branding->skinNames() ?? ['en' => $branding->siteName],
+                'logo' => $skin['brand']['logo'] ?? self::picture($branding->logoWideUrl, $branding->logoWideDarkUrl),
+                'mark' => $skin['brand']['mark'] ?? self::picture($branding->logoSquareUrl, $branding->logoSquareDarkUrl),
             ],
         ];
+    }
+
+    /** @return array{light: string, dark: ?string}|null */
+    private static function picture(?string $light, ?string $dark): ?array
+    {
+        return $light === null ? null : ['light' => $light, 'dark' => $dark];
     }
 
     private function branding(): Branding

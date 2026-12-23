@@ -20,7 +20,8 @@
  * modes without a reload.
  */
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguageCode } from '@whity/features/i18n';
 import type { SkinPayload } from '@whity/plugin-sdk/skin';
 import type { Branding } from '@/lib/branding';
 import { brandThemeCss } from '@/lib/brand-theme-css';
@@ -30,7 +31,7 @@ import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
 import { parseProductName } from '@/lib/product-name';
-import { parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
+import { brandingIn, parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
 
 const FALLBACK: Branding = {
   siteName: 'Whity',
@@ -222,8 +223,11 @@ export function BrandingSync() {
   return null;
 }
 
+/** The branding in use, with the skin's pictures for the reader's language (SDK 1.248). */
 export function useBranding(): Branding {
-  return useContext(BrandingContext);
+  const branding = useContext(BrandingContext);
+  const language = useLanguageCode();
+  return useMemo(() => brandingIn(branding, language), [branding, language]);
 }
 
 /** The default currency since design 3.5.1 (CU.1). */

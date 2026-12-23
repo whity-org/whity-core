@@ -66,34 +66,10 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           "description": "Kept exactly as given wherever the brand colour is a surface: the sign-in panel, a brand-toned menu, the app icon."
         },
         "logo": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "light"
-          ],
-          "properties": {
-            "light": {
-              "$ref": "#/$defs/asset"
-            },
-            "dark": {
-              "$ref": "#/$defs/asset"
-            }
-          }
+          "$ref": "#/$defs/picture"
         },
         "mark": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "light"
-          ],
-          "properties": {
-            "light": {
-              "$ref": "#/$defs/asset"
-            },
-            "dark": {
-              "$ref": "#/$defs/asset"
-            }
-          }
+          "$ref": "#/$defs/picture"
         }
       }
     },
@@ -486,19 +462,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           ]
         },
         "artwork": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "light"
-          ],
-          "properties": {
-            "light": {
-              "$ref": "#/$defs/asset"
-            },
-            "dark": {
-              "$ref": "#/$defs/asset"
-            }
-          }
+          "$ref": "#/$defs/picture"
         },
         "headline": {
           "$ref": "#/$defs/bilingual"
@@ -513,7 +477,15 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "additionalProperties": false,
       "properties": {
         "empty": {
-          "$ref": "#/$defs/asset"
+          "description": "One file, or a picture with a dark or language version.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/asset"
+            },
+            {
+              "$ref": "#/$defs/picture"
+            }
+          ]
         }
       }
     },
@@ -600,6 +572,43 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "type": "string",
       "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png|webp|jpg|woff2|txt)$",
       "description": "A file directly inside the skin's own assets folder."
+    },
+    "pictureFiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "light"
+      ],
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/asset"
+        },
+        "dark": {
+          "$ref": "#/$defs/asset"
+        }
+      }
+    },
+    "picture": {
+      "description": "light and dark are the default. en and ar replace them for that language: use them for a picture with words in it. One without dark shows its light file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "light"
+      ],
+      "properties": {
+        "light": {
+          "$ref": "#/$defs/asset"
+        },
+        "dark": {
+          "$ref": "#/$defs/asset"
+        },
+        "en": {
+          "$ref": "#/$defs/pictureFiles"
+        },
+        "ar": {
+          "$ref": "#/$defs/pictureFiles"
+        }
+      }
     },
     "face": {
       "type": "string",

@@ -2,6 +2,8 @@ import { headers } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
 import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
 import type { PaperCard, WorkspaceCard } from './card';
+import { artIn } from '@whity/plugin-sdk/skin';
+import { parseSkin } from '@/lib/skin';
 import { isArabic, logoData } from './card';
 
 /**
@@ -16,6 +18,13 @@ interface PublicBrand {
   logo_square_url?: string | null;
   logo_wide_url?: string | null;
   main_color?: string | null;
+  skin?: unknown;
+}
+
+/** The square logo on a card, in the card's language where a skin has one for it. */
+function squareLogo(brand: PublicBrand | null | undefined, ar: boolean): Promise<string | null> {
+  const mark = artIn(parseSkin(brand?.skin)?.brand.mark, ar ? 'ar' : 'en');
+  return logoData(mark?.light ?? brand?.logo_square_url, backendUrl());
 }
 
 // Never the browser's own X-Forwarded-Host (WHIT-1295, #2195).
@@ -48,9 +57,9 @@ async function address(path: string): Promise<string> {
 
 /** The brand this host shows when the page itself names none. */
 async function hostBrand(): Promise<PublicBrand | null> {
-  const d = await get<{ siteName?: string; logoSquareUrl?: string | null; theme?: { light?: Record<string, string> } }>('/api/v1/branding');
+  const d = await get<{ siteName?: string; logoSquareUrl?: string | null; skin?: unknown }>('/api/v1/branding');
   if (!d) return null;
-  return { name: d.siteName, logo_square_url: d.logoSquareUrl ?? null };
+  return { name: d.siteName, logo_square_url: d.logoSquareUrl ?? null, skin: d.skin };
 }
 
 function text(label: unknown, ar: boolean): string {
@@ -129,7 +138,7 @@ export async function bookingShare(workspace: string): Promise<PageShare> {
     card: {
       kind: 'workspace',
       workspace: name,
-      logo: await logoData(page?.brand?.logo_square_url, backendUrl()),
+      logo: await squareLogo(page?.brand, ar),
       color: page?.brand?.main_color ?? null,
       title: w.book,
       subtitle: subtitle || null,
@@ -152,7 +161,7 @@ export async function menuShare(workspace: string): Promise<PageShare> {
     card: {
       kind: 'workspace',
       workspace: name,
-      logo: await logoData(menu?.brand?.logo_square_url, backendUrl()),
+      logo: await squareLogo(menu?.brand, ar),
       color: menu?.brand?.main_color ?? null,
       title: w.menu,
       subtitle: subtitle || null,
@@ -171,7 +180,8 @@ export async function formShare(slug: string): Promise<PageShare> {
   // on a form that has only English.
   const formTitle = text(form?.title, false) || text(form?.name, false);
   const description = text(form?.description, false);
-  const w = words(isArabic(`${formTitle} ${name}`));
+  const ar = isArabic(`${formTitle} ${name}`);
+  const w = words(ar);
   const title = formTitle || w.form;
   return {
     title: name ? `${title} · ${name}` : title,
@@ -179,7 +189,7 @@ export async function formShare(slug: string): Promise<PageShare> {
     card: {
       kind: 'workspace',
       workspace: name,
-      logo: await logoData(brand?.logo_square_url, backendUrl()),
+      logo: await squareLogo(brand, ar),
       color: null,
       title,
       subtitle: description || null,
@@ -202,7 +212,7 @@ export async function joinShare(workspace: string): Promise<PageShare> {
     card: {
       kind: 'workspace',
       workspace: name,
-      logo: await logoData(brand?.name === name ? brand?.logo_square_url : null, backendUrl()),
+      logo: await squareLogo(brand?.name === name ? brand : null, isArabic(name)),
       color: null,
       title: w.join(name),
       subtitle: hint,
@@ -254,7 +264,7 @@ export async function signInShare(): Promise<PageShare> {
     card: {
       kind: 'paper',
       issuer: name,
-      logo: await logoData(brand?.logo_square_url, backendUrl()),
+      logo: await squareLogo(brand, false),
       title: name ? `Sign in to ${name}` : 'Sign in to Whity',
       subtitle: name ? null : 'Documents, forms, approvals and your team, in one place.',
       tag: await address('/login'),
