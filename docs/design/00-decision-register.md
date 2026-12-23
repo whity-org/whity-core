@@ -418,7 +418,7 @@ The page people land on after signing in, replacing the `/dashboard` placeholder
 | # | Decision | Locked value |
 | --- | --- | --- |
 | H.1 | One home | Everyone lands on `/dashboard`, the sidebar's Dashboard. It is built per person: it shows only the cards for what that person can see and do. System-tenant operators also get the platform cards of the admin dashboard. |
-| H.2 | What leads | **Waiting for you**: one list merging Inbox documents and agent Approvals, oldest first, with the decision buttons inline. |
+| H.2 | What leads | **Waiting for you**: one list merging Inbox documents and agent Approvals, oldest first, with the decision buttons inline. A row is approved in place only when the whole change is shown there, stays inside the workspace and can be undone; anything else opens. |
 | H.3 | Server statistics | `/admin/stats` becomes **System**, under Platform, for system-tenant operators only. Its numbers also feed the operators' cards on the home. |
 | H.4 | Cards | Installed apps can each add one card to the home. People can hide cards but not rearrange them (v1). **Owner, 19 Nov 2026 (SDK decision D5, "Fold into widgets"):** the home card folds into the dashboard's widgets (H.5). A new app adds a `stat` widget instead; an existing app's card is shown as a widget, and `PluginHomeCardInterface` is deprecated and goes in SDK 2.0. |
 | H.5 | Apps on the dashboard (SDK 1.115) | **Owner, 17 Nov 2026:** apps add setup points to Finish setting up (each opens the app's setup step or screen, done by the app's own check) and widgets of four kinds, stat, list, chart and actions, built from blocks, several per app. People hide, show, move and resize the cards and widgets from their apps, for themselves in each workspace; this replaces H.4's "not rearrange". A widget that fails shows one calm line and never stops the page. |
@@ -582,7 +582,7 @@ The phone app, designed mobile first and for one-handed use. Decided one part at
 | M.40 | Management on the phone | On-the-go essentials: approve, let people in, invite, pause or remove people, pause agents, see activity and billing, sign documents, fill forms, count stock. Deep setup (roles, route templates, form builder, branding, plugins) opens on the web, with a one-time link emailed and approved on the phone. |
 | M.41 | More tab | The person's card on top (picture, name, role, workspace), the workspace switcher, then grouped 56px rows: My work, Manage (admins only), You (preferences, sign-in and security), Help and about. |
 | M.42 | Sign-in and security | A status checklist on top ("Well protected, 3 of 4": strong password, this phone as a passkey, recovery codes, authenticator app) with the missing step as a button; then ways to sign in, devices, recent sign-ins, app lock, recovery. |
-| M.43 | Inbox tab | Three tabs at the top (Waiting for me, Mentions, Updates); search and filters at the bottom (M.7); swipes as the person set them (M.6). |
+| M.43 | Inbox tab | **Owner decision (WHIT-1816), web and phone:** one list of everything waiting, whatever part it came from, **urgent first, then newest**. Four tabs (To do, Mentions, Updates, Done) and one filter, All types, beside them; never a second row of tabs. The app's one search field searches it, at the bottom on a phone (M.7). Each row says what to do in one word: Decide, Reply, Read, Fix or Open. Swipes as the person set them (M.6). |
 | M.44 | Push notifications | Notifications only open the app: no Approve or Decline on a notification. Opening asks for Face ID and lands on that decision. |
 | M.45 | Arabic | Fully mirrored: tab order, back arrows, lists, sheets and swipe directions. Numbers, amounts and codes stay Western digits, left to right. |
 | M.46 | Which hand | A preference, right hand by default, that moves the main button in two-button bars and steppers to the thumb's side and flips the swipe-to-approve direction. |
@@ -598,7 +598,7 @@ Values set while drawing the picture step (open to change):
 - Components: `Avatar pattern=… hue=…`, `W.avatarPattern(seed, hue)` and `W.brandHue(hex)`; two icons added (shuffle, rotate), 123 in all.
 
 Values set while drawing the full app pages (open to change):
-- Inbox: Waiting for me is oldest first; Updates group by day and show Undo with the time left; filters are what, from, how long waiting, and order.
+- Inbox: Updates group by day and show Undo with the time left. The order and the filter are the owner's decision (M.43).
 - More shows the Manage group only to people with admin rights. Help and about includes a help assistant (an agent), replay the tour, the story, reporting a problem with a screenshot and log.
 - Preferences: Display, Using Whity, Feel (haptics, sounds, reduce motion), Data (Wi-Fi only downloads). Swipe left and right are each chosen from a list; swipe right to approve is off by default. Sign-in approvals can't be turned off; quiet hours default 22:00 to 07:00; the lock screen hides amounts by default.
 - Security: app lock asks again after 5 minutes by default; three failed Face IDs fall back to the 6-digit PIN; tier-3 decisions always ask for Face ID. Authenticator setup on the same phone uses a direct link or a copyable key instead of a QR. Showing recovery codes asks for Face ID; ten codes.
