@@ -667,7 +667,7 @@ function ReviewChoice({ value, onChange }: { value: 'one' | 'list'; onChange: (v
         aria-label={`${t('approvals.view', 'How to review')}: ${label[value]}`}
         data-testid="approvals-view"
       >
-        <Icon name={value === 'list' ? 'list-bullet' : 'document'} size={16} />
+        <Icon name="view" size={16} />
         <span className="max-sm:hidden">{label[value]}</span>
         <Icon name="chevron-down" size={16} className="max-sm:hidden" />
       </DropdownMenuTrigger>
