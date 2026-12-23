@@ -13319,6 +13319,26 @@ export interface paths {
         patch: operations["patch_api_v1_me"];
         trace?: never;
     };
+    "/api/v1/me/after-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the moment after this sign-in, once (WHIT-1798)
+         * @description The web app asks once, when its first signed-in page loads. `turn` is true for one caller in each sign-in, on the home page, within ten minutes of signing in. A reload, another tab, a renewed session or another workspace gets false. `elsewhere` spends the moment: somebody who followed a link is not interrupted.
+         */
+        post: operations["post_api_v1_me_after_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/agent-actions": {
         parameters: {
             query?: never;
@@ -25641,6 +25661,15 @@ export interface components {
             promotion_id?: number | null;
             is_active?: boolean | null;
         };
+        AfterSignInRequest: {
+            /** @enum {string} */
+            landed: "home" | "elsewhere";
+        };
+        AfterSignInResponse: {
+            data: {
+                turn: boolean;
+            };
+        };
         Agent: {
             id: number;
             slug: string;
@@ -31390,6 +31419,11 @@ export interface components {
              * @enum {string}
              */
             contrast: "standard" | "high";
+            /**
+             * @description Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app.
+             * @enum {string|null}
+             */
+            appMode: "easy" | "full" | null;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -31405,6 +31439,11 @@ export interface components {
              * @enum {string}
              */
             contrast?: "standard" | "high";
+            /**
+             * @description Easy mode or the full app (WHIT-1800), in every workspace.
+             * @enum {string}
+             */
+            appMode?: "easy" | "full";
         };
         Document: {
             id: number;
@@ -118647,6 +118686,93 @@ export interface operations {
             };
             /** @description Email already exists in the tenant, or this account signs in through an identity provider and has no local password */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_after_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AfterSignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether something may open now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AfterSignInResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description landed is neither home nor elsewhere */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
