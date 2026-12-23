@@ -219,7 +219,8 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
               {changes !== null && <RowChanges changes={changes} />}
             </div>
             {row.kind === 'proposal' && row.proposal !== undefined ? (
-              <div className="flex items-center gap-2">
+              // On a phone the answers have a line of their own, so the request isn't squeezed.
+              <div className="flex items-center gap-2 max-sm:basis-full max-sm:justify-end">
                 <Button variant="ghost" onClick={() => void decide(row.proposal as AgentProposal, 'decline')}>
                   {t('dashboard.waiting.decline', 'Decline')}
                 </Button>
