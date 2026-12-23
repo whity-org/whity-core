@@ -4,6 +4,7 @@ import * as React from "react"
 
 import { ActorChip } from "./actor-chip"
 import type { ActorKind } from "./avatar"
+import { TechnicalDetails } from "./display-preferences"
 import { Icon, type IconName } from "./icon"
 import { cn } from "./utils"
 
@@ -12,7 +13,7 @@ import { cn } from "./utils"
  * AgentActivity; 15-agents rule 1). `read` is quiet; `propose` is a dashed
  * node, because it has not happened; `approve` is a person's decision; `act`
  * is filled; `error` is red. Every row names its actor; agent rows show the
- * tool they called in mono. `filter` adds chips to show one agent at a time.
+ * tool they called in mono, with Show technical details only (A.3). `filter` adds chips to show one agent at a time.
  *
  * `extra` renders under a row, e.g. an UndoBar on something still undoable.
  */
@@ -33,6 +34,7 @@ export interface AgentActivityItem {
   timeLabel: string
   /** The wire timestamp, for the <time> element and ordering. */
   dateTime?: string
+  /** The operation's code; shown only with Show technical details. */
   tool?: string
   extra?: React.ReactNode
 }
@@ -122,7 +124,9 @@ function AgentActivity({ items, filter = false, label = "Agent activity", labels
             <div className="flex flex-wrap gap-2 text-muted-foreground tabular-nums">
               <ActivityTime item={item} />
               {item.tool && (
-                <code className="rounded-sm bg-muted px-[5px] py-px font-mono text-xs text-foreground">{item.tool}</code>
+                <TechnicalDetails>
+                  <code className="rounded-sm bg-muted px-[5px] py-px font-mono text-xs text-foreground">{item.tool}</code>
+                </TechnicalDetails>
               )}
             </div>
             {item.extra && <div className="mt-1.5">{item.extra}</div>}

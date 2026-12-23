@@ -106,7 +106,8 @@ it('is opened on its own from the list view, even when it can be undone', async 
   render(<ApprovalsPage />);
 
   await screen.findAllByRole('checkbox');
-  await userEvent.click(screen.getByRole('button', { name: 'List' }));
+  await userEvent.click(screen.getByRole('button', { name: 'How to review: One at a time' }));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'List' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
   expect(await screen.findByText('Each one can be undone on its own for 30 minutes')).toBeInTheDocument();
 });

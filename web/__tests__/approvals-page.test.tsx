@@ -114,6 +114,21 @@ describe('Approvals page', () => {
     expect(screen.getByText("Can't be undone")).toBeInTheDocument();
   });
 
+  it('offers the list at the end of the tabs, on Waiting only (WHIT-1824)', async () => {
+    serve([proposal(1), proposal(2)]);
+    render(<ApprovalsPage />);
+    await screen.findByText('1 of 2 waiting · oldest first');
+    expect(screen.getByRole('button', { name: 'How to review: One at a time' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Decided' }));
+    expect(screen.queryByRole('button', { name: /How to review/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: /Waiting/ }));
+    await userEvent.click(screen.getByRole('button', { name: /How to review/ }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'List' }));
+    expect(screen.getByRole('button', { name: 'How to review: List' })).toBeInTheDocument();
+    expect(screen.queryByText('1 of 2 waiting · oldest first')).not.toBeInTheDocument();
+  });
+
   it('approves through the server, then shows the next one', async () => {
     let list = [proposal(1), proposal(2)];
     serve(list, (url) => {
