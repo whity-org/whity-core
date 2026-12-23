@@ -283,6 +283,7 @@ export function SearchEverywhere({
     <section aria-label={t('find.title', 'Search messages')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ViewHeader title={t('find.title', 'Search messages')} onBack={onBack}>
         <SearchField
+          inPlace
           autoFocus
           value={typed}
           onValueChange={(v) => {

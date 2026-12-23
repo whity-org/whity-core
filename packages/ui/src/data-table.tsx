@@ -57,8 +57,8 @@ import { Button } from "./button"
 import { Checkbox } from "./checkbox"
 import { Input } from "./input"
 import { Pagination } from "./pagination"
+import { PageSearchActions, PageSearchNote, usePageSearch } from "./page-search"
 import { usePhoneWidth } from "./phone-tab-bar"
-import { SearchScope, type SearchScopeLabels } from "./search-scope"
 import { Skeleton } from "./skeleton"
 import { EmptyState, ErrorState, type EmptyStateProps } from "./empty-state"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./sheet"
@@ -330,31 +330,15 @@ export type DataTablePhoneLabels = NonNullable<DataTablePhone["labels"]>
  */
 const DataTablePhoneLabelsContext = React.createContext<DataTablePhoneLabels>({})
 
-/**
- * The app's own search, which a phone's list field can hand its words to: "In
- * this list" or "Everywhere" (54-phone-search). `back` puts the words in the
- * list again, with the cursor in its field.
- */
-export interface DataTableSearchEverywhere {
-  labels: SearchScopeLabels
-  onOpen: (words: string, back: (words: string) => void) => void
-}
-
-const DataTableSearchEverywhereContext = React.createContext<DataTableSearchEverywhere | null>(null)
-
 export function DataTablePhoneLabelsProvider({
   labels,
-  searchEverywhere = null,
   children,
 }: {
   labels: DataTablePhoneLabels
-  searchEverywhere?: DataTableSearchEverywhere | null
   children: React.ReactNode
 }) {
   return (
-    <DataTableSearchEverywhereContext.Provider value={searchEverywhere}>
-      <DataTablePhoneLabelsContext.Provider value={labels}>{children}</DataTablePhoneLabelsContext.Provider>
-    </DataTableSearchEverywhereContext.Provider>
+    <DataTablePhoneLabelsContext.Provider value={labels}>{children}</DataTablePhoneLabelsContext.Provider>
   )
 }
 
@@ -636,9 +620,6 @@ export function DataTable<TData>({
   // Rendered only on a phone, not merely hidden, so a wide window has one search
   // box rather than two and the sheets never mount.
   const isPhone = usePhoneWidth()
-  const searchEverywhere = React.useContext(DataTableSearchEverywhereContext)
-  const [searching, setSearching] = React.useState(false)
-  const phoneSearchRef = React.useRef<HTMLInputElement>(null)
   const sharedPhoneLabels = React.useContext(DataTablePhoneLabelsContext)
   const [clientSorting, setClientSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
@@ -697,14 +678,14 @@ export function DataTable<TData>({
   // caller. Cancelling on unmount is the whole of it.
   React.useEffect(() => clearSearchTimer, [])
 
-  const handleSearchInput = (next: string) => {
+  const handleSearchInput = (next: string, now = false) => {
     if (!serverSearch) {
       setGlobalFilter(next)
       return
     }
     setSearchDraft(next)
     clearSearchTimer()
-    const delay = serverSearch.debounceMs ?? DATA_TABLE_SEARCH_DEBOUNCE_MS
+    const delay = now ? 0 : serverSearch.debounceMs ?? DATA_TABLE_SEARCH_DEBOUNCE_MS
     if (delay <= 0) {
       lastEmittedSearch.current = next
       serverSearch.onSearchChange(next)
@@ -924,14 +905,68 @@ export function DataTable<TData>({
   const chosenCount = selection?.selected.size ?? 0
   // A choice made on a wider window carries the boxes over to the phone.
   const phoneSelecting = hasSelection && (phoneSelectMode || chosenCount > 0)
+  const listWords = serverSearch ? searchDraft : globalFilter
+  // The app's own field searches this table, so it draws none (54-phone-search).
+  const handedOver = usePageSearch(
+    showSearchInput
+      ? {
+          hint: globalFilterPlaceholder,
+          words: listWords,
+          onWords: handleSearchInput,
+          found:
+            isLoading || (serverSearch != null && searchDraft !== appliedSearch)
+              ? null
+              : pagination && isServerPagination(pagination)
+                ? pagination.total
+                : table.getFilteredRowModel().rows.length,
+        }
+      : null
+  )
   const phoneBottomBar =
-    stack && isPhone && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
+    stack && isPhone && !handedOver && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
   // A page with a bar of its own at the bottom: the app's search field stays out of its way.
   const phoneDock = phoneBottomBar || (stack && isPhone && phoneSelecting) ? "" : undefined
   const phoneToolbar = stack && isPhone && (sortableColumns.length > 0 || hasSelection)
   const chips = phone?.filters?.chips ?? []
   const pageIds = hasSelection ? pageRowIds(latestCells) : []
   const allOnPageChosen = pageIds.length > 0 && pageIds.every((id) => selection?.selected.has(id))
+
+  const phoneActions = (
+    <>
+      {phone?.filters && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 gap-1.5"
+          onClick={() => setFilterSheetOpen(true)}
+          data-testid="data-table-phone-filter"
+        >
+          <IconFilter className="size-4" />
+          {phoneLabels.filter ?? "Filter"}
+          {chips.length > 0 && <span className="tabular-nums">({chips.length})</span>}
+        </Button>
+      )}
+      {phone?.mainAction &&
+        (phone.mainAction.href ? (
+          <a
+            href={phone.mainAction.href}
+            aria-label={phone.mainAction.label}
+            className="grid size-11 shrink-0 place-items-center rounded-control-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <IconPlus className="size-5" />
+          </a>
+        ) : (
+          <Button
+            type="button"
+            aria-label={phone.mainAction.label}
+            onClick={phone.mainAction.onClick}
+            className="size-11 shrink-0 p-0"
+          >
+            <IconPlus className="size-5" />
+          </Button>
+        ))}
+    </>
+  )
 
   if (isLoading) {
     const visibleCount = table.getVisibleLeafColumns().length
@@ -985,13 +1020,13 @@ export function DataTable<TData>({
 
   const rows = table.getRowModel().rows
 
-  const listWords = serverSearch ? searchDraft : globalFilter
-
   return (
     <div className={cn("flex flex-col gap-3", className)} data-phone-dock={phoneDock}>
-      {((showSearchInput && !phoneBottomBar) || enableColumnVisibility) && (
+      {handedOver && <PageSearchNote />}
+      {handedOver && stack && isPhone && <PageSearchActions>{phoneActions}</PageSearchActions>}
+      {((showSearchInput && !handedOver && !phoneBottomBar) || enableColumnVisibility) && (
         <div className="flex items-center justify-between gap-2">
-          {showSearchInput && !phoneBottomBar ? (
+          {showSearchInput && !handedOver && !phoneBottomBar ? (
             <div className="relative w-full max-w-xs">
               <IconSearch className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -1285,7 +1320,7 @@ export function DataTable<TData>({
                 </TableRow>
               )}
             </TableHeader>
-            <TableBody>
+            <TableBody data-page-search-results="">
               {rows.map((row) => (
                 <TableRow
                   key={row.id}
@@ -1350,28 +1385,12 @@ export function DataTable<TData>({
           data-slot="data-table-phone-bar"
           className="sticky bottom-0 z-[3] -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
         >
-          {showSearchInput && searchEverywhere && (searching || listWords !== "") && (
-            <SearchScope
-              className="basis-full"
-              value="list"
-              labels={searchEverywhere.labels}
-              onValueChange={() =>
-                searchEverywhere.onOpen(listWords, (words) => {
-                  handleSearchInput(words)
-                  phoneSearchRef.current?.focus({ preventScroll: true })
-                })
-              }
-            />
-          )}
           {showSearchInput ? (
             <div className="relative min-w-40 flex-1">
               <IconSearch className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                ref={phoneSearchRef}
                 type="search"
                 value={listWords}
-                onFocus={() => setSearching(true)}
-                onBlur={() => setSearching(false)}
                 onChange={(event) => handleSearchInput(event.target.value)}
                 placeholder={globalFilterPlaceholder}
                 aria-label={globalFilterPlaceholder}
@@ -1381,38 +1400,7 @@ export function DataTable<TData>({
           ) : (
             <span className="flex-1" />
           )}
-          {phone?.filters && (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 gap-1.5"
-              onClick={() => setFilterSheetOpen(true)}
-              data-testid="data-table-phone-filter"
-            >
-              <IconFilter className="size-4" />
-              {phoneLabels.filter ?? "Filter"}
-              {chips.length > 0 && <span className="tabular-nums">({chips.length})</span>}
-            </Button>
-          )}
-          {phone?.mainAction &&
-            (phone.mainAction.href ? (
-              <a
-                href={phone.mainAction.href}
-                aria-label={phone.mainAction.label}
-                className="grid size-11 shrink-0 place-items-center rounded-control-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              >
-                <IconPlus className="size-5" />
-              </a>
-            ) : (
-              <Button
-                type="button"
-                aria-label={phone.mainAction.label}
-                onClick={phone.mainAction.onClick}
-                className="size-11 shrink-0 p-0"
-              >
-                <IconPlus className="size-5" />
-              </Button>
-            ))}
+          {phoneActions}
         </div>
       )}
 

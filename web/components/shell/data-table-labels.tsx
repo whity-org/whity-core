@@ -2,35 +2,15 @@
 
 /**
  * The words of every data table's phone controls (PwLists), translated once
- * for the whole app, and the way from a list's search to the app's own.
+ * for the whole app.
  */
 
 import { useMemo } from 'react';
 import { DataTablePhoneLabelsProvider } from '@whity/ui/data-table';
-import type { SearchScopeLabels } from '@whity/ui/search-scope';
 import { useTranslation } from '@whity/features/i18n';
-import { openSearch } from './open-search';
 
-export function useSearchScopeLabels(): SearchScopeLabels {
+export function DataTableLabels({ children }: { children: React.ReactNode }) {
   const t = useTranslation('common');
-  return useMemo(
-    () => ({
-      label: t('search.in', 'Search in'),
-      list: t('search.inList', 'In this list'),
-      everywhere: t('search.everywhere', 'Everywhere'),
-    }),
-    [t],
-  );
-}
-
-/** `everywhere` is off where the shell has no search of its own (easy mode). */
-export function DataTableLabels({ everywhere = false, children }: { everywhere?: boolean; children: React.ReactNode }) {
-  const t = useTranslation('common');
-  const scope = useSearchScopeLabels();
-  const searchEverywhere = useMemo(
-    () => (everywhere ? { labels: scope, onOpen: (words: string, back: (words: string) => void) => openSearch({ words, back }) } : null),
-    [everywhere, scope],
-  );
   const labels = useMemo(
     () => ({
       sort: t('list.sort', 'Sort'),
@@ -51,5 +31,5 @@ export function DataTableLabels({ everywhere = false, children }: { everywhere?:
     }),
     [t],
   );
-  return <DataTablePhoneLabelsProvider labels={labels} searchEverywhere={searchEverywhere}>{children}</DataTablePhoneLabelsProvider>;
+  return <DataTablePhoneLabelsProvider labels={labels}>{children}</DataTablePhoneLabelsProvider>;
 }

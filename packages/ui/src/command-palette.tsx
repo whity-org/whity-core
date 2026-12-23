@@ -120,8 +120,12 @@ export interface CommandPaletteProps {
    */
   phone?: boolean
   closeLabel?: string
-  /** On a phone, directly above the field: where to search. */
+  /** Beside the field: where to search. */
   scope?: React.ReactNode
+  /** Names a "/" button at the end of the phone's field; that key is hard to reach on its keyboard. */
+  slashLabel?: string
+  /** The field that opened it, so on a computer it opens in that field's place. Omit to centre it. */
+  anchor?: { top: number; left: number; width: number } | null
 }
 
 /** How far a finger goes down before it closes the phone's search. */
@@ -138,7 +142,7 @@ interface FreeScreen {
  * smaller, so this is the whole page; an iPhone lays its keyboard over the page
  * and may push the page up behind it, and only the visual viewport knows.
  */
-function useFreeScreen(active: boolean): FreeScreen | null {
+export function useFreeScreen(active: boolean): FreeScreen | null {
   const [free, setFree] = React.useState<FreeScreen | null>(null)
   React.useLayoutEffect(() => {
     const vv = typeof window === "undefined" ? undefined : window.visualViewport
@@ -190,6 +194,8 @@ export function CommandPalette({
   phone = false,
   closeLabel = "Close",
   scope,
+  slashLabel,
+  anchor,
 }: CommandPaletteProps) {
   const free = useFreeScreen(open && phone)
   const swipe = React.useRef<{ x: number; y: number } | null>(null)
@@ -481,6 +487,20 @@ export function CommandPalette({
               <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-control border border-ring bg-card px-3 ring-2 ring-ring/30">
                 <Icon name="search" size={20} className="shrink-0 text-muted-foreground" />
                 {field}
+                {slashLabel !== undefined && mode === undefined && (
+                  <button
+                    type="button"
+                    aria-label={slashLabel}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setQuery("/")
+                      inputRef.current?.focus()
+                    }}
+                    className="-me-3 grid size-11 shrink-0 place-items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <kbd className="grid size-7 place-items-center rounded-md border border-input bg-muted font-mono text-base text-foreground">/</kbd>
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -503,7 +523,7 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-foreground/30 px-4 pt-[12vh]"
+      className={cn("fixed inset-0 z-50 bg-foreground/30", !anchor && "flex items-start justify-center px-4 pt-[12vh]")}
       // A backdrop click closes, matching every other dismissible surface. The
       // dialog itself stops propagation below.
       onMouseDown={() => onOpenChange(false)}
@@ -514,12 +534,14 @@ export function CommandPalette({
         aria-modal="true"
         aria-label={label}
         data-slot="command-palette"
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-float"
+        className={cn("overflow-hidden border border-border bg-popover text-popover-foreground shadow-float", anchor ? "absolute rounded-xl" : "w-full max-w-xl rounded-2xl")}
+        style={anchor ?? undefined}
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
         data-testid="command-palette"
       >
         <div className="flex items-center gap-2 border-b border-border px-4">{field}</div>
+        {scope !== undefined && <div className="px-3 pt-2">{scope}</div>}
         {count}
         {list}
         {footer !== undefined && (

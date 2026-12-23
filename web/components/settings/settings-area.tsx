@@ -20,6 +20,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PageSearchNote, usePageSearch } from '@whity/ui/page-search';
+import { usePhoneWidth } from '@whity/ui/phone-tab-bar';
 import { Icon } from '@whity/ui/icon';
 import type { IconName } from '@whity/ui/icon-map';
 import { cn } from '@/lib/utils';
@@ -421,6 +423,13 @@ export function SettingsArea({ children }: { children: ReactNode }) {
   // Read when the menu opens; the page you leave it for is written back below.
   const lastOpened = useMemo(() => (onMenu ? readLastOpened() : null), [onMenu]);
   const [query, setQuery] = useState('');
+  const isPhone = usePhoneWidth();
+  // The menu isn't a list of records, so another page's text isn't brought here.
+  const searchedBelow = usePageSearch(
+    onMenu && isPhone
+      ? { name: t('settingsArea.title', 'Settings'), hint: t('settingsArea.search', 'Search settings'), words: query, onWords: setQuery, carries: false }
+      : null,
+  );
   const lastRef = useRef<HTMLAnchorElement | null>(null);
 
   // The page you are on is the one marked next time you open the menu.
@@ -557,6 +566,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
             {tc('phoneNav.more', 'More')}
           </Link>
           <h1 className="font-heading text-2xl font-semibold">{t('settingsArea.title', 'Settings')}</h1>
+          {searchedBelow && <PageSearchNote />}
           {menuGroups.map((group) => (
             <section key={group.id} aria-label={group.label}>
               {group.id === firstWorkspaceMenuGroup && (
@@ -606,7 +616,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           <p className="px-1 text-sm text-muted-foreground">
             {t('settingsArea.roleNote', 'You see the settings your role can change. An owner can change the rest.')}
           </p>
-          <div data-phone-dock="" className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3">
+          {!searchedBelow && <div data-phone-dock="" className="sticky bottom-0 -mx-4 border-t border-border bg-background px-4 py-3">
             <input
               type="search"
               value={query}
@@ -616,7 +626,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
               data-testid="settings-menu-search"
               className="h-11 w-full rounded-lg border border-input bg-muted px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-          </div>
+          </div>}
         </div>
       )}
 

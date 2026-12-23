@@ -1,20 +1,26 @@
 /**
  * Search on a phone (WHIT-1813, 54-phone-search): the field over the tab bar
  * steps away while the page is read and comes back; open, the best result is
- * nearest to the field, back closes it without leaving the page, and a list's
- * words go to "Everywhere" and return.
+ * nearest to the field and back closes it without leaving the page. On a page
+ * with a list it is the field for that list.
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { CommandPalette } from '@whity/ui/command-palette';
-import { DataTable, DataTablePhoneLabelsProvider } from '@whity/ui/data-table';
+import { DataTable } from '@whity/ui/data-table';
+import { forgetPageSearch } from '@whity/ui/page-search';
 
 let mockPathname = '/dashboard';
 jest.mock('next/navigation', () => ({ usePathname: () => mockPathname }));
-jest.mock('@whity/features/i18n', () => ({ useTranslation: () => (_key: string, fallback: string) => fallback }));
+jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT }));
+const mockT = (_key: string, fallback: string, vars: Record<string, unknown> = {}) => fallback.replace(/\{(\w+)\}/g, (_, k) => String(vars[k]));
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 1, tenant_id: 1 } }) }));
+jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: [] }) }));
+jest.mock('@/lib/nav-item-labels', () => ({ useNavItemLabels: () => ({}) }));
 
 import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/open-search';
+import { PageSearchHost } from '@/components/shell/page-search';
 import { PhoneSearch } from '@/components/shell/phone-search';
 
 const items = ['Northwind', 'Northwind Cafe'].map((label, i) => ({ id: String(i), label, group: 'Records', onSelect: jest.fn() }));
@@ -113,31 +119,61 @@ describe('search open on a phone', () => {
   });
 });
 
-describe('a list', () => {
+describe('a page with a list', () => {
   const original = window.matchMedia;
   beforeEach(() => {
+    forgetPageSearch();
     window.matchMedia = ((query: string) => ({ matches: query.includes('639.98'), addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
   });
   afterEach(() => { window.matchMedia = original; });
 
-  it('hands its words to Everywhere and takes them back', async () => {
-    const onOpen = jest.fn();
-    const { container } = render(
-      <DataTablePhoneLabelsProvider labels={{}} searchEverywhere={{ labels: { label: 'Search in', list: 'In this list', everywhere: 'Everywhere' }, onOpen }}>
-        <DataTable data={[{ name: 'Awss Haddad' }, { name: 'Emad Nasser' }]} columns={[{ accessorKey: 'name', header: 'Name' }]} enableGlobalFilter globalFilterPlaceholder="Search people" />
-      </DataTablePhoneLabelsProvider>,
+  const opened = jest.fn();
+  const listen = (event: Event) => opened((event as CustomEvent).detail);
+  beforeEach(() => { opened.mockClear(); window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, listen); });
+  afterEach(() => window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, listen));
+
+  function page() {
+    const view = render(
+      <PageSearchHost>
+        <main>
+          <h1>People</h1>
+          <DataTable data={[{ name: 'Awss Haddad' }, { name: 'Emad Nasser' }]} columns={[{ accessorKey: 'name', header: 'Name' }]} enableGlobalFilter globalFilterPlaceholder="Search by name" phone={{ mainAction: { label: 'Add', onClick: () => {} } }} />
+        </main>
+        <PhoneSearch />
+      </PageSearchHost>,
     );
-    expect(container.querySelector('[data-phone-dock]')).not.toBeNull();
+    return { ...view, bar: view.container.querySelector('[data-phone-search]') as HTMLElement };
+  }
+
+  it('has one field, for the list first, with the list’s own button beside it', () => {
+    const { bar, container } = page();
+    expect(container.querySelector('[data-phone-dock]')).toBeNull();
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+    expect(within(bar).getByRole('button', { name: 'Add' })).toBeInTheDocument();
+    const field = screen.getByRole('searchbox', { name: 'Search in People' });
     expect(screen.queryByRole('group', { name: 'Search in' })).toBeNull();
+    act(() => field.focus());
+    expect(bar).toHaveAttribute('data-phone-search', 'open');
+    expect(screen.getByRole('button', { name: 'This page' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(field, { target: { value: 'awss' } });
+    expect(screen.queryByText('Emad Nasser')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('awss');
+    fireEvent.click(screen.getByRole('button', { name: 'Everywhere' }));
+    expect(opened).toHaveBeenCalledWith({ words: 'awss' });
+    // It is remembered for this screen.
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(within(bar).getByTestId('phone-search')).toHaveTextContent('Search everywhere');
+  });
+
+  it('opens the commands for a slash, typed or pressed, and never searches the list for it', () => {
+    page();
     const field = screen.getByRole('searchbox');
     act(() => field.focus());
-    fireEvent.change(field, { target: { value: 'awss' } });
-    const choice = screen.getByRole('group', { name: 'Search in' });
-    expect(within(choice).getByRole('button', { name: 'In this list' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(choice).getByRole('button', { name: 'Everywhere' }));
-    expect(onOpen).toHaveBeenCalledWith('awss', expect.any(Function));
-    act(() => onOpen.mock.calls[0][1]('emad'));
-    await waitFor(() => expect(field).toHaveValue('emad'));
-    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: '/' } });
+    expect(opened).toHaveBeenLastCalledWith({ words: '/', fromPage: true });
+    expect(field).toHaveValue('');
+    expect(screen.getByText('Awss Haddad')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('page-search-slash'));
+    expect(opened).toHaveBeenCalledTimes(2);
   });
 });

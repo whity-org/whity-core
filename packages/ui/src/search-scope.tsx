@@ -1,18 +1,18 @@
 "use client"
 
+import { Icon } from "./icon"
+import type { SearchPlace } from "./page-search"
 import { cn } from "./utils"
 
 /**
- * Where a phone's search field looks: in the list on the screen, or everywhere
- * (54-phone-search). It stands directly above the field, so there is one field
- * and one choice, never two fields.
+ * Where the search field looks: this page, or everywhere (54-phone-search). It
+ * stands beside the field, so there is one field and one choice. The chosen one
+ * has a tick and bold words, so it doesn't depend on colour.
  */
-export type SearchPlace = "list" | "everywhere"
-
 export interface SearchScopeLabels {
   /** Names the choice for a screen reader: "Search in". */
   label: string
-  list: string
+  page: string
   everywhere: string
 }
 
@@ -29,7 +29,7 @@ export function SearchScope({
 }) {
   return (
     <div role="group" aria-label={labels.label} data-slot="search-scope" className={cn("flex gap-1 rounded-control-lg bg-muted p-1", className)}>
-      {(["list", "everywhere"] as const).map((place) => (
+      {(["page", "everywhere"] as const).map((place) => (
         <button
           key={place}
           type="button"
@@ -38,11 +38,12 @@ export function SearchScope({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => place !== value && onValueChange(place)}
           className={cn(
-            "min-h-11 min-w-0 flex-1 truncate rounded-control px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-control px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9",
             place === value ? "bg-card font-semibold text-foreground ring-1 ring-border" : "text-muted-foreground"
           )}
         >
-          {labels[place]}
+          {place === value && <Icon name="check" size={16} className="shrink-0" />}
+          <span className="truncate">{labels[place]}</span>
         </button>
       ))}
     </div>

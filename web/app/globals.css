@@ -647,7 +647,7 @@ body:has([data-whity-focus]) [data-shell-content] {
     padding-bottom: var(--phone-tabs);
     transition: none;
   }
-  [data-shell-root]:has(main :is([data-phone-dock], [data-fills-phone])) > [data-phone-search],
+  [data-shell-root]:has(main :is([data-phone-dock], [data-fills-phone])) > [data-phone-search]:not([data-phone-search="open"]),
   body:has([data-form-filling]) [data-phone-search] {
     display: none;
   }
@@ -662,9 +662,28 @@ body:has([data-whity-focus]) [data-shell-content] {
     padding-bottom: env(safe-area-inset-bottom);
     transition: none;
   }
-  [data-shell-root]:has(> nav[hidden]) > [data-phone-search] {
+  [data-shell-root]:has(> nav[hidden]) > [data-phone-search]:not([data-phone-search="open"]) {
     display: none;
   }
+  /* The field for this page's list is in use: it rides on the keyboard, and the
+     page keeps room for the field and the choice over it. An iPhone lays its
+     keyboard over the page, so its height comes from PhoneSearch. */
+  [data-shell-root]:has(> [data-phone-search="open"]) {
+    padding-bottom: calc(var(--phone-tabs) + 7rem);
+    transition: none;
+  }
+  [data-shell-root]:has(> [data-phone-search="open"]):has(> nav[hidden]) {
+    padding-bottom: calc(max(env(safe-area-inset-bottom), var(--phone-keyboard, 0px)) + 7rem);
+  }
+  [data-shell-root]:has(> nav[hidden]) > [data-phone-search="open"] {
+    bottom: max(env(safe-area-inset-bottom), var(--phone-keyboard, 0px));
+  }
+}
+
+/* One search field (WHIT-1813): a list hands its search to the app's field, and the
+   frame that held the list's own field goes when nothing else is in it. */
+:is(div, label):has(> [data-search-handed-over]:only-child) {
+  display: none;
 }
 
 /* Easy mode (WHIT-1800, docs/design/53-easy-mode.md section 3): while the easy

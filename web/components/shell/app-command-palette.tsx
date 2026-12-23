@@ -34,8 +34,9 @@ import { CommandPalette, type CommandPaletteItem } from '@whity/ui/command-palet
 import { Icon } from '@whity/ui/icon';
 import { usePhoneWidth } from '@whity/ui/phone-tab-bar';
 import { SearchScope } from '@whity/ui/search-scope';
-import { useSearchScopeLabels } from './data-table-labels';
-import { OPEN_COMMAND_PALETTE_EVENT, type SearchStart } from './open-search';
+import { usePageSearchStore, usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
+import { focusPageSearch, OPEN_COMMAND_PALETTE_EVENT, type SearchStart } from './open-search';
+import { useSearchScopeLabels } from './page-search';
 import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
 import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { useNavigation } from '@/lib/navigation-context';
@@ -129,6 +130,18 @@ function navIcon(name: string | undefined): TablerIcon {
   return namedIcon(name, IconFile);
 }
 
+/** Where the field stands on a computer, for search to open in its place. */
+function fieldPlace(): { top: number; left: number; width: number } | null {
+  for (const field of document.querySelectorAll('[data-search-anchor]')) {
+    const at = field.getBoundingClientRect();
+    if (at.width === 0) continue;
+    const width = Math.min(Math.max(at.width, 576), window.innerWidth - 32);
+    const left = document.documentElement.dir === 'rtl' ? at.right - width : at.left;
+    return { top: at.top, left: Math.max(16, Math.min(left, window.innerWidth - width - 16)), width };
+  }
+  return null;
+}
+
 /** Search starts at two characters, and waits for a pause in typing. */
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 200;
@@ -170,7 +183,13 @@ export function AppCommandPalette() {
   const [query, setQuery] = useState('');
   const phone = usePhoneWidth();
   const scopeLabels = useSearchScopeLabels();
-  const [listBack, setListBack] = useState<SearchStart['back'] | null>(null);
+  // The page's own list, which search looks through first (54-phone-search).
+  const page = usePageSearchView();
+  const place = useSearchPlace();
+  const pageStore = usePageSearchStore();
+  /** Open for a command typed in the page's field: without its slash, search is back there. */
+  const [fromPage, setFromPage] = useState(false);
+  const [anchor, setAnchor] = useState<{ top: number; left: number; width: number } | null>(null);
   // Every setting by name (WHIT-1084), asked for only while the palette is open.
   const ta = useTranslation('auth');
   const settingsGroups = useSettingsGroups({ enabled: open });
@@ -261,7 +280,7 @@ export function AppCommandPalette() {
     setOpen(false);
     setQuery('');
     setGroups([]);
-    setListBack(null);
+    setFromPage(false);
   }, []);
   const { add: addBackEntry, remove: removeBackEntry } = useBackCloses(shut);
 
@@ -274,19 +293,41 @@ export function AppCommandPalette() {
     [shut, removeBackEntry],
   );
 
-  // ⌘K / Ctrl K toggles; the search fields open it by event.
+  /** Back to the page's field, with these words in it. */
+  const toPage = useCallback(
+    (words: string) => {
+      // Its field is on the page again before the cursor goes there, all within the tap.
+      flushSync(() => {
+        onOpenChange(false);
+        pageStore?.setPlace('page');
+        page?.onWords(words, true);
+      });
+      focusPageSearch();
+    },
+    [onOpenChange, page, pageStore],
+  );
+
+  // ⌘K / Ctrl K goes to this page's search, then everywhere, then closes; the search fields open it by event.
   useEffect(() => {
     const start = (from?: SearchStart) => {
+      if (from === undefined && page !== null && place === 'page') {
+        focusPageSearch();
+        return;
+      }
       if (phone) addBackEntry();
+      setAnchor(fieldPlace());
       setOpen(true);
-      setListBack(() => from?.back ?? null);
-      onQueryChange(from?.words ?? '');
+      setFromPage(from?.fromPage === true);
+      onQueryChange(from?.words ?? page?.words ?? '');
     };
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         if (open) onOpenChange(false);
-        else start();
+        else if (page !== null && document.activeElement?.closest('[data-page-search-field]')) {
+          pageStore?.setPlace('everywhere');
+          start({ words: page.words });
+        } else start();
       }
     };
     // Drawn within the tap, or an iPhone would not open its keyboard for the field.
@@ -297,7 +338,7 @@ export function AppCommandPalette() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, onOpen);
     };
-  }, [open, phone, addBackEntry, onOpenChange, onQueryChange]);
+  }, [open, phone, page, place, pageStore, addBackEntry, onOpenChange, onQueryChange]);
 
   const commands = useMemo<PaletteCommand[]>(() => {
     const ctx: CommandContext = {
@@ -668,20 +709,27 @@ export function AppCommandPalette() {
       onOpenChange={onOpenChange}
       items={shown}
       query={query}
-      onQueryChange={onQueryChange}
+      onQueryChange={(text) => {
+        if (fromPage && !text.startsWith('/')) toPage(text);
+        else onQueryChange(text);
+      }}
+      anchor={anchor}
+      slashLabel={t('palette.mode.commands', 'Commands')}
       filter={!commandMode}
       mode={commandMode ? t('palette.mode.commands', 'Commands') : undefined}
       slashKey
       phone={phone}
       closeLabel={t('common.close', 'Close')}
       scope={
-        phone && listBack !== null ? (
+        page !== null ? (
           <SearchScope
-            value="everywhere"
+            value={fromPage ? 'page' : 'everywhere'}
             labels={scopeLabels}
-            onValueChange={() => {
-              onOpenChange(false);
-              listBack(query);
+            onValueChange={(next) => {
+              // Commands are the same in both, so only what a slash's end leads to changes.
+              if (next === 'page' && !commandMode) return toPage(query);
+              pageStore?.setPlace(next);
+              setFromPage(next === 'page');
             }}
           />
         ) : undefined

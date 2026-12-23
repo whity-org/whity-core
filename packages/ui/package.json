@@ -121,6 +121,7 @@
     "./money/currency": "./src/money/currency.ts",
     "./page-header": "./src/page-header.tsx",
     "./phone-tab-bar": "./src/phone-tab-bar.tsx",
+    "./page-search": "./src/page-search.tsx",
     "./search-scope": "./src/search-scope.tsx",
     "./page-shell": "./src/page-shell.tsx",
     "./pagination": "./src/pagination.tsx",

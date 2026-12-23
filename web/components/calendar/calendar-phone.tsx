@@ -28,6 +28,7 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { EmptyFirstTime } from '@whity/ui/page-states';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
+import { PageSearchNote, usePageSearch } from '@whity/ui/page-search';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay, zonedDate } from '@whity/features/datetime';
 import { LoadProblem } from '@/components/load-problem';
@@ -112,6 +113,7 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
   const [picker, setPicker] = useState(false);
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState('');
+  const searchedBelow = usePageSearch({ name: t('title', 'Calendar'), hint: t('panel.search', 'Search bookings and people'), words: search, onWords: setSearch });
   const [chosenDay, setChosenDay] = useState<CalendarDate | null>(null);
   const [details, setDetails] = useState<CalItem | null>(null);
   const [sheet, setSheet] = useState<{ booking: CalendarBooking; startWith: 'move' | 'cancel' | null } | null>(null);
@@ -302,15 +304,16 @@ export function CalendarPhone({ basics }: { basics: CalendarBasics }) {
           <Icon name="chevron-down" />
         </button>
         <span className="flex-1" />
-        <Button variant="ghost" size="icon-lg" onClick={() => setSearching((open) => !open)} aria-label={t('panel.search', 'Search bookings and people')} aria-expanded={searching}>
+        {!searchedBelow && <Button variant="ghost" size="icon-lg" onClick={() => setSearching((open) => !open)} aria-label={t('panel.search', 'Search bookings and people')} aria-expanded={searching}>
           <Icon name="search" size={20} />
-        </Button>
+        </Button>}
         <Button variant="outline" onClick={() => setAnchor(today)} data-testid="calendar-today">
           {t('toolbar.today', 'Today')}
         </Button>
       </div>
       <CalendarChecksCard className="mx-4" timeZone={timeZone} reloadKey={0} />
-      {searching && (
+      {searchedBelow && <PageSearchNote className="px-4" />}
+      {searching && !searchedBelow && (
         <div className="px-4">
           <input
             type="search"

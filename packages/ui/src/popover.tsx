@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
+import { PageSearchOff } from "./page-search"
 import { cn, useIsDarkMode } from "./utils"
 
 /**
@@ -31,6 +32,7 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 6,
+  children,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   const isDark = useIsDarkMode()
@@ -47,7 +49,9 @@ function PopoverContent({
           className
         )}
         {...props}
-      />
+      >
+        <PageSearchOff>{children}</PageSearchOff>
+      </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   )
 }

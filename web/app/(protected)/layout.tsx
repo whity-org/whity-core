@@ -16,6 +16,7 @@ import { EASY_PAGE_ID, EasyPhoneBar, EasyTopBar } from '@/components/easy/easy-f
 import { useEasyMode } from '@/lib/easy-mode';
 import { cn } from '@whity/ui/utils';
 import { PhoneNav } from '@/components/shell/phone-nav';
+import { PageSearchHost } from '@/components/shell/page-search';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { LiveUpdates } from '@/components/shell/live-updates';
 import { PushOffer } from '@/components/pwa/push-offer';
@@ -78,6 +79,7 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const layout = easy ? 'topbar' : skinLayout;
   const topbar = layout === 'topbar';
   return (
+    <PageSearchHost off={easy}>
     <div data-shell-root="" data-shell-layout={layout} className={cn(
         'data-[shell-layout=topbar]:flex-col fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]',
         // The room for a phone's tab bar and search field is "Search on a phone" in globals.css.
@@ -120,7 +122,7 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
               (Chat) is sized to the screen, and the card would push it below the edge. */}
           {!easy && <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden print:hidden" />}
           {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
-          <DataTableLabels everywhere={!easy}>
+          <DataTableLabels>
             <WorkspacePauseGate>{children}</WorkspacePauseGate>
           </DataTableLabels>
         </div>
@@ -135,5 +137,6 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
       {!easy && <AppSwitchSheet />}
     </div>
+    </PageSearchHost>
   );
 }

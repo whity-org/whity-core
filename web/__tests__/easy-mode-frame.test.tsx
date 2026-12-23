@@ -23,6 +23,7 @@ jest.mock('@/lib/api/client', () => ({
   api: { GET: () => mockAnswer(), PUT: async (...args: unknown[]) => mockPut(...args) },
 }));
 
+jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: [] }) }));
 jest.mock('@/lib/branding-context', () => ({
   useBranding: () => ({ siteName: 'Example Bakery', skin: null }),
   useHomePath: () => '/dashboard',

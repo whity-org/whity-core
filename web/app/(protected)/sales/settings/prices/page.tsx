@@ -16,7 +16,7 @@ import { SalesSettingsNav, useUnitLabel } from '@/components/proposals/bits';
 import { PriceSheet } from '@/components/proposals/price-sheet';
 import { SalesTabs } from '@/components/sales/sales-tabs';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@whity/ui/search-field';
 import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -126,7 +126,13 @@ export default function PriceBookPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full sm:w-72">
-          <Input id="price-search" type="search" label={t('deals.filter.search', 'Search')} placeholder={t('proposals.price.searchHint', 'Provider or what you buy')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <SearchField
+            value={q}
+            onValueChange={(words) => setQ(words)}
+            label={t('proposals.price.searchHint', 'Provider or what you buy')}
+            placeholder={t('proposals.price.searchHint', 'Provider or what you buy')}
+            clearLabel={t('tenants.searchClear', 'Clear search')}
+          />
         </div>
         <Button variant="outline" aria-pressed={stale} className={stale ? 'border-primary text-primary' : undefined} onClick={() => setStale((s) => !s)} data-testid="price-stale-filter">
           <Icon name={stale ? 'check' : 'clock'} />

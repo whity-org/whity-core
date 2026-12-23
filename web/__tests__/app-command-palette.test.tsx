@@ -12,7 +12,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const push = jest.fn();
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+jest.mock('next/navigation', () => ({ usePathname: () => '/dashboard', useRouter: () => ({ push }) }));
 
 let mockNav: { id: string; href: string; label: string; icon?: string; group?: string }[] = [];
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: mockNav, refresh: jest.fn(async () => undefined) }) }));
@@ -78,7 +78,8 @@ jest.mock('@/lib/plugin-features-context', () => ({
 }));
 
 import { AppCommandPalette } from '@/components/shell/app-command-palette';
-import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/open-search';
+import { FOCUS_PAGE_SEARCH_EVENT, OPEN_COMMAND_PALETTE_EVENT } from '@/components/shell/open-search';
+import { createPageSearchStore, PageSearchProvider } from '@whity/ui/page-search';
 import { registerWebExtension, resetWebExtensionsForTests } from '@/lib/plugin-web-extensions';
 import { unregisterPluginScreen } from '@/lib/plugin-ui-registry';
 import { defineWebExtension } from '@whity/plugin-sdk/web';
@@ -135,15 +136,31 @@ describe('on a phone', () => {
     expect(push).toHaveBeenCalledTimes(1);
   });
 
-  it('starts with a list’s words and takes them back to it', async () => {
-    const back = jest.fn();
-    render(<AppCommandPalette />);
-    openIt({ words: 'north', back });
+  it('starts with the page’s words and takes them back to its field', async () => {
+    const onWords = jest.fn();
+    const focused = jest.fn();
+    window.addEventListener(FOCUS_PAGE_SEARCH_EVENT, focused);
+    const store = createPageSearchStore('1:1');
+    store.set('list', { words: 'north', onWords });
+    render(<PageSearchProvider value={{ store, labels: {} as never, onEverywhere: () => {} }}><AppCommandPalette /></PageSearchProvider>);
+    // Without words it is the page's own search that opens.
+    openIt();
+    expect(focused).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+    openIt({ words: 'north' });
     expect(screen.getByRole('combobox')).toHaveValue('north');
-    fireEvent.click(screen.getByRole('button', { name: 'In this list' }));
-    expect(back).toHaveBeenCalledWith('north');
+    fireEvent.click(screen.getByRole('button', { name: 'This page' }));
+    expect(onWords).toHaveBeenCalledWith('north', true);
+    expect(focused).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(window.history.state?.whitySearch).toBeUndefined());
     expect(screen.queryByTestId('command-palette')).toBeNull();
+    // A command typed in the page's field goes back there without its slash.
+    openIt({ words: '/', fromPage: true });
+    expect(screen.getByRole('button', { name: 'This page' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
+    expect(onWords).toHaveBeenLastCalledWith('', true);
+    expect(screen.queryByTestId('command-palette')).toBeNull();
+    window.removeEventListener(FOCUS_PAGE_SEARCH_EVENT, focused);
   });
 });
 
