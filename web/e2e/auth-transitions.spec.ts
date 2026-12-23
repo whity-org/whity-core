@@ -103,7 +103,9 @@ test.describe('Auth transitions', () => {
 
     await shell.logout();
     await other.waitForURL('**/login');
-    await login.loginExpectingSuccess(REGULAR_USER);
+    // Not loginExpectingSuccess(): it opens /login anew, and that forgets the words.
+    await login.submit(REGULAR_USER);
+    await page.waitForURL('**/dashboard');
     await other.waitForURL((url) => !url.pathname.startsWith('/login'));
     for (const tab of [page, other]) {
       await follow(tab);
