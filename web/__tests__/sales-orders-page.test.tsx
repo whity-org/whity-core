@@ -64,7 +64,7 @@ it('shows every order for a state it does not know', async () => {
   expect(asked()).not.toHaveProperty('status');
 });
 
-it('fetches nothing it may not show', async () => {
+it('says so to someone who may not see sales orders', async () => {
   permissions = [];
   await show();
   expect(screen.getByText(/You don’t have access to sales orders/)).toBeInTheDocument();
