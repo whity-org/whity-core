@@ -99,7 +99,8 @@ function formatBytes(bytes: number): string {
 /** A caller's width classes (`w-24`, `sm:max-w-40`), apart from the others. */
 function splitWidth(className?: string): { width: string; rest: string } {
   const all = (className ?? "").split(/\s+/).filter(Boolean)
-  const isWidth = (name: string) => /^(?:[^\s[\]]+:)*(?:min-w|max-w|w|flex|grow|shrink|basis)-/.test(name)
+  // After the variants: "sm:max-w-40" is about "max-w-40".
+  const isWidth = (name: string) => /^(?:min-w|max-w|w|flex|grow|shrink|basis)-/.test(name.slice(name.lastIndexOf(":") + 1))
   return { width: all.filter(isWidth).join(" "), rest: all.filter((name) => !isWidth(name)).join(" ") }
 }
 
