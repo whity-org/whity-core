@@ -4913,6 +4913,8 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
     static fn (): array => $pluginLoader->getPluginThemes(),
     $skinLibrary,
 );
+// WHIT-1808: the web's emails carry the same name and colour, a skin's included.
+$brandedEmailSender->useBranding($brandingService);
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
     $documentQrService,
     $documentRepository,

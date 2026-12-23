@@ -50,7 +50,7 @@ final class HostPluginServices
                 new \Whity\Core\Settings\TenantSettingsRepository($pdo),
             );
             $themes = new \Whity\Core\Theme\ThemeRepository($pdo);
-            $branding = new \Whity\Core\Branding\BrandingService($settings, themes: $themes, pluginThemes: $pluginThemes, skins: $skins);
+            $branding = new \Whity\Core\Branding\BrandingService($settings, entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)), themes: $themes, pluginThemes: $pluginThemes, skins: $skins);
             // SDK 1.238 (WHIT-1722): the same look with every colour filled in.
             \Whity\register_service(\Whity\Sdk\Skin\WorkspaceSkin::class, new \Whity\Core\Skin\HostWorkspaceSkin($branding));
             \Whity\register_service(\Whity\Sdk\Theme\WorkspaceTheme::class, new \Whity\Core\Theme\HostWorkspaceTheme(

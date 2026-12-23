@@ -181763,6 +181763,38 @@
                             "included_in_plan": {
                                 "type": "boolean",
                                 "description": "Whether the workspace's plan includes its own web address (WHIT-932). Absent for the system tenant."
+                            },
+                            "product_brand": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "description": "The product's name."
+                                    },
+                                    "own": {
+                                        "type": "object",
+                                        "properties": {
+                                            "logoWideUrl": {
+                                                "type": "string",
+                                                "nullable": true
+                                            },
+                                            "logoSquareUrl": {
+                                                "type": "string",
+                                                "nullable": true
+                                            }
+                                        },
+                                        "required": [
+                                            "logoWideUrl",
+                                            "logoSquareUrl"
+                                        ],
+                                        "description": "The workspace's own logos, which its papers use."
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "own"
+                                ],
+                                "description": "Present when the product's own logo, name and icon stay because the workspace's plan doesn't include replacing them (brand.replace_product, WHIT-1808)."
                             }
                         },
                         "required": [

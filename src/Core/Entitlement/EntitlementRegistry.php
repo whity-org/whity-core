@@ -116,6 +116,13 @@ final class EntitlementRegistry
     /** The workspace's public pages leave out "Built on Whity". */
     public const BRAND_REMOVE_BADGE = 'brand.remove_badge';
     /**
+     * The workspace may replace the product's own logo, name and app icon with
+     * its own (WHIT-1808). Only means something on an installation whose
+     * product has a skin; without it the product's brand stays in the menu, at
+     * sign-in and in emails, and the workspace's logo is for its papers.
+     */
+    public const BRAND_REPLACE_PRODUCT = 'brand.replace_product';
+    /**
      * The workspace may send email from its own address. Its own sign-in is
      * {@see SSO_TENANT_IDP}, which already existed; a tier that sells both
      * sets both.
@@ -259,6 +266,7 @@ final class EntitlementRegistry
         self::CUSTOMERS_PER_MONTH    => '-1',
         self::BRAND_CUSTOM_DOMAIN    => 'true',
         self::BRAND_REMOVE_BADGE     => 'false',
+        self::BRAND_REPLACE_PRODUCT  => 'true',
         self::BRAND_OWN_EMAIL_SENDER => 'true',
         self::BRAND_OWN_APP          => 'true',
         self::AGENTS_RUNS_PER_MONTH  => '-1',
@@ -291,6 +299,7 @@ final class EntitlementRegistry
         self::CUSTOMERS_PER_MONTH    => 'int',
         self::BRAND_CUSTOM_DOMAIN    => 'bool',
         self::BRAND_REMOVE_BADGE     => 'bool',
+        self::BRAND_REPLACE_PRODUCT  => 'bool',
         self::BRAND_OWN_EMAIL_SENDER => 'bool',
         self::BRAND_OWN_APP          => 'bool',
         self::AGENTS_RUNS_PER_MONTH  => 'int',
@@ -319,6 +328,7 @@ final class EntitlementRegistry
         self::MCP_ACCESS             => 'Allow this workspace to use the MCP and AI endpoints.',
         self::CUSTOMERS_PER_MONTH    => 'Customers this workspace may serve each calendar month. Passing it warns and never turns a customer away (-1 for unlimited).',
         self::BRAND_CUSTOM_DOMAIN    => 'Allow this workspace to be reached on its own web address.',
+        self::BRAND_REPLACE_PRODUCT  => 'Allow this workspace to replace the product\'s logo, name and app icon with its own. Without it they stay in the menu, at sign-in and in emails; the workspace\'s logo still prints on its papers.',
         self::BRAND_REMOVE_BADGE     => 'Leave "Built on Whity" off this workspace\'s public pages.',
         self::BRAND_OWN_EMAIL_SENDER => 'Allow this workspace to send email from its own address. Its own sign-in is "sso.tenant_idp".',
         self::BRAND_OWN_APP          => 'Allow this workspace to publish its own app in the app stores.',
