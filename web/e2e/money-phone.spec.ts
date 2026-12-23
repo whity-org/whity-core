@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, PICTURE_PHONES, allow, answer, expectAboveTheBar, expectAmountsWhole, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
+import { PHONE, PICTURE_PHONES, allow, answer, expectAboveTheBar, expectAmountsWhole, expectFitsTheSmallest, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
 
 /**
  * WHIT-1842: on a phone every amount of a money report is on the screen,
@@ -128,6 +128,7 @@ test.describe('Money on a phone', () => {
       await expectNothingSideways(page);
       await expectAmountsWhole(page);
       await expectAboveTheBar(page, table.locator('tr').last());
+      await expectFitsTheSmallest(page);
     });
   }
 

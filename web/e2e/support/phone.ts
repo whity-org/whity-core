@@ -54,16 +54,23 @@ export async function expectNothingSideways(page: Page): Promise<void> {
   expect(wide).toEqual([]);
 }
 
-/** Every amount in the page is whole: inside the screen from side to side. */
+/** Every amount in the page is whole: inside the screen, and inside its row, from side to side. */
 export async function expectAmountsWhole(page: Page): Promise<void> {
   const amounts = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('main [data-slot="money"]')]
-      .map((amount) => ({ text: amount.textContent, box: amount.getBoundingClientRect() }))
+      .map((amount) => ({ text: amount.textContent, box: amount.getBoundingClientRect(), row: amount.closest('tr')?.getBoundingClientRect() }))
       .filter(({ box }) => box.width > 0)
-      .map(({ text, box }) => ({ text, whole: box.left >= 0 && box.right <= window.innerWidth })),
+      .map(({ text, box, row }) => ({ text, whole: box.left >= Math.max(0, row?.left ?? 0) - 1 && box.right <= Math.min(window.innerWidth, row?.right ?? window.innerWidth) + 1 })),
   );
   expect(amounts.length).toBeGreaterThan(0);
   expect(amounts.filter(({ whole }) => !whole)).toEqual([]);
+}
+
+/** The same page on the smallest phone in use: nothing sideways, every amount whole. */
+export async function expectFitsTheSmallest(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expectNothingSideways(page);
+  await expectAmountsWhole(page);
 }
 
 /** Scrolled to the end, `last` stands above the bar at the bottom. */

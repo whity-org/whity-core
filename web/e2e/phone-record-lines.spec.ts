@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, PICTURE_PHONES, allow, answer, expectAboveTheBar, expectAmountsWhole, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
+import { PHONE, PICTURE_PHONES, allow, answer, expectAboveTheBar, expectAmountsWhole, expectFitsTheSmallest, expectNothingSideways, speak, still, withLargerText, type Language } from './support/phone';
 
 /**
  * WHIT-1847: on a phone every line of an invoice, a quote, an order and a
@@ -72,6 +72,7 @@ test.describe('Lines of a record on a phone', () => {
       await expectNothingSideways(page);
       await expectAmountsWhole(page);
       await expectAboveTheBar(page, lines.locator('tr').last());
+      await expectFitsTheSmallest(page);
     });
   }
 });
