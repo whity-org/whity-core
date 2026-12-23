@@ -6265,6 +6265,16 @@ final class CoreApiSchemas
                 'permission' => self::str() + ['description' => 'One of the names from the list.'],
                 'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
             ], ['permission']),
+            // Putting people in a role that has one (WHIT-1780).
+            'GivenRolePeopleRequest' => self::object([
+                'profile_ids' => ['type' => 'array', 'items' => self::int(), 'maxItems' => 100, 'description' => 'People who work here. Not together with `email`.'],
+                'email' => self::str() + ['description' => 'Somebody to invite instead.'],
+                'code' => self::str() + ['description' => 'For exactly these people. Not sent when starting the identity check.'],
+            ], []),
+            'GivenRolePeopleResponse' => self::dataEnvelope(self::object([
+                'added' => self::int() + ['description' => 'People who are in the role now, those who were already included.'],
+                'invited' => self::str(true),
+            ], ['added', 'invited'])),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -16178,6 +16188,31 @@ final class CoreApiSchemas
                     429 => self::errorResponse('Too many wrong codes'),
                     503 => self::errorResponse('Confirming it is you is not available'),
                 ] + $forPrivate + $mayNotGive + self::authErrors(),
+            ]),
+        );
+        // WHIT-1780: people in a role that opens visit records.
+        $mayNotAdd = [
+            403 => self::errorResponse('Not a signed-in person who may change roles, settings and people (`person_only` for an app or a key), or the role has more that the caller does not hold'),
+            409 => self::errorResponse('The role does not open visit records, so add people the usual way (`not_needed`); no staff place left (`seat_limit`); or the address is a member already'),
+            422 => self::errorResponse('Nobody chosen (`who`), or somebody who does not work here (`not_staff`)'),
+            429 => self::errorResponse('Too many codes, or too many invitations'),
+            503 => self::errorResponse('Confirming it is you is not available'),
+        ];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/people/identity-check', [
+                'summary' => 'Start "confirm it is you" before putting people in a role that opens visit records',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivenRolePeopleRequest',
+                'responses' => [200 => self::jsonResponse('The check to make', 'IdentityCheckResponse')] + $mayNotAdd + $mayNotGive + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/roles/{id:\d+}/given-permissions/people', [
+                'summary' => 'Put people in a role that opens visit records, or invite one, with the code',
+                'tags' => ['roles'],
+                'parameters' => [$roleId],
+                'request' => 'GivenRolePeopleRequest',
+                'responses' => [200 => self::jsonResponse('Added or invited', 'GivenRolePeopleResponse')] + $mayNotAdd + $mayNotGive + self::authErrors(),
             ]),
         );
         // WHIT-1367: everything in a workspace, for its owners.

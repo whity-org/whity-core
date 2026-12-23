@@ -2360,6 +2360,9 @@ $givenPermissionsHandler = new \Whity\Api\GivenPermissionsApiHandler($db->getPdo
 $router->register('GET', '/api/roles/{id:\d+}/given-permissions', [$givenPermissionsHandler, 'show'], null);
 $router->register('POST', '/api/roles/{id:\d+}/given-permissions/identity-check', [$givenPermissionsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/roles/{id:\d+}/given-permissions', [$givenPermissionsHandler, 'give'], null);
+// WHIT-1780: and the people put in such a role, with a code for exactly them.
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions/people/identity-check', [$givenPermissionsHandler, 'peopleIdentityCheck'], null);
+$router->register('POST', '/api/roles/{id:\d+}/given-permissions/people', [$givenPermissionsHandler, 'addPeople'], null);
 // #882: who holds this role, newest grant first — the record page's headcount
 // and its recent-assignment list in one request (the count is the pagination
 // total). Same 'admin' gate as its siblings: a new permission slug would ship a
@@ -3351,6 +3354,15 @@ $invitationsHandler->useSeats($seatService);
 $invitationService->useSeats($seatService);
 $usersHandler->useSeats($seatService);
 $usersHandler->useAudit($auditLogger);
+// WHIT-1780: the same two handlers with the guard for one confirmed act. They
+// are on no route; GivenPermissionsApiHandler calls them after the code.
+$confirmedGuard = $roleGrantGuard->afterConfirming();
+$confirmedUsers = new UsersApiHandler($db->getPdo(), $hookManager, null, $confirmedGuard);
+$confirmedUsers->useSeats($seatService);
+$confirmedInvitations = new \Whity\Api\InvitationsApiHandler($db->getPdo(), $invitationService, $roleChecker, $auditLogger, new DatabaseSharedStore($db->getPdo()), $settingsService, $invitationMailer);
+$confirmedInvitations->useSeats($seatService);
+$confirmedInvitations->useGrantGuard($confirmedGuard);
+$givenPermissionsHandler->usePeople($confirmedUsers, $confirmedInvitations);
 $emailDomainPolicy->useSeats($seatService);
 // WHIT-1129 (SDK 1.108): packs set a workspace up through core's own routes,
 // as the person acting there, limited to WorkspaceSetup::ROUTES.

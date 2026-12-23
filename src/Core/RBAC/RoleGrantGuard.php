@@ -40,7 +40,8 @@ use Whity\Core\Response;
  * GIVEN ON PURPOSE ({@see self::GIVEN_ON_PURPOSE}). The one exception for core
  * permissions, and it is not made here: {@see self::notHeld()} compares these
  * like any other, on every path. Only {@see \Whity\Api\GivenPermissionsApiHandler}
- * asks {@see self::mayGiveOnPurpose()}.
+ * asks {@see self::mayGiveOnPurpose()}, and only it puts people in a role that
+ * has one, with {@see self::afterConfirming()} (WHIT-1780).
  *
  * Callers check that a role is visible to the tenant FIRST, so somebody else's
  * private role reads as "not found" and never as "has permissions you do not
@@ -65,8 +66,18 @@ final class RoleGrantGuard
     /** The System workspace, where plugins are enabled for the whole install. */
     private const SYSTEM_TENANT_ID = 0;
 
-    public function __construct(private readonly RoleChecker $roleChecker)
+    public function __construct(private readonly RoleChecker $roleChecker, private readonly bool $confirmed = false)
     {
+    }
+
+    /**
+     * The guard for one act whose person has just confirmed it's them: it lets
+     * {@see self::GIVEN_ON_PURPOSE} pass for somebody who may give those, and
+     * nothing else they don't hold. Never wire it into an ordinary route.
+     */
+    public function afterConfirming(): self
+    {
+        return new self($this->roleChecker, true);
     }
 
     /**
@@ -107,6 +118,9 @@ final class RoleGrantGuard
                 continue;
             }
             if ($pluginGrantor && CorePermissions::isPluginOwnable($permission)) {
+                continue;
+            }
+            if ($this->confirmed && $this->mayGiveOnPurpose($actorProfileId, $tenantId, $permission)) {
                 continue;
             }
             $missing[$permission] = true;

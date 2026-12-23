@@ -75,6 +75,15 @@ final class InvitationsApiHandler
         $this->seats = $seats;
     }
 
+    /** The rule for which roles and units an invitation may name. */
+    private ?RoleGrantGuard $grantGuard = null;
+
+    /** WHIT-1780: another rule than the ordinary one, for one confirmed act. */
+    public function useGrantGuard(RoleGrantGuard $guard): void
+    {
+        $this->grantGuard = $guard;
+    }
+
     /** WHIT-1365: the workspace named in the path of /api/me/workspaces/{workspaceId}/…. */
     private ?WorkspaceFromPath $fromPath = null;
 
@@ -135,7 +144,7 @@ final class InvitationsApiHandler
         // #2235: an invitation hands out its role on accept, so the inviter must
         // hold it. The default role is the workspace's choice, not the caller's.
         if ($roleRef !== null && $roleRef !== '') {
-            $missing = (new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
+            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->roleNotHeld($ctx['userId'], $ctx['tenantId'], $roleId);
             if ($missing !== []) {
                 return RoleGrantGuard::refusal($missing);
             }
@@ -148,7 +157,7 @@ final class InvitationsApiHandler
         // #2514: accepting an invitation places the invitee into its OU, inheriting
         // every role on that OU chain, so the inviter must hold those permissions.
         if ($ouId !== null) {
-            $missing = (new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
+            $missing = ($this->grantGuard ?? new RoleGrantGuard($this->roleChecker))->ouNotHeld($ctx['userId'], $ctx['tenantId'], $ouId);
             if ($missing !== []) {
                 return RoleGrantGuard::refusal($missing, 'This organizational unit has permissions you do not hold');
             }

@@ -10,6 +10,8 @@ use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Privacy\PrivatePeople;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Core\Request;
@@ -27,6 +29,8 @@ use Whity\Mcp\Auth\McpPrincipal;
  *   GET  /api/v1/roles/{id}/given-permissions                → which, whether the role has it, and whether it is yours too
  *   POST /api/v1/roles/{id}/given-permissions/identity-check → { permission }: start "Confirm it's you"
  *   POST /api/v1/roles/{id}/given-permissions                → { permission, code }: give it
+ *   POST /api/v1/roles/{id}/given-permissions/people/identity-check → { profile_ids } or { email }: start it for these people
+ *   POST /api/v1/roles/{id}/given-permissions/people                → the same with { code }: put them in the role (WHIT-1780)
  *
  * It is a door of its own so that every other way to change a role keeps the
  * plain rule, "you can only give what you hold". This one is for a signed-in
@@ -38,11 +42,23 @@ use Whity\Mcp\Auth\McpPrincipal;
  * Never a private role, nor one a private role builds on
  * ({@see StaffOnlyPermissions}).
  *
- * No audit entry, no permission: both are written together or not at all.
+ * People are put in such a role here for the same reason: the code would protect
+ * nothing if a borrowed session could then add itself, or an address, to the
+ * role. The code is for exactly these people. They keep the role they have and
+ * get this one besides, by the ordinary routes' own code, with all its checks.
+ *
+ * No audit entry, no permission and no person: written together or not at all.
  */
 final class GivenPermissionsApiHandler
 {
     public const AUDIT_ACTION = 'role.permission_given';
+    public const AUDIT_PERSON = 'role.visit_records_person_added';
+
+    /** People one code may add at once. */
+    private const MAX_PEOPLE = 100;
+
+    private ?UsersApiHandler $users = null;
+    private ?InvitationsApiHandler $invitations = null;
 
     public function __construct(
         private readonly PDO $db,
@@ -52,6 +68,13 @@ final class GivenPermissionsApiHandler
         private readonly AuditLogger $audit,
         private readonly ?GatedApproval $gate = null,
     ) {
+    }
+
+    /** Both made with {@see RoleGrantGuard::afterConfirming()}, and used nowhere else. */
+    public function usePeople(UsersApiHandler $users, InvitationsApiHandler $invitations): void
+    {
+        $this->users = $users;
+        $this->invitations = $invitations;
     }
 
     /** @param array<string, string> $params */
@@ -127,18 +150,7 @@ final class GivenPermissionsApiHandler
             );
             $stmt->execute([':permission' => $permission, ':role' => $role['id'], ':tenant' => $tenantId]);
             if ($stmt->rowCount() === 1) {
-                $before = $this->entries($tenantId, $role['id']);
-                $this->audit->record(self::AUDIT_ACTION, [
-                    'tenant_id' => $tenantId,
-                    'actor_user_id' => $me,
-                    'target_type' => 'role',
-                    'target_id' => $role['id'],
-                    'metadata' => ['role' => $role['name'], 'permission' => $permission, 'giver_held_it' => $held, 'givers_own_role' => $mine, 'identity_check' => $method],
-                ]);
-                // The logger never throws; here the entry is part of the act.
-                if ($this->entries($tenantId, $role['id']) !== $before + 1) {
-                    throw new \RuntimeException('The audit entry was not written.');
-                }
+                $this->record(self::AUDIT_ACTION, $tenantId, $me, $role, ['permission' => $permission, 'giver_held_it' => $held, 'givers_own_role' => $mine, 'identity_check' => $method]);
             }
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -147,10 +159,171 @@ final class GivenPermissionsApiHandler
         }
     }
 
-    private function entries(int $tenantId, int $roleId): int
+    /** @param array<string, string> $params */
+    public function peopleIdentityCheck(Request $request, array $params = []): Response
+    {
+        $asked = $this->askedPeople($request, $params);
+
+        return $asked instanceof Response
+            ? $asked
+            : GatedApprovalHttp::start($this->gate, $asked[0], $asked[1], GatedApproval::ROLE_PEOPLE, self::peopleSubject($asked[2]['id'], $asked[3], $asked[4]));
+    }
+
+    /** @param array<string, string> $params */
+    public function addPeople(Request $request, array $params = []): Response
+    {
+        $asked = $this->askedPeople($request, $params);
+        if ($asked instanceof Response) {
+            return $asked;
+        }
+        [$tenantId, $me, $role, $people, $email] = $asked;
+        if ($this->users === null || $this->invitations === null) {
+            return Response::error('Adding people is not available', 503);
+        }
+        $method = GatedApprovalHttp::confirm($this->gate, $tenantId, $me, GatedApproval::ROLE_PEOPLE, self::peopleSubject($role['id'], $people, $email), JsonBody::parsed($request));
+        if ($method instanceof Response) {
+            return $method;
+        }
+
+        $held = $this->guard->roleNotHeld($me, $tenantId, $role['id']) === [];
+        $this->db->beginTransaction();
+        try {
+            // The system workspace has to say it means itself.
+            $here = $tenantId === 0 ? ['tenant_id' => 0] : [];
+            foreach ($people as $profileId => $name) {
+                $added = $this->users->addMembership(self::as($request, ['role_id' => $role['id']] + $here), ['id' => (string) $profileId]);
+                if ($added->getStatusCode() >= 400) {
+                    $this->db->rollBack();
+                    RoleChecker::clearCache();
+
+                    return $added;
+                }
+                if ($added->getStatusCode() === 201) {
+                    $this->record(self::AUDIT_PERSON, $tenantId, $me, $role, ['profile_id' => $profileId, 'person' => $name, 'adder_held_it' => $held, 'themselves' => $profileId === $me, 'identity_check' => $method]);
+                }
+            }
+            if ($email !== null) {
+                // Before the invitation, which sends the email.
+                $this->record(self::AUDIT_PERSON, $tenantId, $me, $role, ['invited' => $email, 'adder_held_it' => $held, 'themselves' => false, 'identity_check' => $method]);
+                $invited = $this->invitations->create(self::as($request, ['email' => $email, 'role_id' => $role['id']]));
+                if ($invited->getStatusCode() >= 400) {
+                    $this->db->rollBack();
+
+                    return $invited;
+                }
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            RoleChecker::clearCache();
+            ScrubbedErrorLog::failure('[GivenPermissionsApiHandler] nobody added', $e);
+
+            return Response::error('That did not work, so nobody was added. Please try again.', 500);
+        }
+        RoleChecker::clearCache();
+
+        return Response::json(['data' => ['added' => count($people), 'invited' => $email]]);
+    }
+
+    /**
+     * Who asks, for which role, and whom: names by profile id, or an address.
+     *
+     * @param array<string, string> $params
+     * @return array{0: int, 1: int, 2: array{id: int, name: string, private: bool, heirs: list<string>}, 3: array<int, string>, 4: ?string}|Response
+     */
+    private function askedPeople(Request $request, array $params): array|Response
+    {
+        $entered = $this->enter($request, $params);
+        if ($entered instanceof Response) {
+            return $entered;
+        }
+        [$tenantId, $me, $role] = $entered;
+        if (!$this->roles->hasPermissionForProfile($me, CorePermissions::USERS_WRITE, $tenantId)) {
+            return Response::error('Only somebody who may change people can do this.', 403);
+        }
+        if (array_intersect(RoleGrantGuard::GIVEN_ON_PURPOSE, $this->roles->getEffectivePermissionsForRole($role['id'], $tenantId)) === []) {
+            return Response::error('This role doesn\'t open visit records. Add people to it the usual way.', 409, ['code' => 'not_needed']);
+        }
+        $missing = $this->guard->afterConfirming()->roleNotHeld($me, $tenantId, $role['id']);
+        if ($missing !== []) {
+            return RoleGrantGuard::refusal($missing);
+        }
+
+        $body = JsonBody::parsed($request);
+        $ids = $body['profile_ids'] ?? [];
+        $email = is_string($body['email'] ?? null) ? strtolower(trim($body['email'])) : null;
+        if ($email !== null && ($ids !== [] || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255)) {
+            return Response::error('Choose people, or give one valid email address', 422, ['code' => 'who']);
+        }
+        if (!is_array($ids) || ($email === null && $ids === []) || count($ids) > self::MAX_PEOPLE || array_filter($ids, 'is_int') !== $ids) {
+            return Response::error('Choose between 1 and ' . self::MAX_PEOPLE . ' people, or give one email address', 422, ['code' => 'who']);
+        }
+        $people = [];
+        foreach ($ids as $id) {
+            $name = $this->staffName($id, $tenantId);
+            if ($name === null) {
+                return Response::error('Only people who work in this workspace can be added.', 422, ['code' => 'not_staff']);
+            }
+            $people[$id] = $name;
+        }
+        ksort($people);
+
+        return [$tenantId, $me, $role, $people, $email];
+    }
+
+    /** The name of somebody who works here; null for a customer, a private person or a stranger. */
+    private function staffName(int $profileId, int $tenantId): ?string
+    {
+        $stmt = $this->db->prepare(
+            "SELECT p.display_name FROM memberships m JOIN profiles p ON p.id = m.profile_id
+              WHERE m.profile_id = :profile AND m.tenant_id = :tenant AND m.status = 'active' AND m.kind <> 'customer'"
+        );
+        $stmt->execute([':profile' => $profileId, ':tenant' => $tenantId]);
+        $name = $stmt->fetchColumn();
+
+        return $name === false || PrivatePeople::includes($this->db, $profileId, $tenantId) ? null : (string) $name;
+    }
+
+    /** @param array<string, mixed> $body the same person's request, with another body */
+    private static function as(Request $request, array $body): Request
+    {
+        $inner = new Request('POST', $request->getPath(), $request->getHeaders(), (string) json_encode($body));
+        $inner->user = $request->user;
+
+        return $inner;
+    }
+
+    /** @param array<int, string> $people */
+    private static function peopleSubject(int $roleId, array $people, ?string $email): string
+    {
+        return $roleId . ':' . substr(hash('sha256', $email ?? implode(',', array_keys($people))), 0, 32);
+    }
+
+    /**
+     * An entry that is part of the act: the logger never throws, so look.
+     *
+     * @param array{id: int, name: string, private: bool, heirs: list<string>} $role
+     * @param array<string, mixed> $metadata
+     */
+    private function record(string $action, int $tenantId, int $me, array $role, array $metadata): void
+    {
+        $before = $this->entries($action, $tenantId, $role['id']);
+        $this->audit->record($action, [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $me,
+            'target_type' => 'role',
+            'target_id' => $role['id'],
+            'metadata' => ['role' => $role['name']] + $metadata,
+        ]);
+        if ($this->entries($action, $tenantId, $role['id']) !== $before + 1) {
+            throw new \RuntimeException('The audit entry was not written.');
+        }
+    }
+
+    private function entries(string $action, int $tenantId, int $roleId): int
     {
         $stmt = $this->db->prepare("SELECT COUNT(*) FROM audit_log WHERE tenant_id = :tenant AND action = :action AND target_type = 'role' AND target_id = :role");
-        $stmt->execute([':tenant' => $tenantId, ':action' => self::AUDIT_ACTION, ':role' => $roleId]);
+        $stmt->execute([':tenant' => $tenantId, ':action' => $action, ':role' => $roleId]);
 
         return (int) $stmt->fetchColumn();
     }
