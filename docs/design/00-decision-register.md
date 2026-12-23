@@ -1457,10 +1457,11 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.8 | The first jobs | Answer what waits, reply to a message, today's bookings, find a person, make an invoice, fill a form; in this order |
 | EZ.9 | Undo or ask | What can be undone happens at once, with Undo on the next page. What can't be undone gets a page that says what will happen and who is told |
 | EZ.10 | Other pages | Open at their own address in the easy frame, larger, with a line that says so |
-| EZ.11 | The question | After sign-in: Easy or Full, each with a picture and a line. "Don't ask me again" starts empty; asked at every sign-in until it is ticked, never on a reload |
-| EZ.12 | Its place | First in the one queue after sign-in (WHIT-1798), on Home. A splash may follow it at the same sign-in |
-| EZ.13 | Workspace settings | What people start with (Full, Easy, or Easy for some roles) and whether they are asked. A person's own answer always wins |
+| EZ.11 | The question | After sign-in: Easy or Full, each with a picture and a line. "Don't ask me again" starts empty; asked at every sign-in until it is ticked, never on a reload. Nothing is chosen for somebody who hasn't answered before |
+| EZ.12 | Its place | First in the one queue after sign-in (WHIT-1798), on Home. At most one splash or tour may follow it at the same sign-in |
+| EZ.13 | Workspace settings | What people start with (Full, Easy, or Easy for some roles) and whether they are asked. Full and not asked are built in; an installation or a workspace changes them, never an update. A person's own answer always wins |
 | EZ.14 | Apps | An app adds actions, what is next and its own easy screens through the SDK (1.252), inside core's frame. It may name roles that start in easy mode |
+| EZ.15 | Changing workspace | With more than one workspace, the name at the top is a button that opens a large list, using core's switcher |
 
 ## Carried forward, to be re-confirmed in their own stage
 
