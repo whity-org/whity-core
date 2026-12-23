@@ -26,6 +26,7 @@ Usage counts (`UsageMeters`) are for each workspace and month, for invoices. The
 - Drawn in blocks inside the workspace they are in at that moment, so a small workspace is split evenly too.
 - Somebody new joins during the month and is drawn the same way.
 - **Not in it:** customers and private people, API keys and agents, and a workspace that looks like itself: it chose its own skin, theme or main colour, or shows its own name or logo and its plan lets it. A plan that would allow it, but where nothing was set, doesn't leave a workspace out.
+- **Before the start** the operator sees how many workspaces and people take part, and which are left out and why. With nobody in it, it doesn't start.
 - **The same for everybody:** sign-in, public pages, emails, printed papers, and the product's name and logos. They follow the installation's skin.
 
 A small change to skins comes with it: the colour of the menu follows the person's look. Today it always follows the installation's skin, as the menu's entries do, and those stay. The logo in the menu is the supplied one for that colour, light or dark, never recoloured.

@@ -8275,16 +8275,18 @@ $router->register('GET',  '/api/public/platforms/{handle}', [
 ], null);
 // WHIT-1819 (design section 55): the operator compares two looks. Off until one is started.
 $lookToday = static fn (): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) ($settingsService->getGlobal()[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'))))->format('Y-m-d');
-$lookForPerson = new \Whity\Core\Look\LookForPerson($db->getPdo(), $settingsService, $brandingService, $lookToday);
+$lookAudience = new \Whity\Core\Look\LookAudience($db->getPdo(), $settingsService, $brandingService);
+$lookForPerson = new \Whity\Core\Look\LookForPerson($db->getPdo(), $lookAudience, $lookToday);
 $looksHandler = new \Whity\Api\LooksApiHandler(
     $lookForPerson,
-    new \Whity\Core\Look\LookComparisons($db->getPdo(), $skinLibrary, $settingsService, $lookToday),
+    new \Whity\Core\Look\LookComparisons($db->getPdo(), $skinLibrary, $settingsService, $lookAudience, $lookToday),
     $auditLogger,
 );
 $lookOnly = ['mcp' => ['expose' => false]];
 $router->register('POST', '/api/me/look',                           [$looksHandler, 'change'], null, null, null, $lookOnly);
 $router->register('GET',  '/api/look-comparisons',                  [$looksHandler, 'list'],   null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons',                  [$looksHandler, 'start'],  null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
+$router->register('POST', '/api/look-comparisons/preview',          [$looksHandler, 'preview'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons/{id:\d+}/stop',    [$looksHandler, 'stop'],   null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $router->register('POST', '/api/look-comparisons/{id:\d+}/choose',  [$looksHandler, 'choose'], null, null, CorePermissions::SETTINGS_MANAGE, $lookOnly);
 $brandingHandler = new \Whity\Api\BrandingApiHandler(

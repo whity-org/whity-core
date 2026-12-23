@@ -14,6 +14,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
+use Whity\Core\Look\LookAudience;
 use Whity\Core\Look\LookComparisons;
 use Whity\Core\Look\LookForPerson;
 use Whity\Core\Request;
@@ -68,9 +69,10 @@ final class LookComparisonRealEngineTest extends TestCase
         $skins = new SkinLibrary(static fn (?int $workspace): array => [self::SKINS . 'fernlight', self::SKINS . 'aldermoor']);
         $this->branding = new BrandingService($this->settings, skins: $skins);
         $today = fn (): string => $this->today;
-        $person = new LookForPerson($this->pdo, $this->settings, $this->branding, $today);
+        $audience = new LookAudience($this->pdo, $this->settings, $this->branding);
+        $person = new LookForPerson($this->pdo, $audience, $today);
         $this->tokens = new JwtParser('a-secret-for-tests-that-is-long-enough');
-        $this->api = new LooksApiHandler($person, new LookComparisons($this->pdo, $skins, $this->settings, $today), new AuditLogger($this->pdo));
+        $this->api = new LooksApiHandler($person, new LookComparisons($this->pdo, $skins, $this->settings, $audience, $today), new AuditLogger($this->pdo));
         $this->pages = new BrandingApiHandler($this->branding, new HostResolver(new TenantHostRepository($this->pdo), 'whity.test'), null, null, null, $this->tokens, null, null, $skins, $person);
     }
 
@@ -114,6 +116,32 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertArrayNotHasKey('look', $this->page(self::CUSTOMER));
         self::assertArrayNotHasKey('look', $this->page(21, 2));
         self::assertSame('0', $this->values('SELECT COUNT(*) FROM look_comparison_people')[0]);
+    }
+
+    /** A theme and four logos set by hand: the workspace has its own look until they are taken out. */
+    public function testTheOperatorSeesWhoTakesPartAndNothingStartsWithNobodyInIt(): void
+    {
+        $all = $this->data($this->operator('preview'));
+        self::assertSame(['workspaces' => 2, 'people' => 14, 'left_out' => []], $all, 'person 11 is in both and counts once');
+
+        foreach ([1, 2] as $workspace) {
+            $this->settings->setTenant($workspace, 'branding_theme', self::SOFT);
+            foreach (['branding_logo_wide', 'branding_logo_wide_dark', 'branding_logo_square', 'branding_logo_square_dark'] as $logo) {
+                $this->settings->setTenantAsset($workspace, $logo, "tenants/{$workspace}/branding/{$logo}.svg");
+            }
+        }
+        self::assertSame(['workspaces' => 0, 'people' => 0, 'left_out' => [
+            ['id' => 1, 'name' => 'Example Bakery', 'own' => ['logo', 'theme'], 'people' => 10],
+            ['id' => 2, 'name' => 'Northwind', 'own' => ['logo', 'theme'], 'people' => 5],
+        ]], $this->data($this->operator('preview')));
+        self::assertSame(409, $this->operator('start', [], $this->body())->getStatusCode());
+
+        $this->pdo->exec('DELETE FROM tenant_settings WHERE tenant_id = 2');
+        self::assertSame(1, $this->data($this->operator('preview'))['workspaces']);
+        self::assertSame([], $this->data($this->operator('preview', [], ['tenant_ids' => [2]]))['left_out']);
+        $this->start();
+        self::assertArrayHasKey('look', $this->page(11, 2));
+        self::assertArrayNotHasKey('look', $this->page(12));
     }
 
     public function testOnlyTheChosenWorkspacesTakePartAndOnlyFromTheFirstDayToTheLast(): void
@@ -218,7 +246,7 @@ final class LookComparisonRealEngineTest extends TestCase
         $stmt = $this->pdo->query($sql);
         self::assertNotFalse($stmt);
 
-        return array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return array_map(strval(...), array_values($stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /** @param array<string, mixed> $changes */

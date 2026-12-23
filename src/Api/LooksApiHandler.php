@@ -49,6 +49,12 @@ final class LooksApiHandler
     }
 
     /** @param array<string, string> $params */
+    public function preview(Request $request, array $params = []): Response
+    {
+        return $this->operator($request, fn (): Response => Response::json(['data' => $this->comparisons->preview(self::body($request))]));
+    }
+
+    /** @param array<string, string> $params */
     public function start(Request $request, array $params = []): Response
     {
         return $this->operator($request, function (?int $me) use ($request): Response {

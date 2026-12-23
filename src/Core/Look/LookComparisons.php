@@ -24,6 +24,7 @@ final class LookComparisons
         private readonly PDO $db,
         private readonly SkinLibrary $skins,
         private readonly SettingsService $settings,
+        private readonly LookAudience $audience,
         private readonly \Closure $today,
     ) {
     }
@@ -34,6 +35,23 @@ final class LookComparisons
         $rows = $this->db->query('SELECT * FROM look_comparisons ORDER BY id DESC LIMIT 100');
 
         return $rows === false ? [] : array_values(array_map($this->present(...), $rows->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * Who would take part, before the start.
+     *
+     * @param array<array-key, mixed> $body
+     * @return array{workspaces: int, people: int, left_out: list<array{id: int, name: string, own: list<string>, people: int}>}
+     */
+    public function preview(array $body): array
+    {
+        $fields = [];
+        $tenants = $this->tenants($body['tenant_ids'] ?? null, $fields);
+        if ($fields !== []) {
+            throw new LookRefused('Some values need fixing.', 422, $fields);
+        }
+
+        return $this->audience->preview($tenants);
     }
 
     /** @return array<string, mixed> */
@@ -72,6 +90,9 @@ final class LookComparisons
         }
         if (trim($this->settings->getGlobal()[SettingsRegistry::BRANDING_SKIN] ?? '') === '') {
             throw new LookRefused('Choose the look of this installation first. Its name and logos stay the same for everybody.', 409);
+        }
+        if ($this->audience->preview($tenants)['people'] === 0) {
+            throw new LookRefused('Nobody would take part: every workspace here has a look of its own, or nobody who works in it.', 409);
         }
 
         $stmt = $this->db->prepare(

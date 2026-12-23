@@ -5,11 +5,6 @@ declare(strict_types=1);
 namespace Whity\Core\Look;
 
 use PDO;
-use Whity\Core\Branding\BrandingService;
-use Whity\Core\Privacy\PrivatePeople;
-use Whity\Core\Settings\SettingsRegistry;
-use Whity\Core\Settings\SettingsService;
-use Whity\Core\Skin\SkinResolver;
 
 /**
  * Which look a person has while looks are compared (WHIT-1819, design section
@@ -27,20 +22,10 @@ use Whity\Core\Skin\SkinResolver;
  */
 final class LookForPerson
 {
-    /** What a workspace sets to look like itself. */
-    private const OWN_LOOK = [
-        ...SkinResolver::BRAND,
-        SettingsRegistry::BRANDING_SKIN,
-        SettingsRegistry::BRANDING_THEME,
-        SettingsRegistry::BRANDING_THEME_OVERRIDES,
-        SettingsRegistry::BRANDING_MAIN_COLOR,
-    ];
-
     /** @param \Closure(): string $today the day it is for the installation, Y-m-d */
     public function __construct(
         private readonly PDO $db,
-        private readonly SettingsService $settings,
-        private readonly BrandingService $branding,
+        private readonly LookAudience $audience,
         private readonly \Closure $today,
     ) {
     }
@@ -61,7 +46,7 @@ final class LookForPerson
         $id = (int) $comparison['id'];
         $today = ($this->today)();
         $row = $this->row($id, $profileId);
-        if (!$this->isStaff($tenantId, $profileId)) {
+        if (!$this->audience->isStaff($tenantId, $profileId)) {
             return null;
         }
         if ($row === null) {
@@ -183,28 +168,8 @@ final class LookForPerson
     private function takesPart(array $comparison, int $tenantId): bool
     {
         $tenants = self::tenantsOf($comparison);
-        if ($tenantId <= 0 || ($tenants !== null && !in_array($tenantId, $tenants, true))) {
-            return false;
-        }
-        $own = array_intersect(self::OWN_LOOK, $this->settings->overriddenKeys($tenantId));
-        // A name or logo its plan doesn't let it show in the app changes nothing on the screen.
-        if ($this->branding->keepsProductBrand($tenantId)) {
-            $own = array_diff($own, SkinResolver::BRAND);
-        }
 
-        return $own === [];
-    }
-
-    private function isStaff(int $tenantId, int $profileId): bool
-    {
-        $stmt = $this->db->prepare(
-            "SELECT 1 FROM memberships m
-              WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.kind = 'member' AND m.status = 'active'
-                AND NOT " . PrivatePeople::condition('m.profile_id', 'm.tenant_id') . ' LIMIT 1'
-        );
-        $stmt->execute([':tid' => $tenantId, ':pid' => $profileId]);
-
-        return $stmt->fetchColumn() !== false;
+        return $tenantId > 0 && ($tenants === null || in_array($tenantId, $tenants, true)) && $this->audience->ownLook($tenantId) === [];
     }
 
     /** @return array<string, mixed>|null */

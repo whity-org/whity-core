@@ -38,7 +38,13 @@ final class LooksApiSchemas
                 'summary' => 'Start comparing looks',
                 'description' => 'One at a time. From the first day each person of staff is given one look, spread evenly in each workspace, and keeps it. A workspace with a brand or look of its own never takes part. The installation needs a skin: its name and logos stay for everybody.',
                 'request' => 'LookComparisonRequest',
-                'responses' => [201 => self::json('The comparison', $comparison), 409 => self::error('One is running already, or the installation has no skin')] + $refused,
+                'responses' => [201 => self::json('The comparison', $comparison), 409 => self::error('One is running already, the installation has no skin, or nobody would take part')] + $refused,
+            ]),
+            self::route('POST', '/api/look-comparisons/preview', 'settings:manage', [
+                'summary' => 'See who would take part',
+                'description' => 'Before the start: how many workspaces and people, and which workspaces are left out and why. Changes nothing.',
+                'request' => 'LookPreviewRequest',
+                'responses' => [200 => self::json('Who would take part', self::data(SchemaBuilder::ref('LookPreview')))] + $refused,
             ]),
             self::route('POST', '/api/look-comparisons/{id:\d+}/stop', 'settings:manage', [
                 'summary' => 'Stop a comparison now',
@@ -84,6 +90,17 @@ final class LooksApiSchemas
                 'starts_on' => self::DAY + ['description' => 'Today when left out.'],
                 'ends_on' => self::DAY,
             ], ['looks', 'ends_on']),
+            'LookPreviewRequest' => self::object(['tenant_ids' => $tenants], []),
+            'LookPreview' => self::object([
+                'workspaces' => self::INT + ['description' => 'Workspaces that take part.'],
+                'people' => self::INT + ['description' => 'People who work in them. Somebody in two counts once.'],
+                'left_out' => self::list(self::object([
+                    'id' => self::INT,
+                    'name' => self::STR,
+                    'own' => self::list(self::STR + ['enum' => ['name', 'logo', 'look', 'theme', 'colour']]) + ['description' => 'What the workspace set itself. Empty when nobody works in it.'],
+                    'people' => self::INT,
+                ])),
+            ]),
             'LookChoiceRequest' => self::object(['skin' => self::STR]),
         ];
     }
