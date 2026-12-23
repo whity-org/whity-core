@@ -217,8 +217,9 @@ workspace set by hand wins over the skin. The menu and its place always come
 from the installation's skin.
 
 **Who may replace your brand.** By default every workspace may put its own logo
-and name in place of yours. To sell that, turn `brand.replace_product` off for a
-workspace or in a plan (Plans and prices). Your logo, name and icon then stay in
+and name in place of yours. To sell that, put `"plan": { "brand.replace_product": false }` in
+`product.json`, and turn it on in the plans that include it (Plans and prices)
+or for one workspace. Your logo, name and icon then stay in
 the menu, at sign-in, in emails and in the browser tab. The workspace's own logo
 still prints on its papers, its colour still applies, and what it had set is
 kept and comes back with the feature. **Settings › Branding** says all this.

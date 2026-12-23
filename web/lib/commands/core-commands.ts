@@ -79,7 +79,8 @@ export interface CommandContext {
   can: (permission: string) => boolean;
   /** The caller's own navigation, labelled in their language. */
   pages: readonly { id: string; href: string; label: string; icon?: IconName }[];
-  workspaces: readonly { id: number; name: string }[];
+  /** In the switcher's order; `names` are its names in every language. */
+  workspaces: readonly { id: number; name: string; names?: readonly string[] }[];
   activeWorkspaceId: number | undefined;
   switchWorkspace: (id: number) => void;
   theme: 'light' | 'dark' | 'system';
@@ -239,7 +240,7 @@ export function buildCoreCommands(t: TranslateFn, ctx: CommandContext): PaletteC
       description: t('palette.command.switch', 'Switch to another workspace'),
       icon: 'tenant',
       options: (rest) => [
-        ...rank(rest.trim(), others, (w) => [w.name]).map((w): CommandOption => ({
+        ...rank(rest.trim(), others, (w) => [w.name, ...(w.names ?? [])]).map((w): CommandOption => ({
           id: `switch-${w.id}`,
           label: w.name,
           icon: 'tenant',

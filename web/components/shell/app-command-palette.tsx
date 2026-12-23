@@ -58,6 +58,7 @@ import { searchSettings, useSettingsIndex, type SettingEntry } from '@/component
 import { SETTINGS_HOME_HREF } from '@/lib/settings/my-settings';
 
 const NEVER_HIDDEN = (): boolean => false;
+import { recentFirst } from '@/lib/workspaces/recent';
 import { useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { useCanOfferWorkspaceCreate } from '@/lib/use-workspace-create';
 import { useCurrentWorkspace } from '@/components/settings/scope';
@@ -240,9 +241,10 @@ export function AppCommandPalette() {
           .filter((entry) => !entry.id.includes('.'))
           .map((entry) => ({ id: `setting-${entry.id}`, href: entry.href, label: entry.label })),
       ],
-      workspaces: memberships.map((m) => ({
+      workspaces: recentFirst(memberships, user?.tenant_id).map((m) => ({
         id: m.tenant_id,
         name: localizedText(m.tenant_names, currentLanguage, m.tenant_name_language, m.tenant_name),
+        names: [m.tenant_name, ...Object.values(m.tenant_names ?? {})],
       })),
       activeWorkspaceId: user?.tenant_id,
       switchWorkspace: (id) => {

@@ -4915,6 +4915,8 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
 );
 // WHIT-1808: the web's emails carry the same name and colour, a skin's included.
 $brandedEmailSender->useBranding($brandingService);
+// WHIT-1801: the workspace switcher shows each workspace's own logo.
+$authHandler->useWorkspaceLogo($brandingService->squareLogo(...));
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
     $documentQrService,
     $documentRepository,

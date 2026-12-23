@@ -407,7 +407,8 @@ final class EntitlementRegistry
      */
     public static function defaultFor(string $key): string
     {
-        return self::definition($key)->default;
+        // WHIT-1808: a product may choose what a workspace without a plan has (`plan` in product.json).
+        return \Whity\Core\Settings\ProductFile::valid('plan:' . $key, self::definition($key)->default, static fn (string $value): ?string => self::validate($key, $value));
     }
 
     /**

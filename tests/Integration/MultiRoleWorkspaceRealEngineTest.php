@@ -127,6 +127,30 @@ final class MultiRoleWorkspaceRealEngineTest extends TestCase
         self::assertSame(self::BAKERY, json_decode($switch->getBody(), true)['user']['tenant_id']);
     }
 
+    /** WHIT-1801: the switcher shows each workspace's logo and puts the ones in use first. */
+    public function testMeSaysEachWorkspacesLogoAndWhenItWasLastUsed(): void
+    {
+        $profileId = $this->seedProfile('sana@example.com');
+        $other = $this->seedProfile('other@example.com');
+        $this->seedMembership($profileId, self::BAKERY, $this->bakerRoleId, true);
+        $this->seedMembership($profileId, self::CAFE, $this->bakerRoleId, true);
+        $this->seedMembership($other, self::CAFE, $this->bakerRoleId, true);
+        $session = $this->pdo->prepare(
+            'INSERT INTO sessions (profile_id, tenant_id, refresh_jti, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)'
+        );
+        $session->execute([$profileId, self::BAKERY, 'j1', '2026-12-01 08:00:00', '2027-01-01 00:00:00']);
+        $session->execute([$profileId, self::BAKERY, 'j2', '2026-12-20 09:30:00', '2027-01-01 00:00:00']);
+        $session->execute([$other, self::CAFE, 'j3', '2026-12-22 09:30:00', '2027-01-01 00:00:00']);
+        $this->handler->useWorkspaceLogo(static fn (int $tenantId): array => $tenantId === self::BAKERY ? ['/logo.svg', '/logo-dark.svg'] : [null, null]);
+
+        $this->authenticateAs($profileId, self::CAFE, 'sana@example.com');
+        [$bakery, $cafe] = json_decode($this->handler->handleMe(new Request('GET', '/api/me', []))->getBody(), true)['memberships'];
+
+        self::assertSame(['/logo.svg', '/logo-dark.svg', '2026-12-20T09:30:00Z'], [$bakery['logo_url'], $bakery['logo_dark_url'], $bakery['last_used_at']]);
+        self::assertNull($cafe['logo_url']);
+        self::assertNull($cafe['last_used_at'], 'Somebody else using it says nothing about this person.');
+    }
+
     public function testASuspendedSecondRoleIsNotListed(): void
     {
         $profileId = $this->seedProfile('ibrahim@example.com');

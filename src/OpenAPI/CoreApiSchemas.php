@@ -5410,6 +5410,14 @@ final class CoreApiSchemas
             'is_owner' => self::bool(),
         ], ['tenant_id', 'tenant_name', 'role']);
 
+        // GET /api/me only (WHIT-1801): what the workspace switcher shows beside the name.
+        $myMembershipEntry = $membershipEntry;
+        $myMembershipEntry['properties'] += [
+            'logo_url' => self::str(true),
+            'logo_dark_url' => self::str(true),
+            'last_used_at' => self::str(true) + ['description' => 'When you last used this workspace, on any device; null when never.'],
+        ];
+
         // Token mode (`X-Auth-Mode: token`, WC-ddcd16ad): every endpoint that
         // issues a session returns the pair in the body instead of setting
         // cookies. Absent in cookie mode, hence never required.
@@ -5862,7 +5870,7 @@ final class CoreApiSchemas
                 'user' => $sessionUser,
                 'memberships' => [
                     'type' => 'array',
-                    'items' => $membershipEntry,
+                    'items' => $myMembershipEntry,
                 ],
             ], ['user', 'memberships']),
 
