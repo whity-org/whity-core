@@ -531,7 +531,7 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 [data-skin-icon-container="circle"] [data-slot="phone-tab"][aria-current="page"] { color: var(--foreground); }
 [data-skin-icon-container="circle"] [data-slot="phone-tab-create"] { border-radius: 999px; background: var(--foreground); color: var(--background); }
 @media (forced-colors: active) {
-  [data-skin-icon-open="filled"] [aria-current="page"] [data-slot="nav-icon"] { border: 2px solid Highlight; }
+  :is([data-skin-icon-container="tile"], [data-skin-icon-container="circle"]) [aria-current="page"] [data-slot="nav-icon"] { border: 4px solid Highlight !important; }
 }
 
 /* icon: the open page is its icon and a strong label, with no fill. */
@@ -548,6 +548,10 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 /* A menu darker than the page shows the logo drawn for dark ground, never a recoloured one. */
 :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="light"] { display: none; }
 :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="dark"] { display: block; }
+/* In forced colours the menu loses its dark ground, so the logo for dark ground brings its own. */
+@media (forced-colors: active) {
+  :root:not(.dark):is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-sidebar-logo="dark"] { forced-color-adjust: none; padding: 0.25rem; background: var(--sidebar); }
+}
 
 /* Labels: buttons, the menu, tabs and badges. */
 [data-skin] :is([data-slot="button"], [data-slot="tabs-trigger"], [data-slot="badge"], [data-slot="app-sidebar-link"], [data-slot="phone-tab"], [data-slot="step"], [data-slot="brand-bar-link"]):where(:not(.font-mono)) { font-family: var(--font-label, revert-layer); }
@@ -579,23 +583,36 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
   white-space: normal;
   letter-spacing: 0;
 }
-/* On each line apart, and along its foot, so no letter or dot is covered: the letters are dark on both the page and the mark. */
+/*
+ * A thick underline, not a background: it is measured from the line the letters
+ * stand on, so it sits the same under any font and in both scripts, follows
+ * each line, and is painted behind the letters. Along the foot in the light:
+ * the letters are dark on both the page and the mark.
+ */
 [data-skin-heading-mark="marker"] [data-slot="page-title"]:not([data-skin-calm] *, [data-slot="dialog-content"] *) {
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  padding-inline: 0.12em;
-  background: linear-gradient(var(--skin-mark), var(--skin-mark)) 0 78% / 100% 34% no-repeat;
+  text-decoration: underline var(--skin-mark);
+  text-decoration-thickness: 0.46em;
+  text-underline-offset: -0.37em;
+  text-decoration-skip-ink: none;
 }
-/* Light letters can't cross a bright mark, so in the dark the whole line is marked and its letters are dark. */
+/*
+ * Light letters can't cross a bright mark, so in the dark the whole line is
+ * marked and its letters are dark. The mark reaches below the dots of an
+ * Arabic letter: outside it they would be dark on dark.
+ */
 :is(.dark[data-skin-heading-mark="marker"], [data-skin-heading-mark="block"]) [data-slot="page-title"]:not([data-skin-calm] *, [data-slot="dialog-content"] *) {
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  padding-inline: 0.18em;
-  background: linear-gradient(var(--skin-mark), var(--skin-mark)) 0 55% / 100% 82% no-repeat;
+  text-decoration: underline var(--skin-mark);
+  text-decoration-thickness: 1.25em;
+  text-underline-offset: -0.85em;
+  text-decoration-skip-ink: none;
   color: var(--skin-on-mark);
 }
+:is(.dark[data-skin-heading-mark="marker"], [data-skin-heading-mark="block"]):lang(ar) [data-slot="page-title"]:not([data-skin-calm] *, [data-slot="dialog-content"] *) {
+  text-decoration-thickness: 1.65em;
+  text-underline-offset: -1.1em;
+}
 @media (forced-colors: active) {
-  :root [data-slot="page-title"] { background: none; color: CanvasText; }
+  :root [data-slot="page-title"] { text-decoration: none !important; color: CanvasText !important; }
 }
 [data-skin-text-line="open"] :is([data-shell-content], [data-easy-page]) :is(p, li, dd):not([data-slot="table"] *, [data-slot^="kpi"], nav *, h1 *) { line-height: 1.75; }
 
@@ -693,7 +710,7 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 [data-skin-step="ring"] [data-slot="step"] > a, [data-skin-step="line"] [data-slot="step"] > a { border-color: transparent; background: transparent; padding-inline: 0; color: var(--foreground); }
 [data-skin-step="pill"] [data-slot="step"] > a { border-color: transparent; border-radius: 999px; background: var(--card); padding: 0.3125rem; padding-inline-end: 0.875rem; color: var(--foreground); }
 @media (forced-colors: active) {
-  [data-slot="step"][data-state="current"] [data-slot="step-number"] { border: 3px solid Highlight; }
+  [data-slot="step"][data-state="current"] [data-slot="step-number"] { border: 4px solid Highlight !important; }
 }
 
 [data-skin-tab="pill"] [data-slot="tabs-list"] { border: 0; gap: 0.25rem; }
@@ -708,7 +725,7 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 /* The colours of a state stay: only its line changes. */
 [data-skin-badge="outlined"] [data-slot="badge"]:not([data-variant="default"]) { border: 2px solid currentColor; background: transparent; }
 [data-skin-badge="outlined"] [data-slot="badge"]:is([data-variant="outline"], [data-variant="secondary"]) { color: var(--foreground); }
-[data-skin-badge="outlined"] :is([data-slot="table"], [data-skin-calm]) [data-slot="badge"] { border-width: 1px; }
+[data-skin-badge="outlined"] :is([data-slot="table"], [data-skin-calm], form, [data-slot="card"]:has(form, textarea, [data-slot="input"])) [data-slot="badge"] { border-width: 1px; }
 [data-skin-badge="plain"] [data-slot="badge"]:not([data-variant="default"]) { padding-inline: 0; border: 0; border-bottom: 2px solid currentColor; border-radius: 0; background: transparent; }
 
 [data-skin-avatar="square"] [data-slot="avatar"], [data-skin-avatar="square"] [data-slot="avatar"] > :is(img, svg[data-slot]) { border-radius: var(--radius-control-sm); }

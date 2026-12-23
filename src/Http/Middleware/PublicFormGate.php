@@ -430,8 +430,12 @@ final class PublicFormGate
      *
      * A new object because a request's headers are immutable. The superglobals go
      * too, since that is where the cookie reader and some plugin code look.
+     *
+     * The address {@see ClientIp::authenticate()} settled on goes with it. Without
+     * that answer ClientIp believes the header as it was sent, and a caller who
+     * changes the header on every call is under no per-address limit.
      */
-    private static function anonymous(Request $request): Request
+    public static function anonymous(Request $request): Request
     {
         $headers = $request->getHeaders();
         foreach (array_keys($headers) as $name) {
@@ -443,7 +447,12 @@ final class PublicFormGate
         unset($_SERVER['HTTP_COOKIE'], $_SERVER['HTTP_AUTHORIZATION'], $_SERVER['REDIRECT_HTTP_AUTHORIZATION'], $_SERVER['HTTP_X_TENANT_ID'], $_SERVER['HTTP_X_AUTH_MODE'], $_SERVER['HTTP_X_WHITY_BOT_TOKEN']);
         $_COOKIE = [];
 
-        return new CoreRequest($request->getMethod(), $request->getPath(), $headers, $request->getBody());
+        $anonymous = new CoreRequest($request->getMethod(), $request->getPath(), $headers, $request->getBody());
+        if ($request->hasAttribute(ClientIp::ATTRIBUTE)) {
+            $anonymous->setAttribute(ClientIp::ATTRIBUTE, $request->getAttribute(ClientIp::ATTRIBUTE));
+        }
+
+        return $anonymous;
     }
 
     private static function withoutCookies(Response $response): Response

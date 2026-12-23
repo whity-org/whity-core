@@ -82,6 +82,10 @@ class EnforceTenantIsolation
     /**
      * Routes that are reachable without authentication / tenant context.
      *
+     * CORE'S OWN ROUTES ONLY. A plugin makes its own route public with the
+     * `'public'` key ({@see \Whity\Core\Plugin\PluginPublicRoutes}); core never
+     * names one here. CorePublicRoutesTest fails on an entry core doesn't register.
+     *
      * @var list<string>
      */
     private const PUBLIC_ROUTES = [
@@ -182,8 +186,6 @@ class EnforceTenantIsolation
         // sign-in like branding. Public text for the workspace a handle, the
         // session or the host names; never person or workspace data.
         '/api/v1/app-messages',
-        // Northwind KiCad plugin native-client login — issues JWTs to the desktop app.
-        '/api/v1/northwind/auth/token',
         // WC-b-device-tokens: device-credential exchange. Self-authenticating via
         // the long-lived device credential (type='device') — like the MCP bearer
         // surface, the standard access-token flow would reject it, so it bypasses
