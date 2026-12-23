@@ -213,6 +213,31 @@ final class OpenApiSpecDriftTest extends TestCase
         );
     }
 
+    /** WHIT-1834: a customer's own routes say that the cookie and an app's token both work. */
+    public function testCustomersOwnRoutesSayBothWaysOfSigningInWork(): void
+    {
+        $spec = json_decode(self::committedJson(), true);
+        $both = [['bearerAuth' => []], ['cookieAuth' => []]];
+        $checked = 0;
+        foreach ($spec['paths'] as $path => $operations) {
+            if (preg_match('#^/api/v1/(customer-area/|me/(platforms|orders|consents|export)$)#', $path) !== 1) {
+                continue;
+            }
+            foreach ($operations as $method => $operation) {
+                $checked++;
+                $expected = match (true) {
+                    str_ends_with($path, '/referral/open') => null,          // needs nobody
+                    str_ends_with($path, '/customer-area/{handle}') => [...$both, []], // answers signed out too
+                    default => $both,
+                };
+                $this->assertSame($expected, $operation['security'] ?? null, "{$method} {$path}");
+            }
+        }
+        $this->assertGreaterThan(40, $checked);
+        $this->assertSame([...$both, []], $spec['paths']['/api/v1/public/booking/{workspace}/me']['get']['security'] ?? null);
+        $this->assertSame('cookie', $spec['components']['securitySchemes']['cookieAuth']['in'] ?? null);
+    }
+
     /**
      * The committed spec, decoded for shape assertions.
      */

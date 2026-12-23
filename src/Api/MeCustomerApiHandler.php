@@ -34,7 +34,7 @@ use Whity\Sdk\Customers\ConsentPurpose;
 final class MeCustomerApiHandler
 {
     /**
-     * @param \Closure(): ?array<string, mixed> $claims the validated session's claims, or null
+     * @param \Closure(Request): ?array<string, mixed> $claims the validated session's claims, or null ({@see \Whity\Auth\RequestSession})
      * @param (\Closure(): \DateTimeImmutable)|null $clock
      */
     public function __construct(
@@ -175,7 +175,7 @@ final class MeCustomerApiHandler
     private function run(Request $request, \Closure $work): Response
     {
         try {
-            $claims = ($this->claims)();
+            $claims = ($this->claims)($request);
             $me = is_array($claims) && is_int($claims['profile_id'] ?? null) ? $claims['profile_id'] : null;
             if ($me === null || $me <= 0) {
                 return Response::error('Sign in to see your account.', 401);

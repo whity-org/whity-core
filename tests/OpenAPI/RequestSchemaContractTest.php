@@ -193,6 +193,7 @@ final class RequestSchemaContractTest extends TestCase
         // Exactly the keys addOperation() branches on. Extend BOTH together.
         $honoured = [
             'components',
+            'session',
             'deprecated',
             'description',
             'operationId',
