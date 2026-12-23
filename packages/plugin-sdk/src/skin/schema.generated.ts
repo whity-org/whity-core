@@ -74,6 +74,33 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
         },
         "mark": {
           "$ref": "#/$defs/picture"
+        },
+        "standalone": {
+          "$ref": "#/$defs/picture",
+          "description": "The logo where the product stands alone: signing in, an error, offline (SDK 1.256). Without it, logo."
+        },
+        "icon": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "app"
+          ],
+          "properties": {
+            "app": {
+              "$ref": "#/$defs/iconFile"
+            },
+            "maskable": {
+              "$ref": "#/$defs/iconFile"
+            },
+            "tab": {
+              "$ref": "#/$defs/iconFile"
+            }
+          },
+          "description": "The app's icon with its own background, square and to the edges (SDK 1.256). maskable: the symbol inside the central 80% circle. tab: for a browser tab."
+        },
+        "loader": {
+          "$ref": "#/$defs/picture",
+          "description": "Shown while something loads (SDK 1.256): an animated SVG that slows down by itself under prefers-reduced-motion."
         }
       }
     },
@@ -374,17 +401,118 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
         "headingScale": {
           "enum": [
             "standard",
-            "loud"
+            "loud",
+            "poster"
           ]
+        },
+        "headingWeight": {
+          "enum": [
+            300,
+            400,
+            500,
+            600,
+            700,
+            800,
+            900
+          ],
+          "description": "300 and 700 to 900 need a file of your own at that weight (SDK 1.257)."
+        },
+        "headingMark": {
+          "enum": [
+            "none",
+            "marker",
+            "block"
+          ],
+          "description": "A highlighter behind the page's title: marker along the foot of each line, block behind the whole line (SDK 1.257)."
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "latin": {
+              "$ref": "#/$defs/face"
+            },
+            "arabic": {
+              "$ref": "#/$defs/face"
+            }
+          },
+          "description": "Buttons, the menu, tabs and badges (SDK 1.257). Without it, body."
+        },
+        "labelWeight": {
+          "enum": [
+            500,
+            600,
+            700,
+            800
+          ],
+          "description": "700 and 800 need a file of your own at that weight (SDK 1.257)."
+        },
+        "textLine": {
+          "enum": [
+            "standard",
+            "open"
+          ],
+          "description": "open: more room between the lines of running text (SDK 1.257)."
         },
         "numbers": {
           "enum": [
             "mono",
-            "text"
+            "text",
+            "heading"
           ],
-          "description": "Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253)."
+          "description": "Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253), heading your heading face (SDK 1.257)."
         }
       }
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "weight": {
+          "enum": [
+            "standard",
+            "light",
+            "bold"
+          ]
+        },
+        "ends": {
+          "enum": [
+            "round",
+            "square"
+          ]
+        },
+        "fill": {
+          "enum": [
+            "outline",
+            "two-tone"
+          ]
+        },
+        "container": {
+          "enum": [
+            "none",
+            "tile",
+            "circle"
+          ]
+        },
+        "open": {
+          "enum": [
+            "plain",
+            "filled"
+          ]
+        },
+        "files": {
+          "type": "object",
+          "maxProperties": 80,
+          "description": "Your own SVG for an icon, by its name in Whity (home) or in Tabler. Only its shape is used, in the colour of the text beside it.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]{0,60}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/iconSvg"
+          }
+        }
+      },
+      "description": "How every icon is drawn, and what stands behind the menu's (SDK 1.257)."
     },
     "components": {
       "type": "object",
@@ -396,7 +524,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "tonal",
             "poster",
             "ruled",
-            "flat"
+            "flat",
+            "bold"
           ]
         },
         "card": {
@@ -404,7 +533,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "bordered",
             "raised",
             "tinted",
-            "ruled"
+            "ruled",
+            "outlined"
           ]
         },
         "table": {
@@ -419,7 +549,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
           "enum": [
             "boxed",
             "filled",
-            "underlined"
+            "underlined",
+            "soft"
           ]
         },
         "navigation": {
@@ -428,7 +559,51 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "pill",
             "bar",
             "underline",
-            "raised"
+            "raised",
+            "icon"
+          ]
+        },
+        "stat": {
+          "enum": [
+            "boxed",
+            "circle",
+            "large",
+            "strip"
+          ]
+        },
+        "step": {
+          "enum": [
+            "dots",
+            "ring",
+            "pill",
+            "line"
+          ]
+        },
+        "tab": {
+          "enum": [
+            "line",
+            "pill",
+            "boxed"
+          ]
+        },
+        "badge": {
+          "enum": [
+            "tint",
+            "outlined",
+            "plain"
+          ]
+        },
+        "avatar": {
+          "enum": [
+            "round",
+            "square"
+          ]
+        },
+        "header": {
+          "enum": [
+            "line",
+            "rule",
+            "plain"
           ]
         }
       },
@@ -490,7 +665,29 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "additionalProperties": false,
       "properties": {
         "empty": {
-          "description": "One file, or a picture with a dark or language version.",
+          "description": "On empty lists, and on error pages without error. One file, or a picture with a dark or language version.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/asset"
+            },
+            {
+              "$ref": "#/$defs/picture"
+            }
+          ]
+        },
+        "error": {
+          "description": "On error pages, a page that isn't there and the offline page (SDK 1.256).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/asset"
+            },
+            {
+              "$ref": "#/$defs/picture"
+            }
+          ]
+        },
+        "home": {
+          "description": "Beside the greeting on Home (SDK 1.256).",
           "anyOf": [
             {
               "$ref": "#/$defs/asset"
@@ -586,6 +783,16 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png|webp|jpg|woff2|txt)$",
       "description": "A file directly inside the skin's own assets folder."
     },
+    "iconFile": {
+      "type": "string",
+      "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png)$",
+      "description": "An SVG or PNG directly inside the skin's own assets folder."
+    },
+    "iconSvg": {
+      "type": "string",
+      "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.]svg$",
+      "description": "An SVG directly inside the skin's own assets folder."
+    },
     "pictureFiles": {
       "type": "object",
       "additionalProperties": false,
@@ -661,7 +868,7 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
         "files": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 12,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -675,10 +882,13 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
               },
               "weight": {
                 "enum": [
+                  300,
                   400,
                   500,
                   600,
-                  700
+                  700,
+                  800,
+                  900
                 ]
               },
               "script": {

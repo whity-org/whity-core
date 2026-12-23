@@ -14,7 +14,8 @@ const ROLES = { bg: 'background', card: 'card', fg: 'foreground', muted: 'muted-
 
 const colours = (tokens: ThemeTokens, mode: 'light' | 'dark'): string => {
   const all = fullColours(tokens[mode], mode);
-  return Object.entries(ROLES).map(([name, role]) => `--${name}:${all[role]};`).join('');
+  // Whity's own dark border is see-through and not among these colours: a quarter of the quiet text's.
+  return Object.entries(ROLES).map(([name, role]) => `--${name}:${all[role] ?? `${all['muted-foreground']}40`};`).join('');
 };
 
 /** The first of these corners that is a plain length: a button's or a card's own, then the skin's for everything. */
@@ -35,14 +36,15 @@ export function offlineSkin(skin: SkinPayload | null, tokens: ThemeTokens): Offl
   const body = family('font-sans');
   const heading = tokens.vars['font-heading'] === undefined ? body : family('font-heading');
   const fonts = skin.fonts.filter((font) => font.variable === body.used || font.variable === heading.used);
-  const { logo } = skin.brand;
+  const logo = skin.brand.standalone ?? skin.brand.logo;
+  const art = skin.art.error ?? skin.art.empty;
   return {
     css:
       skinFontCss(fonts) +
       `:root{color-scheme:light dark;${colours(tokens, 'light')}--body:${body.css};--heading:${heading.css};--control:${px([tokens.vars['wy-buttons-radius-control'], tokens.vars['wy-radius-control']], '10px')};--corner:${px([tokens.vars['wy-cards-radius-card'], tokens.vars['wy-radius-card']], '16px')}}` +
       `@media (prefers-color-scheme:dark){:root{${colours(tokens, 'dark')}}}`,
     logo,
-    art: skin.art.empty,
-    files: [...new Set([...[logo, skin.art.empty].flatMap((art) => [art, art?.en, art?.ar].flatMap((files) => [files?.light, files?.dark])), ...fonts.flatMap((font) => font.faces.map((face) => face.url))])].filter((file): file is string => typeof file === 'string'),
+    art,
+    files: [...new Set([...[logo, art].flatMap((one) => [one, one?.en, one?.ar].flatMap((files) => [files?.light, files?.dark])), ...fonts.flatMap((font) => font.faces.map((face) => face.url))])].filter((file): file is string => typeof file === 'string'),
   };
 }

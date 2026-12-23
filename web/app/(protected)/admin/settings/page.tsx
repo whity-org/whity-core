@@ -25,6 +25,7 @@ import {
   COMPANY_SETTING_KEYS,
   DISPLAY_SETTING_KEYS,
   DOCUMENT_CHECK_SETTING_KEYS,
+  EASY_MODE_SETTING_KEYS,
   qrDetailLevelCopy,
   GENERAL_SETTING_KEYS,
   generalFieldLabels,
@@ -39,6 +40,7 @@ import {
   type SettingKey,
   type AddToast,
 } from './settings-shared';
+import { EASY_FOR_NO_ROLE } from './easy-mode-start-control';
 
 /**
  * General — the CURRENT tenant's overrides (support email, time zone, main
@@ -200,6 +202,12 @@ function TenantSettingsSection({
     [data]
   );
 
+  // WHIT-1812: easy mode for this workspace's people.
+  const easyModeEntries = useMemo(
+    () => EASY_MODE_SETTING_KEYS.flatMap((key) => (data?.registry ?? []).filter((entry) => entry.key === key)),
+    [data]
+  );
+
   const setField = (key: SettingKey, value: string) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
@@ -225,6 +233,11 @@ function TenantSettingsSection({
       return;
     }
 
+    if (valueOf('easy_mode.start' as SettingKey) === EASY_FOR_NO_ROLE) {
+      addToast(t('settings.easyMode.rolesMissing', 'Choose at least one role that starts with easy mode.'), 'error');
+      return;
+    }
+
     // An empty value clears the override (falls back to global/default).
     const settings: Record<string, string | null> = {};
     for (const key of GENERAL_SETTING_KEYS) {
@@ -236,7 +249,7 @@ function TenantSettingsSection({
     // of an untouched toggle would write a per-tenant override for something
     // nobody chose, and the difference between "inherited" and "overridden" is
     // the whole of what the badge beside it reports.
-    for (const entry of [...displayEntries, ...companyEntries, ...documentCheckEntries]) {
+    for (const entry of [...displayEntries, ...companyEntries, ...documentCheckEntries, ...easyModeEntries]) {
       const edited = draft[entry.key as keyof typeof draft];
       if (edited !== undefined) {
         settings[entry.key] = edited;
@@ -437,6 +450,27 @@ function TenantSettingsSection({
                 })}
               </div>
             )}
+            {easyModeEntries.length > 0 && (
+              <div className="space-y-6 border-t border-border pt-6" data-testid="tenant-easy-mode-settings">
+                <div>
+                  <h3 className="text-sm font-medium text-heading">{t('settings.section.easyMode.title', 'Easy mode')}</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t('settings.easyMode.description', 'Large text and a few big buttons, for people who find the full app hard.')}
+                  </p>
+                </div>
+                {easyModeEntries.map((entry) => (
+                  <RegistrySettingControl
+                    key={entry.key}
+                    entry={entry}
+                    idPrefix="tenant"
+                    value={valueOf(entry.key as SettingKey) || entry.default}
+                    disabled={!canWrite}
+                    onChange={(value) => setField(entry.key as SettingKey, value)}
+                    status={overridden.has(entry.key) ? 'overridden' : 'inherited'}
+                  />
+                ))}
+              </div>
+            )}
             {(canWrite || canRename) && (
               <div className="flex justify-end pt-2">
                 <Button onClick={handleSave} disabled={saving} className="gap-2">
@@ -487,6 +521,7 @@ function PlatformDefaultsSection({ addToast }: { addToast: AddToast }) {
     () =>
       groupRegistry(registry, t).filter(
         (s) => s.section.id === 'general' ||
+          s.section.id === 'easy-mode' ||
           s.section.id === 'integrations' ||
           s.section.id === 'plugin-store' ||
           s.section.id === 'plugins'

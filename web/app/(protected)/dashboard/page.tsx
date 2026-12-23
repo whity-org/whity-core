@@ -12,6 +12,8 @@ import { useState } from 'react';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
+import { useBranding } from '@/lib/branding-context';
+import { SkinArt } from '@/components/skin/skin-art';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
 import { AgentsToday } from './agents-today';
 import { AppointmentsReportCard } from '@/components/calendar/appointments-report-card';
@@ -27,6 +29,7 @@ import { partOfDay } from './relative-time';
 import { useDashboard, type DashboardSetup } from './use-dashboard';
 import { WaitingForYou } from './waiting-for-you';
 import { localizedText } from '@whity/ui/localized-text';
+import { PageTitle } from '@whity/ui/page-title';
 import { SkinSlot } from '@/lib/plugin-web-extensions';
 import { EasyHome } from '@/components/easy/easy-home';
 import { EasyOr } from '@/components/easy/easy-parts';
@@ -69,6 +72,7 @@ function FullHome({ greeting }: { greeting: string }) {
   const dates = useDateDisplay();
   const { memberships, user } = useAuth();
   const capabilities = useCapabilitiesContext();
+  const homeArt = useBranding().skin?.art.home;
   // Bumped when a decision is made so Agents today follows Waiting for you.
   const [refreshKey, setRefreshKey] = useState(0);
   // What apps add (SDK 1.115): setup points and widgets, shared by two parts.
@@ -84,9 +88,13 @@ function FullHome({ greeting }: { greeting: string }) {
 
   return (
     <div className="grid gap-6">
-      <header>
-        <h1 className="font-heading text-3xl font-semibold text-heading">{greeting}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{[date, workspace].filter((part) => part).join(' · ')}</p>
+      <header className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-3xl font-semibold text-heading"><PageTitle>{greeting}</PageTitle></h1>
+          <p className="mt-1 text-sm text-muted-foreground">{[date, workspace].filter((part) => part).join(' · ')}</p>
+        </div>
+        {/* SDK 1.256: the brand's own drawing. */}
+        {homeArt && <SkinArt art={homeArt} data-slot="skin-home-art" className="h-16 w-auto max-w-[35%] shrink-0 object-contain sm:h-24" />}
       </header>
 
       {/* WHIT-1722: a product's own welcome, with its skin. */}

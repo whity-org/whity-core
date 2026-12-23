@@ -1,0 +1,71 @@
+{
+  "$schema": "https://whity.dev/schema/skin/v1.json",
+  "schemaVersion": 1,
+  "id": "sample.quillhouse",
+  "version": "1.0.0",
+  "name": {
+    "en": "Quillhouse",
+    "ar": "دار الريشة"
+  },
+  "brand": {
+    "colour": "#1f3d36",
+    "ink": "#14241f",
+    "name": {
+      "en": "Quillhouse",
+      "ar": "دار الريشة"
+    },
+    "logo": {
+      "light": "assets/logo.svg",
+      "dark": "assets/logo-dark.svg",
+      "ar": {
+        "light": "assets/logo.svg",
+        "dark": "assets/logo-dark.svg"
+      }
+    }
+  },
+  "theme": {
+    "colour": {
+      "scheme": "calm",
+      "neutral": "pure"
+    },
+    "shape": {
+      "preset": "crisp"
+    },
+    "elevation": {
+      "style": "outline"
+    }
+  },
+  "typography": {
+    "body": {
+      "latin": "noto-sans",
+      "arabic": "noto-sans-arabic"
+    },
+    "heading": {
+      "latin": "noto-serif",
+      "arabic": "noto-naskh-arabic"
+    },
+    "headingScale": "poster",
+    "numbers": "heading",
+    "headingWeight": 400,
+    "labelWeight": 500,
+    "textLine": "open"
+  },
+  "icons": {
+    "weight": "light",
+    "ends": "square"
+  },
+  "components": {
+    "button": "flat",
+    "card": "ruled",
+    "table": "ledger",
+    "field": "underlined",
+    "navigation": "bar",
+    "stat": "strip",
+    "step": "line",
+    "badge": "plain",
+    "avatar": "square"
+  },
+  "signIn": {
+    "layout": "letterhead"
+  }
+}

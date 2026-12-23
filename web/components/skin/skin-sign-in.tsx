@@ -18,6 +18,7 @@ import { IconQrcode } from '@tabler/icons-react';
 import type { SkinPayload } from '@whity/plugin-sdk/skin';
 import { Button } from '@whity/ui/button';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
+import { PageTitle } from '@whity/ui/page-title';
 import { LanguageSwitcher, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { VerifyDocumentDialog } from '@/components/verify-document-dialog';
@@ -80,11 +81,11 @@ export function SkinSignIn({
       <main data-slot="skin-sign-in-form">
         <div className="w-full max-w-sm space-y-6">
           <div data-slot="skin-sign-in-brand">
-            <SkinBrand className="block text-3xl" />
+            <SkinBrand alone className="block text-3xl" />
           </div>
           {icon}
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold text-heading">{title}</h1>
+            <h1 className="text-2xl font-semibold text-heading"><PageTitle>{title}</PageTitle></h1>
             {subtitle ? <p className="text-muted-foreground">{subtitle}</p> : null}
           </div>
           {children}

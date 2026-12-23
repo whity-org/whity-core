@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * The words of every data table's phone controls (PwLists), translated once
- * for the whole app.
+ * The words of every data table's phone controls (PwLists), and of the More
+ * menu of every tab strip, translated once for the whole app.
  */
 
 import { useMemo } from 'react';
 import { DataTablePhoneLabelsProvider } from '@whity/ui/data-table';
+import { TabsMoreLabelProvider } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 
 export function DataTableLabels({ children }: { children: React.ReactNode }) {
@@ -31,5 +32,9 @@ export function DataTableLabels({ children }: { children: React.ReactNode }) {
     }),
     [t],
   );
-  return <DataTablePhoneLabelsProvider labels={labels}>{children}</DataTablePhoneLabelsProvider>;
+  return (
+    <DataTablePhoneLabelsProvider labels={labels}>
+      <TabsMoreLabelProvider label={t('tabs.more', 'More')}>{children}</TabsMoreLabelProvider>
+    </DataTablePhoneLabelsProvider>
+  );
 }

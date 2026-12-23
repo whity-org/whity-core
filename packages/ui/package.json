@@ -120,6 +120,7 @@
     "./menu-bar": "./src/menu-bar.tsx",
     "./money/currency": "./src/money/currency.ts",
     "./page-header": "./src/page-header.tsx",
+    "./page-title": "./src/page-title.tsx",
     "./phone-tab-bar": "./src/phone-tab-bar.tsx",
     "./page-shell": "./src/page-shell.tsx",
     "./pagination": "./src/pagination.tsx",

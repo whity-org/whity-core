@@ -51,6 +51,9 @@ const schema = {
         ink: { ...ref('hex'), description: 'Your near-black (SDK 1.253): text on the brand colour where it reads, and an ink-toned menu.' },
         logo: art,
         mark: art,
+        standalone: { ...art, description: 'The logo where the product stands alone: signing in, an error, offline (SDK 1.256). Without it, logo.' },
+        icon: { ...object({ app: ref('iconFile'), maskable: ref('iconFile'), tab: ref('iconFile') }, ['app']), description: 'The app\'s icon with its own background, square and to the edges (SDK 1.256). maskable: the symbol inside the central 80% circle. tab: for a browser tab.' },
+        loader: { ...art, description: 'Shown while something loads (SDK 1.256): an animated SVG that slows down by itself under prefers-reduced-motion.' },
       }),
       theme: object(Object.fromEntries(themeKeys.map((k) => [k, theme.properties[k]]))),
       fonts: { type: 'array', maxItems: 4, items: ref('font') },
@@ -59,8 +62,26 @@ const schema = {
         heading: faces,
         headingCase: { enum: [...T.HEADING_CASES], description: 'upper: Latin headings in capitals. Arabic has none, so it is unchanged.' },
         headingScale: { enum: [...T.HEADING_SCALES] },
-        numbers: { enum: [...T.NUMBER_FACES], description: 'Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253).' },
+        headingWeight: { enum: [...T.HEADING_WEIGHTS], description: '300 and 700 to 900 need a file of your own at that weight (SDK 1.257).' },
+        headingMark: { enum: [...T.HEADING_MARKS], description: 'A highlighter behind the page\'s title: marker along the foot of each line, block behind the whole line (SDK 1.257).' },
+        labels: { ...faces, description: 'Buttons, the menu, tabs and badges (SDK 1.257). Without it, body.' },
+        labelWeight: { enum: [...T.LABEL_WEIGHTS], description: '700 and 800 need a file of your own at that weight (SDK 1.257).' },
+        textLine: { enum: [...T.TEXT_LINES], description: 'open: more room between the lines of running text (SDK 1.257).' },
+        numbers: { enum: [...T.NUMBER_FACES], description: 'Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253), heading your heading face (SDK 1.257).' },
       }),
+      icons: {
+        ...object({
+          ...Object.fromEntries(Object.entries(T.ICON_CHOICES).map(([k, v]) => [k, { enum: [...v] }])),
+          files: {
+            type: 'object',
+            maxProperties: 80,
+            description: 'Your own SVG for an icon, by its name in Whity (home) or in Tabler. Only its shape is used, in the colour of the text beside it.',
+            propertyNames: { pattern: '^[a-z][a-z0-9-]{0,60}$' },
+            additionalProperties: ref('iconSvg'),
+          },
+        }),
+        description: 'How every icon is drawn, and what stands behind the menu\'s (SDK 1.257).',
+      },
       components: variants,
       shell: object({
         layout: { enum: [...T.SHELL_LAYOUTS] },
@@ -68,7 +89,11 @@ const schema = {
         menus: { type: 'array', maxItems: 20, items: ref('menu') },
       }),
       signIn: object({ layout: { enum: [...T.SIGN_IN_LAYOUTS] }, artwork: art, headline: ref('bilingual'), message: ref('bilingual') }),
-      art: object({ empty: { description: 'One file, or a picture with a dark or language version.', anyOf: [ref('asset'), art] } }),
+      art: object({
+        empty: { description: 'On empty lists, and on error pages without error. One file, or a picture with a dark or language version.', anyOf: [ref('asset'), art] },
+        error: { description: 'On error pages, a page that isn\'t there and the offline page (SDK 1.256).', anyOf: [ref('asset'), art] },
+        home: { description: 'Beside the greeting on Home (SDK 1.256).', anyOf: [ref('asset'), art] },
+      }),
       words: object({
         strings: {
           type: 'object',
@@ -84,6 +109,8 @@ const schema = {
   $defs: {
     ...theme.$defs,
     asset: { type: 'string', pattern: '^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png|webp|jpg|woff2|txt)$', description: 'A file directly inside the skin\'s own assets folder.' },
+    iconFile: { type: 'string', pattern: '^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png)$', description: 'An SVG or PNG directly inside the skin\'s own assets folder.' },
+    iconSvg: { type: 'string', pattern: '^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.]svg$', description: 'An SVG directly inside the skin\'s own assets folder.' },
     pictureFiles: object({ light: ref('asset'), dark: ref('asset') }, ['light']),
     picture: {
       description: 'light and dark are the default. en and ar replace them for that language: use them for a picture with words in it. One without dark shows its light file.',
@@ -98,8 +125,8 @@ const schema = {
         files: {
           type: 'array',
           minItems: 1,
-          maxItems: 6,
-          items: object({ path: ref('asset'), weight: { enum: [400, 500, 600, 700] }, script: { enum: ['latin', 'arabic'] } }, ['path', 'weight']),
+          maxItems: 12,
+          items: object({ path: ref('asset'), weight: { enum: [...T.FONT_WEIGHTS] }, script: { enum: ['latin', 'arabic'] } }, ['path', 'weight']),
         },
         licence: object(
           { id: { enum: ['OFL-1.1', 'Apache-2.0', 'UFL-1.0', 'commercial'] }, file: ref('asset'), holder: ref('text'), webUse: { type: 'boolean' } },

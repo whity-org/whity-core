@@ -87,6 +87,20 @@ final class SkinResolver
     }
 
     /**
+     * The skin with the fonts the workspace chose instead of its own. The
+     * weights go too: only the skin's own files have the heavy ones.
+     *
+     * @param array<string, mixed> $skin
+     * @return array<string, mixed>
+     */
+    private static function withoutFaces(array $skin): array
+    {
+        unset($skin['typography']['body'], $skin['typography']['heading'], $skin['typography']['labels'], $skin['typography']['headingWeight'], $skin['typography']['labelWeight']);
+
+        return $skin;
+    }
+
+    /**
      * @param array<string, mixed> $skin
      * @param array<string, mixed>|null $product The installation's skin.
      * @param array<string, string> $values
@@ -100,7 +114,8 @@ final class SkinResolver
         $theme = $byHand(Keys::BRANDING_THEME) ? $themes->find($tenantId, trim($values[Keys::BRANDING_THEME])) : null;
         if ($theme !== null) {
             $skin['theme'] = array_diff_key($theme, array_flip(['schemaVersion', 'id', 'version', 'name', 'description', 'author']));
-            unset($skin['brand']['colour'], $skin['typography']['body'], $skin['typography']['heading']);
+            unset($skin['brand']['colour']);
+            $skin = self::withoutFaces($skin);
         }
         $colour = strtolower(trim($values[Keys::BRANDING_MAIN_COLOR] ?? ''));
         if ($byHand(Keys::BRANDING_MAIN_COLOR) && preg_match(ThemeValidator::HEX_RE, $colour) === 1) {
@@ -111,7 +126,7 @@ final class SkinResolver
         $overrides = is_array($overrides) && ThemeValidator::validateOverrides($overrides) === [] ? $overrides : [];
         $skin['theme'] = ThemeTweaks::apply($skin['theme'] ?? [], $overrides);
         if (isset($overrides['font'])) {
-            unset($skin['typography']['body'], $skin['typography']['heading']);
+            $skin = self::withoutFaces($skin);
         }
         $skin['shell'] = $product['shell'] ?? [];
         unset($skin['extends']); // Merged by the library already.
@@ -137,6 +152,17 @@ final class SkinResolver
             if ($byHand($key)) {
                 $standard['payload']['brand'][$art] = null;
             }
+        }
+        // SDK 1.256: the pictures that go with them.
+        if ($byHand(Keys::BRANDING_LOGO_WIDE)) {
+            $standard['payload']['brand']['standalone'] = null;
+        }
+        if ($byHand(Keys::BRANDING_LOGO_SQUARE)) {
+            $standard['payload']['brand']['icon'] = null;
+        }
+        $icon = $standard['payload']['brand']['icon'] ?? null;
+        if ($icon !== null && !$byHand(Keys::BRANDING_FAVICON)) {
+            $logos[Keys::BRANDING_FAVICON] = $icon['tab'] ?? $icon['app'];
         }
         $name = ($brandOf ?? $skin)['brand']['name'] ?? ($brandOf ?? $skin)['name'];
         $named = $byHand(Keys::SITE_NAME) || \Whity\Core\Settings\ProductFile::value(Keys::SITE_NAME) !== null;

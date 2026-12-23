@@ -7,6 +7,7 @@ import { APP_ICONS, isAppIconName, LAUNCH_BACKGROUND, manifestLang, WHITY_BLUE }
  * `GET /app-icon/{192|512|180|maskable-192|maskable-512}` — the installed
  * app's icons, drawn per host (#1733).
  *
+ *  - A skin with its own icon: that, edge to edge, as the brand drew it.
  *  - A workspace with a square logo: the logo on white, inside the safe zone.
  *  - A renamed workspace without one: its initial on its main colour.
  *  - Whity itself: the white mark on Whity Blue (the brand's app icon).
@@ -76,6 +77,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ icon
       {child}
     </div>
   );
+
+  // iOS cuts the corners itself, so the 180 one is the maskable shape too.
+  const complete = maskable || icon === '180' ? (install.icon?.maskable ?? install.icon?.app) : install.icon?.app;
+  const own = complete ? await logoDataUri(complete) : null;
+  if (own) {
+    try {
+      // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+      return await draw(<img src={own} width={size} height={size} />, size);
+    } catch {
+      // An image the renderer cannot read: the drawn ones below.
+    }
+  }
 
   // The Arabic manifest names this address with `lang=ar` when the skin has an icon for it.
   const arabic = manifestLang(new URL(request.url).searchParams.get('lang')) === 'ar';

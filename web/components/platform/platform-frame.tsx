@@ -9,7 +9,7 @@
  * that plugins add to the platform come after core's, each on its own address.
  */
 
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
@@ -116,20 +116,10 @@ function PlatformTabs({ current }: { current: PlatformTab }) {
   };
   // A screen this person may not open is not among their features, so it has no tab.
   const screens = platform.screens.flatMap((screen) => features.filter((feature) => feature.id === screen.id));
-  // On a phone the strip scrolls; keep the open tab whole and in view.
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const strip = list.current;
-    const open = strip?.querySelector<HTMLElement>('[data-state=active]');
-    if (!strip || !open) return;
-    const a = strip.getBoundingClientRect();
-    const b = open.getBoundingClientRect();
-    if (b.left < a.left || b.right > a.right) strip.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
-  }, [current]);
 
   return (
     <Tabs value={current} onValueChange={(value) => router.push(value.startsWith('x:') ? `/admin/x/${encodeURIComponent(value.slice(2))}` : `/platform/${value}`)}>
-      <TabsList ref={list} data-testid="platform-tabs" className="max-w-full overflow-x-auto">
+      <TabsList data-testid="platform-tabs">
         {TABS.map((tab) => (
           <TabsTrigger key={tab} value={tab}>
             {label[tab]}

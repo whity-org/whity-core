@@ -20,6 +20,8 @@ const FONT_STACK_RE = /^var\(--font-[a-z0-9-]+\)(?:, var\(--font-[a-z0-9-]+\))*,
 const VAR_PATTERNS: Record<string, RegExp> = {
   'font-sans': FONT_STACK_RE,
   'font-heading': FONT_STACK_RE,
+  // SDK 1.257: buttons, the menu, tabs and badges.
+  'font-label': FONT_STACK_RE,
   'control-h-sm': PX_RE,
   'control-h': PX_RE,
   'control-h-lg': PX_RE,

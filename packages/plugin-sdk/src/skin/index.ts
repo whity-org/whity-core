@@ -12,7 +12,7 @@ import type { Skin, SkinInput } from '#skin/types';
 export * from '#skin/types';
 export { validateSkin, assetsOf, type SkinIssue, type SkinReport, type ValidateOptions } from '#skin/validate';
 export { artIn, compileSkin, resolveSkin, fullColours, type ResolvedSkin, type SkinPayload, type Art, type ArtFiles, type CompileOptions } from '#skin/compile';
-export { emptyArtCss, skinCss, skinFontCss, bridgeCss, KIT_BRIDGES } from '#skin/css';
+export { artCss, emptyArtCss, iconCss, skinCss, skinFontCss, bridgeCss, KIT_BRIDGES } from '#skin/css';
 export { skinFromColour, skinFromLogo, coloursFromSvg, rankColours, canCarryText, PERSONALITIES, type Personality, type DeriveOptions } from '#skin/derive';
 export { themeFromCssVariables, themeFromDesignTokens, type Imported } from '#skin/import';
 export { contrast, bestLabel } from '#skin/colour';
@@ -32,7 +32,7 @@ export function defineSkin(skin: SkinInput): Skin {
 }
 
 /** The key order of the file, so the TypeScript and PHP builders write the same bytes. */
-const ORDER = ['$schema', 'schemaVersion', 'id', 'version', 'name', 'description', 'author', 'extends', 'brand', 'theme', 'fonts', 'typography', 'components', 'shell', 'signIn', 'art', 'words'];
+const ORDER = ['$schema', 'schemaVersion', 'id', 'version', 'name', 'description', 'author', 'extends', 'brand', 'theme', 'fonts', 'typography', 'icons', 'components', 'shell', 'signIn', 'art', 'words'];
 
 export function skinJson(skin: Skin): string {
   const ordered = Object.fromEntries(ORDER.filter((k) => skin[k as keyof Skin] !== undefined).map((k) => [k, skin[k as keyof Skin]]));

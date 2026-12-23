@@ -57,7 +57,8 @@ Everything is optional except `id`, `version` and `name`. An editor that reads
 | `brand` | The colour, kept exactly as you give it, the logo and the small mark, for light and dark, and the name |
 | `theme` | Colours, shape, spacing, shadow and motion, the same as a [theme file](../design/30-themes.md) |
 | `fonts`, `typography` | Your own woff2 fonts, for headings or all text, in Latin and Arabic |
-| `components` | How a button, card, table, field and the open menu entry are drawn |
+| `icons` | How icons are drawn, what stands behind the menu's, and your own (SDK 1.257) |
+| `components` | How a button, card, table, field, the open menu entry, a headline number, a step, a tab, a badge, an avatar and a page's header are drawn |
 | `shell` | The menu at the side or on top, its tone, its order and its labels, by role |
 | `signIn` | Picture beside, picture behind, a card, or a letterhead; artwork and a headline |
 | `art` | The drawing on empty lists and error pages |
@@ -84,6 +85,18 @@ Good to know:
 
   `whity skin check` says so when the logo is one file. If one file is right for
   both, name it again under `ar`.
+- **The app's icon** goes in `brand.icon` (SDK 1.256): SVG or PNG, square, with
+  its background to the edges. `app` is the icon, `maskable` the same with the
+  symbol inside the central 80% circle for phones that cut icons to a shape,
+  and `tab` one that reads at 16 pixels. Without it your mark stands on white.
+- **A logo for where you stand alone** goes in `brand.standalone` (SDK 1.256),
+  such as one that also names the company behind the product. It shows at
+  sign-in, on error pages and offline, 44 pixels tall; the menu keeps `logo`.
+- **Your loader** goes in `brand.loader` (SDK 1.256), an animated SVG. Slow it
+  down inside the file under `@media (prefers-reduced-motion: reduce)`. The
+  small spinner inside a button stays Whity's.
+- **Drawings** (SDK 1.256): `art.empty` for empty lists, `art.error` for error
+  pages, `art.home` beside the greeting on Home.
 - **Bold headings** come from your own heading font: give it a file with
   `"weight": 700` (SDK 1.253). Whity's faces stop at 600, and text never goes
   above it.
@@ -91,6 +104,24 @@ Good to know:
   colour where it reads, and the ground of a menu with `"tone": "ink"`.
 - **Figures** in tables and totals use a fixed-width face. For your own, set
   `"numbers": "text"` in `typography` (SDK 1.253).
+- **Icons** (SDK 1.257): `icons.weight`, `ends` and `fill` change every icon.
+  `container` puts a `tile` or a `circle` behind the menu's, and `open: "filled"`
+  fills the open page's. Your own go in `icons.files`, by the name of the icon:
+  `"home": "assets/home.svg"`. Only the shape counts: it takes the colour of the
+  text beside it, and turns round in Arabic where Whity's does.
+- **Heavier type** (SDK 1.257): `headingWeight` goes to 900 and `labelWeight`
+  to 800, from your own files at those weights. `labels` is a face for buttons,
+  the menu, tabs and badges alone.
+- **A highlighter behind a page's title** (SDK 1.257): `headingMark`, in the
+  colour `highlighter`. `marker` runs along the foot of the letters, and in the
+  dark it is a thin line under the last row. Where your letters can't be read on it, the
+  whole line is marked, as with `block`. It is for a few words: a title that
+  takes more than two lines has none, and is set smaller.
+- **Quiet places.** Tables, forms and long text get no thick lines or marks,
+  whatever the skin. Put `data-skin-calm` on a part of your own screen that
+  should be quiet too, such as one where people mark or read.
+- **A number in a circle** (`"stat": "circle"`) holds up to three characters.
+  A longer one, such as 1,250 or 84.8%, becomes a pill.
 - **A font needs a licence.** Put an open font's licence text in `assets/`. For
   a commercial font say who holds the licence and that it covers web use. You
   are responsible for it, and the file is public.
@@ -101,7 +132,7 @@ Good to know:
   screen of your plugin is `plugin-<feature id>`. An entry someone has no
   permission for stays hidden.
 
-## Three samples
+## Five samples
 
 They are invented brands, in `examples/`. Copy one that is close to yours.
 
@@ -114,6 +145,12 @@ They are invented brands, in `examples/`. Copy one that is close to yours.
 | Sign-in | Picture beside | Picture behind | Letterhead |
 | Fonts | Its own, rounded | Its own, heavy | Whity's serif and Naskh |
 | Contacts are | Patients | Players | Clients |
+
+Two more show what came with SDK 1.257:
+[Quillhouse](../../examples/skins/quillhouse/skin.json) is quiet, with thin
+square icons, large light titles and figures between lines.
+[Sunnyside Nursery](../../examples/skins/sunnyside/skin.json) is playful, with
+two-tone icons on tiles, its own home icon, a marked title and pills.
 
 [Comet](../../examples/plugins/CometSkin/) is a whole plugin that only ships a
 brand: a `plugin.json`, an empty class, the skin, and one component of its own
