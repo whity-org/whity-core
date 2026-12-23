@@ -95,7 +95,7 @@ final class BrandingWriteRealEngineTest extends TestCase
         foreach (['logo_wide' => 'logoWideUrl', 'logo_square' => 'logoSquareUrl'] as $key => $field) {
             $res = $handler->uploadTenant($this->multipartReq('POST', '/api/v1/branding/assets/' . $key, self::USER_WRITE_NO_MANAGE, $this->fakePng()), ['key' => $key]);
             self::assertSame(200, $res->getStatusCode(), $res->getBody());
-            self::assertStringStartsWith('/api/v1/skins/', json_decode($res->getBody(), true)['data'][$field], 'the app keeps the product\'s');
+            self::assertNull(json_decode($res->getBody(), true)['data'][$field], 'the app keeps the product\'s, and this one shows its name');
             // Papers read the workspace's setting; Settings > Branding shows the same file.
             self::assertStringStartsWith('tenants/1/branding/' . $key, $settings->effective(self::TENANT_A)['branding_' . $key]);
             $host = json_decode($handler->getBrandingHost($this->plainReq('GET', '/api/v1/branding/host', self::USER_READ_ONLY))->getBody(), true)['data'];
