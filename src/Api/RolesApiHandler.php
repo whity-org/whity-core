@@ -1006,8 +1006,9 @@ class RolesApiHandler
             $newPermissions = is_array($body['permissions'] ?? null)
                 ? $this->resolvePermissionIds($this->normalizePermissionRefs($body['permissions']))
                 : null;
-            $private = is_bool($body['private'] ?? null) ? $body['private'] : $role['private_set_by'] !== null;
-            if ((new StaffOnlyPermissions($this->db))->wouldReachPrivate((int)$id, $private, $newPermissions)) {
+            $private = is_bool($body['private'] ?? null) ? $body['private'] : ($role['private_set_by'] ?? null) !== null;
+            $asksForEither = $newPermissions !== null || is_bool($body['private'] ?? null);
+            if ($asksForEither && (new StaffOnlyPermissions($this->db))->wouldReachPrivate((int)$id, $private, $newPermissions)) {
                 return StaffOnlyPermissions::refusal();
             }
 

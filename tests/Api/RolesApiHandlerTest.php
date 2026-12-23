@@ -375,7 +375,13 @@ class RolesApiHandlerTest extends TestCase
         $people->method('fetchColumn')->willReturn(3);
 
         $pdo = $this->createMock(PDO::class);
-        $pdo->method('prepare')->willReturnOnConsecutiveCalls($visibility, $roleRow, $people, $manageable, $perms);
+        // WHIT-1778: whether it may be private asks for its own permissions,
+        // which of them count, a plugin's approval and the role it builds on.
+        $none = $this->createMock(PDOStatement::class);
+        $none->method('execute')->willReturn(true);
+        $none->method('fetchAll')->willReturn([]);
+        $none->method('fetchColumn')->willReturn(false);
+        $pdo->method('prepare')->willReturnOnConsecutiveCalls($visibility, $roleRow, $none, $none, $none, $none, $people, $manageable, $perms);
 
         $handler = new RolesApiHandler($pdo, $this->passthroughHookManager());
         $response = $handler->get(new Request('GET', '/api/roles/5'), ['id' => '5']);
@@ -426,6 +432,13 @@ class RolesApiHandlerTest extends TestCase
         $pdo->method('prepare')->willReturnOnConsecutiveCalls(
             $visibility,
             $roleRow,
+            // WHIT-1778: the new permissions, then whether the role is private,
+            // what it has now, and which of the old and the new ones count.
+            $resolveByName,
+            $this->statement(),
+            $this->statement(),
+            $this->statement(),
+            $this->statement(),
             $delPerms,
             $resolveByName,
             $companionLookup,
