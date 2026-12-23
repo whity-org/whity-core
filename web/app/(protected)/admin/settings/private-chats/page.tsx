@@ -167,16 +167,31 @@ export default function PrivateChatsSettingsPage() {
       addToast(t('settings.privateChats.saved', 'Private chats saved'), 'success');
       return;
     }
-    const text = (error as { error?: unknown } | undefined)?.error;
-    setProblem(
-      response.status === 409
-        ? draft.may_invite === true
-          ? t('settings.privateChats.needCustomerArea', 'First turn on the customer area in Settings. Invited people use it.')
-          : t('settings.privateChats.needTwo', 'First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.')
-        : typeof text === 'string'
-          ? text
-          : t('settings.privateChats.saveFailed', 'The settings weren’t saved. Try again.')
-    );
+    setProblem(refused((error as { details?: { code?: string; max?: number } } | undefined)?.details));
+  };
+  // The server names the reason; its own sentence is English.
+  const refused = (why: { code?: string; max?: number } | undefined): string => {
+    const max = String(why?.max ?? '');
+    switch (why?.code) {
+      case 'moderators_missing':
+        return t('settings.privateChats.needTwo', 'First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.');
+      case 'customer_area_off':
+        return t('settings.privateChats.needCustomerArea', 'First turn on the customer area in Settings. Invited people use it.');
+      case 'invite_role_missing':
+        return t('settings.privateChats.needInviteRole', 'Choose the role that invited people get.');
+      case 'invite_role_unsafe':
+        return t('settings.privateChats.badInviteRole', 'This role can’t be given to invited people any more. Choose another one.');
+      case 'invite_domains_missing':
+        return t('settings.privateChats.needInviteWhere', 'Write the domains to invite at, or choose any address.');
+      case 'too_many_domains':
+        return t('settings.privateChats.manyDomains', 'You can write up to {max} domains.', { max });
+      case 'bad_domain':
+        return t('settings.privateChats.badDomain', 'Write each domain like example.com, with a space between them.');
+      case 'contact_too_long':
+        return t('settings.privateChats.longContact', 'The outside contact is too long. It can have up to {max} characters.', { max });
+      default:
+        return t('settings.privateChats.saveFailed', 'The settings weren’t saved. Try again.');
+    }
   };
 
   return (

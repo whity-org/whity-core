@@ -60,7 +60,7 @@ final class PrivateChatStaff
         }
         $note = is_string($now['note']) ? trim($now['note']) : $now['note'];
         if ($note !== null && (!is_string($note) || mb_strlen($note) > 280)) {
-            throw new ChatException('The sentence is too long (280 characters at most).');
+            throw new ChatException('The sentence is too long (280 characters at most).', reason: 'note_too_long', values: ['max' => 280]);
         }
         [$days, $from, $to] = self::hours($now['usual_days'], $now['usual_from'], $now['usual_to']);
 
@@ -123,7 +123,7 @@ final class PrivateChatStaff
         $time = '/^([01]\d|2[0-3]):[0-5]\d$/D';
         if (!is_array($days) || $days === [] || !is_string($from) || !is_string($to)
             || preg_match($time, $from) !== 1 || preg_match($time, $to) !== 1 || $from >= $to) {
-            throw new ChatException('Say the days, and from when until when on the same day.');
+            throw new ChatException('Say the days, and from when until when on the same day.', reason: 'usual_times');
         }
         $clean = [];
         foreach ($days as $day) {

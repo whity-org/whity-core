@@ -21,11 +21,12 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { MessageAttachments } from '@/components/chat/attachments';
-import { ChatError, chatErrorText } from '@/components/chat/chat-api';
+import { ChatError } from '@/components/chat/chat-api';
 import { MessageBody } from '@/components/chat/message-parts';
+import { AccessDenied } from '@/components/ui/access-denied';
 import { cn } from '@/lib/utils';
 import { privateChatApi, SESSION_BASE, type PrivateChatApi, type PrivateReport, type PrivateReportDetail, type ReportAction, type StopFor } from './private-chat-api';
-import { reasonLabel, usePrivateName } from './words';
+import { privateErrorText, reasonLabel, usePrivateName } from './words';
 
 export function PrivateReports({ selected, onSelect }: { selected: number | null; onSelect: (id: number | null) => void }) {
   const t = useTranslation('chat');
@@ -35,6 +36,7 @@ export function PrivateReports({ selected, onSelect }: { selected: number | null
   const [handledToo, setHandledToo] = useState(false);
   const [reports, setReports] = useState<PrivateReport[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notMine, setNotMine] = useState(false);
   const asked = useRef(0);
 
   const load = useCallback(async () => {
@@ -45,13 +47,17 @@ export function PrivateReports({ selected, onSelect }: { selected: number | null
       setReports(all);
       setError(null);
     } catch (e) {
-      if (mine === asked.current) setError(chatErrorText(e, t('private.reports.failed', 'The reports didn’t load. Check your connection and try again.')));
+      if (mine !== asked.current) return;
+      if (e instanceof ChatError && [401, 403, 404].includes(e.status)) setNotMine(true);
+      else setError(privateErrorText(t, e, t('private.reports.failed', 'The reports didn’t load. Check your connection and try again.')));
     }
   }, [api, handledToo, t]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server's answer, once it is here
     void load();
   }, [load]);
+
+  if (notMine) return <AccessDenied description={t('private.reports.denied', 'Reported messages are for the people who handle them.')} />;
 
   return (
     <div data-testid="private-reports">
@@ -158,7 +164,7 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
       setReport(await api.reportDetail(id));
       setFailed(null);
     } catch (e) {
-      setFailed({ text: chatErrorText(e, t('private.reports.openFailed', 'This report didn’t open. Check your connection and try again.')), gone: e instanceof ChatError && e.status === 404 });
+      setFailed({ text: privateErrorText(t, e, t('private.reports.openFailed', 'This report didn’t open. Check your connection and try again.')), gone: e instanceof ChatError && e.status === 404 });
     }
   }, [api, id, t]);
   useEffect(() => {
@@ -205,7 +211,7 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
       setReport(await what());
       onChanged();
     } catch (e) {
-      setNotice(chatErrorText(e, t('private.error.change', 'That wasn’t saved. Try again.')));
+      setNotice(privateErrorText(t, e, t('private.error.change', 'That wasn’t saved. Try again.')));
       // Somebody else may have handled it meanwhile.
       if (e instanceof ChatError && e.status === 409) void load();
     } finally {

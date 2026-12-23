@@ -8,12 +8,11 @@ import { Icon } from '@whity/ui/icon';
 import { Textarea } from '@whity/ui/textarea';
 import { PendingFiles, type PendingFile } from '@/components/chat/attachments';
 import { useTranslation } from '@whity/features/i18n';
-import { chatErrorText } from '@/components/chat/chat-api';
+import { useAuth } from '@/lib/auth-context';
+import { keepPrivateDraft, privateDraftKey, readPrivateDraft } from '@/lib/private-chat-drafts';
 import { ComposerBanner } from '@/components/chat/message-parts';
 import type { PrivateChatApi, PrivateMessage, PrivateRow } from './private-chat-api';
-
-/** What is written and not sent, for as long as the page is open: opening another chat loses nothing. */
-const drafts = new Map<string, string>();
+import { privateErrorText } from './words';
 
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
@@ -42,8 +41,9 @@ export function PrivateComposer({
   onStop: () => void;
 }) {
   const t = useTranslation('chat');
-  const key = `${api.base}/${chat.id}`;
-  const [text, setText] = useState(() => editing?.body ?? drafts.get(key) ?? '');
+  const { user } = useAuth();
+  const key = privateDraftKey(user?.id, api.base, chat.id);
+  const [text, setText] = useState(() => editing?.body ?? readPrivateDraft(key));
   const [pending, setPending] = useState<Uploaded[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +59,7 @@ export function PrivateComposer({
   const write = (next: string) => {
     setText(next);
     setError(null);
-    if (!editing) drafts.set(key, next);
+    if (!editing) keepPrivateDraft(key, next);
   };
 
   const put = (k: string, change: Partial<Uploaded>) => setPending((all) => all.map((f) => (f.key === k ? { ...f, ...change } : f)));
@@ -69,7 +69,7 @@ export function PrivateComposer({
       const file = await api.upload(chat.type, chat.id, item.file as File);
       put(item.key, { status: 'ready', progress: 1, id: file.id });
     } catch (e) {
-      put(item.key, { status: 'failed', error: chatErrorText(e, '') || undefined });
+      put(item.key, { status: 'failed', error: privateErrorText(t, e, '') || undefined });
     }
   };
   const add = (list: FileList | null) => {
@@ -99,13 +99,13 @@ export function PrivateComposer({
       if (sending.current?.words !== words) sending.current = { words, id: newKey() };
       const message = await api.send(chat.type, chat.id, { body, client_id: sending.current.id, files: ids, ...(quote ? { quote_message_id: quote.id } : {}) });
       sending.current = null;
-      drafts.delete(key);
+      keepPrivateDraft(key, '');
       setText('');
       setPending((all) => all.filter((f) => f.status !== 'ready'));
       onDone(message);
     } catch (e) {
       // The words stay in the box.
-      setError(chatErrorText(e, t('private.notSent', 'Not sent. Check your connection and try again.')));
+      setError(privateErrorText(t, e, t('private.notSent', 'Not sent. Check your connection and try again.')));
     } finally {
       setBusy(false);
     }

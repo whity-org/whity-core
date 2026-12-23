@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
 import { Input } from '@whity/ui/input';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
@@ -17,10 +18,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Switch } from '@whity/ui/switch';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
-import { chatErrorText } from '@/components/chat/chat-api';
 import { InvitePeople } from './invite-people';
 import type { PrivateChatApi, PrivateChatChange, PrivateGroupDetail, PrivatePerson, StopFor } from './private-chat-api';
-import { usePrivateName } from './words';
+import { privateErrorText, usePrivateName } from './words';
 
 export function GroupPanel({
   api,
@@ -43,6 +43,7 @@ export function GroupPanel({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pauseAt, setPauseAt] = useState('');
+  const [opening, setOpening] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -63,7 +64,7 @@ export function GroupPanel({
       if (next) onChat(next);
       onChanged();
     } catch (e) {
-      setError(chatErrorText(e, t('private.error.change', 'That wasn’t saved. Try again.')));
+      setError(privateErrorText(t, e, t('private.error.change', 'That wasn’t saved. Try again.')));
     } finally {
       setSaving(false);
     }
@@ -93,11 +94,11 @@ export function GroupPanel({
             <section className="grid divide-y divide-border rounded-card border border-border px-4">
               <Choice
                 label={t('private.set.everyone', 'Everyone can write')}
-                hint={t('private.set.everyoneHint', 'Off: only the managers write, and the group is for announcements.')}
+                hint={t('private.set.everyoneHint', 'Off: only the managers write, the group is for announcements, and people don’t see each other’s names.')}
                 on={chat.settings.everyone_writes}
                 locked={locked.has('everyone_writes')}
                 busy={saving}
-                onChange={(on) => change({ everyone_writes: on })}
+                onChange={(on) => (on ? setOpening(true) : change({ everyone_writes: false }))}
               />
               <Choice
                 label={t('private.set.reply', 'Reply privately')}
@@ -194,6 +195,19 @@ export function GroupPanel({
             ))}
           </ul>
         </section>
+        <ConfirmAction
+          open={opening}
+          onOpenChange={setOpening}
+          variant="default"
+          title={t('private.everyone.title', 'Let everyone write?')}
+          description={t('private.everyone.body', 'Everyone in the group sees the name of whoever writes, on earlier messages too.')}
+          confirmLabel={t('private.everyone.confirm', 'Let everyone write')}
+          cancelLabel={t('action.cancel', 'Cancel')}
+          onConfirm={() => {
+            setOpening(false);
+            change({ everyone_writes: true });
+          }}
+        />
         {manages && <InvitePeople api={api} chatId={chat.id} />}
         {manages && chat.changed_by && chat.changed_at && (
           <p className="text-muted-foreground">{t('private.changedBy', 'Last changed by {name}, {time}', { name: chat.changed_by, time: dateTime(chat.changed_at) ?? '' })}</p>
@@ -270,7 +284,7 @@ export function StopDialog({ name, onStop, onClose }: { name: string; onStop: (h
               setBusy(true);
               setError(null);
               onStop(how).then(onClose, (e: unknown) => {
-                setError(chatErrorText(e, t('private.error.change', 'That wasn’t saved. Try again.')));
+                setError(privateErrorText(t, e, t('private.error.change', 'That wasn’t saved. Try again.')));
                 setBusy(false);
               });
             }}

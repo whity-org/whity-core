@@ -225755,7 +225755,9 @@
                                 "nullable": true
                             },
                             "name": {
-                                "type": "string"
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Null for a private person while only the managers write: another one, whose name is not shown. Empty when the account is gone"
                             },
                             "role": {
                                 "type": "string",

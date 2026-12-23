@@ -544,7 +544,15 @@ export function ChatScreen() {
             onBack={back}
             onChanged={() => void loadList()}
           />
-        ) : selected !== null || (privateId !== null && privateChats.rows === null && privateChats.error === null) ? (
+        ) : privateId !== null && privateChats.failed ? (
+          <div className="grid flex-1 content-start justify-items-start gap-4 p-6">
+            <Button variant="ghost" size="sm" className="max-sm:min-h-12 md:hidden" onClick={() => open(null)}>
+              <Icon name="chevron-left" size={18} />
+              {t('action.back', 'Back to chats')}
+            </Button>
+            <AreaError message={t('private.error.open', 'This chat didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void privateChats.reload()} />
+          </div>
+        ) : selected !== null || (privateId !== null && privateChats.rows === null) ? (
           <div className="grid flex-1 content-start gap-3 p-6" aria-busy="true">
             <Skeleton className="h-10 w-2/3" />
             <Skeleton className="h-64 w-full" />

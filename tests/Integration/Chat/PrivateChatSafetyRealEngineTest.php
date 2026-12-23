@@ -499,7 +499,9 @@ final class PrivateChatSafetyRealEngineTest extends TestCase
             $this->refused(404, fn () => $this->reports->show(self::LEARNCO, $who, $id));
             $this->refused(404, fn () => $this->reports->decide(self::LEARNCO, $who, $id, [], null));
             self::assertSame([], $this->reports->toDecide(self::LEARNCO, $who));
+            self::assertFalse($this->reports->decides(self::LEARNCO, $who), 'the page of reports is not for them');
         }
+        self::assertTrue($this->reports->decides(self::LEARNCO, self::CARLA));
         $this->refused(404, fn () => $this->reports->show(self::BAKERY, self::ADAM, $id));
 
         $this->reports->decide(self::LEARNCO, self::CARLA, $id, [], null);

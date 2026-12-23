@@ -10,11 +10,12 @@
 
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 
 const mockApiFetch = jest.fn();
 jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args), api: { GET: jest.fn(() => new Promise(() => undefined)) } }));
-jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7, profile_id: 7 } }) }));
+let mockPerson = 7;
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: mockPerson, profile_id: mockPerson } }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@whity/features/i18n', () => {
   const t = (_key: string, fallback: string, values?: Record<string, string | number>) => Object.entries(values ?? {}).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), fallback);
@@ -31,8 +32,10 @@ import { GroupPanel } from '@/components/private-chats/group-panel';
 import { PrivateChatsHome } from '@/components/private-chats/private-chats-home';
 import { PrivateStaffSection } from '@/components/private-chats/staff-section';
 import { usePrivateChats } from '@/components/private-chats/use-private-chats';
-import { withNewest } from '@/components/private-chats/private-thread';
+import { sinceMessage, withFresh } from '@/components/private-chats/private-thread';
 import { daysLine } from '@/components/private-chats/words';
+import { receiveNudge } from '@/lib/live-updates';
+import { forgetPrivateDrafts } from '@/lib/private-chat-drafts';
 
 const AREA = areaBase('learnco');
 const group = { id: 4, type: 'group', name: { en: 'Class 4B', ar: 'الصف 4ب' }, my_role: 'person', can_write: false, why_not: 'managers_only', unread: 1, last_message_at: '2026-12-22T09:00:00Z' };
@@ -51,7 +54,7 @@ const direct = { id: 9, type: 'direct', with: { profile_id: 10, name: 'Carla Coa
 const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } }, notify: 'usual', readable_until: null };
 const line = (over: Record<string, unknown>) => ({ id: 70, body: 'Bring your books', author: { profile_id: 10, name: 'Carla Coach', role: 'manager' }, mine: false, can_edit: false, can_delete: false, can_report: true, files: [], edited_at: null, removed: null, created_at: '2026-12-22T09:00:00Z', ...over });
 
-type Answer = { status?: number; data?: unknown; error?: string };
+type Answer = { status?: number; data?: unknown; error?: string; details?: Record<string, unknown> };
 let answers: Record<string, Answer | ((init: RequestInit) => Answer)>;
 
 function serve(base: string) {
@@ -66,6 +69,8 @@ function serve(base: string) {
 const asked = (key: string) => mockApiFetch.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${url}` === key);
 
 beforeEach(() => {
+  forgetPrivateDrafts();
+  mockPerson = 7;
   mockApiFetch.mockReset();
   answers = {
     'GET ': { data: { on: true, groups: [group], lists: [] } },
@@ -99,7 +104,7 @@ test('a customer reads and answers in the workspace of the address', async () =>
   await waitFor(() => expect(asked(`POST ${AREA}/4/read`)).toHaveLength(1));
 
   // The list leaves out a chat nobody has written in, as the server does.
-  await userEvent.click(screen.getByRole('button', { name: 'Actions for this message' }));
+  await userEvent.click(screen.getByRole('button', { name: /^Actions for/ }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Reply privately' }));
 
   const box = await screen.findByRole('textbox', { name: 'Message' });
@@ -118,13 +123,13 @@ test('a message that failed keeps its words, and trying again sends the same one
   serve(AREA);
   answers['GET '] = { data: { on: true, groups: [], lists: [] } };
   answers['GET /direct'] = { data: [direct] };
-  answers['POST /direct/9/messages'] = { status: 429, error: 'That is a lot of messages at once. Please wait a few minutes.' };
+  answers['POST /direct/9/messages'] = { status: 429, error: 'Said by the server', details: { code: 'too_many_messages' } };
   render(<Home start={9} />);
 
   const box = await screen.findByRole('textbox', { name: 'Message' });
   await userEvent.type(box, 'Hello');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Please wait a few minutes');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Wait a few minutes, then send it.');
   expect(box).toHaveValue('Hello');
 
   answers['POST /direct/9/messages'] = { status: 201, data: line({ id: 81, body: 'Hello', mine: true }) };
@@ -164,7 +169,7 @@ test('a report asks for a reason and says who sees it', async () => {
   serve(AREA);
   answers['POST /4/messages/70/report'] = { status: 201, data: { id: 1 } };
   render(<Home start={4} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Actions for this message' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Actions for/ }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Report' }));
 
   const dialog = await screen.findByRole('dialog');
@@ -214,10 +219,108 @@ test('staff see a section of its own with every row marked, and nothing at all w
   expect(asked(`GET ${SESSION_BASE}/direct`)).toHaveLength(0);
 });
 
-test('the newest page replaces what it covers and keeps the older messages', () => {
+test('every message on screen is asked again, and none is left out when more than a page came in', async () => {
+  // 1 to 230, of which 100 to 230 are on the server's newest pages; 120 is the oldest on screen.
+  const page = jest.fn(async (before = 231) => Array.from({ length: 50 }, (_, i) => line({ id: before - 50 + i, body: 'as it is now' })) as never[]);
+  const { messages, start } = await sinceMessage(page, 120);
+  expect(start).toBe(false);
+  expect(page.mock.calls.map(([before]) => before)).toEqual([undefined, 181, 131]);
+  expect(messages.map((m: { id: number }) => m.id)).toEqual(Array.from({ length: 150 }, (_, i) => 81 + i));
+
   const m = (id: number, body: string) => line({ id, body }) as never;
-  const merged = withNewest([m(1, 'old'), m(5, 'typo'), m(6, 'gone')], [m(5, 'fixed'), m(7, 'new')]) as unknown as { id: number; body: string }[];
-  expect(merged.map((x) => [x.id, x.body])).toEqual([[1, 'old'], [5, 'fixed'], [7, 'new']]);
+  const bodies = (all: unknown[]) => (all as { id: number; body: string }[]).map((x) => [x.id, x.body]);
+  expect(bodies(withFresh([m(1, 'opened meanwhile'), m(5, 'typo'), m(6, 'gone')], [m(5, 'fixed'), m(7, 'new')], false))).toEqual([[1, 'opened meanwhile'], [5, 'fixed'], [7, 'new']]);
+  // From the chat's start: what the server no longer has goes.
+  expect(bodies(withFresh([m(1, 'deleted'), m(5, 'typo')], [m(5, 'fixed')], true))).toEqual([[5, 'fixed']]);
+  expect(withFresh([m(1, 'deleted')], [], true)).toEqual([]);
+});
+
+test('what one person wrote never shows to the next on the same page', async () => {
+  serve(AREA);
+  answers['GET /direct'] = { data: [direct] };
+  const first = render(<Home start={9} />);
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Message' }), 'A secret');
+  first.unmount();
+
+  // Still there for whoever wrote it, and for nobody else.
+  mockPerson = 8;
+  const second = render(<Home start={9} />);
+  expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('');
+  second.unmount();
+  mockPerson = 7;
+  const third = render(<Home start={9} />);
+  expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('A secret');
+  third.unmount();
+  forgetPrivateDrafts();
+  render(<Home start={9} />);
+  expect(await screen.findByRole('textbox', { name: 'Message' })).toHaveValue('');
+});
+
+test('a quote that was taken away doesn’t come back with the chat', async () => {
+  serve(AREA);
+  answers['POST /direct'] = { data: directDetail };
+  answers['GET /direct'] = { data: [direct] };
+  render(<Home start={4} />);
+  await userEvent.click(await screen.findByRole('button', { name: /^Actions for/ }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Reply privately' }));
+  await screen.findByText('Answering privately');
+  await userEvent.click(screen.getByRole('button', { name: 'Stop replying' }));
+
+  await userEvent.click(within(screen.getByRole('navigation')).getByText('Class 4B'));
+  await screen.findByTestId('private-why-not');
+  await userEvent.click(within(screen.getByRole('navigation')).getByText('Carla Coach'));
+  await screen.findByRole('textbox', { name: 'Message' });
+  expect(screen.queryByText('Answering privately')).not.toBeInTheDocument();
+});
+
+test('switched off: the staff’s names go, and nothing more is asked', async () => {
+  serve(AREA);
+  answers['GET /contacts'] = { data: { staff: [{ profile_id: 11, name: 'Karim Coach', takes_messages: true, note: null, usual: null, lists: [] }], lists: [] } };
+  const api = privateChatApi(AREA);
+  const { result } = renderHook(() => usePrivateChats(api));
+  const names = () => result.current.contacts.staff.map((s) => s.name);
+  await waitFor(() => expect(names()).toEqual(['Karim Coach']));
+
+  answers['GET '] = { data: { on: false, groups: [], lists: [] } };
+  mockApiFetch.mockClear();
+  await act(() => result.current.reload());
+  expect(names()).toEqual([]);
+  expect(asked(`GET ${AREA}/contacts`)).toHaveLength(0);
+
+  answers['GET '] = { data: { on: true, groups: [], lists: [] } };
+  await act(() => result.current.reload());
+  expect(names()).toEqual(['Karim Coach']);
+  answers['GET '] = { status: 404, error: 'Not found' };
+  await act(() => result.current.reload());
+  expect(names()).toEqual([]);
+});
+
+test('a chat that can’t be reached can be left, and tried again', async () => {
+  serve(AREA);
+  answers['GET '] = { status: 500 };
+  render(<Home start={4} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  // The list, which says so, isn't the part a phone hides.
+  expect(screen.getByRole('navigation').className).not.toContain('hidden');
+  answers['GET '] = { data: { on: true, groups: [group], lists: [] } };
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByText('Bring your books')).toBeInTheDocument();
+});
+
+test('a new message is read out once, not the whole chat, and a hidden name stays hidden', async () => {
+  serve(AREA);
+  answers['GET /4/messages'] = { data: [line({ id: 70 }), line({ id: 71, body: 'Which one?', author: { profile_id: null, name: null, role: 'person' } })] };
+  render(<Home start={4} />);
+  expect(await screen.findByText('Somebody in the group')).toBeInTheDocument();
+  const news = screen.getByTestId('private-news');
+  expect(news).toBeEmptyDOMElement();
+  expect(screen.getByRole('button', { name: 'Actions for the message of Carla Coach, 2026-12-22T09:00:00Z' })).toBeInTheDocument();
+
+  answers['GET /4/messages'] = { data: [line({ id: 70 }), line({ id: 72, body: 'The blue one' })] };
+  act(() => receiveNudge(JSON.stringify({ chat: 4, kind: 'message' })));
+  await waitFor(() => expect(news).toHaveTextContent('Carla Coach: The blue one'));
+  // Removed since: it isn't on screen any more.
+  expect(screen.queryByText('Which one?')).not.toBeInTheDocument();
 });
 
 test('days that follow each other read as a range, over the week’s end too', () => {
@@ -237,8 +340,8 @@ test('whoever deletes or edits is told that a report still shows it, and a delet
   render(<Home start={9} />);
 
   // The third has no menu: its words are gone for good.
-  const [mine, gone] = await screen.findAllByRole('button', { name: 'Actions for this message' });
-  expect(screen.getAllByRole('button', { name: 'Actions for this message' })).toHaveLength(2);
+  const [mine, gone] = await screen.findAllByRole('button', { name: /^Actions for/ });
+  expect(screen.getAllByRole('button', { name: /^Actions for/ })).toHaveLength(2);
   await userEvent.click(mine);
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
   expect(await screen.findByText(/^The earlier words disappear for everyone here\./)).toHaveTextContent('can still see them for 30 days');
@@ -257,7 +360,7 @@ test('a report nobody here can read says so before it is sent, with who to turn 
   answers['GET /4/messages/70/report'] = { data: { somebody: false, outside_contact: 'help@example.com' } };
   answers['POST /4/messages/70/report'] = { status: 201, data: { id: 1 } };
   render(<Home start={4} />);
-  await userEvent.click(await screen.findByRole('button', { name: 'Actions for this message' }));
+  await userEvent.click(await screen.findByRole('button', { name: /^Actions for/ }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Report' }));
 
   const warning = await screen.findByTestId('private-report-nobody');

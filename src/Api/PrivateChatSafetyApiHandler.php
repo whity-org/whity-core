@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Chat\ChatException;
 use Whity\Core\Chat\PrivateChats\PrivateChatReports;
 use Whity\Core\Chat\PrivateChats\PrivateDirects;
 use Whity\Core\Chat\PrivateChats\PrivateGroups;
@@ -38,7 +39,7 @@ final class PrivateChatSafetyApiHandler extends PrivateChatsHandler
             try {
                 $part = UploadedFilePart::read($request, 'file');
             } catch (UploadedFilePartException $e) {
-                return Response::error($e->clientMessage, $e->status);
+                return Response::error($e->clientMessage, $e->status, ['code' => $e->status === 413 ? 'file_too_large' : 'file_not_stored']);
             }
 
             return Response::json(['data' => $this->chat($request)->upload($tenantId, $me, self::id($params), $part['bytes'], $part['media_type'], $part['filename'])], 201);
@@ -128,9 +129,13 @@ final class PrivateChatSafetyApiHandler extends PrivateChatsHandler
     /** @param array<string, string> $params */
     public function toDecide(Request $request, array $params = []): Response
     {
-        return $this->guard($request, fn (int $tenantId, int $me): Response => Response::json([
-            'data' => $this->reports->toDecide($tenantId, $me, (MessagesApiHandler::query($request)['decided'] ?? '') !== '1'),
-        ]));
+        return $this->guard($request, function (int $tenantId, int $me) use ($request): Response {
+            if (!$this->reports->decides($tenantId, $me)) {
+                throw new ChatException('Reported messages are for the people who handle them.', 403, 'not_a_handler');
+            }
+
+            return Response::json(['data' => $this->reports->toDecide($tenantId, $me, (MessagesApiHandler::query($request)['decided'] ?? '') !== '1')]);
+        });
     }
 
     /** @param array<string, string> $params */

@@ -88,14 +88,14 @@ final class PrivateChatLines
     {
         $body = trim($body);
         if ($body === '' && $files === []) {
-            throw new ChatException('The message is empty.');
+            throw new ChatException('The message is empty.', reason: 'message_empty');
         }
         self::notTooLong($body);
         $clientId = $clientId !== null && preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $clientId) === 1 ? $clientId : null;
         $messageId = $clientId === null ? null : $this->repo->sentBefore($tenantId, $id, $me, $clientId);
         if ($messageId === null) {
             if ($role === PrivateChatRule::PERSON && $this->writtenLately($tenantId, $id, $me) >= self::LINES_IN_TEN_MINUTES) {
-                throw new ChatException('That is a lot of messages at once. Please wait a few minutes.', 429);
+                throw new ChatException('That is a lot of messages at once. Please wait a few minutes.', 429, 'too_many_messages');
             }
             if ($files !== []) {
                 $this->files()->assertSendable($tenantId, $id, $me, $files);
@@ -109,7 +109,7 @@ final class PrivateChatLines
         }
         $line = $messageId === null ? null : ($this->repo->messagesByIds($tenantId, [$messageId])[$messageId] ?? null);
         if ($messageId === null || $line === null) {
-            throw new ChatException('That did not work. Please try again.', 409);
+            throw new ChatException('That did not work. Please try again.', 409, 'try_again');
         }
         $this->mark($tenantId, $id, $me, $messageId);
         $this->tell($tenantId, $id);
@@ -126,7 +126,7 @@ final class PrivateChatLines
     {
         $line = $this->repo->messagesByIds($tenantId, [$messageId])[$messageId] ?? null;
         if ($line === null || (int) $line['conversation_id'] !== $id || $line['source'] !== self::WRITTEN || $line['deleted_at'] !== null) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, 'message_gone');
         }
 
         return $line;
@@ -145,7 +145,7 @@ final class PrivateChatLines
     {
         $line = $this->repo->messagesByIds($tenantId, [$messageId])[$messageId] ?? null;
         if ($line === null || (int) $line['conversation_id'] !== $id || $line['source'] !== self::WRITTEN) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, 'message_gone');
         }
         $stmt = $this->db->prepare('SELECT body, was, written_at, gone_at FROM private_chat_kept_words WHERE tenant_id = :tid AND message_id = :mid AND gone_at > :since ORDER BY id');
         $stmt->execute([':tid' => $tenantId, ':mid' => $messageId, ':since' => self::keptSince()]);
@@ -153,7 +153,7 @@ final class PrivateChatLines
             'body' => (string) $row['body'], 'was' => (string) $row['was'], 'written_at' => (string) $row['written_at'], 'gone_at' => (string) $row['gone_at'],
         ], $stmt->fetchAll(PDO::FETCH_ASSOC));
         if ($line['deleted_at'] !== null && array_diff(array_column($earlier, 'was'), [self::CHANGED]) === []) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, 'message_gone');
         }
 
         return ['line' => $line, 'earlier' => array_values($earlier)];
@@ -169,14 +169,14 @@ final class PrivateChatLines
     {
         $line = $this->written($tenantId, $id, $messageId);
         if ((int) ($line['author_profile_id'] ?? 0) !== $me) {
-            throw new ChatException('Only the person who wrote a message can change it.', 403);
+            throw new ChatException('Only the person who wrote a message can change it.', 403, 'not_your_message');
         }
         if (!self::canChange($me, $line)) {
-            throw new ChatException('A message can be changed up to 2 days after it was sent.', 403);
+            throw new ChatException('A message can be changed up to 2 days after it was sent.', 403, 'change_too_late');
         }
         $body = trim($body);
         if ($body === '') {
-            throw new ChatException('The message is empty. To take it back, delete it instead.');
+            throw new ChatException('The message is empty. To take it back, delete it instead.', reason: 'message_emptied');
         }
         self::notTooLong($body);
         if ($body === (string) $line['body_text']) {
@@ -187,7 +187,7 @@ final class PrivateChatLines
             $stmt = $this->db->prepare('SELECT COUNT(*) FROM private_chat_kept_words WHERE tenant_id = :tid AND message_id = :mid');
             $stmt->execute([':tid' => $tenantId, ':mid' => $messageId]);
             if ((int) $stmt->fetchColumn() > self::CHANGES) {
-                throw new ChatException('This message has been changed too many times. Please write a new one.', 429);
+                throw new ChatException('This message has been changed too many times. Please write a new one.', 429, 'changed_too_often');
             }
             $this->repo->editMessage($tenantId, $messageId, $body, self::meta($line));
         });
@@ -297,13 +297,13 @@ final class PrivateChatLines
         if ($maxMb !== null) {
             $checked = ChatAttachmentPolicy::check($bytes, $type, $filename);
             if (!in_array($checked['content_type'], self::FROM_PRIVATE, true)) {
-                throw new ChatException('You can send photos, PDF, Word, Excel and PowerPoint files here.');
+                throw new ChatException('You can send photos, PDF, Word, Excel and PowerPoint files here.', reason: 'file_kind');
             }
             if (strlen($bytes) > $maxMb * 1024 * 1024) {
-                throw new ChatException("That file is too large. Files can be up to {$maxMb} MB.");
+                throw new ChatException("That file is too large. Files can be up to {$maxMb} MB.", reason: 'file_too_large', values: ['max' => $maxMb]);
             }
             if ($this->sentLately($tenantId, $me) >= self::FILES_IN_AN_HOUR) {
-                throw new ChatException('That is a lot of files at once. Please try again in an hour.', 429);
+                throw new ChatException('That is a lot of files at once. Please try again in an hour.', 429, 'too_many_files');
             }
         }
 
@@ -326,12 +326,12 @@ final class PrivateChatLines
     {
         $row = $this->fileRow($tenantId, $fileId);
         if ($row === null || (int) $row['conversation_id'] !== $id) {
-            throw new ChatException('File not found', 404);
+            throw new ChatException('File not found', 404, 'file_gone');
         }
         if ($row['message_id'] !== null) {
             $this->written($tenantId, $id, (int) $row['message_id']);
         } elseif ((int) ($row['uploaded_by_profile_id'] ?? 0) !== $me) {
-            throw new ChatException('File not found', 404);
+            throw new ChatException('File not found', 404, 'file_gone');
         }
 
         return $this->open($row);
@@ -346,7 +346,7 @@ final class PrivateChatLines
         try {
             $bytes = $this->files()->bytes((string) $row['storage_key']);
         } catch (\Whity\Storage\StorageException) {
-            throw new ChatException('File not found', 404);
+            throw new ChatException('File not found', 404, 'file_gone');
         }
 
         return [
@@ -508,7 +508,7 @@ final class PrivateChatLines
         );
         $hold->execute([':tid' => $tenantId, ':mid' => $messageId, ':tid2' => $tenantId]);
         if ($hold->rowCount() !== 1) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, 'message_gone');
         }
         $this->db->prepare(
             "INSERT INTO private_chat_kept_words (tenant_id, message_id, body, was, written_at)
@@ -549,13 +549,13 @@ final class PrivateChatLines
     private static function notTooLong(string $body): void
     {
         if (mb_strlen($body) > ChatService::MAX_BODY) {
-            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).');
+            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).', reason: 'message_too_long', values: ['max' => ChatService::MAX_BODY]);
         }
     }
 
     private function files(): ChatAttachments
     {
-        return $this->attachments ?? throw new ChatException('Files are not available here.', 503);
+        return $this->attachments ?? throw new ChatException('Files are not available here.', 503, 'no_files_here');
     }
 
     private function mark(int $tenantId, int $id, int $me, int $messageId): void

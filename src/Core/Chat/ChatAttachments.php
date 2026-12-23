@@ -59,7 +59,7 @@ final class ChatAttachments
         try {
             $stored = \Whity\Core\Storage\StoredFiles::store($this->storage, $tenantId, self::STORAGE_SEGMENT, (string) $chatId, $bytes, $checked['content_type'], $checked['ext']);
         } catch (\Whity\Storage\StorageException) {
-            throw new ChatException('The file could not be stored. Please try again.', 503);
+            throw new ChatException('The file could not be stored. Please try again.', 503, 'file_not_stored');
         }
         $storedFileId = \Whity\Core\Storage\StoredFiles::remember(
             $this->db,
@@ -100,12 +100,12 @@ final class ChatAttachments
     public function assertSendable(int $tenantId, int $chatId, int $profileId, array $ids): void
     {
         if (count($ids) > ChatAttachmentPolicy::MAX_PER_MESSAGE) {
-            throw new ChatException('Up to ' . ChatAttachmentPolicy::MAX_PER_MESSAGE . ' files go on one message.');
+            throw new ChatException('Up to ' . ChatAttachmentPolicy::MAX_PER_MESSAGE . ' files go on one message.', reason: 'too_many_on_message', values: ['max' => ChatAttachmentPolicy::MAX_PER_MESSAGE]);
         }
         foreach ($ids as $id) {
             $row = $this->row($tenantId, $id);
             if ($row === null || (int) $row['conversation_id'] !== $chatId || (int) ($row['uploaded_by_profile_id'] ?? 0) !== $profileId || $row['message_id'] !== null) {
-                throw new ChatException('A file on this message is not one you uploaded here. Add it again.');
+                throw new ChatException('A file on this message is not one you uploaded here. Add it again.', reason: 'file_not_yours');
             }
         }
     }

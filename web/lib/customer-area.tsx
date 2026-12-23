@@ -9,9 +9,10 @@
  * page draw from the same call.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
+import { useOptionalAuth } from '@/lib/auth-context';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 
 export type CustomerAreaData = Omit<components['schemas']['CustomerArea'], 'workspace'> & {
@@ -55,6 +56,19 @@ export function CustomerAreaProvider({ handle, children }: { handle: string; chi
       live = false;
     };
   }, [handle, tick]);
+
+  // Somebody signed out or changed account, here or in another tab: what is on
+  // screen was the last one's (WHIT-1791).
+  const person = useOptionalAuth()?.user?.id ?? null;
+  const shownTo = useRef(person);
+  useEffect(() => {
+    const before = shownTo.current;
+    shownTo.current = person;
+    if (before === null || before === person) return;
+    // Nothing of theirs stays while the new answer comes.
+    setPhase({ kind: 'loading' });
+    setTick((n) => n + 1);
+  }, [person]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
   const value = useMemo(() => ({ handle, phase, reload }), [handle, phase, reload]);

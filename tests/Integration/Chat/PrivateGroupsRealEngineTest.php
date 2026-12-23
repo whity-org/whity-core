@@ -214,6 +214,47 @@ final class PrivateGroupsRealEngineTest extends TestCase
         self::assertSame(self::LINA, $this->groups->messages(self::LEARNCO, self::CARLA, $id, null, null)[1]['author']['profile_id']);
     }
 
+    public function testNamesGoAgainWhenOnlyTheManagersWrite(): void
+    {
+        $id = $this->group();
+        $this->groups->change(self::LEARNCO, self::CARLA, $id, ['everyone_writes' => true]);
+        $this->groups->post(self::LEARNCO, self::LINA, $id, 'Which chapter?');
+        $this->groups->post(self::LEARNCO, self::HALA, $id, 'The third.');
+        $names = fn (int $who): array => array_values(array_filter(array_map(
+            static fn (array $m): string|false|null => $m['author'] === null ? false : $m['author']['name'],
+            $this->groups->messages(self::LEARNCO, $who, $id, null, null)
+        ), static fn (string|false|null $name): bool => $name !== false));
+        $helper = $names(self::LINA)[1];
+
+        $this->groups->change(self::LEARNCO, self::CARLA, $id, ['everyone_writes' => false]);
+        self::assertSame([null, $helper], $names(self::NOUR), 'an old message too; the helper keeps theirs');
+        self::assertSame(['Lina Learner', $helper], $names(self::LINA), 'their own');
+        self::assertSame(['Lina Learner', $helper], $names(self::CARLA));
+        self::assertSame(['Lina Learner', $helper], $names(self::HALA));
+
+        $this->groups->change(self::LEARNCO, self::CARLA, $id, ['everyone_writes' => true]);
+        self::assertSame(['Lina Learner', $helper], $names(self::NOUR));
+        $this->settings->change(self::LEARNCO, self::ADAM, ['everyone_may_write' => false]);
+        self::assertSame([null, $helper], $names(self::NOUR), 'the workspace\'s limit does the same');
+    }
+
+    public function testARefusalSaysWhyForThePageToWordIt(): void
+    {
+        $id = $this->group();
+        try {
+            $this->groups->post(self::LEARNCO, self::LINA, $id, 'Hello');
+            self::fail('Only the managers write.');
+        } catch (ChatException $e) {
+            self::assertSame(['code' => 'managers_only'], $e->details());
+        }
+        try {
+            $this->groups->post(self::LEARNCO, self::CARLA, $id, str_repeat('a', 5000));
+            self::fail('Too long.');
+        } catch (ChatException $e) {
+            self::assertSame(['code' => 'message_too_long', 'max' => 4000], $e->details());
+        }
+    }
+
     public function testAPauseStopsPrivatePeopleAndNobodyElse(): void
     {
         $id = $this->group();

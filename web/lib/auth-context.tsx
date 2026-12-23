@@ -2,6 +2,7 @@
 
 import { forgetChatDrafts } from '@/lib/chat-drafts';
 import { forgetOutbox } from '@/lib/chat-outbox';
+import { forgetPrivateDrafts } from '@/lib/private-chat-drafts';
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { WorkspaceSwitchRefused } from '@/lib/workspace-switch';
 import { api, SESSION_EXPIRED_EVENT } from './api/client';
@@ -196,6 +197,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       const prev = identityRef.current;
       identityRef.current = next;
       const changed = prev !== undefined && next !== prev;
+      // Every tab comes through here, whoever changed the session.
+      if (changed) forgetPrivateDrafts();
       if (prev !== undefined && prev !== null && next !== null && (changed || opts.force === true)) {
         const land = opts.land !== false && tenantOf(prev) !== tenantOf(next);
         setSession((s) => ({ epoch: s.epoch + 1, land }));

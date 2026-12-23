@@ -33,7 +33,7 @@ export type StopFor = Schemas['PrivateChatStopRequest']['for'];
 /** A message of a group or of a one to one chat: each has a few things the other lacks. */
 export type PrivateMessage = Omit<Schemas['PrivateChatMessage'], 'kind' | 'event' | 'author' | 'seen_by'> &
   Partial<Pick<Schemas['PrivateChatMessage'], 'kind' | 'event' | 'seen_by'>> & {
-    author: { profile_id?: number | null; name?: string; role?: string } | null;
+    author: { profile_id?: number | null; name?: string | null; role?: string } | null;
     quote?: { id?: number; chat_id?: number; body?: string } | null;
   };
 /** Whether anybody here could read a report, and who outside to turn to if not. */
@@ -70,10 +70,10 @@ export function privateChatApi(base: string) {
     } catch {
       throw new ChatError('', 0);
     }
-    const answer = (await response.json().catch(() => null)) as { data?: T; error?: string } | null;
+    const answer = (await response.json().catch(() => null)) as { data?: T; error?: string; details?: { code?: string; max?: number } } | null;
     if (!response.ok) {
-      // Below 500 the server says why in plain words.
-      throw new ChatError(response.status < 500 && typeof answer?.error === 'string' ? answer.error : '', response.status);
+      // Its sentence is English; the page has its own words for the reason (`privateErrorText`).
+      throw new ChatError(response.status < 500 && typeof answer?.error === 'string' ? answer.error : '', response.status, answer?.details);
     }
     return answer?.data as T;
   };

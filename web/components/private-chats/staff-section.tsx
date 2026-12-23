@@ -16,12 +16,11 @@ import { Input } from '@whity/ui/input';
 import { Switch } from '@whity/ui/switch';
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { chatErrorText } from '@/components/chat/chat-api';
 import { cn } from '@/lib/utils';
 import type { PrivateChatApi, PrivatePreferences } from './private-chat-api';
 import { ListHeading, PrivateChatRow } from './private-chat-list';
 import type { PrivateChats } from './use-private-chats';
-import { daysLine, usePrivateName } from './words';
+import { daysLine, privateErrorText, usePrivateName } from './words';
 
 interface SectionProps {
   api: PrivateChatApi;
@@ -98,7 +97,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
     try {
       await onStarted((await make()).id);
     } catch (e) {
-      setError(chatErrorText(e, generic));
+      setError(privateErrorText(t, e, generic));
       setBusy(false);
     }
   };
@@ -108,7 +107,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
     setError(null);
     api.peopleOn(id).then(setPeople, (e: unknown) => {
       setPeople([]);
-      setError(chatErrorText(e, t('private.start.peopleFailed', 'The names didn’t load. Go back and try again.')));
+      setError(privateErrorText(t, e, t('private.start.peopleFailed', 'The names didn’t load. Go back and try again.')));
     });
   };
   const row = 'flex min-h-12 w-full items-center gap-3 rounded-control px-2 py-1.5 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring max-sm:text-lg';
@@ -201,12 +200,12 @@ export function PreferencesDialog({ api, onClose }: { api: PrivateChatApi; onClo
     let live = true;
     api.preferences().then(
       (p) => live && setPrefs(p),
-      (e: unknown) => live && setError(chatErrorText(e, failed))
+      (e: unknown) => live && setError(privateErrorText(t, e, failed))
     );
     return () => {
       live = false;
     };
-  }, [api, failed]);
+  }, [api, failed, t]);
 
   const set = (change: Partial<PrivatePreferences>) => setPrefs((p) => (p === null ? p : { ...p, ...change }));
   const save = async () => {
@@ -224,7 +223,7 @@ export function PreferencesDialog({ api, onClose }: { api: PrivateChatApi; onClo
       });
       onClose();
     } catch (e) {
-      setError(chatErrorText(e, t('private.error.change', 'That wasn’t saved. Try again.')));
+      setError(privateErrorText(t, e, t('private.error.change', 'That wasn’t saved. Try again.')));
       setBusy(false);
     }
   };
