@@ -113,9 +113,10 @@ Good to know:
   to 800, from your own files at those weights. `labels` is a face for buttons,
   the menu, tabs and badges alone.
 - **A highlighter behind a page's title** (SDK 1.257): `headingMark`, in the
-  colour `highlighter`. It follows each line of a long title. `marker` runs along
-  the foot of the letters; where they can't be read on it, and always in the
-  dark, the whole line is marked and the letters are dark.
+  colour `highlighter`. `marker` runs along the foot of the letters, and in the
+  dark it is a thin line under the last row. Where your letters can't be read on it, the
+  whole line is marked, as with `block`. It is for a few words: a title that
+  takes more than two lines has none, and is set smaller.
 - **Quiet places.** Tables, forms and long text get no thick lines or marks,
   whatever the skin. Put `data-skin-calm` on a part of your own screen that
   should be quiet too, such as one where people mark or read.

@@ -105,7 +105,7 @@ export const SHELL_TONES = ['page', 'ink', 'brand'] as const;
 export const SIGN_IN_LAYOUTS = ['split', 'cover', 'centred', 'letterhead'] as const;
 export const HEADING_CASES = ['normal', 'upper'] as const;
 export const HEADING_SCALES = ['standard', 'loud', 'poster'] as const;
-/** Behind a page's title (SDK 1.257). `marker`: a highlighter along the foot of each line. `block`: behind the whole line. The dark is always a block, with dark letters on it. */
+/** Behind a page's title (SDK 1.257). `marker`: a highlighter along the foot of each line. `block`: behind the whole line. In the dark a marker is a thin line under the last row. A title of more than two lines has none. */
 export const HEADING_MARKS = ['none', 'marker', 'block'] as const;
 /** 300 and 700 to 900 need a file of your own at that weight (SDK 1.257). */
 export const HEADING_WEIGHTS = [300, 400, 500, 600, 700, 800, 900] as const;
