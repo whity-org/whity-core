@@ -95,7 +95,7 @@ final class SessionBriefing
         $briefing = [
             'you' => array_filter([
                 'actingAs'  => $isAgent
-                    ? ($ar ? 'وكيل يعمل نيابة عن ' : 'an agent acting for ') . ($who['name'] ?? ($ar ? 'الشخص الذي منحك الصلاحية' : 'the person who granted you'))
+                    ? ($ar ? 'مساعد يعمل نيابة عن ' : 'an agent acting for ') . ($who['name'] ?? ($ar ? 'الشخص الذي منحك الصلاحية' : 'the person who granted you'))
                     : ($who['name'] ?? ($ar ? 'الشخص صاحب هذا الاتصال' : 'the person who owns this connection')),
                 'workspace' => $who['workspace'] ?? null,
                 'limitedTo' => $scope->toolsetEntries() !== [] ? $scope->toolsetEntries() : null,

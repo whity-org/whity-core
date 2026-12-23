@@ -411,17 +411,17 @@
     "ar": "عرض جدول أعمال اجتماع"
   },
   "get_api_agent_presets": {
-    "ar": "عرض نماذج الوكلاء الجاهزة"
+    "ar": "عرض نماذج المساعدين الجاهزة"
   },
   "get_api_ai_usage": {
     "en": "See the workspace's AI usage",
     "ar": "عرض استخدام الذكاء الاصطناعي في مساحة العمل"
   },
   "get_api_agents": {
-    "ar": "عرض وكلاء مساحة العمل"
+    "ar": "عرض مساعدي مساحة العمل"
   },
   "get_api_agents_id": {
-    "ar": "عرض وكيل"
+    "ar": "عرض مساعد"
   },
   "get_api_audit_logs": {
     "en": "See the audit log of your workspace",
@@ -701,7 +701,7 @@
   },
   "get_api_chat_directory": {
     "en": "Find people and agents to mention",
-    "ar": "البحث عن أشخاص ووكلاء للإشارة إليهم"
+    "ar": "البحث عن أشخاص ومساعدين للإشارة إليهم"
   },
   "get_api_connections_products": {
     "en": "List the connected products",
@@ -828,7 +828,7 @@
   },
   "get_api_document_sources_id_agent_requests": {
     "en": "Your agent requests on a document",
-    "ar": "طلباتك من الوكلاء على مستند"
+    "ar": "طلباتك من المساعدين على مستند"
   },
   "get_api_document_sources_id_changes": {
     "en": "See what changed in a document",
@@ -1597,7 +1597,7 @@
   },
   "patch_api_agents_id": {
     "en": "Change an agent's instructions, tools or permissions",
-    "ar": "تعديل تعليمات وكيل وأدواته وصلاحياته"
+    "ar": "تعديل تعليمات مساعد وأدواته وصلاحياته"
   },
   "patch_api_calendar_events_id": {
     "en": "Change a calendar event",
@@ -1920,20 +1920,20 @@
     "ar": "تجهيز مسودة دفعة لمسوّق"
   },
   "post_api_agents": {
-    "ar": "إنشاء وكيل"
+    "ar": "إنشاء مساعد"
   },
   "post_api_agents_id_archive": {
-    "ar": "أرشفة وكيل"
+    "ar": "أرشفة مساعد"
   },
   "post_api_agents_id_pause": {
     "en": "Pause an agent so it is refused until resumed",
-    "ar": "إيقاف وكيل مؤقتًا"
+    "ar": "إيقاف مساعد مؤقتًا"
   },
   "post_api_agents_id_restore": {
-    "ar": "استعادة وكيل مؤرشف"
+    "ar": "استعادة مساعد مؤرشف"
   },
   "post_api_agents_id_resume": {
-    "ar": "استئناف عمل وكيل"
+    "ar": "استئناف عمل مساعد"
   },
   "post_api_billing_cash_payments": {
     "en": "Record a cash payment for a paid plugin plan",
@@ -2132,7 +2132,7 @@
   },
   "post_api_document_agent_requests_rid_stop": {
     "en": "Stop an agent request",
-    "ar": "إيقاف طلب من وكيل"
+    "ar": "إيقاف طلب من مساعد"
   },
   "post_api_document_collections": {
     "en": "Create a document collection of your own",
@@ -2147,7 +2147,7 @@
   },
   "post_api_document_sources_id_agent_requests": {
     "en": "Ask an agent to work on a document",
-    "ar": "طلب العمل على مستند من وكيل"
+    "ar": "طلب العمل على مستند من مساعد"
   },
   "post_api_document_sources_id_comments": {
     "en": "Start a comment on a document",

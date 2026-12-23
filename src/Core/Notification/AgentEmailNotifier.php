@@ -124,7 +124,7 @@ final class AgentEmailNotifier
         $names = $this->proposals->agentNames($tenantId, [$principal]);
         $agent = $names[$principal] ?? null;
         $agentName = $agent === null
-            ? ($ar ? 'وكيل' : 'An agent')
+            ? ($ar ? 'مساعد' : 'An agent')
             : ($ar && ($agent['nameAr'] ?? null) !== null ? (string) $agent['nameAr'] : (string) $agent['name']);
         $person = $this->displayName($profileId) ?? $email;
         $workspace = $this->sender->branding($tenantId)->siteName;
@@ -146,7 +146,7 @@ final class AgentEmailNotifier
                 'detail' => $ar ? 'لم يحدث بعد.' : 'Not done yet.',
             ],
             notice: $ar
-                ? 'تصلك هذه لأنك توافق على طلبات هذا الوكيل. غيّر الرسائل التي تصلك من التفضيلات › الإشعارات.'
+                ? 'تصلك هذه لأنك توافق على طلبات هذا المساعد. غيّر الرسائل التي تصلك من التفضيلات › الإشعارات.'
                 : 'You get this because you approve this agent’s requests. Change which emails you get in Preferences › Notifications.',
             language: $lang,
         );

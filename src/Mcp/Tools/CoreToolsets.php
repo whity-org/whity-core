@@ -181,7 +181,7 @@ final class CoreToolsets
         ],
         'core.agents' => [
             'title'       => 'Agents',
-            'titleAr'     => 'الوكلاء',
+            'titleAr'     => 'المساعدون',
             'description' => "The workspace's agents: their persona, tools and starting grant, and the presets they start from.",
         ],
         'core.plugins' => [
