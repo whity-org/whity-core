@@ -1,0 +1,274 @@
+<!-- @dsCard group="Templates · Easy mode" height=1000 width=1280 subtitle="EZ: the question after sign-in, home, the first six jobs, All of Whity and a page without an easy version. Clickable; screen, person, language, look and size change at the top" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Easy mode cards</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--background);color:var(--foreground);font:400 20px/1.55 var(--font-sans)}
+[lang=ar]{font-family:var(--font-arabic);line-height:1.75}
+h1,h2,p,ul{margin:0;padding:0}
+ul{list-style:none}
+button,input,select{font:inherit;color:inherit}
+svg.i{flex:none;inline-size:28px;block-size:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[dir=rtl] svg.flip{transform:scaleX(-1)}
+bdi.n{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+/* The board around the screen: not part of the design. */
+#tools{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;padding:12px 16px;background:var(--card);border-block-end:1px solid var(--border);font-size:15px;line-height:1.4}
+#tools label{display:grid;gap:2px}
+#tools select{min-block-size:44px;padding:0 10px;border:1px solid var(--input);border-radius:var(--radius-control);background:var(--card);max-inline-size:100%}
+.bare #tools{display:none}
+#stage{display:flex;justify-content:center}
+.phone:not(.bare) #stage{padding:16px 0}
+.bare.phone #stage{justify-content:start}
+/* The screen. */
+#s{inline-size:100%;block-size:900px;display:flex;flex-direction:column;background:var(--background);overflow:hidden}
+.phone #s{inline-size:min(390px,100%);block-size:844px;border:1px solid var(--border);border-radius:28px}
+.bare.phone #s{border:0;border-radius:0}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:var(--card);border-block-end:1px solid var(--border);font-size:18px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:20px;line-height:1.25;margin-inline-end:12px}
+button.brand{min-block-size:56px;padding:6px 14px 6px 6px;padding-inline:6px 14px;border:1px solid var(--input);border-radius:var(--radius-control);background:none;text-align:start;cursor:pointer}
+button.brand:hover{background:var(--muted)}
+button.brand>svg.i{inline-size:22px;block-size:22px}
+.phone button.brand{padding:4px;padding-inline-end:8px}
+.tile{flex:none;display:grid;place-items:center;inline-size:44px;block-size:44px;border-radius:var(--radius-control);background:var(--primary);color:var(--primary-foreground);font-weight:600}
+.nav{display:inline-flex;align-items:center;gap:10px;min-block-size:56px;padding:6px 16px;border:1px solid transparent;border-radius:var(--radius-control);background:none;font-weight:500;cursor:pointer}
+.nav:hover{background:var(--muted)}
+.nav[aria-current]{background:var(--primary-tint);color:var(--primary-tint-foreground);font-weight:600}
+.leave{border-color:var(--input)}
+.push{margin-inline-start:auto}
+.look{flex:none;display:flex;padding:3px;gap:4px;border:1px solid var(--input);border-radius:14px}
+.look button{flex:none;display:inline-flex;align-items:center;gap:8px;min-block-size:48px;padding:0 14px;border:0;border-radius:10px;background:none;font-weight:500;cursor:pointer}
+.look button[aria-checked=true]{background:var(--foreground);color:var(--background);font-weight:600}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px 8px 10px;background:var(--card);border-block-start:1px solid var(--border);font-size:18px}
+.tabs .nav{flex-direction:column;justify-content:start;gap:2px;padding:8px 2px;line-height:1.25;text-align:center}
+.phone .bar{padding:10px 12px;gap:8px;justify-content:space-between}
+.phone .push{display:none}
+.phone .brand{font-size:18px;margin:0;gap:8px}
+.phone .look button{padding:0 9px;gap:6px}
+.phone .look svg.i{inline-size:22px;block-size:22px}
+main{flex:1;overflow:auto;padding:36px 24px 64px}
+.phone main{padding:24px 16px 32px}
+.w{max-inline-size:860px;margin-inline:auto;display:grid;gap:24px;align-content:start}
+.w .w{margin:0}
+.w.narrow{max-inline-size:680px}
+h1{font-size:32px;line-height:1.3;font-weight:600;outline:none;text-wrap:balance}
+[lang=ar] h1{line-height:1.5}
+.phone h1{font-size:28px}
+h2{font-size:22px;line-height:1.4;font-weight:600}
+.small{font-size:18px}
+.go,.b{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-block-size:60px;padding:10px 28px;border-radius:14px;font-weight:600;line-height:1.35;cursor:pointer;text-align:center}
+.go{border:0;background:var(--primary);color:var(--primary-foreground);box-shadow:var(--plane-primary-rest);margin:0 0 3px 3px}
+.b{border:1px solid var(--input);background:var(--card);font-weight:500}
+.b:hover{background:var(--muted)}
+:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+.phone .go{inline-size:calc(100% - 3px)}
+.phone .foot .b{inline-size:100%}
+.next{display:grid;gap:10px;justify-items:start;padding:28px;border-radius:var(--radius-dialog);background:var(--card);border:1px solid var(--border)}
+.next h2{font-size:26px}
+.next .go{margin-block-start:12px}
+.phone .next{padding:20px}
+.tag{font-size:18px;font-weight:600;color:var(--primary-tint-foreground)}
+.jobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.phone .jobs{grid-template-columns:minmax(0,1fr);gap:12px}
+.row{display:flex;align-items:center;gap:16px;inline-size:100%;min-block-size:88px;padding:14px 20px;border:1px solid var(--input);border-radius:14px;background:var(--card);text-align:start;cursor:pointer}
+.row:hover{background:var(--muted)}
+.row>span{flex:1;display:grid;gap:2px}
+.row>.tile{flex:none;display:grid}
+.row b{font-weight:600;font-size:20px;line-height:1.4}
+.row small,.pick small{font-size:18px;line-height:1.5}
+.row .count{flex:none;display:grid;place-items:center;min-inline-size:36px;block-size:36px;padding:0 10px;border-radius:99px;background:var(--foreground);color:var(--background);font-weight:600;font-size:18px}
+.plain{cursor:default}.plain:hover{background:var(--card)}
+.list{display:grid;gap:12px}
+.row .time{flex:none;inline-size:72px;font-weight:600}
+.card{padding:24px;border-radius:14px;background:var(--card);border:1px solid var(--border);display:grid;gap:14px}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 24px;margin:0}
+.facts dt{font-size:18px}.facts dd{margin:0;font-weight:600}
+.foot{display:flex;flex-flow:row-reverse wrap;justify-content:space-between;gap:16px;margin-block-start:8px}
+.duo{display:flex;flex-flow:row-reverse wrap;gap:16px}
+.phone .foot,.phone .duo{flex-direction:column;flex-wrap:nowrap}
+.field{display:grid;gap:8px;font-weight:600}
+.field input,.field textarea{min-block-size:60px;padding:12px 16px;border:1px solid var(--input);border-radius:14px;background:var(--card);color:inherit;font:inherit;font-weight:400;inline-size:100%}
+.field textarea{min-block-size:104px;resize:vertical}
+.ok{display:grid;place-items:center;inline-size:72px;block-size:72px;border-radius:50%;background:var(--success-tint);color:var(--success-text)}
+.ok svg.i{inline-size:40px;block-size:40px}
+.note{display:flex;gap:14px;align-items:start;padding:16px 20px;border-radius:14px;background:var(--warning-tint);font-size:18px}
+.note.info{background:var(--info-tint)}
+.bub{max-inline-size:85%;padding:14px 18px;border-radius:14px;background:var(--card);border:1px solid var(--border);justify-self:start}
+.steps{font-size:18px;font-weight:600}
+.link{background:none;border:0;padding:12px 0;min-block-size:56px;text-decoration:underline;text-underline-offset:4px;font-weight:500;cursor:pointer;justify-self:start;font-size:18px;text-align:start}
+/* The question. */
+.q{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.phone .q{grid-template-columns:minmax(0,1fr);gap:12px}
+.pick{display:grid;gap:14px;align-content:start;padding:20px;border:1px solid var(--input);border-radius:var(--radius-dialog);background:var(--card);cursor:pointer;text-align:start}
+.pick:hover{background:var(--muted)}
+.pick[aria-checked=true]{border-color:var(--primary);box-shadow:inset 0 0 0 2px var(--primary)}
+.pick .t{display:flex;gap:12px;align-items:center;font-size:22px;font-weight:600;line-height:1.35}
+.dot{flex:none;inline-size:28px;block-size:28px;border-radius:50%;border:2px solid var(--input);display:grid;place-items:center}
+[aria-checked=true] .dot{border-color:var(--primary)}
+[aria-checked=true] .dot::after{content:"";inline-size:14px;block-size:14px;border-radius:50%;background:var(--primary)}
+.pic{inline-size:100%;block-size:auto;max-block-size:220px;background:var(--background);border-radius:10px;border:1px solid var(--border)}
+.phone .pick{grid-template-columns:112px minmax(0,1fr);gap:4px 14px;padding:14px}
+.phone .pick .pic{grid-row:1/3}
+.phone .pick .t{font-size:20px;gap:10px}
+.never{display:flex;align-items:center;gap:16px;min-block-size:56px;cursor:pointer;justify-self:start}
+.never input{inline-size:28px;block-size:28px;accent-color:var(--primary);flex:none}
+.bad{color:var(--error-text);font-weight:600}
+/* An ordinary page inside the frame. */
+.usual{overflow:auto;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.usual table{border-collapse:collapse;inline-size:100%;font-size:18px;min-inline-size:560px}
+.usual th{background:var(--table-header);text-align:start;font-weight:600}
+.usual th,.usual td{padding:16px 20px;border-block-end:1px solid var(--divider)}
+</style>
+</head>
+<body>
+<div id="tools">
+<label>Screen <select id="t-view"></select></label>
+<label>Person <select id="t-who"><option value="owner">Shop owner</option><option value="desk">Receptionist</option><option value="prof">Professor</option></select></label>
+<label>Language <select id="t-lang"><option value="en">English</option><option value="ar">العربية</option></select></label>
+<label>Look <select id="t-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label id="t-dl">Size <select id="t-device"><option value="desk">Computer</option><option value="phone">Phone</option></select></label>
+</div>
+<div id="stage"><div id="s"></div></div>
+<script>
+{
+const ICONS = {"sun": "<path d=\"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0\" /> <path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\" />", "moon": "<path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008\" />", "calendar": "<path d=\"M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12\" /> <path d=\"M16 3v4\" /> <path d=\"M8 3v4\" /> <path d=\"M4 11h16\" /> <path d=\"M11 15h1\" /> <path d=\"M12 15v3\" />", "comment": "<path d=\"M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1\" />", "customer": "<path d=\"M20 6v12a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2\" /> <path d=\"M10 16h6\" /> <path d=\"M11 11a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" /> <path d=\"M4 8h3\" /> <path d=\"M4 12h3\" /> <path d=\"M4 16h3\" />", "invoice": "<path d=\"M14 3v4a1 1 0 0 0 1 1h4\" /> <path d=\"M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2\" /> <path d=\"M9 7l1 0\" /> <path d=\"M9 13l6 0\" /> <path d=\"M13 17l2 0\" />", "form": "<path d=\"M12 3a3 3 0 0 0 -3 3v12a3 3 0 0 0 3 3\" /> <path d=\"M6 3a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3\" /> <path d=\"M13 7h7a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-7\" /> <path d=\"M5 7h-1a1 1 0 0 0 -1 1v8a1 1 0 0 0 1 1h1\" /> <path d=\"M17 12h.01\" /> <path d=\"M13 12h.01\" />", "dashboard": "<path d=\"M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1\" /> <path d=\"M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1\" /> <path d=\"M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1\" /> <path d=\"M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1\" />", "check": "<path d=\"M5 12l5 5l10 -10\" />", "chevron-right": "<path d=\"M9 6l6 6l-6 6\" />", "chevron-left": "<path d=\"M15 6l-6 6l6 6\" />", "chevron-down": "<path d=\"M6 9l6 6l6 -6\" />", "menu": "<path d=\"M4 6l16 0\" /> <path d=\"M4 12l16 0\" /> <path d=\"M4 18l16 0\" />", "phone": "<path d=\"M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2\" />", "undo": "<path d=\"M9 14l-4 -4l4 -4\" /> <path d=\"M5 10h11a4 4 0 1 1 0 8h-1\" />", "logout": "<path d=\"M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2\" /> <path d=\"M9 12h12l-3 -3\" /> <path d=\"M18 15l3 -3\" />", "mail": "<path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\" /> <path d=\"M3 7l9 6l9 -6\" />", "table": "<path d=\"M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14\" /> <path d=\"M3 10h18\" /> <path d=\"M10 3v18\" />", "close": "<path d=\"M18 6l-12 12\" /> <path d=\"M6 6l12 12\" />", "plus": "<path d=\"M12 5l0 14\" /> <path d=\"M5 12l14 0\" />", "user": "<path d=\"M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0\" /> <path d=\"M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2\" />", "inbox": "<path d=\"M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12\" /> <path d=\"M4 13h3l3 3h4l3 -3h3\" />"};
+const P = new URLSearchParams(location.hash.slice(1));
+const small = innerWidth < 640;
+const st = {
+  view: P.get('view') || 'question', lang: P.get('lang') || 'en', who: P.get('who') || 'owner',
+  theme: P.get('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+  device: P.get('device') || (small ? 'phone' : 'desk'), pick: P.get('pick') || '', step: +(P.get('step') || 1), bad: false, never: false, text: '',
+};
+if (P.get('bare')) document.body.classList.add('bare');
+const root = document.documentElement, el = (id) => document.getElementById(id);
+const L = (en, ar) => (st.lang === 'ar' ? ar : en);
+const I = (n, flip) => `<svg class="i${flip ? ' flip' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const N = (s) => `<bdi class="n">${s}</bdi>`;
+const VIEWS = { question: 'The question', home: 'Home', approve: 'Decide on a request', approved: 'Decided, with Undo', today: "Today's bookings", booking: 'One booking', cancel: 'Before cancelling', message: 'Reply to a message', contacts: 'Find a person', contact: 'One person', invoice: 'Make an invoice', sent: 'Invoice sent', form: 'Fill a form', all: 'All of Whity', usual: 'A page without an easy version', spaces: 'Change workspace' };
+el('t-view').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+
+const WHO = () => ({
+  owner: { space: 'Example Bakery', many: true, name: L('Amro', 'عمرو'), more: true, jobs: ['message', 'invoice', 'today', 'contacts'],
+    next: [L('Ahmad Khalil is waiting for you', 'أحمد خليل بانتظارك'), L('A request to buy flour and butter.', 'طلب لشراء طحين وزبدة.'), L('See the request', 'اعرض الطلب'), 'approve'] },
+  desk: { space: 'Northwind Clinic', name: L('Awss', 'أوس'), jobs: ['today', 'message', 'contacts', 'form'],
+    next: [L('Your next booking is at 10:30', 'حجزك التالي الساعة 10:30'), L('Ibrahim Mansour, first visit, Room 2.', 'إبراهيم منصور، زيارة أولى، الغرفة 2.'), L('Open the booking', 'افتح الحجز'), 'booking'] },
+  prof: { space: 'Learnco', name: L('Emad', 'عماد'), jobs: ['form', 'message', 'today', 'contacts'],
+    next: [L('A form is waiting for you', 'نموذج بانتظارك'), L('Room request for next term. It has 3 questions.', 'طلب قاعة للفصل القادم. فيه 3 أسئلة.'), L('Fill the form', 'عبّئ النموذج'), 'form'] },
+}[st.who]);
+const JOB = () => ({
+  message: ['comment', L('Reply to messages', 'الرد على الرسائل'), L('2 people wrote to you', 'كتب لك شخصان'), 2],
+  invoice: ['invoice', L('Make an invoice', 'إصدار فاتورة'), L('Three short steps', 'ثلاث خطوات قصيرة')],
+  today: ['calendar', L("See today's bookings", 'حجوزات اليوم'), L('4 today, the next at 10:30', '4 اليوم، التالي 10:30')],
+  contacts: ['customer', L('Find a person', 'البحث عن شخص'), L('Call or write to someone', 'اتصل بشخص أو راسله')],
+  form: ['form', L('Fill a form', 'تعبئة نموذج'), L('Leave, rooms and other requests', 'إجازات وقاعات وطلبات أخرى')],
+});
+const row = (icon, title, line, to, count) => `<li><button class="row" data-go="${to}">${I(icon)}<span><b>${title}</b>${line ? `<small>${line}</small>` : ''}</span>${count ? `<span class="count">${count}</span>` : ''}${I('chevron-right', true)}</button></li>`;
+const go = (label, to) => `<button class="go" data-go="${to}">${label}</button>`;
+const b = (label, to, icon) => `<button class="b" data-go="${to}">${icon ? I(icon, true) : ''}${label}</button>`;
+const foot = (main, to = 'home') => `<div class="foot"><div class="duo">${main}</div>${to === null ? '' : b(L('Back', 'رجوع'), to, 'chevron-left')}</div>`;
+const facts = (list) => `<dl class="facts">${list.map(([a, c]) => `<dt>${a}</dt><dd>${c}</dd>`).join('')}</dl>`;
+const h = (t) => `<h1 tabindex="-1">${t}</h1>`;
+const done = (title, line, more) => `<div class="w narrow"><span class="ok">${I('check')}</span>${h(title)}<p>${line}</p>${more}</div>`;
+const search = () => `<label class="field">${L('Name or phone number', 'الاسم أو رقم الهاتف')}<input type="search"></label>`;
+const bars = (ys, x, w, hh, fill) => ys.map((y) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="${hh / 2}" fill="var(--${fill})"/>`).join('');
+const PIC = {
+  easy: `<svg class="pic" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="var(--background)"/>${bars([13], 16, 74, 9, 'foreground')}<rect x="16" y="30" width="128" height="24" rx="6" fill="var(--primary)"/>${[16, 84].map((x) => `<rect x="${x}" y="63" width="60" height="25" rx="6" fill="var(--card)" stroke="var(--input)"/>`).join('')}</svg>`,
+  full: `<svg class="pic" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" fill="var(--background)"/><rect width="36" height="100" fill="var(--card)"/>${bars([10, 20, 30, 40, 50, 60, 70], 7, 22, 4, 'input')}${bars([9], 44, 40, 6, 'foreground')}${[44, 82, 120].map((x) => `<rect x="${x}" y="22" width="33" height="20" rx="3" fill="var(--card)" stroke="var(--input)" stroke-width=".6"/>`).join('')}<rect x="44" y="48" width="109" height="44" rx="3" fill="var(--card)" stroke="var(--input)" stroke-width=".6"/>${bars([55, 63, 71, 79, 87], 49, 99, 2, 'input')}</svg>`,
+};
+
+const INVOICE = [
+  () => h(L('Who is it for?', 'لمن الفاتورة؟')) + search() + `<ul class="list">${['Example Café', 'Example Hotel'].map((n) => `<li><button class="row" data-step="2">${I('customer')}<span><b>${n}</b></span>${I('chevron-right', true)}</button></li>`).join('')}</ul>${foot('')}`,
+  () => h(L('What did they buy?', 'ماذا اشتروا؟')) + `<ul class="list">${[[L('Croissant, box of 6', 'كرواسون، علبة 6'), '10', '$240.00'], [L('Delivery', 'توصيل'), '1', '$12.00']].map(([n, q, m]) => `<li class="row plain"><span><b>${n}</b><small>${L('How many:', 'العدد:')} ${N(q)}</small></span><b>${N(m)}</b></li>`).join('')}</ul><div><button class="b">${I('plus')}${L('Add something else', 'إضافة شيء آخر')}</button></div><div class="foot"><button class="go" data-step="3">${L('Continue', 'متابعة')}</button><button class="b" data-step="1">${I('chevron-left', true)}${L('Back', 'رجوع')}</button></div>`,
+  () => h(L('Check it, then send it', 'راجعها ثم أرسلها')) + `<div class="card">${facts([[L('To', 'إلى'), 'Example Café'], [L('For', 'مقابل'), L('10 boxes of croissants, delivery', '10 علب كرواسون، توصيل')], [L('Total', 'المجموع'), N('$252.00')], [L('Pay by', 'الدفع قبل'), L('6 January 2027', '6 كانون الثاني 2027')]])}</div><div class="note">${I('mail')}<p>${L("It goes to hello@cafe.example. A sent invoice can't be changed, only cancelled with a credit note.", `تُرسل إلى ${N('hello@cafe.example')}. الفاتورة المرسلة لا تُعدَّل، وتُلغى بإشعار دائن فقط.`)}</p></div><div class="foot"><div class="duo">${go(L('Send the invoice', 'إرسال الفاتورة'), 'sent')}${b(L('Keep it for later', 'حفظها لوقت لاحق'), 'home')}</div><button class="b" data-step="2">${I('chevron-left', true)}${L('Back', 'رجوع')}</button></div>`,
+];
+const S = {
+  question: () => `<div class="w">${h(L('How would you like to use Whity?', 'كيف تفضّل استخدام Whity؟'))}
+    <div class="q" role="radiogroup" aria-label="${L('How to use Whity', 'طريقة الاستخدام')}">${[
+      ['easy', L('Easy', 'سهل'), L('Large text and a few big buttons. One thing at a time.', 'نص كبير وأزرار كبيرة قليلة. شيء واحد في كل مرة.')],
+      ['full', L('Full', 'كامل'), L('Everything on the screen, with the whole menu.', 'كل شيء على الشاشة، مع القائمة كاملة.')],
+    ].map(([k, t, line]) => `<button class="pick" role="radio" aria-checked="${st.pick === k}" data-pick="${k}">${PIC[k]}<span class="t"><span class="dot"></span>${t}</span><small>${line}</small></button>`).join('')}</div>
+    ${st.bad ? `<p class="bad" role="alert">${L('Choose Easy or Full first.', 'اختر سهل أو كامل أولًا.')}</p>` : ''}
+    <label class="never"><input type="checkbox" id="never"${st.never ? ' checked' : ''}> ${L("Don't ask me again", 'لا تسألني مرة أخرى')}</label>
+    <div><button class="go" data-answer>${L('Continue', 'متابعة')}</button></div>
+    <p class="small">${L('You can change it any time in My settings.', 'يمكنك التغيير في أي وقت من إعداداتي.')}</p></div>`,
+  home: () => { const w = WHO(), j = JOB(); return `<div class="w">${h(L(`Good morning, ${w.name}`, `صباح الخير، ${w.name}`))}
+    <section class="next"><span class="tag">${L('Next for you', 'التالي لك')}</span><h2>${w.next[0]}</h2><p>${w.next[1]}</p>${go(w.next[2], w.next[3])}
+    ${w.more ? `<button class="link" data-go="approve">${L('2 more things are waiting', 'شيئان آخران بانتظارك')}</button>` : ''}</section>
+    <h2>${L('Or choose what to do', 'أو اختر ما تريد فعله')}</h2>
+    <ul class="jobs">${w.jobs.map((k) => row(j[k][0], j[k][1], j[k][2], k, j[k][3])).join('')}</ul></div>`; },
+  approve: () => `<div class="w narrow">${h(L('Can Ahmad buy flour and butter?', 'هل يشتري أحمد طحينًا وزبدة؟'))}
+    <div class="card">${facts([[L('Asked by', 'الطالب'), L('Ahmad Khalil', 'أحمد خليل')], [L('Buy from', 'الشراء من'), 'Example Mills'], [L('Total', 'المجموع'), N('$1,240.00')], [L('Asked', 'وقت الطلب'), L('Yesterday', 'أمس')]])}
+    <button class="link" data-go="usual">${L('See the whole purchase order', 'اعرض أمر الشراء كاملًا')}</button></div>
+    ${foot(go(L('Yes, approve', 'نعم، أوافق'), 'approved') + b(L("No, don't approve", 'لا أوافق'), 'approved'))}</div>`,
+  approved: () => done(L('Approved. Ahmad can buy it now.', 'تمت الموافقة. يستطيع أحمد الشراء الآن.'), L('Changed your mind? You can undo this until 10:42.', 'غيّرت رأيك؟ يمكنك التراجع حتى الساعة 10:42.'), foot(go(L('Go home', 'إلى الرئيسية'), 'home') + b(L('Undo', 'تراجع'), 'approve', 'undo'), null)),
+  today: () => `<div class="w narrow">${h(L('4 bookings today', '4 حجوزات اليوم'))}<ul class="list">${[
+      ['09:00', L('Ahmad Khalil', 'أحمد خليل'), L('Finished.', 'انتهى.')], ['10:30', L('Ibrahim Mansour', 'إبراهيم منصور'), L('Next. First visit, Room 2.', 'التالي. زيارة أولى، الغرفة 2.')],
+      ['12:00', L('Awss Haddad', 'أوس حداد'), L('Follow-up, Room 1.', 'متابعة، الغرفة 1.')], ['14:15', L('Emad Nasser', 'عماد ناصر'), L('First visit, Room 2.', 'زيارة أولى، الغرفة 2.')],
+    ].map(([t, n, l]) => `<li><button class="row" data-go="booking"><span class="time">${N(t)}</span><span><b>${n}</b><small>${l}</small></span>${I('chevron-right', true)}</button></li>`).join('')}</ul>
+    ${foot(go(L('New booking', 'حجز جديد'), 'usual') + b(L('Tomorrow', 'غدًا'), 'today'))}</div>`,
+  booking: () => `<div class="w narrow">${h(L('Ibrahim Mansour, 10:30', 'إبراهيم منصور، 10:30'))}<div class="card">${facts([[L('For', 'الخدمة'), L('First visit', 'زيارة أولى')], [L('Where', 'المكان'), L('Room 2', 'الغرفة 2')], [L('Phone', 'الهاتف'), N('+44 20 7946 0101')]])}</div>
+    <ul class="list">${row('phone', L('Call Ibrahim', 'الاتصال بإبراهيم'), '', 'booking')}${row('calendar', L('Move to another time', 'النقل إلى وقت آخر'), '', 'usual')}${row('close', L('Cancel the booking', 'إلغاء الحجز'), '', 'cancel')}</ul>
+    ${foot(go(L('Ibrahim is here', 'وصل إبراهيم'), 'today'), 'today')}</div>`,
+  cancel: () => `<div class="w narrow">${h(L("Cancel Ibrahim's booking at 10:30?", 'إلغاء حجز إبراهيم الساعة 10:30؟'))}<div class="note">${I('mail')}<p>${L("Ibrahim gets an email that says it is cancelled. This can't be undone.", 'تصل إبراهيم رسالة بأن الحجز أُلغي. لا يمكن التراجع عن هذا.')}</p></div>
+    ${foot(go(L('Keep the booking', 'الإبقاء على الحجز'), 'booking') + b(L('Cancel the booking', 'إلغاء الحجز'), 'today'), null)}</div>`,
+  message: () => `<div class="w narrow">${h(L('Example Café wrote to you', 'كتب لك Example Café'))}
+    <p class="bub">${L('Good morning. Can we have 40 croissants on Sunday instead of 30?', 'صباح الخير. هل يمكن أن نأخذ 40 كرواسون يوم الأحد بدل 30؟')}</p>
+    <label class="field">${L('Your answer', 'ردّك')}<textarea id="ans">${st.text}</textarea></label>
+    <div class="jobs">${[L('Yes, that is fine.', 'نعم، لا مشكلة.'), L('I will check and write back today.', 'سأتأكد وأكتب لك اليوم.')].map((x) => `<button class="b" data-text="${x}">${x}</button>`).join('')}</div>
+    ${foot(go(L('Send', 'إرسال'), 'home'))}</div>`,
+  contacts: () => `<div class="w narrow">${h(L('Who are you looking for?', 'عمّن تبحث؟'))}${search()}
+    <h2>${L('Lately', 'مؤخرًا')}</h2><ul class="list">${row('customer', 'Example Café', L('Wrote to you today', 'كتب لك اليوم'), 'contact')}${row('customer', 'Example Hotel', L('Got an invoice on Monday', 'وصلته فاتورة يوم الاثنين'), 'contact')}${row('customer', 'Example Mills', L('Sells you flour', 'يبيعك الطحين'), 'contact')}</ul>${foot('')}</div>`,
+  contact: () => `<div class="w narrow">${h('Example Café')}<div class="card">${facts([[L('Phone', 'الهاتف'), N('+44 20 7946 0102')], [L('Email', 'البريد'), N('hello@cafe.example')], [L('Owes you', 'المستحق لك'), N('$312.00')]])}</div>
+    <ul class="list">${row('comment', L('Write a message', 'كتابة رسالة'), '', 'message')}${row('invoice', L('Make an invoice', 'إصدار فاتورة'), '', 'invoice')}</ul>${foot(go(L('Call', 'اتصال'), 'contact'), 'contacts')}</div>`,
+  invoice: () => `<div class="w narrow"><p class="steps">${L(`Step ${st.step} of 3`, `الخطوة ${st.step} من 3`)}</p>${INVOICE[st.step - 1]()}</div>`,
+  sent: () => done(L('Sent to Example Café.', 'أُرسلت إلى Example Café.'), L('Invoice INV-0212 for $252.00.', `الفاتورة ${N('INV-0212')} بمبلغ ${N('$252.00')}.`), foot(go(L('Go home', 'إلى الرئيسية'), 'home') + b(L('Make another', 'إصدار أخرى'), 'invoice'), null)),
+  form: () => `<div class="w narrow"><p class="steps">${L('Question 2 of 3', 'السؤال 2 من 3')}</p>${h(L('How many people will be in the room?', 'كم شخصًا سيكون في القاعة؟'))}<label class="field">${L('Number of people', 'عدد الأشخاص')}<input inputmode="numeric" value="24" style="max-inline-size:220px"></label>
+    <p class="small">${L('Your answers are kept. You can stop and come back.', 'إجاباتك محفوظة. يمكنك التوقف والعودة لاحقًا.')}</p>${foot(go(L('Continue', 'متابعة'), 'home'))}</div>`,
+  all: () => `<div class="w">${h(L('All of Whity', 'كل ما في Whity'))}<label class="field">${L('Search', 'بحث')}<input type="search"></label>${[
+      [L('Every day', 'كل يوم'), [['inbox', L('Inbox', 'الوارد'), 'approve', 3], ['calendar', L('Calendar', 'التقويم'), 'today'], ['comment', L('Chat', 'المحادثات'), 'message', 2], ['customer', L('Contacts', 'جهات الاتصال'), 'contacts']]],
+      [L('Money and stock', 'المال والمخزون'), [['invoice', L('Money', 'المال'), 'invoice'], ['table', L('Inventory', 'المخزون'), 'usual']]],
+      [L('You', 'أنت'), [['user', L('My settings', 'إعداداتي'), 'question'], ['logout', L('Sign out', 'تسجيل الخروج'), 'question']]],
+    ].map(([t, items]) => `<section class="w"><h2>${t}</h2><ul class="jobs">${items.map(([i, n, to, c]) => row(i, n, '', to, c)).join('')}</ul></section>`).join('')}</div>`,
+  spaces: () => `<div class="w narrow">${h(L('Which workspace?', 'أي مساحة عمل؟'))}<ul class="list">${[['Example Bakery', L('You are here', 'أنت هنا')], ['Learnco', L('1 thing is waiting for you', 'شيء واحد بانتظارك')], ['Northwind Clinic', L('Nothing is waiting', 'لا شيء بانتظارك')]].map(([n, l], i) => `<li><button class="row" data-go="home"${i ? '' : ' aria-current="true"'}><span class="tile">${n[0]}</span><span><b>${n}</b><small>${l}</small></span>${I(i ? 'chevron-right' : 'check', i > 0)}</button></li>`).join('')}</ul>${foot('')}</div>`,
+  usual: () => `<div class="w">${h(L('Inventory', 'المخزون'))}<div class="note info">${I('table')}<p>${L('This page has no easy version yet. It works as always, with larger text.', 'لا توجد نسخة سهلة من هذه الصفحة بعد. تعمل كالمعتاد، بنص أكبر.')}</p></div>
+    <div class="usual" tabindex="0" role="region" aria-label="${L('Inventory', 'المخزون')}"><table><thead><tr>${[L('Item', 'الصنف'), L('In stock', 'المتوفر'), L('Reorder at', 'إعادة الطلب عند'), L('Supplier', 'المورّد')].map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${[[L('Flour, 25 kg', 'طحين، 25 كغ'), '12', '10'], [L('Butter, 5 kg', 'زبدة، 5 كغ'), '4', '6'], [L('Sugar, 10 kg', 'سكر، 10 كغ'), '18', '8'], [L('Yeast, 1 kg', 'خميرة، 1 كغ'), '9', '5']].map((r) => `<tr><td>${r[0]}</td><td>${N(r[1])}</td><td>${N(r[2])}</td><td>Example Mills</td></tr>`).join('')}</tbody></table></div>${foot('', 'all')}</div>`,
+};
+const look = () => `<div class="look" role="radiogroup" aria-label="${L('Light or dark', 'فاتح أو داكن')}">${[['light', 'sun', L('Light', 'فاتح')], ['dark', 'moon', L('Dark', 'داكن')]].map(([k, i, t]) => `<button role="radio" aria-checked="${st.theme === k}" data-look="${k}">${I(i)}${t}</button>`).join('')}</div>`;
+const nav = (to, icon, label, on, cls = '') => `<button class="nav ${cls}" data-go="${to}"${on ? ' aria-current="page"' : ''}>${I(icon, to === 'question')}<span>${label}</span></button>`;
+function draw(focus) {
+  const phone = st.device === 'phone', w = WHO(), q = st.view === 'question', s = el('s');
+  document.body.classList.toggle('phone', phone);
+  root.dataset.theme = st.theme;
+  s.lang = st.lang; s.dir = st.lang === 'ar' ? 'rtl' : 'ltr';
+  const home = nav('home', 'dashboard', L('Home', 'الرئيسية'), st.view === 'home');
+  const all = nav('all', 'menu', L('All of Whity', 'كل ما في Whity'), ['all', 'usual'].includes(st.view));
+  const leave = nav('question', 'logout', L('Leave easy mode', 'الخروج من الوضع السهل'), false, phone ? '' : 'leave');
+  const inside = `<span class="tile">${w.space[0]}</span><span>${w.space}</span>`;
+  const brand = w.many && !q ? `<button class="brand" data-go="spaces" aria-label="${w.space}, ${L('change workspace', 'تغيير مساحة العمل')}">${inside}${I('chevron-down')}</button>` : `<span class="brand">${inside}</span>`;
+  s.innerHTML = `<div class="bar">${brand}${q || phone ? '' : home + all}<span class="push"></span>${look()}${q || phone ? '' : leave}</div><main>${S[st.view]()}</main>${phone && !q ? `<nav class="tabs">${home}${all}${leave}</nav>` : ''}`;
+  for (const k of ['view', 'who', 'lang', 'theme', 'device']) el('t-' + k).value = st[k];
+  if (focus) s.querySelector('h1').focus();
+}
+el('s').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-go],[data-pick],[data-look],[data-text],[data-step],[data-answer]');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.go) { st.step = 1; st.view = d.go; st.text = ''; draw(true); }
+  else if (d.step) { st.step = +d.step; draw(true); }
+  else if (d.pick) { st.never = el('never').checked; st.pick = d.pick; st.bad = false; draw(); el('s').querySelector(`[data-pick=${d.pick}]`).focus(); }
+  else if (d.look) { st.never = !!el('never')?.checked; st.text = el('ans')?.value ?? ''; st.theme = d.look; draw(); el('s').querySelector(`[data-look=${d.look}]`).focus(); }
+  else if (d.text) { st.text = d.text; draw(); el('ans').focus(); }
+  else if (!st.pick) { st.never = el('never').checked; st.bad = true; draw(); }
+  else if (st.pick === 'easy') { st.view = 'home'; draw(true); }
+});
+for (const k of ['view', 'who', 'lang', 'theme', 'device']) el('t-' + k).addEventListener('change', (e) => { st[k] = e.target.value; draw(); });
+if (small && !P.get('device')) el('t-dl').hidden = true;
+draw();
+}
+</script>
+</body>
+</html>
