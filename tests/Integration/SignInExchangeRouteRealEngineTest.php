@@ -317,7 +317,7 @@ final class SignInExchangeRouteRealEngineTest extends TestCase
     {
         $route = $this->router->match($request);
 
-        return $route === null ? Response::error('Not Found', 404) : ($route['handler'])($request, $route['params'] ?? []);
+        return $route === null ? Response::error('Not Found', 404) : ($route['handler'])($request, $route['params']);
     }
 
     private function assertRefused(int $status, Response $response): void
