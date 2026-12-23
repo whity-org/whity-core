@@ -1375,6 +1375,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private array $chatCommands = [];
 
     /**
+     * What each plugin adds to easy mode (SDK 1.252), checked.
+     *
+     * @var array<string, array{actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}|null>
+     */
+    private array $easyModes = [];
+
+    /**
      * States and steps each plugin adds to core's records (SDK 1.195,
      * WHIT-1520), checked, by plugin key.
      *
@@ -1593,6 +1600,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 continue;
             }
             $out[] = ['plugin' => $info['plugin']->getName(), 'setup' => $dashboard['setup'], 'widgets' => $dashboard['widgets']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the plugins that are on in a workspace add to easy mode (SDK 1.252,
+     * WHIT-1820), in load order. Who may see an action is the caller's business:
+     * {@see \Whity\Api\EasyModeApiHandler} checks the permissions.
+     *
+     * @param int|null $tenantId null for the workspace the call runs in
+     * @return list<array{plugin: string, actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}>
+     */
+    public function getEasyModes(?int $tenantId = null): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $part = $this->easyModes[$pluginKey] ?? null;
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($part === null || isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $out[] = ['plugin' => $info['plugin']->getName()] + $part;
         }
 
         return $out;
@@ -1884,6 +1914,42 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $out;
+    }
+
+    /**
+     * Read what a plugin adds to easy mode (SDK 1.252, WHIT-1820). A bad part is
+     * left out alone, with a logged reason.
+     *
+     * @param array<string, string|null> $registeredGetRoutes
+     * @param list<string> $screenIds
+     * @return array{actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}|null
+     */
+    private function collectEasyMode(PluginInterface $plugin, string $pluginKey, array $registeredGetRoutes, array $screenIds): ?array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginEasyModeInterface) {
+            return null;
+        }
+        try {
+            [$part, $problems] = \Whity\Core\EasyMode\PluginEasyMode::read(
+                $plugin->getEasyMode(),
+                array_values(array_map('strval', $plugin->getPermissions())),
+                $registeredGetRoutes,
+                $screenIds,
+                $plugin instanceof PluginRolesInterface ? array_map('strval', array_keys($plugin->getRoles())) : [],
+            );
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getEasyMode');
+
+            return null;
+        }
+        foreach ($problems as $problem) {
+            $this->logWarning("[Plugin:{$pluginKey}] getEasyMode(): left out: {$problem}");
+        }
+        if ($part['next'] !== null) {
+            $part['next']['source'] = $this->router->versionedPath($part['next']['source']);
+        }
+
+        return $part;
     }
 
     /**
@@ -6202,6 +6268,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
         // 4c'. Commands it adds to team chat (SDK 1.191, WHIT-1503).
         $this->chatCommands[$pluginKey] = $this->collectChatCommands($plugin, $pluginKey, $registeredWriteRoutes);
+
+        // What it adds to easy mode (SDK 1.252, WHIT-1820).
+        $this->easyModes[$pluginKey] = $this->collectEasyMode($plugin, $pluginKey, $registeredGetRoutes, $screenIds);
 
         // 4c''. States and steps it adds to core's records (SDK 1.195, WHIT-1520).
         unset($this->stateExtensions[$pluginKey]);

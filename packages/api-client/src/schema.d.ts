@@ -13823,6 +13823,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/easy-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The big actions the caller's apps add to easy mode's Home, and the routes that say what is next
+         * @description Only from plugins on in this workspace, and only what the caller holds the permission for, in the caller's language. It carries no data: each `next` source is the plugin's own route, which applies its own permission and the caller's scope.
+         */
+        get: operations["get_api_v1_me_easy_mode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/emails": {
         parameters: {
             query?: never;
@@ -31617,6 +31637,8 @@ export interface components {
             appModeStart: "easy" | "full";
             /** @description Whether a workspace of theirs asks its people after they sign in (WHIT-1812). */
             appModeAsked: boolean;
+            /** @description A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here. */
+            appModeOwn: boolean;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -33541,6 +33563,24 @@ export interface components {
             plugin: string;
             featureId: string | null;
             reason: string;
+        };
+        EasyModeAction: {
+            key: string;
+            plugin: string;
+            label: string;
+            line: string | null;
+            icon: string | null;
+            href: string;
+        };
+        EasyModeNextSource: {
+            plugin: string;
+            source: string;
+        };
+        EasyModeResponse: {
+            data: {
+                actions: components["schemas"]["EasyModeAction"][];
+                next: components["schemas"]["EasyModeNextSource"][];
+            };
         };
         EmailCodeRequest: {
             email: string;
@@ -121652,6 +121692,71 @@ export interface operations {
             };
             /** @description Nothing to change, or a value that isn't allowed */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_easy_mode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The actions and the routes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyModeResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

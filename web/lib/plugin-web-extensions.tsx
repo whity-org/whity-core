@@ -37,9 +37,13 @@ import {
   type WebExtensionSlot,
   type WebExtensionSlotName,
   type WhityHost,
+  type WhityHostTheme,
   type WhityToastTone,
 } from '@whity/plugin-sdk/web';
+import { EasyOr } from '@/components/easy/easy-parts';
+import { useEasyMode } from '@/lib/easy-mode';
 import { useHostSkin } from '@/lib/host-skin';
+import { useOptionalThemeMode } from '@/lib/theme-mode-context';
 import { useBranding } from '@/lib/branding-context';
 import { resolveText, type LocalizedText, type PluginFeature } from '@whity/plugin-sdk';
 import { useLanguageCode } from '@whity/features/i18n';
@@ -81,7 +85,7 @@ export function registerWebExtension(extension: WebExtension, options: { folder?
       );
     }
     extensionScreens.set(featureId, extension.plugin);
-    registerPluginScreen(featureId, hostedScreen(screen, assets));
+    registerPluginScreen(featureId, hostedScreen(screen, assets, extension.easyScreens?.[featureId]));
   }
   if (!extensions.some((known) => known.plugin === extension.plugin)) {
     extensions.push(extension);
@@ -274,11 +278,17 @@ export function resetWebExtensionsForTests(): void {
  * once per registration, at module level, so the component identity is stable
  * across renders.
  */
-function hostedScreen(Screen: WebExtensionScreen, assets: string): PluginScreenComponent {
+function hostedScreen(Screen: WebExtensionScreen, assets: string, Easy?: WebExtensionScreen): PluginScreenComponent {
   function HostedExtensionScreen({ feature }: { feature: PluginFeature }) {
     return (
       <ExtensionHost feature={feature} assets={assets}>
-        <Screen feature={feature} />
+        {Easy ? (
+          <EasyOr easy={<Easy feature={feature} />}>
+            <Screen feature={feature} />
+          </EasyOr>
+        ) : (
+          <Screen feature={feature} />
+        )}
       </ExtensionHost>
     );
   }
@@ -360,9 +370,17 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
   );
 
   const skin = useHostSkin();
+  const easy = useEasyMode();
+  const themeMode = useOptionalThemeMode();
+  const theme = useMemo<WhityHostTheme>(
+    () => ({ mode: themeMode?.resolved ?? 'light', preference: themeMode?.preference ?? 'system', set: (preference) => themeMode?.setPreference(preference) }),
+    [themeMode]
+  );
   const host = useMemo<WhityHost>(
     () => ({
       skin,
+      easy,
+      theme,
       user:
         user === null
           ? null
@@ -386,7 +404,7 @@ function ExtensionHost({ feature, assets, children }: { feature: PluginFeature; 
       href,
       asset,
     }),
-    [skin, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
+    [skin, easy, theme, user, language, dir, has, toast, text, basePath, pathname, path, search, navigate, href, asset]
   );
 
   return <WhityHostProvider host={host}>{children}</WhityHostProvider>;

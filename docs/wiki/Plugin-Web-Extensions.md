@@ -70,6 +70,8 @@ export default defineWebExtension({
 | `request(path, init)` | `fetch` on the app's origin with the person's session; never throws on a status |
 | `toast(message, tone)` | A toast: `success`, `error`, `warning` or `info` |
 | `text(value)` | A `{ en, ar }` value in the reading language |
+| `easy` | Whether the person uses easy mode here (SDK 1.252). An easy screen of its own goes in `easyScreens`: [Plugin-Easy-Mode](Plugin-Easy-Mode.md) |
+| `theme` | `mode`, `preference` and `set(preference)`: light or dark, changed at once without a reload (SDK 1.252) |
 | `basePath`, `path` | `/admin/x/<feature id>` and the decoded segments after it |
 | `pathname` | The app address showing now. On a screen it starts with `basePath`; an overlay sees every page's |
 | `search` | The address's query as `URLSearchParams`; change it with `navigate('?course=12')` |
@@ -178,7 +180,8 @@ import { ScreenLayout } from '@whity/plugin-sdk/web';
 
 It is a hidden marker the shell's CSS reads, so it follows what is on the
 page: put it in the compose sub-page only and the list keeps the menu. A
-focus screen must give the person its own way back (a Back or Done button).
+focus screen must give the person its own way back (a Back or Done button). In
+easy mode core's bar stays, with Home and Leave easy mode (SDK 1.252).
 
 Printing any page hides the shell's chrome and lets the content run across
 pages, so a print view only has to call `window.print()`. Hide the screen's
