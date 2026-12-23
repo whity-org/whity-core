@@ -54711,7 +54711,16 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/account": {
@@ -54809,7 +54818,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills": {
@@ -54931,7 +54948,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/invoices/{id}": {
@@ -55045,7 +55070,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/invoices/{id}/pdf": {
@@ -55153,7 +55186,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/orders/{id}": {
@@ -55267,7 +55308,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/proposals/{id}": {
@@ -55381,7 +55430,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/proposals/{id}/pdf": {
@@ -55488,7 +55545,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/proposals/{id}/phases/{phaseId}/accept": {
@@ -55659,7 +55724,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/proposals/{id}/phases/{phaseId}/decline": {
@@ -55829,7 +55902,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/quotes/{id}": {
@@ -55943,7 +56024,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/quotes/{id}/accept": {
@@ -56097,7 +56186,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/quotes/{id}/decline": {
@@ -56251,7 +56348,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bills/receipts/{id}": {
@@ -56365,7 +56470,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bookings": {
@@ -56487,7 +56600,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bookings/{id}": {
@@ -56601,7 +56722,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bookings/{id}/cancel": {
@@ -56755,7 +56884,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bookings/{id}/move": {
@@ -56909,7 +57046,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/bookings/{id}/slots": {
@@ -57056,7 +57201,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/coupons": {
@@ -57166,7 +57319,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/home": {
@@ -57264,7 +57425,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/join": {
@@ -57416,7 +57585,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/leave": {
@@ -57543,7 +57720,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/loyalty": {
@@ -57642,7 +57827,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/loyalty/wallet": {
@@ -57771,7 +57964,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/loyalty/{id}/join": {
@@ -57906,7 +58107,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/messages": {
@@ -58043,7 +58252,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             },
             "post": {
                 "operationId": "post_api_v1_customer_area_handle_messages",
@@ -58191,7 +58408,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/messages/{id}": {
@@ -58337,7 +58562,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             },
             "post": {
                 "operationId": "post_api_v1_customer_area_handle_messages_id",
@@ -58489,7 +58722,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/private-chats": {
@@ -58580,7 +58821,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/private-chats/{rest}": {
@@ -58708,7 +58957,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             },
             "get": {
                 "operationId": "get_api_v1_customer_area_handle_private_chats_rest",
@@ -58834,7 +59091,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             },
             "patch": {
                 "operationId": "patch_api_v1_customer_area_handle_private_chats_rest",
@@ -58960,7 +59225,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             },
             "post": {
                 "operationId": "post_api_v1_customer_area_handle_private_chats_rest",
@@ -59086,7 +59359,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/referral": {
@@ -59185,7 +59466,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/referral/open": {
@@ -59417,7 +59706,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/customer-area/{handle}/x/{screen}/token": {
@@ -59544,7 +59841,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/data-types": {
@@ -98739,7 +99044,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             },
             "post": {
                 "operationId": "post_api_v1_me_consents",
@@ -98837,7 +99150,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/me/conversations": {
@@ -100289,7 +100610,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/me/form-drafts": {
@@ -103472,7 +103801,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/me/ownership-offers": {
@@ -104321,7 +104658,15 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ]
             }
         },
         "/api/v1/me/private-chats": {
@@ -139964,7 +140309,16 @@
                             }
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    },
+                    {}
+                ]
             }
         },
         "/api/v1/public/booking/{workspace}/slots": {
@@ -254756,6 +255110,12 @@
                 "scheme": "bearer",
                 "bearerFormat": "JWT",
                 "description": "JWT Bearer token authentication"
+            },
+            "cookieAuth": {
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "access_token",
+                "description": "The web app's session cookie. A call that changes something also sends `X-Requested-With: XMLHttpRequest`. When both are sent, a valid cookie counts."
             }
         }
     }

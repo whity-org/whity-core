@@ -162,7 +162,7 @@ final class CustomerAccountApiSchemas
      */
     private static function route(string $method, string $path, ?string $permission, array $schema): array
     {
-        return ['method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => $permission, 'schema' => ['tags' => ['me']] + $schema];
+        return ['method' => $method, 'path' => $path, 'requiredRole' => null, 'requiredPermission' => $permission, 'schema' => ['tags' => ['me']] + $schema + ($permission === null ? ['session' => 'required'] : [])];
     }
 
     /** @return array<string, mixed> */

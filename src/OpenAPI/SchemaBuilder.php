@@ -163,6 +163,19 @@ class SchemaBuilder
         return $this;
     }
 
+    /** The session cookie the web app signs in with. */
+    public function addCookieAuth(): self
+    {
+        $this->spec['components']['securitySchemes']['cookieAuth'] = [
+            'type' => 'apiKey',
+            'in' => 'cookie',
+            'name' => 'access_token',
+            'description' => 'The web app\'s session cookie. A call that changes something also sends `X-Requested-With: XMLHttpRequest`. When both are sent, a valid cookie counts.',
+        ];
+
+        return $this;
+    }
+
     /**
      * Structurally validate the spec.
      *

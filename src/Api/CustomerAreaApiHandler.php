@@ -80,7 +80,7 @@ final class CustomerAreaApiHandler
     private const LEAVE_STAFF = 'You work here, so you leave from My workspaces.';
 
     /**
-     * @param \Closure(): ?array<string, mixed> $claims the validated session's claims, or null
+     * @param \Closure(Request): ?array<string, mixed> $claims the validated session's claims, or null ({@see \Whity\Auth\RequestSession})
      */
     public function __construct(
         private readonly \Closure $claims,
@@ -539,7 +539,7 @@ final class CustomerAreaApiHandler
     public function privateChat(Request $request, array $params): Response
     {
         return $this->run($request, $params, RateLimits::customerAreaPrivateChatsPerPerson(), function (array $ws, ?array $me) use ($request, $params): Response {
-            $claims = ($this->claims)();
+            $claims = ($this->claims)($request);
             if ($me === null || !is_array($claims) || !$ws['enabled'] || $me['state'] !== 'customer' || $this->privateChats === null) {
                 return Response::error($me === null ? self::SIGN_IN : self::NOT_FOUND, $me === null ? 401 : 404);
             }
@@ -891,9 +891,9 @@ final class CustomerAreaApiHandler
      */
     public function screenToken(Request $request, array $params): Response
     {
-        return $this->member($request, $params, function (array $ws, array $me) use ($params): Response {
+        return $this->member($request, $params, function (array $ws, array $me) use ($request, $params): Response {
             $screen = $this->findScreen($ws['id'], $me['profile_id'], (string) ($params['screen'] ?? ''));
-            $claims = ($this->claims)();
+            $claims = ($this->claims)($request);
             if ($screen === null || $this->jwt === null || !is_array($claims)) {
                 return Response::error(self::NOT_FOUND, 404);
             }
@@ -1056,7 +1056,7 @@ final class CustomerAreaApiHandler
     {
         $answer = (function () use ($request, $params, $rule, $work, $signedOutOk): Response {
             try {
-                $claims = ($this->claims)();
+                $claims = ($this->claims)($request);
                 $profileId = is_array($claims) && is_int($claims['profile_id'] ?? null) ? $claims['profile_id'] : null;
                 $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::fromRequest($request) ?? '');
                 $limited = $rule->take($this->store, 'customer-area:' . $key);
@@ -1096,7 +1096,7 @@ final class CustomerAreaApiHandler
             }
         })();
 
-        return $answer->withHeaders(['Cache-Control' => 'private, no-store', 'Vary' => 'Cookie']);
+        return $answer->withHeaders(['Cache-Control' => 'private, no-store', 'Vary' => 'Cookie, Authorization']);
     }
 
     /**

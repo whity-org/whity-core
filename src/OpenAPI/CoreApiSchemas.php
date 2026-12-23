@@ -23808,6 +23808,7 @@ final class CoreApiSchemas
             ]),
             $route('GET', '/api/public/booking/{workspace}/me', [
                 'summary' => 'The name and email of the signed-in visitor, to fill the booking form (public)',
+                'session' => 'optional',
                 'description' => 'Reads only the session and profile of the visitor, never the contacts of this workspace or the data of another. `data` is null when nobody is signed in. Sent `Cache-Control: private, no-store`.',
                 'parameters' => [$workspace],
                 'responses' => [

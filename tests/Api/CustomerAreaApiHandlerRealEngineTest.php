@@ -67,6 +67,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
     private SettingsService $settings;
     /** @var array<string, mixed>|null */
     private ?array $claims = null;
+    private ?\Whity\Auth\RequestSession $sessions = null;
 
     /** @var list<array{0: int, 1: int, 2: string}> what the invoice PDF was asked for (WHIT-1542) */
     private array $pdfAsked = [];
@@ -625,6 +626,177 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         return $stmt->fetchColumn();
     }
 
+    // ---- WHIT-1834: a phone app's token, in the header ----
+
+    public function testAnAppsTokenOpensTheAreaAsTheCookieDoes(): void
+    {
+        $this->realSessions();
+        $token = $this->token(31);
+
+        foreach (['area', 'home', 'bookings', 'bills', 'conversations', 'account', 'loyalty'] as $method) {
+            $byCookie = $this->call($method, 'example-bakery', cookie: $token);
+            self::assertSame(200, $byCookie['status'], $method);
+            self::assertSame($byCookie, $this->call($method, 'example-bakery', bearer: $token), $method);
+        }
+        self::assertSame(401, $this->call('bills', 'example-bakery')['status'], 'neither one');
+    }
+
+    public function testAnAppsTokenShowsOnlyThePersonsOwnThings(): void
+    {
+        $this->realSessions();
+
+        self::assertSame(200, $this->call('invoice', 'example-bakery', ['id' => '81'], bearer: $this->token(31))['status']);
+        self::assertSame(404, $this->call('invoice', 'example-bakery', ['id' => '84'], bearer: $this->token(31))['status'], 'another customer\'s');
+        self::assertSame(404, $this->call('invoice', 'example-bakery', ['id' => '81'], bearer: $this->token(32))['status']);
+    }
+
+    public function testAnAppsTokenFromAnotherWorkspaceIsRefused(): void
+    {
+        $this->realSessions();
+        $elsewhere = $this->token(41, ['active_tenant_id' => 2]);
+
+        foreach (['home', 'bills', 'account'] as $method) {
+            $answer = $this->call($method, 'example-bakery', bearer: $elsewhere);
+            self::assertContains($answer['status'], [401, 403, 404], $method);
+            self::assertArrayNotHasKey('data', $answer['body'], $method);
+        }
+        self::assertSame(200, $this->call('home', 'other-bakery', bearer: $elsewhere)['status']);
+        // A sign-in from one workspace's own provider stays in that workspace,
+        // even for a person who is a customer of both.
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES (31, 2, 901, 'active', 'customer', CURRENT_TIMESTAMP)");
+        $confined = $this->token(31, ['active_tenant_id' => 2, TenantConfinement::CLAIM => 2]);
+        self::assertSame(200, $this->call('home', 'other-bakery', bearer: $confined)['status']);
+        self::assertSame(401, $this->call('home', 'example-bakery', bearer: $confined)['status']);
+        self::assertNull($this->call('area', 'example-bakery', bearer: $confined)['body']['data']['me']);
+    }
+
+    public function testAStaffMembersTokenGivesNoMoreThanTheirCookie(): void
+    {
+        $this->realSessions();
+        $staff = $this->token(11);
+
+        foreach (['area', 'home', 'bills', 'bookings', 'account'] as $method) {
+            self::assertSame(
+                $this->call($method, 'example-bakery', cookie: $staff),
+                $this->call($method, 'example-bakery', bearer: $staff),
+                $method,
+            );
+        }
+        self::assertSame(404, $this->call('invoice', 'example-bakery', ['id' => '81'], bearer: $staff)['status'], 'a customer\'s invoice is not theirs');
+    }
+
+    public function testATokenThatIsNotALiveSessionIsRefused(): void
+    {
+        $this->realSessions();
+        $signedOut = $this->token(31);
+        $jti = $this->jwt()->parse($signedOut)['jti'] ?? '';
+        self::assertSame(200, $this->call('home', 'example-bakery', bearer: $signedOut)['status']);
+        $this->pdo->prepare('INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?)')->execute([$jti, '2099-01-01 00:00:00']);
+
+        $live = $this->jwt()->parse($this->token(31)) ?? [];
+        $screen = \Whity\Core\Plugin\PluginFrameTokens::issueForCustomer($this->jwt(), $live, 'courses', 'Courses', 1)['token'];
+        $refused = [
+            'signed out' => $signedOut,
+            'expired' => $this->token(31, seconds: -3600),
+            'plugin screen' => $screen,
+            'signed with another key' => (new \Whity\Auth\JwtParser(str_repeat('another-key-', 4)))->create($live, 3600, 'access'),
+            'suspended in the workspace it is in' => $this->token(51),
+            'nobody' => $this->token(0),
+            'an API key' => 'whity_key_not_a_session',
+            'empty' => ' ',
+        ];
+        foreach (['refresh', 'temp', 'mcp', 'connector', 'device', 'two_factor_enrollment', 'plugin_frame'] as $type) {
+            $refused[$type] = $this->token(31, type: $type);
+        }
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = 51");
+        foreach ($refused as $what => $token) {
+            self::assertSame(401, $this->call('home', 'example-bakery', bearer: $token)['status'], $what);
+            self::assertNull($this->call('area', 'example-bakery', bearer: $token)['body']['data']['me'], $what);
+        }
+
+        // Signed out everywhere: every session from before is over.
+        $before = $this->token(31);
+        $this->pdo->exec('UPDATE profiles SET token_epoch = 1 WHERE id = 31');
+        self::assertSame(401, $this->call('home', 'example-bakery', bearer: $before)['status']);
+        self::assertSame(200, $this->call('home', 'example-bakery', bearer: $this->token(31, ['token_epoch' => 1]))['status']);
+    }
+
+    public function testAnAreaThatIsOffStaysOffForAnApp(): void
+    {
+        $this->realSessions();
+        $this->settings->setTenant(1, 'customer_area.enabled', 'false');
+
+        self::assertSame(404, $this->call('home', 'example-bakery', bearer: $this->token(31))['status']);
+        self::assertSame(404, $this->call('bills', 'example-bakery', bearer: $this->token(31))['status']);
+    }
+
+    /** The rule every other route follows: a cookie that stands wins, else the header. */
+    public function testWithBothTheCookieThatStandsWins(): void
+    {
+        $this->realSessions();
+        $email = fn (?string $cookie, ?string $bearer): mixed => $this->call('account', 'example-bakery', cookie: $cookie, bearer: $bearer)['body']['data']['email'] ?? null;
+
+        self::assertSame('ahmad@example.test', $email($this->token(31), $this->token(32)));
+        self::assertSame('ahmad@example.test', $email($this->token(31), $this->token(32, type: 'refresh')));
+        self::assertSame('ibrahim@example.test', $email($this->token(31, seconds: -3600), $this->token(32)));
+    }
+
+    /** A forged request rides on the cookie, so a cookie still needs the web app's header, with a token beside it or not. */
+    public function testTheProtectionAgainstForgedRequestsStays(): void
+    {
+        $this->realSessions();
+        $post = function (?string $cookie, ?string $bearer, bool $web): int {
+            $headers = ['Content-Type' => 'application/json']
+                + ($cookie === null ? [] : ['Cookie' => 'access_token=' . $cookie])
+                + ($bearer === null ? [] : ['Authorization' => 'Bearer ' . $bearer])
+                + ($web ? ['X-Requested-With' => 'XMLHttpRequest'] : []);
+            TenantContext::reset();
+            $_COOKIE = $cookie === null ? [] : ['access_token' => $cookie];
+            $request = new Request('POST', '/api/v1/customer-area/example-bakery/bills/quotes/999/accept', $headers, '{}');
+            $answer = (new \Whity\Http\Middleware\CsrfGuard())->handle($request, fn (Request $r): \Whity\Core\Response => $this->handler->acceptQuote($r, ['handle' => 'example-bakery', 'id' => '999']));
+            $_COOKIE = [];
+
+            return $answer->getStatusCode();
+        };
+        $token = $this->token(31);
+
+        self::assertSame(403, $post($token, null, false));
+        self::assertSame(403, $post($token, $token, false));
+        self::assertSame(404, $post($token, null, true), 'through, to a quote that is not there');
+        self::assertSame(404, $post(null, $token, false), 'an app has no cookie to forge with');
+    }
+
+    /** A private chat is answered as the person of the header's token too. */
+    public function testAnAppsTokenReachesPrivateChatsAndPluginScreens(): void
+    {
+        $this->realSessions();
+        $router = new \Whity\Core\Router();
+        $router->register('GET', '/api/me/private-chats/{id:\d+}', static fn (Request $r, array $p): \Whity\Core\Response => \Whity\Core\Response::json(['who' => $r->user->profile_id ?? null, 'where' => TenantContext::getTenantId()]), null);
+        $home = (new \ReflectionClass(\Whity\Core\Chat\PrivateChats\PrivateChatHome::class))->newInstanceWithoutConstructor();
+        $this->handler = $this->handler(static fn (): \Whity\Api\CustomerPrivateChats => new \Whity\Api\CustomerPrivateChats($router, $home));
+
+        self::assertSame(['who' => 31, 'where' => 1], $this->call('privateChat', 'example-bakery', ['rest' => '7'], bearer: $this->token(31))['body']);
+        self::assertSame(401, $this->call('privateChat', 'example-bakery', ['rest' => '7'], bearer: $this->token(31, type: 'refresh'))['status']);
+        self::assertSame(200, $this->call('screenToken', 'example-bakery', ['screen' => 'courses'], 'POST', bearer: $this->token(31))['status']);
+    }
+
+    /** From here on, who is signed in is read from the request, with real tokens. */
+    private function realSessions(): void
+    {
+        $this->sessions = new \Whity\Auth\RequestSession(new \Whity\Auth\TokenValidator($this->jwt(), $this->pdo));
+    }
+
+    private function jwt(): \Whity\Auth\JwtParser
+    {
+        return new \Whity\Auth\JwtParser('customer-area-test-secret-at-least-32-bytes-long');
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function token(int $profileId, array $extra = [], string $type = 'access', int $seconds = 900): string
+    {
+        return $this->jwt()->create($extra + ['profile_id' => $profileId, 'active_tenant_id' => 1, 'token_epoch' => 0, 'email' => (string) $this->scalar("SELECT email FROM profile_emails WHERE profile_id = {$profileId}")], $seconds, $type);
+    }
+
     /** @param array<string, mixed> $extra */
     private function as(int $profileId, array $extra = []): void
     {
@@ -638,16 +810,18 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
      * @param array<string, mixed>|null $body
      * @return array{status: int, body: array<string, mixed>}
      */
-    private function call(string $method, string $handle, array $params = [], string $http = 'GET', ?array $body = null, string $query = ''): array
+    private function call(string $method, string $handle, array $params = [], string $http = 'GET', ?array $body = null, string $query = '', ?string $cookie = null, ?string $bearer = null): array
     {
         TenantContext::reset();
+        $_COOKIE = $cookie === null ? [] : ['access_token' => $cookie];
         $_GET = [];
         if ($query !== '') {
             parse_str(ltrim($query, '?'), $_GET);
         }
-        $request = new Request($http, '/api/v1/customer-area/' . $handle . $query, ['Content-Type' => 'application/json'], $body === null ? '' : (string) json_encode($body));
+        $request = new Request($http, '/api/v1/customer-area/' . $handle . $query, ['Content-Type' => 'application/json'] + ($bearer === null ? [] : ['Authorization' => 'Bearer ' . $bearer]), $body === null ? '' : (string) json_encode($body));
         $response = $this->handler->{$method}($request, ['handle' => $handle] + $params);
         $_GET = [];
+        $_COOKIE = [];
         $decoded = json_decode($response->getBody(), true);
 
         return ['status' => $response->getStatusCode(), 'body' => is_array($decoded) ? $decoded : []];
@@ -687,7 +861,7 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
         $signupSettings = new WorkspaceSignupSettings($pdo);
 
         return new CustomerAreaApiHandler(
-            fn (): ?array => $this->claims,
+            fn (Request $request): ?array => $this->sessions !== null ? $this->sessions->claims($request) : $this->claims,
             $pdo,
             new CustomerRecords($pdo),
             $hostRepo,

@@ -2095,6 +2095,8 @@ $router->register('POST', '/api/auth/switch-tenant', [$authHandler, 'handleSwitc
 $dbWrapper = new \Whity\Auth\DatabaseQueryWrapper($db->getPdo());
 $backupCodesService = new BackupCodesService($dbWrapper);
 $tokenValidator = new TokenValidator($jwtParser, $db->getPdo());
+// WHIT-1834: the web's cookie or an app's bearer token, for customers' own routes.
+$requestSession = new \Whity\Auth\RequestSession($tokenValidator);
 
 // 10a-bis. Device (native-client) enrollment + credential exchange (WC-b-device-tokens).
 // Management endpoints (register/list/revoke) are session-gated in-handler (cookie
@@ -8233,9 +8235,9 @@ $publicBookingHandler = new \Whity\Api\PublicBookingApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $brandingService,
     // WHIT-1179: the signed-in visitor's own name and email, from their
-    // session cookie and profile only.
+    // session and profile only.
     new \Whity\Core\Calendar\BookingVisitor(
-        static fn (): ?array => $tokenValidator->validateAccessToken(),
+        $requestSession->claims(...),
         $db->getPdo(),
     ),
     // WHIT-1535: prices as each workspace shows them to its customers.
@@ -8761,7 +8763,7 @@ $router->register('POST', '/api/me/messages/{id:\d+}',   [$meMessagesHandler, 's
 // membership in that workspace and confinement itself. Unpermissioned:
 // every query is bound to the caller's own contacts (CustomerRecords).
 $customerAreaHandler = new \Whity\Api\CustomerAreaApiHandler(
-    static fn (): ?array => $tokenValidator->validateAccessToken(),
+    $requestSession->claims(...),
     $db->getPdo(),
     new \Whity\Core\CustomerArea\CustomerRecords($db->getPdo()),
     $brandingHostRepo,
@@ -8865,7 +8867,7 @@ $customerConsents = new \Whity\Core\Customers\CustomerConsents(
 (new \Whity\Core\Customers\PlatformCustomerJoiner($platformCustomers, $hookManager))->register();
 \Whity\register_service(\Whity\Sdk\Customers\Consents::class, new \Whity\Core\Customers\Host\HostConsents($customerConsents, $platformCustomers)); // @phpstan-ignore-line
 $meCustomerHandler = new \Whity\Api\MeCustomerApiHandler(
-    static fn (): ?array => $tokenValidator->validateAccessToken(),
+    $requestSession->claims(...),
     $customerReach,
     new \Whity\Core\Customers\MyOrders($customerReach, $customerRecords),
     $customerConsents,
