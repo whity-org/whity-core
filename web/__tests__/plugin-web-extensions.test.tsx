@@ -431,7 +431,7 @@ describe('ScreenLayout', () => {
     expect(shell.match(/data-shell-chrome=""/g)?.length).toBe(2);
     expect(shell).toMatch(/data-shell-content=""/);
     // The sidebar (or a skin's bar) and the top bar sit inside the chrome.
-    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*\{topbar \? <BrandBar \/> : <Sidebar \/>\}/);
+    expect(shell).toMatch(/data-shell-chrome=""[^>]*>\s*\{!easy && \(topbar \? <BrandBar \/> : <Sidebar \/>\)\}/);
     expect(shell).toMatch(/data-shell-chrome=""[^>]*>[\s\S]{0,80}\{!topbar && <TopBar \/>\}/);
 
     const css = readFileSync(path.join(WEB, 'app', 'globals.css'), 'utf8');

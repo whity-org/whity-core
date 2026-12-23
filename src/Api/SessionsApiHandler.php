@@ -9,6 +9,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Http\JsonBody;
 
 /**
  * HTTP handler for interactive session management (WC-f-sessions-table).
@@ -16,6 +17,7 @@ use Whity\Core\Response;
  *   GET    /api/v1/me/sessions        — list the caller's active sessions
  *   DELETE /api/v1/me/sessions/{id}   — revoke one session
  *   DELETE /api/v1/me/sessions        — revoke all OTHER sessions (keep current)
+ *   POST   /api/v1/me/after-sign-in   — take the moment after this sign-in, once
  *
  * Session-gated (cookie OR Bearer access token) and strictly scoped to the
  * caller's OWN profile+tenant. Revocation blacklists the target session's
@@ -111,6 +113,33 @@ final class SessionsApiHandler
         ]);
 
         return Response::json(['revoked' => $revoked], 200);
+    }
+
+    /**
+     * POST /api/v1/me/after-sign-in: may something open now, in front of the
+     * page the person landed on (WHIT-1798)?
+     *
+     * The app asks once, when its first signed-in page loads. `landed` is `home`,
+     * or `elsewhere` for somebody who followed a link: nothing opens then, and
+     * the moment is spent, so it waits for the next sign-in.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function afterSignIn(Request $request, array $params = []): Response
+    {
+        $ctx = $this->resolveClaims($request);
+        if ($ctx === null) {
+            return Response::error('Unauthenticated', 401);
+        }
+        [$profileId, , $jti] = $ctx;
+
+        $landed = JsonBody::parsed($request)['landed'] ?? null;
+        if ($landed !== 'home' && $landed !== 'elsewhere') {
+            return Response::error('landed must be "home" or "elsewhere"', 422);
+        }
+        $taken = $jti !== '' && $this->sessions->takeAfterSignIn($jti, $profileId);
+
+        return Response::json(['data' => ['turn' => $taken && $landed === 'home']]);
     }
 
     /**

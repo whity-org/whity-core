@@ -335,6 +335,61 @@ final class SessionsRealEngineTest extends TestCase
         );
     }
 
+    /** WHIT-1798: one thing may open after a sign-in, and a renewed session is the same sign-in. */
+    public function testTheMomentAfterSignInIsTakenOnce(): void
+    {
+        $this->seedProfile('a@example.com');
+        [$access, $refresh] = $this->login('a@example.com');
+
+        self::assertTrue($this->turn($access, 'home'));
+        self::assertFalse($this->turn($access, 'home'), 'A reload or another tab.');
+
+        $refreshed = $this->authHandler()->handleRefresh(
+            new Request('POST', '/api/auth/refresh', ['Authorization' => 'Bearer ' . $refresh, 'X-Auth-Mode' => 'token'])
+        );
+        $renewed = (string) json_decode($refreshed->getBody(), true)['access_token'];
+        self::assertFalse($this->turn($renewed, 'home'), 'The same sign-in, renewed.');
+
+        [$next] = $this->login('a@example.com');
+        self::assertTrue($this->turn($next, 'home'), 'A new sign-in.');
+    }
+
+    public function testALinkSpendsTheMomentAfterSignIn(): void
+    {
+        $this->seedProfile('a@example.com');
+        [$access] = $this->login('a@example.com');
+
+        self::assertFalse($this->turn($access, 'elsewhere'));
+        self::assertFalse($this->turn($access, 'home'));
+    }
+
+    public function testAnOldSignInHasNoMomentAfterIt(): void
+    {
+        $this->seedProfile('a@example.com');
+        [$access] = $this->login('a@example.com');
+        $this->pdo->prepare('UPDATE sessions SET created_at = ?')->execute([date('Y-m-d H:i:s', time() - 3600)]);
+
+        self::assertFalse($this->turn($access, 'home'));
+    }
+
+    public function testTheMomentAfterSignInNeedsASessionAndAPlace(): void
+    {
+        $this->seedProfile('a@example.com');
+        [$access] = $this->login('a@example.com');
+
+        self::assertSame(401, $this->sessionsHandler()->afterSignIn(new Request('POST', '/api/me/after-sign-in'))->getStatusCode());
+        self::assertSame(422, $this->sessionsHandler()->afterSignIn($this->bearer('POST', '/api/me/after-sign-in', $access, ['landed' => 'x']))->getStatusCode());
+        self::assertTrue($this->turn($access, 'home'), 'A refused call spends nothing.');
+    }
+
+    private function turn(string $access, string $landed): bool
+    {
+        $res = $this->sessionsHandler()->afterSignIn($this->bearer('POST', '/api/me/after-sign-in', $access, ['landed' => $landed]));
+        self::assertSame(200, $res->getStatusCode(), $res->getBody());
+
+        return json_decode($res->getBody(), true)['data']['turn'] === true;
+    }
+
     // ==================== helpers ====================
 
     /**

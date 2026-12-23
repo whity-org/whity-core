@@ -12,6 +12,9 @@ import { PlanLimitBanner } from '@/components/billing/plan-limit-banner';
 import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banner';
 import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banner';
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
+import { EASY_PAGE_ID, EasyPhoneBar, EasyTopBar } from '@/components/easy/easy-frame';
+import { useEasyMode } from '@/lib/easy-mode';
+import { cn } from '@whity/ui/utils';
 import { PhoneNav } from '@/components/shell/phone-nav';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { LiveUpdates } from '@/components/shell/live-updates';
@@ -61,19 +64,34 @@ export default function ProtectedLayout({
  * shell stops above it and `main`, sticky save bars included, ends where
  * the bar begins; while the keyboard is open the bar is `hidden` and the
  * room comes back.
+ *
+ * In easy mode (WHIT-1800) the easy bars take the place of the sidebar, the top
+ * bar and the tab bar, and the asks that can wait are left out. The page keeps
+ * its place in the tree, so changing mode never opens it again and never loses
+ * what was typed.
  */
 function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
   // WHIT-1722: a skin may put the navigation across the top instead.
-  const layout = useBranding().skin?.shell.layout ?? 'sidebar';
+  const skinLayout = useBranding().skin?.shell.layout ?? 'sidebar';
+  const easy = useEasyMode();
+  const layout = easy ? 'topbar' : skinLayout;
   const topbar = layout === 'topbar';
   return (
-    <div data-shell-root="" data-shell-layout={layout} className="data-[shell-layout=topbar]:flex-col fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]">
+    <div data-shell-root="" data-shell-layout={layout} className={cn(
+        'data-[shell-layout=topbar]:flex-col fixed inset-0 flex overflow-hidden bg-background pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]',
+        // The easy phone bar stands in the column itself, so it needs no room kept for it.
+        !easy && 'max-sm:pb-[calc(4.5rem+max(0px,env(safe-area-inset-bottom)-0.75rem))] max-sm:has-[>nav[hidden]]:pb-[env(safe-area-inset-bottom)]',
+      )}
+    >
       {/* Sidebar - responsive widths handled in component */}
       {/* Shell chrome hides for printing and on a screen in focus mode
           (a plugin's <ScreenLayout focus />): see globals.css. */}
       <div data-shell-chrome="" className="contents">
-        {topbar ? <BrandBar /> : <Sidebar />}
+        {!easy && (topbar ? <BrandBar /> : <Sidebar />)}
       </div>
+
+      {/* Outside the chrome above: filling in a form hides that, and the way out of easy mode stays. */}
+      {easy && <EasyTopBar />}
 
       {/* Main Content */}
       <WorkspacePauseProvider>
@@ -95,11 +113,11 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
         </div>
         {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
             A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
-        <div data-shell-content="" className="p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
+        <div data-shell-content="" {...(easy ? { id: EASY_PAGE_ID, tabIndex: -1 } : {})} className="outline-none p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
           {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered.
               On a phone it waits for a page with room: a screen marked data-fills-phone
               (Chat) is sized to the screen, and the card would push it below the edge. */}
-          <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden print:hidden" />
+          {!easy && <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden print:hidden" />}
           {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
           <DataTableLabels>
             <WorkspacePauseGate>{children}</WorkspacePauseGate>
@@ -110,9 +128,9 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
       <AppCommandPalette />
       {/* Plugin overlays over every page, such as a tour's step card (beside the page, never in place of it). */}
       <WebExtensionOverlays />
-      <PhoneNav />
+      {easy ? <EasyPhoneBar /> : <PhoneNav />}
       {/* WHIT-1155: on a phone's browser, open the installed app or install it. */}
-      <AppSwitchSheet />
+      {!easy && <AppSwitchSheet />}
     </div>
   );
 }

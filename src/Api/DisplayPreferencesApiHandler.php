@@ -18,6 +18,9 @@ use Whity\Core\Response;
  * Animations (LT.4): full (default), calm (scenes fade in at their end) or off
  * (still). The device's reduce-motion setting means off on top of this.
  *
+ * App mode (WHIT-1800): easy, full, or null while the person hasn't chosen,
+ * which shows full.
+ *
  * Session-gated and strictly self-scoped: the profile comes from the validated
  * token, never the body. No RBAC permission (self-service, like language).
  */
@@ -29,6 +32,9 @@ final class DisplayPreferencesApiHandler
 
     /** WHIT-1225 (TH.12): Higher contrast, whatever the workspace's theme. */
     private const CONTRASTS = ['standard', 'high'];
+
+    /** WHIT-1800: easy mode or full Whity, in every workspace. */
+    private const APP_MODES = ['easy', 'full'];
 
     public function __construct(
         private readonly TokenValidator $tokenValidator,
@@ -72,7 +78,8 @@ final class DisplayPreferencesApiHandler
         $technical = $body['showTechnicalDetails'] ?? null;
         $animations = $body['animations'] ?? null;
         $contrast = $body['contrast'] ?? null;
-        if ($textSize === null && $technical === null && $animations === null && $contrast === null) {
+        $appMode = $body['appMode'] ?? null;
+        if ($textSize === null && $technical === null && $animations === null && $contrast === null && $appMode === null) {
             return Response::error('Nothing to change', 422);
         }
         if ($textSize !== null && !in_array($textSize, self::TEXT_SIZES, true)) {
@@ -86,6 +93,9 @@ final class DisplayPreferencesApiHandler
         }
         if ($contrast !== null && !in_array($contrast, self::CONTRASTS, true)) {
             return Response::error('contrast must be standard or high', 422);
+        }
+        if ($appMode !== null && !in_array($appMode, self::APP_MODES, true)) {
+            return Response::error('appMode must be easy or full', 422);
         }
 
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
@@ -110,17 +120,22 @@ final class DisplayPreferencesApiHandler
             $stmt = $this->db->prepare('UPDATE profiles SET contrast = ? WHERE id = ?');
             $stmt->execute([$contrast, $profileId]);
         }
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        if ($appMode !== null) {
+            $stmt = $this->db->prepare('UPDATE profiles SET app_mode = ? WHERE id = ?');
+            $stmt->execute([$appMode, $profileId]);
+        }
 
         return Response::json(['data' => $this->read($profileId)], 200);
     }
 
     /**
-     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string}|null
+     * @return array{textSize: string, showTechnicalDetails: bool, animations: string, contrast: string, appMode: string|null}|null
      */
     private function read(int $profileId): ?array
     {
         // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $stmt = $this->db->prepare('SELECT text_size, show_technical_details, animations, contrast FROM profiles WHERE id = ? LIMIT 1');
+        $stmt = $this->db->prepare('SELECT text_size, show_technical_details, animations, contrast, app_mode FROM profiles WHERE id = ? LIMIT 1');
         $stmt->execute([$profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
@@ -132,6 +147,7 @@ final class DisplayPreferencesApiHandler
             'showTechnicalDetails' => filter_var($row['show_technical_details'], FILTER_VALIDATE_BOOLEAN),
             'animations'           => in_array($row['animations'], self::ANIMATIONS, true) ? (string) $row['animations'] : 'full',
             'contrast'             => in_array($row['contrast'] ?? null, self::CONTRASTS, true) ? (string) $row['contrast'] : 'standard',
+            'appMode'              => in_array($row['app_mode'] ?? null, self::APP_MODES, true) ? (string) $row['app_mode'] : null,
         ];
     }
 
