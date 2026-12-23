@@ -221,7 +221,7 @@ function Person({ name, line, children }: { name: string; line?: string; childre
     <li className="flex min-h-12 items-center gap-3 py-1.5">
       <Avatar name={name} size={32} />
       <span className="min-w-0 flex-1">
-        <bdi className="block truncate">{name}</bdi>
+        <span className="block truncate"><bdi>{name}</bdi></span>
         {line && <span className="block text-muted-foreground">{line}</span>}
       </span>
       {children}

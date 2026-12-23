@@ -11,6 +11,11 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 INVITING THE PEOPLE ON A LIST (WHIT-1749): a plugin with lists for private chats can let the list's managers invite its people who have no account yet. The source implements `Chat\ChatListInviteSource`, whose `invitees()` names each person as a `Chat\ChatListInvitee`: your own key, a name, an email address, and their profile once you know it. Core decides who may invite and how many emails go out in a day, and asks the source again just before each one, so whoever left the list gets none. An invitation makes a customer of the workspace, never a member of staff. When one is accepted, `membership.customer_joined` carries `annotations.chat_list` with the list's `type` and `id`, your key as `person`, and the `name` you gave: store the profile and call `Chat\ChatLists::changed()`.
 
 Additive: one interface that extends `ChatListSource`, and one class. A source without it sees no change.
+## 1.245
+
+A WORKSPACE CAN BE DELETED (WHIT-1368): an owner can delete a workspace, which first closes for 14 days. `workspace.deletion_scheduled` and `workspace.deletion_cancelled` say when that starts and when an owner keeps it; delete nothing on either. `tenant.deleting`, `tenant.deleted` and `tenant.deleted.async` still fire when the data goes, with the same payload. A payment plugin can implement `Billing\RenewalControl`, so that renewal stops when the workspace closes and starts again if it is kept.
+
+Purely additive: two events and one optional interface. A payment plugin without it keeps working; its customers cancel their subscription before they can delete a workspace.
 
 ## 1.244
 

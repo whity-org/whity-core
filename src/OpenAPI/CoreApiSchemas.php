@@ -1107,13 +1107,31 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/tenants/{id:\d+}', CorePermissions::TENANTS_DELETE, [
-                'summary' => 'Delete a tenant (the system tenant is protected)',
+                'summary' => 'Delete a tenant, from the System workspace and after "confirm it is you" (the system tenant is protected). It closes for 14 days first; asked again while it is closing, it is deleted now.',
                 'tags' => ['tenants'],
+                // A person confirms it is them, so never an agent or a connected app.
+                'mcp' => ['expose' => false],
+                'request' => 'GatedApprovalRequest',
                 'responses' => [
                     200 => self::jsonResponse('Deletion confirmation', 'MutationResponse'),
                     400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this, or the identity check failed'),
+                    404 => self::errorResponse('Tenant not found'),
+                    409 => self::errorResponse('Tenant still has users, or something has to end first (`deletion_blocked`)'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('POST', '/api/tenants/{id:\d+}/deletion/identity-check', CorePermissions::TENANTS_DELETE, [
+                'summary' => 'Start "confirm it is you" before deleting a tenant, or before ending the 14 days of one that is closing',
+                'tags' => ['tenants'],
+                'mcp' => ['expose' => false],
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    400 => self::errorResponse('The system tenant cannot be deleted'),
+                    403 => self::errorResponse('Only the System workspace can do this'),
                     404 => self::errorResponse('Tenant not found'),
                     409 => self::errorResponse('Tenant still has users'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -5233,6 +5251,7 @@ final class CoreApiSchemas
             'slug' => self::str(true),
             'userCount' => self::int(),
             'createdAt' => self::str(true),
+            'closesAt' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes. Null otherwise.'],
             'plan' => ['type' => 'object', 'nullable' => true, 'properties' => [
                 'key' => self::str(),
                 'name' => self::str(),
@@ -5241,7 +5260,7 @@ final class CoreApiSchemas
                 'state' => ['type' => 'string', 'enum' => ['active', 'trial', 'overdue', 'suspended']],
                 'daysLeft' => self::int(true),
             ], ['state', 'daysLeft']),
-        ], ['id', 'name', 'nameLanguage', 'names', 'slug', 'userCount', 'createdAt', 'plan', 'status']);
+        ], ['id', 'name', 'nameLanguage', 'names', 'slug', 'userCount', 'createdAt', 'closesAt', 'plan', 'status']);
 
         // #822: a unit's KIND travels with it as both the per-tenant id and the
         // stable key a consumer's rule is written against. All three are nullable
@@ -6145,9 +6164,10 @@ final class CoreApiSchemas
                 ], 'required' => ['name', 'state', 'trial_ends_at']],
                 'staff_count' => self::int(true) + ['description' => 'Null for a customer or a private person.'],
                 'can_invite' => self::bool(),
+                'closes_at' => self::str(true) + ['description' => 'It is being deleted: when everything in it goes, unless an owner keeps it. Null otherwise.'],
                 'handle_change_allowed_at' => self::str(true) + ['description' => 'On one workspace, for its owners: when the handle may change again. Null for now.'],
                 'invite_roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']), 'description' => 'On one workspace: the roles the caller may invite somebody into.'],
-            ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite']),
+            ], ['id', 'name', 'name_language', 'names', 'handle', 'handle_generated', 'logo_url', 'logo_dark_url', 'kind', 'role', 'roles', 'is_owner', 'owners', 'plan', 'staff_count', 'can_invite', 'closes_at']),
             'MyWorkspaceResponse' => self::dataEnvelope(SchemaBuilder::ref('MyWorkspace')),
             'WaitingInvitation' => self::object([
                 'id' => self::int(),
@@ -6192,6 +6212,42 @@ final class CoreApiSchemas
                 'export' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('WorkspaceExport')], 'description' => 'The newest copy, or null.'],
                 'next_allowed_at' => self::str(true) + ['description' => 'One copy a day: when the next may be asked for, or null for now.'],
             ], ['export', 'next_allowed_at'])),
+            // Deleting a workspace (WHIT-1368).
+            'WorkspaceDeletionState' => self::object([
+                'available' => self::bool() + ['description' => 'Whether owners may delete workspaces on this installation.'],
+                'closing' => ['type' => 'object', 'nullable' => true, 'description' => 'Null unless it is being deleted.', 'properties' => [
+                    'requested_by' => self::str(true),
+                    'requested_at' => self::str(),
+                    'purge_at' => self::str() + ['description' => 'Until then any owner can keep it.'],
+                    'is_late' => self::bool() + ['description' => 'Its time has come, and something still stands in the way. It can still be kept.'],
+                ], 'required' => ['requested_by', 'requested_at', 'purge_at', 'is_late']],
+                'days' => self::int() + ['description' => 'How long it stays closed before it is deleted.'],
+                'type_to_confirm' => self::str() + ['description' => 'The handle, or the name when it has none.'],
+                'blocks' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Tenant\Deletion\DeletionBlocks::ALL], 'description' => 'What has to end first.'],
+                'has_copy' => self::bool() + ['description' => 'A copy of it was downloaded in the last 7 days.'],
+                'counts' => self::object(array_fill_keys(['members', 'contacts', 'documents', 'conversations', 'invoices', 'bookings', 'file_bytes'], self::int()), ['members', 'contacts', 'documents', 'conversations', 'invoices', 'bookings', 'file_bytes']),
+                'bookings' => self::object([
+                    'count' => self::int(),
+                    'first' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::int(),
+                        'starts_at' => self::str(),
+                        'customer_name' => self::str(),
+                        'service_name' => ['type' => 'object', 'additionalProperties' => self::str(), 'description' => 'Language code => text.'],
+                    ], ['id', 'starts_at', 'customer_name', 'service_name'])],
+                ], ['count', 'first']) + ['description' => 'Bookings before it is deleted; the first 20 in full.'],
+                'plugins_without_copy' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Plugins whose data "Download everything" does not hold.'],
+                'own_storage' => self::bool() + ['description' => 'Its files are in its own storage, where they stay.'],
+                'backup_days' => self::int(true) + ['description' => 'After how many days no backup holds it any more. Null when the operator has not said.'],
+            ], ['available', 'closing', 'days', 'backup_days', 'type_to_confirm', 'blocks', 'has_copy', 'counts', 'bookings', 'plugins_without_copy', 'own_storage']),
+            'WorkspaceDeletionStateResponse' => self::dataEnvelope(SchemaBuilder::ref('WorkspaceDeletionState')),
+            'WorkspaceDeletionRequest' => self::object([
+                'handle' => self::str() + ['description' => 'Typed by the owner: `type_to_confirm`.'],
+                'without_copy' => self::bool() + ['description' => 'The owner says they need no copy.'],
+                'code' => self::str() + ['description' => 'From their authenticator, or the one emailed by the identity check. Not sent when starting that.'],
+            ], ['handle']),
+            'WorkspaceKeptResponse' => self::dataEnvelope(self::object([
+                'renewal' => ['type' => 'string', 'enum' => ['on', 'off', 'untouched'], 'description' => '`off`: the subscription could not be renewed again, so subscribe again.'],
+            ], ['renewal'])),
             // Leaving a workspace (WHIT-1366).
             'WorkspaceLeavePreviewResponse' => self::dataEnvelope(self::object([
                 'is_owner' => self::bool() + ['description' => 'An owner confirms it is them first, and sends the code.'],
@@ -16144,6 +16200,53 @@ final class CoreApiSchemas
                     404 => self::errorResponse('No such workspace of yours, or the copy is gone (`export_gone`)'),
                     503 => self::errorResponse('The file storage does not answer'),
                 ] + $paused + self::authErrors(),
+            ]),
+        );
+        // WHIT-1368: deleting a workspace, for its owners.
+        $mayNotDelete = [
+            409 => self::errorResponse('It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)'),
+            422 => self::errorResponse('Not the handle (`wrong_handle`), or neither a copy nor `without_copy` (`copy_first`)'),
+        ];
+        array_push(
+            $myWorkspaceRoutes,
+            $ownerRoute('GET', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'What deleting a workspace I own takes, or when it is deleted',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('What goes, and what stands in the way', 'WorkspaceDeletionStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                ] + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/deletion/identity-check', [
+                'summary' => 'Start "confirm it is you" before deleting a workspace',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceDeletionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('The check to make', 'IdentityCheckResponse'),
+                    403 => self::errorResponse('Only an owner can do this, or workspaces are not deleted here (`deletion_not_available`)'),
+                    429 => self::errorResponse('Too many codes were sent lately'),
+                    503 => self::errorResponse('Confirming it is you is not available'),
+                ] + $mayNotDelete + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('POST', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'Close a workspace I own; everything in it is deleted 14 days later unless an owner keeps it',
+                'parameters' => [$workspaceId],
+                'request' => 'WorkspaceDeletionRequest',
+                'responses' => [
+                    200 => self::jsonResponse('It is closing', 'WorkspaceDeletionStateResponse'),
+                    403 => self::errorResponse('Only an owner can do this, workspaces are not deleted here, or the identity check failed'),
+                    429 => self::errorResponse('Too many wrong codes'),
+                    503 => self::errorResponse('Confirming it is you is not available, or the renewal could not be stopped (`billing_unavailable`)'),
+                ] + $mayNotDelete + $notYours + $paused + self::authErrors(),
+            ]),
+            $ownerRoute('DELETE', '/api/me/workspaces/{workspaceId:\d+}/deletion', [
+                'summary' => 'Keep a workspace that is closing, with everything in it',
+                'parameters' => [$workspaceId],
+                'responses' => [
+                    200 => self::jsonResponse('It is open again', 'WorkspaceKeptResponse'),
+                    403 => self::errorResponse('Only an owner can do this'),
+                    409 => self::errorResponse('It is not closing (`not_closing`)'),
+                ] + $notYours + $paused + self::authErrors(),
             ]),
         );
         foreach (array_slice($ownershipRoutes, 0, 6) as $route) {

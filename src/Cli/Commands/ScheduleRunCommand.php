@@ -445,6 +445,11 @@ final class ScheduleRunCommand implements CliCommand
                 'tenant_id' => 0,
                 'idempotency_key' => 'workspace-exports-sweep-' . $bucket,
             ]);
+            // WHIT-1368: workspaces whose 14 days are over, and those half done.
+            $this->queue->dispatch(\Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'workspace-purge-' . $bucket,
+            ]);
         }
 
         // Section 33 §5: the usage ledger's snapshot meters, once a day. Every

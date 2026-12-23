@@ -9,6 +9,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Chat\PrivateChats\PrivateChatSettings;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Tenant\WorkspaceLifecycle;
 
 /**
  * Sends the invitations that wait, a few at a time (WHIT-1749). Run by
@@ -50,11 +51,11 @@ final class ChatListInviteSending
         return self::workspaces($db) !== [];
     }
 
-    /** @return list<int> the workspaces with an email waiting */
+    /** @return list<int> the open workspaces with an email waiting; one that is closing invites nobody */
     public static function workspaces(PDO $db): array
     {
         // @tenant-guard-ignore: only the ids of the workspaces to queue the job for; each one's rows are read inside it
-        $stmt = $db->query("SELECT DISTINCT tenant_id FROM chat_list_invites WHERE state = 'waiting' ORDER BY tenant_id");
+        $stmt = $db->query("SELECT DISTINCT tenant_id FROM chat_list_invites WHERE state = 'waiting' AND " . WorkspaceLifecycle::open('chat_list_invites.tenant_id') . ' ORDER BY tenant_id');
 
         return $stmt === false ? [] : array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }

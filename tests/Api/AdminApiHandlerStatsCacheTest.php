@@ -141,7 +141,7 @@ final class AdminApiHandlerStatsCacheTest extends TestCase
         };
 
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-        $pdo->exec('CREATE TABLE tenants (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT)');
+        $pdo->exec("CREATE TABLE tenants (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT, lifecycle TEXT NOT NULL DEFAULT 'active')");
         $pdo->exec("INSERT INTO tenants (id, name, created_at) VALUES (0, 'system', datetime('now'))");
         $pdo->exec('CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL, tenant_id INTEGER)');
         $pdo->exec("INSERT INTO roles (id, name) VALUES (1, 'admin')");

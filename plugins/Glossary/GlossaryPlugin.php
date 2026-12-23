@@ -13,6 +13,7 @@ use Whity\Sdk\I18n\LocalizedText;
 use Whity\Sdk\PluginFrontendInterface;
 use Whity\Sdk\PluginInterface;
 use Whity\Sdk\PluginRequirementsInterface;
+use Whity\Sdk\Tenant\PluginTablesInterface;
 
 /**
  * The reference plugin for translatable content fields (#521).
@@ -33,7 +34,7 @@ use Whity\Sdk\PluginRequirementsInterface;
  *
  * Walkthrough: docs/wiki/Plugin-Localized-Text.md.
  */
-final class GlossaryPlugin implements PluginInterface, PluginRequirementsInterface, PluginFrontendInterface
+final class GlossaryPlugin implements PluginInterface, PluginRequirementsInterface, PluginFrontendInterface, PluginTablesInterface
 {
     public function getName(): string
     {
@@ -53,6 +54,15 @@ final class GlossaryPlugin implements PluginInterface, PluginRequirementsInterfa
     public function getCoreConstraint(): string
     {
         return '';
+    }
+
+    /**
+     * What Whity may empty when a workspace is deleted. A plugin that doesn't
+     * say makes the deletion wait.
+     */
+    public function getOwnedTables(): array
+    {
+        return ['glossary_terms' => self::SCOPE_TENANT];
     }
 
     public function getPluginDependencies(): array

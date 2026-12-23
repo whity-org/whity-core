@@ -193,7 +193,7 @@ class AdminApiHandler
             // (each tenant occupancy is one active membership, ADR 0005 §3).
             // @tenant-guard-ignore: system-tenant only, stats() refuses every other tenant; aggregates across all tenants
             $totalUsers = $pdo->query('SELECT COUNT(*) FROM memberships WHERE is_primary AND status = \'active\'')->fetchColumn();
-            $totalTenants = $pdo->query('SELECT COUNT(*) FROM tenants')->fetchColumn();
+            $totalTenants = $pdo->query("SELECT COUNT(*) FROM tenants WHERE lifecycle <> 'deleted'")->fetchColumn();
             // @tenant-guard-ignore: system-tenant only, stats() refuses every other tenant; aggregates across all tenants
             $totalRoles = $pdo->query('SELECT COUNT(*) FROM roles')->fetchColumn();
 
