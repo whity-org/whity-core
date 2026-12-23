@@ -82,6 +82,8 @@ Migration 484. All three carry `tenant_id`; the operator's rows are tenant 0's.
 | `splash_roles` | The roles chosen |
 | `splash_answers` | One row for each person and splash: first shown, last answer, how often put off. Deleted with the account or the splash |
 
+The phone and desktop apps already have in-app messages (`app_messages`, WHIT-1605): a banner or card that anyone may read without signing in, chosen by plan and app version, with nothing kept about who saw it. A splash is the opposite on each point (signed in, by role, remembered for each person), so it has its own tables. It uses the same shape for texts and the same rule for links.
+
 `sessions.after_sign_in_at` (migration 482) keeps "once for each sign-in". Making, changing, publishing, ending and deleting a splash, and turning news off, are in the audit log. What a person answered is not.
 
 | Address | For |
@@ -113,9 +115,14 @@ return <LevelQuestion onAnswer={() => place.done()} />;
 
 Customer-area and private people's splashes; the phone and desktop apps; video, animation, more than one picture or button; choosing people by anything but role; reminders after some days; A/B tests; approval before publishing; translations by AI.
 
-## 8. Questions for the owner
+## 8. Questions
 
-1. **May a workspace turn off the operator's news?** Yes on paid plans, as in section 3 *(our pick)*, or yes for everyone, or never.
-2. **What happens in easy mode, where there is no Dismiss?** The second "Not now" counts as Dismiss *(our pick)*, or it returns at every sign-in until the main button is pressed.
-3. **Does a plugin's splash need an admin to publish it?** Yes *(our pick)*, or it shows by itself once the plugin is on.
-4. **Is one language enough to publish?** Yes, with a warning *(our pick)*, or both are required.
+**Open, for the owner:**
+
+1. **May a workspace turn off the operator's news?** Yes on paid plans, as in section 3 *(proposed, and built that way until answered)*, or yes for everyone, or never.
+
+**Decided by the coordinating agent on 23 December 2026, not by the owner,** who can still change them:
+
+2. In easy mode, where there is no Dismiss, the second "Not now" counts as one.
+3. A plugin's splash is published by an admin; it never shows by itself.
+4. One language is enough to publish, with a warning.

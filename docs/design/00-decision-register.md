@@ -1455,13 +1455,13 @@ Asked for by the owner on 23 December 2026: "we want whity to support marketing 
 | SP.6 | Never in the way | Nothing opens when the call fails, takes over 3 seconds, or the person has started to click or type |
 | SP.7 | Who makes them | People with "Make splash screens", for their workspace; the operator, for all workspaces |
 | SP.8 | Who sees them | Staff: all, or chosen roles; for the operator's, all or the people who run each workspace. Never private people or customers |
-| SP.9 | The operator's news | News or service. A workspace may turn news off when its plan includes it (every paid plan, and installations without plans). Service can't be turned off (Q1) |
-| SP.10 | Fields only | No HTML or scripts. English and Arabic; one language is enough to publish, with a warning (Q4). Text for the picture is required |
+| SP.9 | The operator's news | News or service. A workspace may turn news off when its plan includes it (every paid plan, and installations without plans). Service can't be turned off. **Open: the owner's answer to Q1** |
+| SP.10 | Fields only | No HTML or scripts. English and Arabic; one language is enough to publish, with a warning (coordinating agent, 23 Dec 2026). Text for the picture is required |
 | SP.11 | Links | A page in Whity, or https. The splash says where an outside link leads, and opens it in a new tab |
 | SP.12 | States | Draft, published, ended, with a first and last day. A change doesn't bring it back to people who dismissed it; a copy does |
 | SP.13 | Numbers | People shown to, opened, dismissed, later. Totals only, never names |
-| SP.14 | Plugins | A plugin brings a ready-made splash; an admin publishes it (Q3). A plugin can take a place in the queue |
-| SP.15 | Easy mode | Its sizes, one button and "Not now". The second "Not now" counts as Dismiss (Q2) |
+| SP.14 | Plugins | A plugin brings a ready-made splash; an admin publishes it (coordinating agent, 23 Dec 2026). A plugin can take a place in the queue |
+| SP.15 | Easy mode | Its sizes, one button and "Not now". The second "Not now" counts as Dismiss (coordinating agent, 23 Dec 2026) |
 | SP.16 | Look and motion | The workspace's skin and theme, light and dark. Fades in and moves 8px in 250 ms; still with reduce motion |
 
 ## Carried forward, to be re-confirmed in their own stage
