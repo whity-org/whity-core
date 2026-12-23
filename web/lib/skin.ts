@@ -11,8 +11,8 @@ import {
   SHELL_LAYOUTS,
   SHELL_TONES,
   SIGN_IN_LAYOUTS,
+  artCss,
   artIn,
-  emptyArtCss,
   skinFontCss,
   type Art,
   type ArtFiles,
@@ -56,6 +56,11 @@ function art(raw: unknown): Art | null {
   return own === null ? null : { ...own, ...(en ? { en } : {}), ...(ar ? { ar } : {}) };
 }
 
+function icon(raw: unknown): SkinPayload['brand']['icon'] {
+  const app = url(object(raw).app);
+  return app === null ? null : { app, maskable: url(object(raw).maskable), tab: url(object(raw).tab) };
+}
+
 const list = (raw: unknown): Raw[] => (Array.isArray(raw) ? raw.map(object) : []);
 
 /** The branding answer's `skin`, or null when there is none or it is malformed. */
@@ -80,7 +85,7 @@ export function parseSkin(raw: unknown): SkinPayload | null {
         return at === null ? [] : [{ url: at, weight: Number(face.weight), script: face.script === 'arabic' || face.script === 'latin' ? face.script : null }];
       }),
     })),
-    brand: { name: words(brand.name), logo: art(brand.logo), mark: art(brand.mark) },
+    brand: { name: words(brand.name), logo: art(brand.logo), mark: art(brand.mark), standalone: art(brand.standalone), icon: icon(brand.icon), loader: art(brand.loader) },
     shell: {
       layout: oneOf(SHELL_LAYOUTS, shell.layout),
       tone: oneOf(SHELL_TONES, shell.tone),
@@ -93,7 +98,7 @@ export function parseSkin(raw: unknown): SkinPayload | null {
       ),
     },
     signIn: { layout: oneOf(SIGN_IN_LAYOUTS, signIn.layout), artwork: art(signIn.artwork), headline: words(signIn.headline), message: words(signIn.message) },
-    art: { empty: art(object(skin.art).empty) },
+    art: { empty: art(object(skin.art).empty), error: art(object(skin.art).error), home: art(object(skin.art).home) },
     words: {
       strings: Object.fromEntries(Object.entries(object(object(skin.words).strings)).flatMap(([key, value]) => {
         const text = words(value);
@@ -110,13 +115,14 @@ export function skinAttributes(skin: SkinPayload | null | undefined): Record<str
     'data-skin': skin.id,
     ...Object.fromEntries(Object.entries(skin.attributes).map(([name, value]) => [`data-skin-${name}`, value])),
     ...(skin.art.empty ? { 'data-skin-empty-art': '' } : {}),
+    ...(skin.brand.loader ? { 'data-skin-loader': '' } : {}),
   };
 }
 
 /** The skin's own fonts and pictures as CSS. Every address passed {@link parseSkin}. */
 export function skinStyleCss(skin: SkinPayload | null): string {
   if (skin === null) return '';
-  return skinFontCss(skin.fonts) + emptyArtCss(skin.art.empty);
+  return skinFontCss(skin.fonts) + artCss('empty-art', skin.art.empty) + artCss('loader', skin.brand.loader);
 }
 
 /** The menu for a person's roles: one naming a role of theirs, else the `*` one. */
@@ -146,9 +152,9 @@ export function brandingIn(branding: Branding, language: string | null): Brandin
     ...(mark ? { logoSquareUrl: mark.light, logoSquareDarkUrl: mark.dark } : {}),
     skin: {
       ...skin,
-      brand: { ...skin.brand, logo, mark },
+      brand: { ...skin.brand, logo, mark, standalone: artIn(skin.brand.standalone, language) },
       signIn: { ...skin.signIn, artwork: artIn(skin.signIn.artwork, language) },
-      art: { empty: artIn(skin.art.empty, language) },
+      art: { empty: artIn(skin.art.empty, language), error: artIn(skin.art.error, language), home: artIn(skin.art.home, language) },
     },
   };
 }

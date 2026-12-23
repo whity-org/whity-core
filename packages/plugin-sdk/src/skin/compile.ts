@@ -6,7 +6,7 @@
 import { BASE_COLOURS } from '#skin/base.generated';
 import { bestLabel, contrast, moveAway, NEAR_BLACK, WHITE, type Tokens } from '#skin/colour';
 import { compileTheme, fontStack, themeFaces, type Adjustment, type Mode } from '#skin/theme';
-import { COMPONENT_VARIANTS, type AssetPath, type Bilingual, type FaceRef, type Picture, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
+import { COMPONENT_VARIANTS, type AppIcon, type AssetPath, type Bilingual, type FaceRef, type Picture, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
 
 /** What the app needs beside the theme's tokens. Every value comes from a closed list, a checked text or a file of the skin's. */
 export interface SkinPayload {
@@ -16,10 +16,10 @@ export interface SkinPayload {
   /** `data-skin-<name>` attributes on the page: component variants, shell tone, heading case. */
   attributes: Record<string, string>;
   fonts: { variable: string; family: string; faces: { url: string; weight: number; script: 'latin' | 'arabic' | null }[] }[];
-  brand: { name: Bilingual | null; logo: Art | null; mark: Art | null };
+  brand: { name: Bilingual | null; logo: Art | null; mark: Art | null; standalone: Art | null; icon: { app: string; maskable: string | null; tab: string | null } | null; loader: Art | null };
   shell: { layout: string; tone: string; menus: SkinMenu[] };
   signIn: { layout: string; artwork: Art | null; headline: Bilingual | null; message: Bilingual | null };
-  art: { empty: Art | null };
+  art: { empty: Art | null; error: Art | null; home: Art | null };
   words: { strings: Record<string, Bilingual> };
 }
 export interface ArtFiles {
@@ -59,12 +59,19 @@ export function resolveSkin(skin: Skin, base?: Skin): Skin {
   const merge = (low: unknown, high: unknown): unknown => {
     if (high === undefined) return low;
     const plain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-    // A child's logo never shows its base's dark or Arabic one.
-    if (!plain(low) || !plain(high) || typeof high.light === 'string') return high;
+    // A child's logo never shows its base's dark or Arabic one, nor its icon its base's other shapes.
+    if (!plain(low) || !plain(high) || typeof high.light === 'string' || typeof high.app === 'string') return high;
     return Object.fromEntries([...new Set([...Object.keys(low), ...Object.keys(high)])].map((k) => [k, merge(low[k], high[k])]));
   };
   const { extends: _done, description: _d, author: _a, ...rest } = base;
   const merged = merge(rest, skin) as Skin;
+  // Nor does a child with its own logo or mark sign people in under its base's.
+  if (merged.brand) {
+    const brand = { ...merged.brand };
+    if (skin.brand?.logo && !skin.brand.standalone) delete brand.standalone;
+    if (skin.brand?.mark && !skin.brand.icon) delete brand.icon;
+    merged.brand = brand;
+  }
   // Both lists of fonts: the child may use its base's.
   const fonts = [...(base.fonts ?? []).filter((f) => !skin.fonts?.some((g) => g.id === f.id)), ...(skin.fonts ?? [])];
   return { ...merged, ...(fonts.length > 0 ? { fonts } : {}) };
@@ -93,6 +100,7 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
     const all: Picture = typeof a === 'string' ? { light: a } : a;
     return { ...files(all), ...(all.en ? { en: files(all.en) } : {}), ...(all.ar ? { ar: files(all.ar) } : {}) };
   };
+  const icon = (a?: AppIcon) => (a ? { app: url(a.app), maskable: a.maskable ? url(a.maskable) : null, tab: a.tab ? url(a.tab) : null } : null);
   const theme = themeOf(skin);
   const compiled = compileTheme(theme);
   const adjustments = [...compiled.adjustments];
@@ -163,10 +171,10 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
         family: font.family,
         faces: font.files.map((f) => ({ url: url(f.path), weight: f.weight, script: f.script ?? null })),
       })),
-      brand: { name: skin.brand?.name ?? null, logo: art(skin.brand?.logo), mark: art(skin.brand?.mark) },
+      brand: { name: skin.brand?.name ?? null, logo: art(skin.brand?.logo), mark: art(skin.brand?.mark), standalone: art(skin.brand?.standalone), icon: icon(skin.brand?.icon), loader: art(skin.brand?.loader) },
       shell,
       signIn: { layout: skin.signIn?.layout ?? 'split', artwork: art(skin.signIn?.artwork), headline: skin.signIn?.headline ?? null, message: skin.signIn?.message ?? null },
-      art: { empty: art(skin.art?.empty) },
+      art: { empty: art(skin.art?.empty), error: art(skin.art?.error), home: art(skin.art?.home) },
       words: { strings: { ...skin.words?.strings } },
     },
     theme: { light: compiled.light, dark: compiled.dark, vars },

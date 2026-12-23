@@ -84,6 +84,18 @@ Good to know:
 
   `whity skin check` says so when the logo is one file. If one file is right for
   both, name it again under `ar`.
+- **The app's icon** goes in `brand.icon` (SDK 1.256): SVG or PNG, square, with
+  its background to the edges. `app` is the icon, `maskable` the same with the
+  symbol inside the central 80% circle for phones that cut icons to a shape,
+  and `tab` one that reads at 16 pixels. Without it your mark stands on white.
+- **A logo for where you stand alone** goes in `brand.standalone` (SDK 1.256),
+  such as one that also names the company behind the product. It shows at
+  sign-in, on error pages and offline, 44 pixels tall; the menu keeps `logo`.
+- **Your loader** goes in `brand.loader` (SDK 1.256), an animated SVG. Slow it
+  down inside the file under `@media (prefers-reduced-motion: reduce)`. The
+  small spinner inside a button stays Whity's.
+- **Drawings** (SDK 1.256): `art.empty` for empty lists, `art.error` for error
+  pages, `art.home` beside the greeting on Home.
 - **Bold headings** come from your own heading font: give it a file with
   `"weight": 700` (SDK 1.253). Whity's faces stop at 600, and text never goes
   above it.

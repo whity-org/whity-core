@@ -41,6 +41,10 @@ final class SkinCompiler
             // SDK 1.248: a language is there only when it has files of its own.
             return $files($all) + array_map($files, array_intersect_key($all, ['en' => 1, 'ar' => 1]));
         };
+        // SDK 1.256: the app's own icon, with its background.
+        $icon = isset($skin['brand']['icon'])
+            ? array_map(static fn (?string $path): ?string => $path === null ? null : $url($path), [...['app' => null, 'maskable' => null, 'tab' => null], ...$skin['brand']['icon']])
+            : null;
         $theme = $skin['theme'] ?? [];
         $brand = isset($skin['brand']['colour']) ? strtolower((string) $skin['brand']['colour']) : null;
         if ($brand !== null && !isset($theme['colour']['seeds']['primary'])) {
@@ -133,10 +137,10 @@ final class SkinCompiler
                     'family' => $font['family'],
                     'faces' => array_map(static fn (array $f): array => ['url' => $url($f['path']), 'weight' => $f['weight'], 'script' => $f['script'] ?? null], $font['files']),
                 ], $skin['fonts'] ?? []),
-                'brand' => ['name' => $skin['brand']['name'] ?? null, 'logo' => $art($skin['brand']['logo'] ?? null), 'mark' => $art($skin['brand']['mark'] ?? null)],
+                'brand' => ['name' => $skin['brand']['name'] ?? null, 'logo' => $art($skin['brand']['logo'] ?? null), 'mark' => $art($skin['brand']['mark'] ?? null), 'standalone' => $art($skin['brand']['standalone'] ?? null), 'icon' => $icon, 'loader' => $art($skin['brand']['loader'] ?? null)],
                 'shell' => $shell,
                 'signIn' => ['layout' => $signIn['layout'] ?? 'split', 'artwork' => $art($signIn['artwork'] ?? null), 'headline' => $signIn['headline'] ?? null, 'message' => $signIn['message'] ?? null],
-                'art' => ['empty' => $art($skin['art']['empty'] ?? null)],
+                'art' => ['empty' => $art($skin['art']['empty'] ?? null), 'error' => $art($skin['art']['error'] ?? null), 'home' => $art($skin['art']['home'] ?? null)],
                 'words' => ['strings' => $skin['words']['strings'] ?? []],
             ],
             'theme' => ['id' => $skin['id'], 'version' => $skin['version'], 'light' => $compiled['light'], 'dark' => $compiled['dark'], 'vars' => $vars, 'fonts' => $compiled['fonts']],
@@ -180,8 +184,8 @@ final class SkinCompiler
     public static function resolve(array $skin, array $base): array
     {
         $merge = static function (mixed $low, mixed $high) use (&$merge): mixed {
-            // A child's logo never shows its base's dark or Arabic one.
-            if (!is_array($low) || !is_array($high) || array_is_list($low) || array_is_list($high) || is_string($high['light'] ?? null)) {
+            // A child's logo never shows its base's dark or Arabic one, nor its icon its base's other shapes.
+            if (!is_array($low) || !is_array($high) || array_is_list($low) || array_is_list($high) || is_string($high['light'] ?? null) || is_string($high['app'] ?? null)) {
                 return $high;
             }
             foreach ($high as $key => $value) {
@@ -194,6 +198,12 @@ final class SkinCompiler
         $fonts = [...array_filter($base['fonts'] ?? [], static fn (array $f): bool => !in_array($f['id'], $own, true)), ...($skin['fonts'] ?? [])];
         unset($base['extends'], $base['description'], $base['author']);
         $out = $merge($base, $skin);
+        // Nor does a child with its own logo or mark sign people in under its base's.
+        foreach (['logo' => 'standalone', 'mark' => 'icon'] as $set => $drops) {
+            if (isset($skin['brand'][$set]) && !isset($skin['brand'][$drops])) {
+                unset($out['brand'][$drops]);
+            }
+        }
 
         return $fonts === [] ? $out : [...$out, 'fonts' => array_values($fonts)];
     }
