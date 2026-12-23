@@ -63,6 +63,12 @@ final class Skin
         return $this->merge('brand', ['name' => self::words2($name, $arabic)]);
     }
 
+    /** The brand's own near-black (SDK 1.253): text on the brand colour where it reads, and an ink-toned menu. */
+    public function ink(string $hex): self
+    {
+        return $this->merge('brand', ['ink' => $hex]);
+    }
+
     /**
      * The wide logo and the square mark, as files in `assets/`. Call it again
      * with a language for the files that carry words in it (SDK 1.248):
@@ -99,7 +105,7 @@ final class Skin
      * One of the brand's own fonts. Name it in {@see typography()} as `skin:<id>`.
      *
      * @param list<'latin'|'arabic'> $scripts
-     * @param list<array{path: string, weight: 400|500|600, script?: 'latin'|'arabic'}> $files
+     * @param list<array{path: string, weight: 400|500|600|700, script?: 'latin'|'arabic'}> $files
      * @param array{id: string, file?: string, holder?: string, webUse?: bool} $licence
      */
     public function font(string $id, string $family, array $scripts, array $files, array $licence): self
@@ -112,10 +118,11 @@ final class Skin
     /**
      * @param array{latin?: string, arabic?: string}|null $body
      * @param array{latin?: string, arabic?: string}|null $heading
+     * @param 'mono'|'text'|null $numbers The face of figures in tables and totals (SDK 1.253).
      */
-    public function typography(?array $body = null, ?array $heading = null, ?string $headingCase = null, ?string $headingScale = null): self
+    public function typography(?array $body = null, ?array $heading = null, ?string $headingCase = null, ?string $headingScale = null, ?string $numbers = null): self
     {
-        return $this->merge('typography', self::given(compact('body', 'heading', 'headingCase', 'headingScale')));
+        return $this->merge('typography', self::given(compact('body', 'heading', 'headingCase', 'headingScale', 'numbers')));
     }
 
     public function components(?string $button = null, ?string $card = null, ?string $table = null, ?string $field = null, ?string $navigation = null): self

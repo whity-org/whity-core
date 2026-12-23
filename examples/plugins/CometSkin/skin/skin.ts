@@ -4,7 +4,7 @@ export default defineSkin({
   id: 'comet.juniors',
   version: '1.0.0',
   name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' },
-  brand: { colour: '#ff5a1f', name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' } },
+  brand: { colour: '#ff5a1f', ink: '#1d1035', name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' } },
   theme: {
     colour: {
       scheme: 'vibrant',
@@ -29,7 +29,7 @@ export default defineSkin({
       licence: { id: 'OFL-1.1', file: 'assets/lalezar-ofl.txt' },
     },
   ],
-  typography: { heading: { latin: 'skin:lalezar', arabic: 'skin:lalezar' }, headingCase: 'upper', headingScale: 'loud' },
+  typography: { heading: { latin: 'skin:lalezar', arabic: 'skin:lalezar' }, headingCase: 'upper', headingScale: 'loud', numbers: 'text' },
   components: { button: 'poster', card: 'tinted', table: 'striped', navigation: 'underline' },
   shell: {
     layout: 'topbar',
