@@ -245,7 +245,7 @@ final class SplashesRealEngineTest extends TestCase
         $about = ['kind' => 'required', 'notice_for' => 'security', 'reason' => 'Passwords must be changed by Sunday.'];
         $notice = $this->published($about + ['place' => 'last']);
         [$action, $metadata] = $this->audited('splash.published', 0)[0];
-        self::assertSame($about, array_intersect_key($metadata, $about), $action);
+        self::assertEquals($about, array_intersect_key($metadata, $about), $action); // PostgreSQL keeps its own order of keys
 
         // An offer turned into a notice after publishing needs the reason too.
         $offer = $this->published(['kind' => 'offers']);
@@ -259,10 +259,16 @@ final class SplashesRealEngineTest extends TestCase
 
         self::assertSame($notice, $this->waiting(self::AWSS)['id'] ?? null, 'Before the workspace\'s own, though every switch is off');
         self::assertArrayNotHasKey('reason', $this->waiting(self::AWSS) ?? []);
+        self::assertTrue($this->waiting(self::AWSS)['required'] ?? null);
+        foreach (['not_now', 'not_now', 'not_now'] as $again) {
+            $this->answer($notice, $again, self::AWSS);
+            self::assertSame($notice, $this->waiting(self::AWSS)['id'] ?? null, 'Not now never counts as read');
+        }
         $this->answer($notice, 'later', self::AWSS);
         self::assertSame($notice, $this->waiting(self::AWSS)['id'] ?? null);
         $this->answer($notice, 'dismissed', self::AWSS);
-        self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'Dismiss is as for any other');
+        self::assertSame($own, $this->waiting(self::AWSS)['id'] ?? null, 'Once read, it is over');
+        self::assertFalse($this->waiting(self::AWSS)['required'] ?? null);
     }
 
     public function testWhatAnAuthorMayWrite(): void

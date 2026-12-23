@@ -45240,6 +45240,8 @@ export interface components {
             id: number;
             /** @enum {string} */
             from: "workspace" | "operator";
+            /** @description A required notice: offer Later and I've read it (`dismissed`), never Dismiss. `not_now` always brings it back. */
+            required: boolean;
             texts: {
                 en?: components["schemas"]["SplashTexts"];
                 ar?: components["schemas"]["SplashTexts"];

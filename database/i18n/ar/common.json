@@ -710,6 +710,7 @@
         "splash.later": "ذكّرني لاحقًا",
         "splash.notNow": "ليس الآن",
         "splash.opens": "يفتح {host} في علامة تبويب جديدة",
+        "splash.read": "قرأته",
         "system.error.body": "لم يتسبّب أي إجراء منك بهذا، ولم يضع شيء. حاول مرة أخرى بعد دقيقة.",
         "system.error.bodyWithReference": "لم يتسبّب أي إجراء منك بهذا، ولم يضع شيء. حاول مرة أخرى بعد دقيقة. المرجع: {reference}.",
         "system.error.copied": "تم النسخ",
