@@ -496,7 +496,7 @@ function qrSvg(value, eclevel = 'M') {
   }
 }
 
-function renderBlock(block, direction) {
+function renderBlock(block, direction, hasLook = false) {
   switch (block.type) {
     case 'heading': {
       const number = block.number ? `<span class="flow-heading-number"><bdi>${escapeHtml(block.number)}</bdi></span> ` : '';
@@ -505,7 +505,10 @@ function renderBlock(block, direction) {
         `<h${block.level} class="flow-heading flow-heading-${block.level}${lay.cls}" ` +
         `data-flow-unit="heading" data-level="${block.level}" data-anchor="${escapeHtml(block.anchorId)}"` +
         `${lay.attrs}${styleAttr(lay.style, '')}>` +
-        `${number}${inlineContent(block, direction)}</h${block.level}>`
+        // In a look, the marker's stroke follows a title's words line by line.
+        (hasLook && block.level === 1
+          ? `<span class="flow-title-words">${number}${inlineContent(block, direction)}</span></h1>`
+          : `${number}${inlineContent(block, direction)}</h${block.level}>`)
       );
     }
     case 'paragraph': {
@@ -588,7 +591,8 @@ function lookVariables(highlight = '#d9d9d9') {
  */
 function buildFlowHtml(doc) {
   const fontStack = doc.fontFamily || DEFAULT_FONT_STACK;
-  let body = doc.content.map((block) => renderBlock(block, doc.direction)).join('\n');
+  const look = (doc.theme && doc.theme.look) || '';
+  const body = doc.content.map((block) => renderBlock(block, doc.direction, look !== '')).join('\n');
   // The theme: the validated print colour (document.js), written as the
   // custom property flow.css reads. Without one, the stylesheet's defaults
   // are the colours this mode always printed in.
@@ -603,11 +607,6 @@ function buildFlowHtml(doc) {
     + (doc.theme && doc.theme.fillColor ? `  --pf-fill: ${doc.theme.fillColor};\n` : '');
   const serif = Boolean(doc.theme && doc.theme.face === 'serif');
   // E.45: a theme may put the print colour on the headings as well.
-  const look = (doc.theme && doc.theme.look) || '';
-  if (look) {
-    // The marker's stroke follows the words of a title, line by line.
-    body = body.replace(/(<h1 [^>]*>)([\s\S]*?)(<\/h1>)/g, '$1<span class="flow-title-words">$2</span>$3');
-  }
   const bodyClasses = [
     look ? `flow-look flow-look-${look} flow-for-${doc.theme.lookFor}` : '',
     // A long title or name takes a smaller size, so a first page keeps its place.
