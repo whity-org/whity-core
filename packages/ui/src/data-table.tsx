@@ -876,6 +876,23 @@ export function DataTable<TData>({
     enableColumnResizing,
   })
 
+  const listWords = serverSearch ? searchDraft : globalFilter
+  // The app's own field searches this table, so it draws none (54-phone-search).
+  const handedOver = usePageSearch(
+    showSearchInput && !overrideContent
+      ? {
+          hint: globalFilterPlaceholder,
+          words: listWords,
+          onWords: handleSearchInput,
+          found:
+            isLoading || (serverSearch != null && searchDraft !== appliedSearch)
+              ? null
+              : pagination && isServerPagination(pagination)
+                ? pagination.total
+                : table.getFilteredRowModel().rows.length,
+        }
+      : null
+  )
   if (overrideContent) {
     return <>{overrideContent}</>
   }
@@ -905,23 +922,6 @@ export function DataTable<TData>({
   const chosenCount = selection?.selected.size ?? 0
   // A choice made on a wider window carries the boxes over to the phone.
   const phoneSelecting = hasSelection && (phoneSelectMode || chosenCount > 0)
-  const listWords = serverSearch ? searchDraft : globalFilter
-  // The app's own field searches this table, so it draws none (54-phone-search).
-  const handedOver = usePageSearch(
-    showSearchInput
-      ? {
-          hint: globalFilterPlaceholder,
-          words: listWords,
-          onWords: handleSearchInput,
-          found:
-            isLoading || (serverSearch != null && searchDraft !== appliedSearch)
-              ? null
-              : pagination && isServerPagination(pagination)
-                ? pagination.total
-                : table.getFilteredRowModel().rows.length,
-        }
-      : null
-  )
   const phoneBottomBar =
     stack && isPhone && !handedOver && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
   // A page with a bar of its own at the bottom: the app's search field stays out of its way.
