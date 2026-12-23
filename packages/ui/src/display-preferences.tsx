@@ -22,6 +22,15 @@ export type Contrast = "standard" | "high"
 /** The localStorage key for Higher contrast, applied before React runs. */
 export const CONTRAST_STORAGE_KEY = "whity-contrast"
 
+/**
+ * Easy mode or the full app (WHIT-1800). Null while the person hasn't chosen,
+ * which shows the full app.
+ */
+export type AppMode = "easy" | "full"
+
+/** The localStorage key: `<person's id>:<mode>`, so a shared computer never shows one person another's. */
+export const APP_MODE_STORAGE_KEY = "whity-app-mode"
+
 export interface DisplayPreferences {
   textSize: TextSize
   showTechnicalDetails: boolean
@@ -29,6 +38,8 @@ export interface DisplayPreferences {
   animations: MotionMode
   /** Standard (default) or high (TH.12). */
   contrast?: Contrast
+  /** Easy, full, or null while the person hasn't chosen (WHIT-1800). */
+  appMode?: AppMode | null
 }
 
 export interface DisplayPreferencesValue extends DisplayPreferences {

@@ -50,9 +50,7 @@ export function BrandBar() {
           <Icon name="search" size={22} />
         </button>
         {memberships.length > 1 && (
-          <div className="hidden sm:block">
-            <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed />
-          </div>
+          <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed className="size-11" />
         )}
         <AccountMenu collapsed side="bottom" />
       </div>

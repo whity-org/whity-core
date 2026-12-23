@@ -51,6 +51,10 @@ export interface Membership {
   kind?: 'member' | 'customer';
   /** True when the person owns this workspace (WHIT-1169). */
   is_owner?: boolean;
+  /** WHIT-1801: the workspace's own square logo, and when this person last used it, on any device. */
+  logo_url?: string | null;
+  logo_dark_url?: string | null;
+  last_used_at?: string | null;
 }
 
 export interface SwitchOptions {
