@@ -109,6 +109,8 @@ async function open(page: Page, language: Language, path: string, table: string)
   await page.goto(path);
   await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
   await expect(main(page).getByTestId(table)).toBeVisible();
+  // The page's own words arrive a moment after its direction.
+  if (language === 'ar') await expect(main(page).getByText(/^(Amount|Save|Debit|Reverse)$/)).toHaveCount(0);
   return main(page).getByTestId(table);
 }
 

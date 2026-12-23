@@ -553,7 +553,7 @@ function SectionRows({ title, section, currency, withCompare }: { title: string;
       </tr>
       {section.rows.map((r, i) => (
         <tr key={r.account_id ?? r.line ?? i} className="h-12">
-          <td className="px-4">
+          <td className={NAME}>
             {r.account_id ? (
               <Link href={`/money/accounts/${r.account_id}`} className="hover:underline">
                 <span className="me-2">
@@ -569,7 +569,7 @@ function SectionRows({ title, section, currency, withCompare }: { title: string;
         </tr>
       ))}
       <tr className="h-12 font-semibold">
-        <td className="px-4">{t('money.report.totalOf', 'Total {what}', { what: title.toLowerCase() })}</td>
+        <td className={NAME}>{t('money.report.totalOf', 'Total {what}', { what: title.toLowerCase() })}</td>
         <FigureCells
           minor={section.total_minor}
           compare={section.compare_minor ?? section.rows.reduce((s, r) => s + (r.compare_minor ?? 0), 0)}
@@ -602,12 +602,15 @@ function TotalLine({
   return (
     <tbody>
       <tr className={`h-12 ${strong ? 'font-semibold' : ''}`} data-testid={testId}>
-        <td className="px-4">{label}</td>
+        <td className={NAME}>{label}</td>
         <FigureCells minor={minor} compare={compare ?? 0} currency={currency} withCompare={withCompare} />
       </tr>
     </tbody>
   );
 }
+
+/** The name beside an amount: on a phone it gives way, so the amount is always whole. */
+const NAME = 'px-4 max-sm:pe-2 max-sm:[overflow-wrap:anywhere]';
 
 /**
  * The amount, what it is compared with, and the change. A phone has room for one
@@ -617,7 +620,7 @@ function FigureCells({ minor, compare, currency, withCompare, change = true }: {
   const changed = change ? <Change now={minor} then={compare} /> : null;
   return (
     <>
-      <td className="px-4 text-end">
+      <td className="px-4 text-end max-sm:ps-0">
         <Money minor={minor} currency={currency} />
         {withCompare && (
           <span className="flex flex-wrap justify-end gap-x-2 text-xs font-normal text-muted-foreground sm:hidden">
