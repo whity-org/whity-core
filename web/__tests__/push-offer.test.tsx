@@ -5,13 +5,15 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { PushOffer } from '@/components/pwa/push-offer';
 import { PushSettings } from '@/components/settings/push-settings';
 import { PUSH_ASK_NEVER_KEY, PUSH_ASK_SNOOZE_KEY, PUSH_ASK_SNOOZE_MS } from '@/lib/pwa/push';
 
 jest.mock('@/lib/api/client', () => ({ api: { GET: jest.fn(), POST: jest.fn(), PUT: jest.fn(), DELETE: jest.fn() } }));
+let mockMoment = 'free';
+jest.mock('@/lib/after-sign-in', () => ({ useAfterSignInState: () => mockMoment }));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const mockApi = (require('@/lib/api/client') as { api: Record<'GET' | 'POST' | 'PUT' | 'DELETE', jest.Mock> }).api;
 
@@ -60,6 +62,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockMoment = 'free';
   window.localStorage.clear();
   permission = 'default';
   subscription = null;
@@ -82,6 +85,20 @@ beforeEach(() => {
 });
 
 describe('the notifications ask (PW.11)', () => {
+  it('never stands beside a splash: not while one may still open, nor after one did', async () => {
+    mockMoment = 'deciding';
+    const { rerender } = render(<PushOffer />);
+    await waitFor(() => expect(mockApi.GET).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    mockMoment = 'taken';
+    rerender(<PushOffer />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    mockMoment = 'free';
+    rerender(<PushOffer />);
+    expect(await screen.findByRole('button', { name: 'Turn on notifications' })).toBeInTheDocument();
+  });
+
   it('asks only after a tap, and stores this phone', async () => {
     mockApi.POST.mockResolvedValue({ data: { id: 1, public_key: KEY, data: [] } });
     render(<PushOffer />);
