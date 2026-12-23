@@ -878,13 +878,14 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
           <p className="text-sm text-muted-foreground">{t('theme.loadFailed', 'The themes could not be loaded. Try again later.')}</p>
         )}
         {filters.length > 0 && (
-          <div data-testid="theme-filters" className="min-w-0 overflow-x-auto">
+          <div data-testid="theme-filters" className="min-w-0">
             <ToggleGroup
               label={t('theme.filter.label', 'Show themes')}
               required
               value={activeFilter}
               onChange={(value) => setFilter(value as ThemeFilter)}
               options={filters.map((f) => ({ value: f, label: filterNames[f] }))}
+              className="max-w-full flex-wrap"
             />
           </div>
         )}

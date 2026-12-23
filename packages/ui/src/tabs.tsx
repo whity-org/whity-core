@@ -49,6 +49,8 @@ const tabsListVariants = cva(
       variant: {
         default: "bg-transparent",
         line: "bg-transparent",
+        // One kind of a list at a time, as pills (Chat). The padding leaves room for the focus ring.
+        chips: "-m-0.5 w-full gap-1.5 bg-transparent p-0.5 group-data-[orientation=horizontal]/tabs:border-b-0",
       },
     },
     defaultVariants: {
@@ -230,7 +232,7 @@ function TabsList({
 }
 
 const tabsTriggerClass =
-  "relative -mb-px inline-flex shrink-0 items-center justify-center gap-1.5 border-b-2 border-transparent px-3 py-2 max-md:min-h-11 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-highlight data-[state=active]:text-primary group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative -mb-px inline-flex shrink-0 items-center justify-center gap-1.5 border-b-2 border-transparent px-3 py-2 max-md:min-h-11 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-highlight data-[state=active]:text-primary group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start group-data-[variant=chips]/tabs-list:mb-0 group-data-[variant=chips]/tabs-list:h-8 group-data-[variant=chips]/tabs-list:rounded-full group-data-[variant=chips]/tabs-list:border group-data-[variant=chips]/tabs-list:border-border group-data-[variant=chips]/tabs-list:py-0 group-data-[variant=chips]/tabs-list:font-normal group-data-[variant=chips]/tabs-list:text-foreground group-data-[variant=chips]/tabs-list:hover:bg-muted group-data-[variant=chips]/tabs-list:data-[state=active]:border-primary-tint group-data-[variant=chips]/tabs-list:data-[state=active]:bg-primary-tint group-data-[variant=chips]/tabs-list:data-[state=active]:font-medium group-data-[variant=chips]/tabs-list:data-[state=active]:text-primary-tint-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 function TabsTrigger({
   className,

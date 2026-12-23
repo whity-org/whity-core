@@ -24,6 +24,7 @@ import { EmptyState } from '@whity/ui/empty-state';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { IconButton } from '@whity/ui/icon-button';
 import { Skeleton } from '@whity/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { Textarea } from '@whity/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { SearchField } from '@whity/ui/search-field';
@@ -741,24 +742,17 @@ function ChatList({
           clearLabel={t('list.clear', 'Clear search')}
           placeholder={t('list.search', 'Search chats')}
         />
-        <div role="tablist" aria-label={t('list.show', 'Show')} className="flex flex-wrap gap-1.5 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none]">
-          {tabs.map((tb) => (
-            <button
-              key={tb.value}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb.value}
-              onClick={() => onTab(tb.value)}
-              className={cn(
-                'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm max-sm:h-10 max-sm:text-base',
-                tab === tb.value ? 'border-primary-tint bg-primary-tint font-medium text-primary-tint-foreground' : 'border-border text-foreground hover:bg-muted'
-              )}
-            >
-              {tb.label}
-              {tb.count !== undefined && tb.count > 0 && <span>{tb.count}</span>}
-            </button>
-          ))}
-        </div>
+        {/* The kinds that don't fit go into More (WHIT-1815). */}
+        <Tabs value={tab} onValueChange={(next) => onTab(next as Tab)} className="min-w-0">
+          <TabsList variant="chips" aria-label={t('list.show', 'Show')}>
+            {tabs.map((tb) => (
+              <TabsTrigger key={tb.value} value={tb.value}>
+                {tb.label}
+                {tb.count !== undefined && tb.count > 0 && <span>{tb.count}</span>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
         {query.trim() !== '' ? (

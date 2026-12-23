@@ -497,7 +497,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
         <nav
           aria-label={t('settingsArea.breadcrumb', 'You are here')}
           data-testid="settings-breadcrumb"
-          className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground max-sm:hidden"
+          className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground max-md:hidden"
         >
           <Link
             href={SETTINGS_HOME_HREF}
@@ -512,20 +512,17 @@ export function SettingsArea({ children }: { children: ReactNode }) {
         </nav>
       )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8">
-      {/* One shrinkable column on phones: without it the grid track sizes to the
-          sideways-scrolling nav row's full width and the whole page scrolls sideways. */}
-      {/* From 640px up: today's sub-nav. Under it the menu is its own page. */}
+      {/* From 768px up, beside the page. Under it the menu is its own page. */}
       <nav
         aria-label={t('settingsArea.navLabel', 'Settings')}
         data-testid="settings-area-nav"
-        className="max-sm:hidden md:sticky md:top-4 md:self-start"
+        className="max-md:hidden md:sticky md:top-4 md:self-start"
       >
-        {/* Under 768px the groups sit in a row that scrolls sideways, so the page stays first. */}
-        <div className="flex gap-4 overflow-x-auto pb-2 md:grid md:gap-3 md:overflow-visible md:pb-0">
+        <div className="grid gap-3">
           {groups.map((group) => (
             <div key={group.id} className="grid shrink-0 content-start gap-px">
               {group.id === firstWorkspaceGroup && (
-                <p data-settings-section className="mt-2 border-t border-border px-2 pt-3 pb-1 text-sm font-semibold max-md:mt-0 max-md:border-t-0 max-md:pt-1">
+                <p data-settings-section className="mt-2 border-t border-border px-2 pt-3 pb-1 text-sm font-semibold">
                   {workspaceSectionLabel}
                 </p>
               )}
@@ -545,7 +542,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
                     data-testid={`settings-area-link-${link.id}`}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex items-center rounded-control px-2.5 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11',
+                      'flex items-center rounded-control px-2.5 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       active
                         ? 'bg-primary-tint font-medium text-primary-tint-foreground'
                         : 'text-foreground hover:bg-muted',
@@ -562,10 +559,10 @@ export function SettingsArea({ children }: { children: ReactNode }) {
 
       {/* Phone: the menu is its own page (PwSettings). */}
       {onMenu && (
-        <div className="flex flex-col gap-5 sm:hidden" data-testid="settings-menu">
+        <div className="flex flex-col gap-5 md:hidden" data-testid="settings-menu">
           <Link
             href="/more"
-            className="-ms-1 flex min-h-11 w-fit items-center gap-1 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="sm:hidden -ms-1 flex min-h-11 w-fit items-center gap-1 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icon name="chevron-left" size={24} />
             {tc('phoneNav.more', 'More')}
@@ -637,7 +634,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
 
       {/* Phone: a page shows a back control and where it sits, then its own title. */}
       {!onMenu && current && (
-        <div className="-mb-3 sm:hidden" data-testid="settings-back">
+        <div className="-mb-3 md:hidden" data-testid="settings-back">
           <Link
             href={backHref}
             className="-ms-1 flex min-h-11 w-fit items-center gap-1 text-base text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -655,7 +652,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
           </p>
         </div>
       )}
-      <div className={cn('min-w-0', onMenu && 'max-sm:hidden')}>
+      <div className={cn('min-w-0', onMenu && 'max-md:hidden')}>
         {/* A workspace page says whose it is: a change here reaches everyone in it (WHIT-1082). */}
         {current && !PERSONAL_GROUPS.includes(current.groupId) && current.href !== BOOKINGS_HREF && workspaceName && (
           <p
