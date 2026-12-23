@@ -37,6 +37,7 @@ import { useNavItemLabels } from '@/lib/nav-item-labels';
 import { searchSettings, useSettingsIndex } from '@/components/settings/settings-index';
 import { useBranding } from '@/lib/branding-context';
 import { TenantLogo } from '@whity/ui/tenant-logo';
+import { PageTitle } from '@whity/ui/page-title';
 import { CALENDAR_MANAGE } from '@/lib/calendar/api';
 
 /** The system tenant: the one that runs the install (mirrors use-shell-nav). */
@@ -558,7 +559,7 @@ export function SettingsArea({ children }: { children: ReactNode }) {
             <Icon name="chevron-left" size={24} />
             {tc('phoneNav.more', 'More')}
           </Link>
-          <h1 className="font-heading text-2xl font-semibold">{t('settingsArea.title', 'Settings')}</h1>
+          <h1 className="font-heading text-2xl font-semibold"><PageTitle>{t('settingsArea.title', 'Settings')}</PageTitle></h1>
           {menuGroups.map((group) => (
             <section key={group.id} aria-label={group.label}>
               {group.id === firstWorkspaceMenuGroup && (

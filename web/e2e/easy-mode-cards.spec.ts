@@ -12,11 +12,11 @@ import { test, expect, type Page } from '@playwright/test';
 const LONG = 'A much longer line of text than any card has today, so that it needs several lines on a phone and on a computer too';
 
 /** Easy mode in this language, for this page only. */
-async function inEasyMode(page: Page, language: 'en' | 'ar') {
+async function inEasyMode(page: Page, language: 'en' | 'ar', more: Record<string, unknown> = {}) {
   await page.route('**/api/v1/me/display-preferences', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
-    await route.fulfill({ response, json: { ...body, data: { ...body.data, appMode: 'easy' } } });
+    await route.fulfill({ response, json: { ...body, data: { ...body.data, appMode: 'easy', ...more } } });
   });
   await page.route('**/api/v1/settings/language', async (route) => {
     const response = await route.fetch();
@@ -77,6 +77,23 @@ for (const language of ['en', 'ar'] as const) {
       const after = await measure(page);
       expectSameSize(after, columns);
       expect(after[0].height).toBeGreaterThan(before[0].height);
+    });
+
+    test(`the question's two choices are the same size, ${language}, ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await inEasyMode(page, language, { appMode: null, askAppMode: true, appModeAsked: true });
+      await page.route('**/api/v1/me/after-sign-in', (route) => route.fulfill({ json: { data: { turn: true } } }));
+      await page.goto('/dashboard');
+      const choices = page.locator('[data-easy-question] [data-easy-group] > label');
+      await expect(choices).toHaveCount(2);
+      await expect(page.locator('[data-easy-question] input:checked[value]:is([value="easy"], [value="full"])')).toHaveCount(0);
+      const sizes = () => choices.evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ width: w, height: h }) => ({ w, h })));
+      for (const long of [false, true]) {
+        if (long) await choices.first().locator('> span:last-child').evaluate((line, text) => void (line.textContent = text), LONG);
+        const [one, two] = await sizes();
+        expect(Math.abs(one.w - two.w)).toBeLessThanOrEqual(1);
+        expect(Math.abs(one.h - two.h)).toBeLessThanOrEqual(1);
+      }
     });
 
     // Filled and outlined buttons are drawn differently, and a link isn't a button: all three are on this page.

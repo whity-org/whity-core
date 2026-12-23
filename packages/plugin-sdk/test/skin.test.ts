@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  artCss,
   artIn,
   bridgeCss,
   compileSkin,
   contrast,
   defineSkin,
   emptyArtCss,
+  iconCss,
   skinCss,
   skinFromColour,
   skinFromLogo,
@@ -22,15 +24,15 @@ import {
 import { expectGoodSkin } from '#skin/testing';
 
 const root = new URL('../../../', import.meta.url);
-const folders = { fernlight: 'examples/skins/fernlight/', aldermoor: 'examples/skins/aldermoor/', comet: 'examples/plugins/CometSkin/skin/' };
+const folders = { fernlight: 'examples/skins/fernlight/', aldermoor: 'examples/skins/aldermoor/', quillhouse: 'examples/skins/quillhouse/', sunnyside: 'examples/skins/sunnyside/', comet: 'examples/plugins/CometSkin/skin/' };
 const load = (name: keyof typeof folders): Skin => JSON.parse(readFileSync(new URL(`${folders[name]}skin.json`, root), 'utf8'));
 
 /*
  * One answer from both engines. This writes nothing: `UPDATE_FIXTURES=1`
  * rewrites the file, and tests/Unit/Core/Skin/SkinCompilerTest.php compiles
- * the same three skins in PHP against it.
+ * the same skins in PHP against it.
  */
-test('the three samples compile to the shared fixture', () => {
+test('the samples compile to the shared fixture', () => {
   const file = new URL('tests/fixtures/skin/compiled.json', root);
   const now = Object.fromEntries(
     (Object.keys(folders) as (keyof typeof folders)[]).map((name) => {
@@ -154,6 +156,37 @@ test("a brand's own ink, label and bold headings (SDK 1.253)", () => {
   assert.equal(validateSkin({ ...skin, ...fonts(700) }).ok, true);
 });
 
+test('icons, labels, weights, a marked title and the new shapes (SDK 1.257)', () => {
+  const heavy = { id: 'heavy', family: 'Heavy', scripts: ['latin', 'arabic'], files: [{ path: 'assets/h8.woff2', weight: 800 }, { path: 'assets/h9.woff2', weight: 900 }], licence: { id: 'OFL-1.1', file: 'assets/heavy.txt' } } as const;
+  const own = { latin: 'skin:heavy', arabic: 'skin:heavy' } as const;
+  const skin = defineSkin({
+    id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' }, brand: { colour: '#0c95d4', ink: '#032230' },
+    theme: { colour: { overrides: { light: { highlighter: '#0ce466', 'on-highlighter': '#032230' } } } },
+    fonts: [heavy],
+    typography: { heading: own, labels: own, headingWeight: 900, labelWeight: 800, headingMark: 'marker' },
+    icons: { weight: 'bold', container: 'circle', open: 'filled', files: { home: 'assets/home.svg' } },
+    components: { stat: 'circle', step: 'ring', navigation: 'icon' },
+  });
+  const { payload, theme } = compileSkin(skin);
+  const { attributes: a } = payload;
+  assert.deepEqual([a['heading-weight'], a['label-weight'], a['heading-mark'], a['icon-weight'], a['icon-container'], a['icon-ends'], a.stat, a.tab], ['900', '800', 'marker', 'bold', 'circle', 'round', 'circle', 'line']);
+  assert.match(theme.vars['font-label'], /^var\(--font-skin-heavy\), /);
+  assert.deepEqual(payload.icons, { home: 'assets/home.svg' });
+  assert.match(iconCss(payload.icons), /data-icon="home".*mask:url\("assets\/home\.svg"\)/);
+  assert.equal(iconCss({ 'x"]{}': 'assets/home.svg', home: 'a") ; x' }), '');
+
+  // Letters that can't be read half on the mark stand wholly on it.
+  assert.equal(compileSkin({ ...skin, theme: { colour: { overrides: { light: { highlighter: '#10384a', 'on-highlighter': '#ffffff' } } } } }).payload.attributes['heading-mark'], 'block');
+
+  // A weight no file has would be drawn as a smeared fake.
+  const issue = (input: unknown) => validateSkin(input).issues.filter((i) => i.level === 'error').map((i) => [i.code, i.path]);
+  assert.deepEqual(issue(skin), []);
+  assert.deepEqual(issue({ ...skin, typography: { headingWeight: 900 } }), [['font-weight', 'typography.headingWeight']]);
+  assert.deepEqual(issue({ ...skin, typography: { ...skin.typography, labelWeight: 700 } }), [['font-weight', 'typography.labelWeight']]);
+  assert.deepEqual(issue({ ...skin, icons: { files: { home: 'assets/home.png' } } }), [['icon-file', 'icons.files.home']]);
+  assert.ok(validateSkin(skin, { hasAsset: () => false }).issues.some((i) => i.path === 'icons.files.home'));
+});
+
 test('a picture has a version for a language, else the default, and light where there is no dark', () => {
   const skin = defineSkin({ id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' }, brand: { colour: '#1b5e8c', logo: TWO_LOGOS }, art: { empty: { light: 'assets/empty.svg', ar: { light: 'assets/empty-ar.svg' } } } });
   const { payload } = compileSkin(skin, { assetUrl: (path) => `/${path}` });
@@ -184,4 +217,32 @@ test("a child skin's logo replaces its base's whole, with its dark and Arabic fi
   const base = defineSkin({ id: 'orbit.base', version: '1.0.0', name: { en: 'Orbit' }, brand: { logo: TWO_LOGOS } });
   const child = defineSkin({ id: 'orbit.child', version: '1.0.0', name: { en: 'Orbit' }, extends: 'orbit.base', brand: { logo: { light: 'assets/own.svg' } } });
   assert.deepEqual(compileSkin(child, { base }).payload.brand.logo, { light: 'assets/own.svg', dark: null });
+});
+
+test("the app's icon, the standalone logo, a loader and drawings (SDK 1.256)", () => {
+  const icon = { app: 'assets/icon.png', maskable: 'assets/icon-maskable.png' };
+  const base = defineSkin({
+    id: 'orbit.base',
+    version: '1.0.0',
+    name: { en: 'Orbit' },
+    brand: { colour: '#1b5e8c', logo: TWO_LOGOS, mark: { light: 'assets/mark.svg' }, standalone: { light: 'assets/full.svg', ar: { light: 'assets/full-ar.svg' } }, icon, loader: { light: 'assets/loader.svg', dark: 'assets/loader-dark.svg' } },
+    art: { error: 'assets/error.svg', home: { light: 'assets/home.svg' } },
+  });
+  const { brand, art } = compileSkin(base).payload;
+  assert.deepEqual(brand.icon, { ...icon, tab: null });
+  assert.deepEqual(artIn(brand.standalone, 'ar'), { light: 'assets/full-ar.svg', dark: null });
+  assert.deepEqual([art.empty, art.error, art.home], [null, { light: 'assets/error.svg', dark: null }, { light: 'assets/home.svg', dark: null }]);
+  assert.equal(artCss('loader', brand.loader), ':root{--skin-loader:url("assets/loader.svg")}:root.dark{--skin-loader:url("assets/loader-dark.svg")}');
+
+  const lost = validateSkin(base, { hasAsset: () => false }).issues.map((issue) => issue.path);
+  for (const path of ['brand.icon.app', 'brand.icon.maskable', 'brand.standalone.ar.light', 'brand.loader.dark', 'art.error', 'art.home.light']) assert.ok(lost.includes(path), path);
+  const wrong = validateSkin({ ...base, brand: { ...base.brand, icon: { app: 'assets/icon.webp' } } }).issues[0];
+  assert.deepEqual([wrong.code, wrong.path], ['icon-file', 'brand.icon.app']);
+
+  // A child with its own logo and mark is not signed in to, or installed, as its base.
+  const child = (own: Skin['brand']) => compileSkin(defineSkin({ id: 'orbit.child', version: '1.0.0', name: { en: 'Orbit' }, extends: 'orbit.base', brand: own }), { base }).payload.brand;
+  assert.deepEqual([child({ colour: '#123456' }).standalone?.light, child({ colour: '#123456' }).icon?.app], ['assets/full.svg', 'assets/icon.png']);
+  const own = child({ logo: { light: 'assets/own.svg' }, mark: { light: 'assets/own-mark.svg' } });
+  assert.deepEqual([own.standalone, own.icon], [null, null]);
+  assert.deepEqual(child({ icon: { app: 'assets/own.png' } }).icon, { app: 'assets/own.png', maskable: null, tab: null });
 });

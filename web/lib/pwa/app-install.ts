@@ -18,6 +18,7 @@ function toAppInstall(d: Record<string, unknown> | null): AppInstall {
   // An installed app's icon has one form per manifest, and there is one per language.
   const logoSquareUrl = artIn(skin?.brand.mark, 'en')?.light ?? (typeof d.logoSquareUrl === 'string' ? d.logoSquareUrl : null);
   const arabicLogoSquareUrl = skin?.brand.mark?.ar?.light ?? null;
+  const icon = skin?.brand.icon ?? null;
   const own = skin && offlineSkin(skin, parseTokens(d.theme));
 
   return {
@@ -31,9 +32,10 @@ function toAppInstall(d: Record<string, unknown> | null): AppInstall {
     themeColor,
     logoSquareUrl,
     arabicLogoSquareUrl,
+    icon,
     // Changes whenever anything drawn on the icons changes, so an installed
     // app's icon URLs change with the branding instead of staying cached.
-    version: createHash('sha256').update(`${d.siteName}|${themeColor}|${logoSquareUrl ?? ''}${arabicLogoSquareUrl ?? ''}${own ? JSON.stringify(own) : ''}`).digest('hex').slice(0, 10),
+    version: createHash('sha256').update(`${d.siteName}|${themeColor}|${logoSquareUrl ?? ''}${arabicLogoSquareUrl ?? ''}${icon ? JSON.stringify(icon) : ''}${own ? JSON.stringify(own) : ''}`).digest('hex').slice(0, 10),
   };
 }
 

@@ -13,11 +13,25 @@
         "table": "cards",
         "field": "filled",
         "navigation": "pill",
+        "stat": "boxed",
+        "step": "dots",
+        "tab": "line",
+        "badge": "tint",
+        "avatar": "round",
+        "header": "line",
         "tone": "page",
         "heading-case": "normal",
         "heading-scale": "standard",
         "heading-weight": "standard",
-        "numbers": "mono"
+        "numbers": "mono",
+        "label-weight": "standard",
+        "heading-mark": "none",
+        "text-line": "standard",
+        "icon-weight": "standard",
+        "icon-ends": "round",
+        "icon-fill": "outline",
+        "icon-container": "none",
+        "icon-open": "plain"
       },
       "fonts": [
         {
@@ -53,7 +67,10 @@
           "ar": "عيادة فيرنلايت"
         },
         "logo": null,
-        "mark": null
+        "mark": null,
+        "standalone": null,
+        "icon": null,
+        "loader": null
       },
       "shell": {
         "layout": "sidebar",
@@ -106,8 +123,11 @@
         "empty": {
           "light": "/api/v1/skins/sample.fernlight/empty.svg?v=1.0.0",
           "dark": null
-        }
+        },
+        "error": null,
+        "home": null
       },
+      "icons": {},
       "words": {
         "strings": {
           "admin:contacts.title": {
@@ -281,11 +301,25 @@
         "table": "ledger",
         "field": "underlined",
         "navigation": "bar",
+        "stat": "boxed",
+        "step": "dots",
+        "tab": "line",
+        "badge": "tint",
+        "avatar": "round",
+        "header": "line",
         "tone": "ink",
         "heading-case": "normal",
         "heading-scale": "standard",
         "heading-weight": "standard",
-        "numbers": "mono"
+        "numbers": "mono",
+        "label-weight": "standard",
+        "heading-mark": "none",
+        "text-line": "standard",
+        "icon-weight": "standard",
+        "icon-ends": "round",
+        "icon-fill": "outline",
+        "icon-container": "none",
+        "icon-open": "plain"
       },
       "fonts": [],
       "brand": {
@@ -294,7 +328,10 @@
           "ar": "ألدرمور للمحاماة"
         },
         "logo": null,
-        "mark": null
+        "mark": null,
+        "standalone": null,
+        "icon": null,
+        "loader": null
       },
       "shell": {
         "layout": "sidebar",
@@ -348,8 +385,11 @@
         "empty": {
           "light": "/api/v1/skins/sample.aldermoor/empty.svg?v=1.0.0",
           "dark": null
-        }
+        },
+        "error": null,
+        "home": null
       },
+      "icons": {},
       "words": {
         "strings": {
           "admin:contacts.title": {
@@ -498,6 +538,362 @@
       "wy-radius-dialog": "0px"
     }
   },
+  "quillhouse": {
+    "payload": {
+      "id": "sample.quillhouse",
+      "version": "1.0.0",
+      "name": {
+        "en": "Quillhouse",
+        "ar": "دار الريشة"
+      },
+      "attributes": {
+        "button": "flat",
+        "card": "ruled",
+        "table": "ledger",
+        "field": "underlined",
+        "navigation": "bar",
+        "stat": "strip",
+        "step": "line",
+        "tab": "line",
+        "badge": "plain",
+        "avatar": "square",
+        "header": "line",
+        "tone": "page",
+        "heading-case": "normal",
+        "heading-scale": "poster",
+        "heading-weight": "400",
+        "numbers": "heading",
+        "label-weight": "500",
+        "heading-mark": "none",
+        "text-line": "open",
+        "icon-weight": "light",
+        "icon-ends": "square",
+        "icon-fill": "outline",
+        "icon-container": "none",
+        "icon-open": "plain"
+      },
+      "fonts": [],
+      "brand": {
+        "name": {
+          "en": "Quillhouse",
+          "ar": "دار الريشة"
+        },
+        "logo": {
+          "light": "/api/v1/skins/sample.quillhouse/logo.svg?v=1.0.0",
+          "dark": "/api/v1/skins/sample.quillhouse/logo-dark.svg?v=1.0.0",
+          "ar": {
+            "light": "/api/v1/skins/sample.quillhouse/logo.svg?v=1.0.0",
+            "dark": "/api/v1/skins/sample.quillhouse/logo-dark.svg?v=1.0.0"
+          }
+        },
+        "mark": null,
+        "standalone": null,
+        "icon": null,
+        "loader": null
+      },
+      "shell": {
+        "layout": "sidebar",
+        "tone": "page",
+        "menus": []
+      },
+      "signIn": {
+        "layout": "letterhead",
+        "artwork": null,
+        "headline": null,
+        "message": null
+      },
+      "art": {
+        "empty": null,
+        "error": null,
+        "home": null
+      },
+      "icons": {},
+      "words": {
+        "strings": {}
+      }
+    },
+    "light": {
+      "primary": "#1f3d36",
+      "brand": "#1f3d36",
+      "ring": "#1f3d36",
+      "chart-1": "#1f3d36",
+      "primary-foreground": "#ffffff",
+      "brand-foreground": "#ffffff",
+      "primary-tint": "#def9f1",
+      "primary-tint-foreground": "#1f3d36",
+      "sidebar-primary": "#def9f1",
+      "sidebar-primary-foreground": "#1f3d36",
+      "plane-deep": "#16342d",
+      "plane-rest": "0 0 0 2px #16342d",
+      "plane-hover": "0 0 0 2px #1f3d36",
+      "plane-primary-rest": "0 0 0 2px #16342d",
+      "plane-primary-hover": "0 0 0 2px #1f3d36",
+      "primary-container": "#c4e7dd",
+      "on-primary-container": "#082821",
+      "secondary-container": "#cbede4",
+      "on-secondary-container": "#082821",
+      "tertiary": "#4f6777",
+      "tertiary-container": "#cee9fb",
+      "on-tertiary-container": "#0e2432",
+      "shadow-float": "0 0 0 1px #e5e5e5",
+      "ink": "#14241f",
+      "brand-surface": "#1f3d36",
+      "link": "#1f3d36"
+    },
+    "dark": {
+      "primary": "#86a79e",
+      "brand": "#1f3d36",
+      "ring": "#86a79e",
+      "chart-1": "#86a79e",
+      "primary-foreground": "#171717",
+      "brand-foreground": "#ffffff",
+      "primary-tint": "#16342d",
+      "primary-tint-foreground": "#86a79e",
+      "sidebar-primary": "#16342d",
+      "sidebar-primary-foreground": "#86a79e",
+      "plane-deep": "#36544d",
+      "plane-rest": "0 0 0 2px #36544d",
+      "plane-hover": "0 0 0 2px #86a79e",
+      "plane-primary-rest": "0 0 0 2px #36544d",
+      "plane-primary-hover": "0 0 0 2px #86a79e",
+      "primary-container": "#1b3932",
+      "on-primary-container": "#cbede4",
+      "secondary-container": "#16342d",
+      "on-secondary-container": "#cbede4",
+      "tertiary": "#98b2c4",
+      "tertiary-container": "#1a313f",
+      "on-tertiary-container": "#cee9fb",
+      "shadow-float": "0 0 0 1px #333333",
+      "ink": "#14241f",
+      "brand-surface": "#1f3d36",
+      "link": "#86a79e"
+    },
+    "vars": {
+      "wy-radius-control-sm": "4px",
+      "wy-radius-control": "5px",
+      "wy-radius-control-lg": "6px",
+      "wy-radius-sm": "2px",
+      "wy-radius-md": "4px",
+      "wy-radius-lg": "5px",
+      "wy-radius-xl": "6px",
+      "wy-radius-2xl": "8px",
+      "wy-radius-card": "6px",
+      "wy-radius-dialog": "8px",
+      "font-sans": "var(--font-noto-sans), var(--font-noto-sans-arabic), ui-sans-serif, system-ui, sans-serif",
+      "font-heading": "var(--font-noto-serif), var(--font-noto-naskh-arabic), ui-sans-serif, system-ui, sans-serif"
+    }
+  },
+  "sunnyside": {
+    "payload": {
+      "id": "sample.sunnyside",
+      "version": "1.0.0",
+      "name": {
+        "en": "Sunnyside Nursery",
+        "ar": "حضانة الجانب المشمس"
+      },
+      "attributes": {
+        "button": "flat",
+        "card": "raised",
+        "table": "cards",
+        "field": "soft",
+        "navigation": "raised",
+        "stat": "large",
+        "step": "pill",
+        "tab": "pill",
+        "badge": "tint",
+        "avatar": "round",
+        "header": "plain",
+        "tone": "page",
+        "heading-case": "normal",
+        "heading-scale": "poster",
+        "heading-weight": "standard",
+        "numbers": "heading",
+        "label-weight": "600",
+        "heading-mark": "marker",
+        "text-line": "standard",
+        "icon-weight": "standard",
+        "icon-ends": "round",
+        "icon-fill": "two-tone",
+        "icon-container": "tile",
+        "icon-open": "filled"
+      },
+      "fonts": [],
+      "brand": {
+        "name": {
+          "en": "Sunnyside Nursery",
+          "ar": "حضانة الجانب المشمس"
+        },
+        "logo": {
+          "light": "/api/v1/skins/sample.sunnyside/logo.svg?v=1.0.0",
+          "dark": "/api/v1/skins/sample.sunnyside/logo-dark.svg?v=1.0.0",
+          "ar": {
+            "light": "/api/v1/skins/sample.sunnyside/logo.svg?v=1.0.0",
+            "dark": "/api/v1/skins/sample.sunnyside/logo-dark.svg?v=1.0.0"
+          }
+        },
+        "mark": null,
+        "standalone": null,
+        "icon": null,
+        "loader": null
+      },
+      "shell": {
+        "layout": "sidebar",
+        "tone": "page",
+        "menus": []
+      },
+      "signIn": {
+        "layout": "centred",
+        "artwork": null,
+        "headline": null,
+        "message": null
+      },
+      "art": {
+        "empty": null,
+        "error": null,
+        "home": null
+      },
+      "icons": {
+        "home": "/api/v1/skins/sample.sunnyside/icon-home.svg?v=1.0.0"
+      },
+      "words": {
+        "strings": {}
+      }
+    },
+    "light": {
+      "primary": "#f2a900",
+      "brand": "#f2a900",
+      "ring": "#b67e03",
+      "chart-1": "#f2a900",
+      "primary-foreground": "#171717",
+      "brand-foreground": "#2a1c00",
+      "primary-tint": "#fdf0dc",
+      "primary-tint-foreground": "#906406",
+      "sidebar-primary": "#fdf0dc",
+      "sidebar-primary-foreground": "#906406",
+      "plane-deep": "#3f2901",
+      "plane-rest": "-3px 3px 0 0 #f2a900",
+      "plane-hover": "-5px 5px 0 0 #f2a900",
+      "plane-primary-rest": "-3px 3px 0 0 #3f2901",
+      "plane-primary-hover": "-5px 5px 0 0 #3f2901",
+      "background": "#f3ede7",
+      "foreground": "#0b0a08",
+      "card": "#fefdfc",
+      "card-foreground": "#0b0a08",
+      "popover": "#fefdfc",
+      "popover-foreground": "#0b0a08",
+      "secondary": "#faf4ee",
+      "secondary-foreground": "#181715",
+      "muted": "#faf4ee",
+      "muted-foreground": "#6b6865",
+      "accent": "#faf4ee",
+      "accent-foreground": "#181715",
+      "border": "#eae4de",
+      "input": "#95928e",
+      "sidebar": "#fff9f3",
+      "sidebar-foreground": "#0b0a08",
+      "sidebar-accent": "#faf4ee",
+      "sidebar-accent-foreground": "#181715",
+      "sidebar-border": "#eae4de",
+      "divider": "#f0eae4",
+      "table-header": "#fbf6f0",
+      "surface-2": "#fff9f3",
+      "surface-3": "#faf4ee",
+      "surface-4": "#f5efe9",
+      "surface-5": "#f0eae4",
+      "primary-container": "#f5dab2",
+      "on-primary-container": "#2f1e00",
+      "secondary-container": "#d5edcd",
+      "on-secondary-container": "#122809",
+      "tertiary": "#057274",
+      "tertiary-container": "#bfeff0",
+      "on-tertiary-container": "#012829",
+      "highlighter": "#ffd45c",
+      "on-highlighter": "#2a1c00",
+      "ink": "#2a1c00",
+      "brand-surface": "#f2a900",
+      "link": "#906406"
+    },
+    "dark": {
+      "primary": "#d09101",
+      "brand": "#f2a900",
+      "ring": "#d09101",
+      "chart-1": "#d09101",
+      "primary-foreground": "#171717",
+      "brand-foreground": "#2a1c00",
+      "primary-tint": "#3e2903",
+      "primary-tint-foreground": "#d09101",
+      "sidebar-primary": "#3e2903",
+      "sidebar-primary-foreground": "#d09101",
+      "plane-deep": "#674603",
+      "plane-rest": "-3px 3px 0 0 #d09101",
+      "plane-hover": "-5px 5px 0 0 #d09101",
+      "plane-primary-rest": "-3px 3px 0 0 #674603",
+      "plane-primary-hover": "-5px 5px 0 0 #674603",
+      "background": "#0d0906",
+      "foreground": "#fcfaf7",
+      "card": "#191714",
+      "card-foreground": "#fcfaf7",
+      "popover": "#191714",
+      "popover-foreground": "#fcfaf7",
+      "secondary": "#292521",
+      "secondary-foreground": "#fcfaf7",
+      "muted": "#292521",
+      "muted-foreground": "#a3a09d",
+      "accent": "#292521",
+      "accent-foreground": "#fcfaf7",
+      "input": "#6b6865",
+      "sidebar": "#120f0b",
+      "sidebar-foreground": "#fcfaf7",
+      "sidebar-accent": "#292521",
+      "sidebar-accent-foreground": "#fcfaf7",
+      "table-header": "#201c18",
+      "surface-1": "#17130f",
+      "surface-2": "#1c1915",
+      "surface-3": "#221e1a",
+      "surface-4": "#282420",
+      "surface-5": "#2f2b26",
+      "primary-container": "#452e01",
+      "on-primary-container": "#f4e2c8",
+      "secondary-container": "#1e3515",
+      "on-secondary-container": "#d2efc8",
+      "tertiary": "#0fc6ca",
+      "tertiary-container": "#023537",
+      "on-tertiary-container": "#b6f2f3",
+      "highlighter": "#ffd45c",
+      "on-highlighter": "#2a1c00",
+      "ink": "#2a1c00",
+      "brand-surface": "#f2a900",
+      "link": "#d09101"
+    },
+    "vars": {
+      "font-sans": "var(--font-cairo), ui-sans-serif, system-ui, sans-serif",
+      "font-heading": "var(--font-rubik), ui-sans-serif, system-ui, sans-serif",
+      "wy-radius-control-sm": "11px",
+      "wy-radius-control": "13px",
+      "wy-radius-control-lg": "15px",
+      "wy-radius-sm": "6px",
+      "wy-radius-md": "10px",
+      "wy-radius-lg": "14px",
+      "wy-radius-xl": "16px",
+      "wy-radius-2xl": "24px",
+      "wy-radius-card": "16px",
+      "wy-radius-dialog": "24px",
+      "wy-buttons-radius-control-sm": "16px",
+      "wy-buttons-radius-control": "20px",
+      "wy-buttons-radius-control-lg": "22px",
+      "wy-buttons-radius-sm": "8px",
+      "wy-buttons-radius-md": "12px",
+      "wy-buttons-radius-lg": "16px",
+      "wy-buttons-radius-xl": "20px",
+      "wy-buttons-radius-2xl": "28px",
+      "wy-buttons-radius-card": "20px",
+      "wy-buttons-radius-dialog": "28px",
+      "wy-buttons-radius-control-pressed": "10px",
+      "wy-buttons-radius-control-selected": "8px",
+      "wy-buttons-corner-shape": "round",
+      "font-label": "var(--font-rubik), ui-sans-serif, system-ui, sans-serif"
+    }
+  },
   "comet": {
     "payload": {
       "id": "comet.juniors",
@@ -512,11 +908,25 @@
         "table": "striped",
         "field": "boxed",
         "navigation": "underline",
+        "stat": "boxed",
+        "step": "dots",
+        "tab": "line",
+        "badge": "tint",
+        "avatar": "round",
+        "header": "line",
         "tone": "brand",
         "heading-case": "upper",
         "heading-scale": "loud",
         "heading-weight": "standard",
-        "numbers": "text"
+        "numbers": "text",
+        "label-weight": "standard",
+        "heading-mark": "none",
+        "text-line": "standard",
+        "icon-weight": "standard",
+        "icon-ends": "round",
+        "icon-fill": "outline",
+        "icon-container": "none",
+        "icon-open": "plain"
       },
       "fonts": [
         {
@@ -542,7 +952,17 @@
           "ar": "كوميت للناشئين"
         },
         "logo": null,
-        "mark": null
+        "mark": null,
+        "standalone": null,
+        "icon": {
+          "app": "/api/v1/skins/comet.juniors/icon.svg?v=1.0.0",
+          "maskable": "/api/v1/skins/comet.juniors/icon-maskable.svg?v=1.0.0",
+          "tab": "/api/v1/skins/comet.juniors/icon-tab.svg?v=1.0.0"
+        },
+        "loader": {
+          "light": "/api/v1/skins/comet.juniors/loader.svg?v=1.0.0",
+          "dark": null
+        }
       },
       "shell": {
         "layout": "topbar",
@@ -598,8 +1018,17 @@
         "empty": {
           "light": "/api/v1/skins/comet.juniors/empty.svg?v=1.0.0",
           "dark": null
+        },
+        "error": {
+          "light": "/api/v1/skins/comet.juniors/error.svg?v=1.0.0",
+          "dark": null
+        },
+        "home": {
+          "light": "/api/v1/skins/comet.juniors/home.svg?v=1.0.0",
+          "dark": null
         }
       },
+      "icons": {},
       "words": {
         "strings": {
           "admin:contacts.title": {

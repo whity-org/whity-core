@@ -604,6 +604,10 @@
         "class-variance-authority",
         "radix-ui"
       ],
+      "registryDependencies": [
+        "@whity/dropdown-menu",
+        "@whity/icon"
+      ],
       "files": [
         {
           "path": "../packages/ui/src/tabs.tsx",
@@ -700,6 +704,9 @@
       "type": "registry:component",
       "title": "Admin Header",
       "description": "Admin page header with title, description and action slot.",
+      "dependencies": [
+        "@whity/ui"
+      ],
       "files": [
         {
           "path": "components/admin/admin-header.tsx",
