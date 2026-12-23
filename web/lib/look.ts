@@ -6,10 +6,10 @@
  * they have; without a comparison there is none, and nothing here shows.
  */
 import { useCallback, useState } from 'react';
-import { toast } from 'sonner';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useBranding, useRefreshBranding } from '@/lib/branding-context';
+import { useToast } from '@/lib/toast-context';
 
 export interface LookSwitch {
   label: string;
@@ -21,6 +21,7 @@ export interface LookSwitch {
 export function useLookSwitch(): LookSwitch | null {
   const { look } = useBranding();
   const refresh = useRefreshBranding();
+  const { addToast } = useToast();
   const t = useTranslation('common');
   const [busy, setBusy] = useState(false);
   const first = look?.shown === look?.given;
@@ -32,11 +33,11 @@ export function useLookSwitch(): LookSwitch | null {
       if (!response.ok) throw new Error(String(response.status));
       await refresh();
     } catch {
-      toast.error(t('look.failed', 'The look didn’t change. Try again.'));
+      addToast(t('look.failed', 'The look didn’t change. Try again.'), 'error');
     } finally {
       setBusy(false);
     }
-  }, [first, refresh, t]);
+  }, [addToast, first, refresh, t]);
 
   if (!look) return null;
   return { label: first ? t('look.other', 'Try the other look') : t('look.first', 'Go back to the first look'), busy, change };

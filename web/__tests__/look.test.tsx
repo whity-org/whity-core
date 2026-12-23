@@ -6,6 +6,7 @@ import { LOOK_COOKIE, parseLook } from '@/lib/look-cookie';
 import { api } from '@/lib/api/client';
 
 jest.mock('@/lib/api/client', () => ({ api: { GET: jest.fn(), POST: jest.fn() } }));
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 
 const get = api.GET as jest.Mock;
 const post = api.POST as jest.Mock;
