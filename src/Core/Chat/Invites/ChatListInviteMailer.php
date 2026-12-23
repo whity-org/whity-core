@@ -6,6 +6,7 @@ namespace Whity\Core\Chat\Invites;
 
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
+use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Settings\SettingsRegistry;
 
 /**
@@ -29,7 +30,9 @@ final class ChatListInviteMailer
     public function send(int $tenantId, string $email, string $name, string $rawToken, int $days, array $list, ?string $inviter): bool
     {
         $ar = $this->sender->language($tenantId) === 'ar';
-        $workspace = $this->sender->branding($tenantId)->siteName;
+        // The workspace's name in the email's language, above the email too.
+        $branding = $this->sender->branding($tenantId, $ar ? 'ar' : 'en');
+        $workspace = $branding->siteName;
         $list = $ar ? ($list['ar'] ?? $list['en']) : $list['en'];
         $base = rtrim($this->acceptUrlBase, '?&');
         $name = trim($name);
@@ -52,6 +55,6 @@ final class ChatListInviteMailer
             preheader: $ar ? 'اقبل الدعوة لتفتح حسابك.' : 'Accept to open your account.',
             notice: $ar ? 'أرسلتها ' . $workspace . ' إلى هذا العنوان.' : 'Sent by ' . $workspace . ' to this address.',
             language: $ar ? 'ar' : 'en',
-        ));
+        ), new EmailOptions(branding: $branding));
     }
 }

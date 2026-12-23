@@ -54,6 +54,17 @@ const preview = {
 describe('the invitation page (WHIT-1534)', () => {
   beforeEach(() => GET.mockReset());
 
+  it('names the workspace in the reader’s language (WHIT-1779)', async () => {
+    GET.mockImplementation((path: string) =>
+      path === '/api/v1/invitations/accept'
+        ? Promise.resolve(ok({ ...preview, tenant_names: { en: 'Nour Clinic', ar: 'عيادة نور' }, customer_account: true, customer_area_path: '/@nour-clinic/home' }))
+        : Promise.resolve(ok({ workspace: { name: 'Nour Clinic', handle: 'nour-clinic', brand: { siteName: 'Nour Clinic' } } }))
+    );
+    const value = { currentLanguage: 'ar', availableLanguages: [], isLoading: false, getTranslation: (_d: string, _k: string, fallback: string) => fallback, ensureDomain: jest.fn() } as never;
+    render(<LanguageContext.Provider value={value}><AcceptInvitationPage /></LanguageContext.Provider>);
+    expect(await screen.findByText('Your account with عيادة نور')).toBeInTheDocument();
+  });
+
   it('reads as the customer’s own account, in the workspace’s brand', async () => {
     GET.mockImplementation((path: string) =>
       path === '/api/v1/invitations/accept'

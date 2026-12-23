@@ -449,7 +449,7 @@ export function ChatScreen() {
   }
 
   return (
-    <div className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
+    <div data-fills-phone="" className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
       <ChatList
         t={t}
         api={api}

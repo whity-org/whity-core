@@ -212418,6 +212418,18 @@
                             "tenant_name": {
                                 "type": "string"
                             },
+                            "tenant_names": {
+                                "type": "object",
+                                "x-whity-localized-text": true,
+                                "properties": {
+                                    "ar": {
+                                        "type": "string"
+                                    },
+                                    "en": {
+                                        "type": "string"
+                                    }
+                                }
+                            },
                             "requires_password": {
                                 "type": "boolean"
                             },

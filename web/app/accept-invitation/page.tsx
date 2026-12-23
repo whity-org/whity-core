@@ -10,7 +10,7 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { LanguageContext, useTranslation } from '@whity/features/i18n';
+import { LanguageContext, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
@@ -72,6 +72,8 @@ function problemOf(status: number, body: unknown): Problem {
 interface InvitationPreview {
   email: string;
   tenantName: string;
+  /** The same name by language, when the workspace gave more than one. */
+  tenantNames: Record<string, string>;
   requiresPassword: boolean;
   /** False when the server signs people in only through its identity provider (WHIT-1168). */
   passwordSignIn: boolean;
@@ -103,6 +105,7 @@ function AcceptInvitationInner() {
   const token = searchParams.get('token');
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const readerLanguage = useLanguageCode();
   useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
   const [status, setStatus] = useState<Status>(token ? 'loading' : 'unknown');
@@ -142,6 +145,7 @@ function AcceptInvitationInner() {
         setInvitation({
           email: typeof data?.email === 'string' ? data.email : '',
           tenantName: typeof data?.tenant_name === 'string' ? data.tenant_name : '',
+          tenantNames: (data?.tenant_names ?? {}) as Record<string, string>,
           requiresPassword: data?.requires_password === true,
           passwordSignIn: data?.password_sign_in !== false,
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
@@ -246,7 +250,7 @@ function AcceptInvitationInner() {
     }
   };
 
-  const workspace = invitation?.tenantName ?? '';
+  const workspace = invitation?.tenantNames[String(readerLanguage ?? 'en').slice(0, 2)] || (invitation?.tenantName ?? '');
   // WHIT-1534: an invitation to a customer's own account reads as one, not as
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;

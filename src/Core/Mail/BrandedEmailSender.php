@@ -134,14 +134,18 @@ final class BrandedEmailSender
         ];
     }
 
-    /** The workspace's brand, its name in the language its emails are written in. */
-    public function branding(int $tenantId): EmailBranding
+    /**
+     * The workspace's brand, its name in the language its emails are written in.
+     *
+     * @param string|null $language the reader's, where the email is in that one instead
+     */
+    public function branding(int $tenantId, ?string $language = null): EmailBranding
     {
         $brand = $this->branding !== null
-            ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId, $this->workspaceName)
+            ? EmailBranding::forTenant($this->settings, $this->branding, $tenantId, $this->workspaceName, $language)
             : EmailBranding::fromSettings($this->settings);
 
-        return $brand->names === null ? $brand : $brand->in($this->language($tenantId));
+        return $brand->names === null ? $brand : $brand->in($language ?? $this->language($tenantId));
     }
 
     /**

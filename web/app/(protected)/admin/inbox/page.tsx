@@ -263,6 +263,8 @@ function WaitingForMe() {
                       ? t('inbox.source.opinions', 'Opinions asked of you')
                     : source.key === 'platforms'
                       ? t('inbox.source.platforms', 'Selling on platforms')
+                    : source.key === 'connections'
+                      ? t('inbox.source.connections', 'Connected products')
                       : source.label;
   const activeSourceLabel = sourceList.find((s) => s.key === activeSource);
 
