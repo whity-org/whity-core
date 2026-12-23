@@ -120,6 +120,7 @@ Web rows are unchanged — the absence of `_origin` is what "this came from an H
 - **Filters** (query params): `action`, `actor` (actor_user_id), `target_type`, `from`/`to` (inclusive `created_at` bounds), `page`, `per_page` (default 25, max 100).
 - **Ordering**: newest first (`created_at DESC, id DESC`).
 - **Response**: `{ data: [...], pagination: { page, perPage, total, totalPages } }`.
+- **A connected AI app** (a call over MCP) reads that something was done, when and by whom, on every one of these reads, its person's own activity included. `metadata` then has at most `tool`, `outcome` and `_origin`, `ipAddress` is null, and a record is named only when core can look it up. A private person, and the connection they named, has no name (WHIT-1844). Web screens and API keys read the rows whole.
 
 See the OpenAPI spec (`public/openapi.json`) for the full request/response contract.
 

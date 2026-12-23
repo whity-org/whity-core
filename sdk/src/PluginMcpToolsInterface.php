@@ -128,6 +128,15 @@ namespace Whity\Sdk;
  *   words for the person, in English and Arabic, on the approvals card and in
  *   the activity. Without them the card shows `description`.
  *
+ * SDK 1.261 (WHIT-1844), optional:
+ *
+ * - `resultAfterApproval` (`'full'`): once a person approved the call, the app that
+ *   asked reads only that it is done, the operation and a reference: the proposal's
+ *   number, and the record's when the answer has a whole number under `id`, at the
+ *   top or in `data`. With `'full'` it reads everything the tool answered. Use it
+ *   only when the answer never holds anything about a person. Any other value is
+ *   refused.
+ *
  * Budgets, REFUSED at load: `name` must match `[A-Za-z0-9_-]{1,64}` (some
  * model APIs refuse anything else) and `description` is at most 500
  * characters. New names should start with the plugin's slug and an

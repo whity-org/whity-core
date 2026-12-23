@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Audit;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\i18n\ServerLabels;
 
 /**
@@ -43,6 +44,9 @@ final class AuditPresenter
         'platform_category' => ['audit.target.platform_category', 'a category'],
     ];
 
+    /** Core's entries that name the operation an AI app asked for. */
+    private const OPERATION_ACTIONS = ['mcp.tools.call', 'agent.action.ran', 'agent.proposal.approved', 'agent.proposal.declined'];
+
     public function __construct(
         private readonly PDO $db,
         private readonly ?ServerLabels $labels = null,
@@ -80,7 +84,7 @@ final class AuditPresenter
             $profileIds[] = $profileId;
         }
 
-        $names = \Whity\Core\Privacy\PrivatePeople::names($this->db, $this->personNames($profileIds), self::workspaceOf($rows));
+        $names = PrivatePeople::names($this->db, $this->personNames($profileIds), self::workspaceOf($rows));
         $agents = $this->agentNames($principals);
 
         $out = [];
@@ -92,78 +96,51 @@ final class AuditPresenter
     }
 
     /**
-     * The rows as whoever is reading may see them (WHIT-1735). What an event
-     * recorded can hold a person's name, address or IP address in any shape, so
-     * for an event by, for or about a private person it is left out whole.
+     * The rows as whoever is reading may see them (WHIT-1844). A connected AI app
+     * reads that something was done, when and by whom, never the values: what an
+     * event recorded can hold anything about anybody, in any shape, so only the
+     * few facts in {@see self::factsOf()} are left of it, and no IP address.
+     * Everybody else reads the rows whole.
      *
      * @param list<array<string, mixed>> $rows Raw `audit_log` rows.
      * @return list<array<string, mixed>>
      */
     public function shown(array $rows): array
     {
-        if (!\Whity\Core\Privacy\PrivatePeople::areLeftOut()) {
+        if (!PrivatePeople::areLeftOut()) {
             return $rows;
         }
-        $people = [];
-        $addresses = [];
-        foreach ($rows as $i => $row) {
-            $people[$i] = [];
-            foreach (['actor_user_id', 'on_behalf_of_profile_id'] as $column) {
-                if (isset($row[$column])) {
-                    $people[$i][] = (int) $row[$column];
-                }
-            }
-            if (isset($row['target_id']) && in_array($row['target_type'] ?? null, ['user', 'profile'], true)) {
-                $people[$i][] = (int) $row['target_id'];
-            }
-            $metadata = self::metadataOf($row);
-            array_walk_recursive($metadata, static function (mixed $value, int|string $key) use (&$people, &$addresses, $i): void {
-                if (is_numeric($value) && preg_match('/(profile|user|person|member)(_?id)$/i', (string) $key) === 1) {
-                    $people[$i][] = (int) $value;
-                } elseif (is_string($value) && preg_match_all('/[^\s<>",;:()]+@[^\s<>",;:()]+/', $value, $found) > 0) {
-                    foreach ($found[0] as $address) {
-                        $addresses[mb_strtolower($address)][] = $i;
-                    }
-                }
-            });
-        }
-        foreach ($this->peopleAt(array_map(strval(...), array_keys($addresses))) as $address => $profileIds) {
-            foreach ($addresses[$address] ?? [] as $i) {
-                array_push($people[$i], ...$profileIds);
-            }
-        }
 
-        $hidden = \Whity\Core\Privacy\PrivatePeople::hiddenAmong($this->db, array_values(array_unique(array_merge(...array_values($people)))), self::workspaceOf($rows));
-        foreach ($people as $i => $ids) {
-            if (array_intersect($ids, $hidden) !== []) {
-                $rows[$i]['metadata'] = null;
-                $rows[$i]['ip_address'] = null;
-            }
-        }
-
-        return $rows;
+        return array_map(static fn (array $row): array => [
+            'metadata' => (string) json_encode(self::factsOf($row)),
+            'ip_address' => null,
+        ] + $row, $rows);
     }
 
     /**
-     * Whose addresses these are.
+     * What core itself wrote on an entry that says how it was done, and nothing
+     * about whom or what: the channel it came through, and for an AI app's call
+     * which operation and how it ended. The same words on a plugin's own entry
+     * are the plugin's, and count as values.
      *
-     * @param list<string> $addresses in lower case
-     * @return array<string, list<int>>
+     * @param array<string, mixed> $row
+     * @return array<string, string>
      */
-    private function peopleAt(array $addresses): array
+    private static function factsOf(array $row): array
     {
-        if ($addresses === []) {
-            return [];
+        $metadata = self::metadataOf($row);
+        $facts = [];
+        foreach (in_array($row['action'] ?? null, self::OPERATION_ACTIONS, true) ? ['tool', 'outcome'] : [] as $key) {
+            if (is_string($metadata[$key] ?? null)) {
+                $facts[$key] = $metadata[$key];
+            }
         }
-        [$in, $params] = self::inList($addresses, 'a');
-        $stmt = $this->db->prepare('SELECT LOWER(email) AS address, profile_id FROM profile_emails WHERE LOWER(email) IN (' . $in . ')');
-        $stmt->execute($params);
-        $out = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $out[(string) $row['address']][] = (int) $row['profile_id'];
+        $channel = $metadata[AuditOrigin::METADATA_KEY] ?? null;
+        if (in_array($channel, [AuditOrigin::CHANNEL_CLI, AuditOrigin::CHANNEL_API_KEY, AuditOrigin::CHANNEL_JOB], true)) {
+            $facts[AuditOrigin::METADATA_KEY] = $channel;
         }
 
-        return $out;
+        return $facts;
     }
 
     /**
@@ -190,7 +167,7 @@ final class AuditPresenter
     public function facets(array $profileIds, array $principals, int $tenantId): array
     {
         $people = [];
-        $hidden = \Whity\Core\Privacy\PrivatePeople::hiddenAmong($this->db, $profileIds, $tenantId);
+        $hidden = PrivatePeople::hiddenAmong($this->db, $profileIds, $tenantId);
         foreach ($this->personNames($profileIds) as $id => $name) {
             if ($name !== '' && !in_array($id, $hidden, true)) {
                 $people[] = ['id' => $id, 'name' => $name];
@@ -468,7 +445,9 @@ final class AuditPresenter
 
     /**
      * An agent principal is its credential's id. The row's tenant travels with
-     * the name, so a row can't borrow the name of another workspace's agent.
+     * the name, so a row can't borrow the name of another workspace's agent. People
+     * name their connections themselves, so for a caller who doesn't read a private
+     * person's name, that person's agents have none either (WHIT-1844).
      *
      * @param list<string> $principals
      * @return array<string, array{name: string, tenant_id: int}>
@@ -481,11 +460,19 @@ final class AuditPresenter
         }
         [$in, $params] = self::inList($principals, 'a');
         // @tenant-guard-ignore: jti is globally unique and the tenant_id it returns is compared with the audit row's tenant before the name is used
-        $stmt = $this->db->prepare('SELECT jti, name, tenant_id FROM mcp_tokens WHERE jti IN (' . $in . ')');
+        $stmt = $this->db->prepare('SELECT jti, name, tenant_id, profile_id FROM mcp_tokens WHERE jti IN (' . $in . ')');
         $stmt->execute($params);
 
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $owners = array_values(array_unique(array_map(static fn (array $row): int => (int) $row['profile_id'], $rows)));
+        $hidden = PrivatePeople::hiddenAmong($this->db, $owners, self::workspaceOf($rows));
+
         $out = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach ($rows as $row) {
+            if (in_array((int) $row['profile_id'], $hidden, true)) {
+                continue;
+            }
             $out[(string) $row['jti']] = ['name' => (string) $row['name'], 'tenant_id' => (int) $row['tenant_id']];
         }
 

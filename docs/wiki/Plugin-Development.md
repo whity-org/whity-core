@@ -1328,6 +1328,7 @@ Since SDK 1.52 an MCP client doesn't see every tool up front. It sees a handful 
 - **`visibility`:** almost everything should stay `discoverable`. One read-only tool may ask to be `always-on`, and it shows only after a tenant admin enables it.
 - **`agentPolicy`:** caps what an AI agent may do with the tool, on top of the person's scope grant. Use `propose` for anything with effects a person should approve.
 - **`undo`:** the tool that reverses this one, and for how long. A write without undo is always Ask first for agents.
+- **`resultAfterApproval`** (SDK 1.261): once a person approved the call, the app that asked reads that it is done and a reference, not what your tool answered. Return the record's number under `id` and the app gets it. `'full'` hands over the whole answer: use it only when the answer never holds anything about a person. A route says the same with `'mcp' => ['resultAfterApproval' => 'full']` in its schema.
 
 Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English and Arabic) and a one-line description. Search shows these before any tool:
 
