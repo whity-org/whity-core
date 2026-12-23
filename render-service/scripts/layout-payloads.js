@@ -152,13 +152,13 @@ function questionPaper(direction) {
 /** A shared text and its question that no page holds together (WHIT-1827): the heading goes on with the text. */
 function longSharedText() {
   const chain = { keepWithNext: true, keepChain: true };
-  const text = 'A bakery sells three kinds of bread. '.repeat(24);
+  const text = 'A bakery sells three kinds of bread. '.repeat(33).trim();
   return {
     title: 'A long shared text',
     direction: 'ltr',
     page: A4,
     content: [
-      { type: 'question', number: '1', text: 'Explain.', answer: { kind: 'lines', lines: 23 } },
+      { type: 'question', number: '1', text: 'Explain.', answer: { kind: 'lines', lines: 14 } },
       { type: 'heading', level: 3, unnumbered: true, text: 'Read this first', ...chain },
       ...Array.from({ length: 5 }, () => ({ type: 'paragraph', text, ...chain })),
       { type: 'question', number: '2', text: 'Which bread sells best?', answer: { kind: 'lines', lines: 3 } },
