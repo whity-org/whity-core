@@ -17,6 +17,7 @@ use Whity\Storage\S3\S3Config;
 use Whity\Storage\S3\S3StorageDriver;
 use Whity\Storage\S3\SigV4Signer;
 use Whity\Storage\S3\StreamObjectHttpTransport;
+use Whity\Storage\StorageException;
 
 /**
  * Deleting a workspace whose files are in a bucket (WHIT-1368), against a real
@@ -170,6 +171,14 @@ final class WorkspacePurgeBucketTest extends TestCase
         ]]);
         FullWorkspaces::fill($this->pdo, self::STAYS, ['tenants' => ['deletion_progress' => null]]);
         FullWorkspaces::strict($this->pdo);
+    }
+
+    /** A server that lets anybody in would prove nothing about how requests are signed. */
+    public function testTheServerRefusesAWrongKey(): void
+    {
+        $wrong = new S3StorageDriver(new S3Config($this->endpoint, 'us-east-1', $this->bucket, $this->accessKey, 'wrong'), new StreamObjectHttpTransport());
+        $this->expectException(StorageException::class);
+        $wrong->list('tenants/');
     }
 
     private function driver(string $bucket, ?ObjectHttpTransport $transport = null): S3StorageDriver
