@@ -6,7 +6,7 @@
 import { BASE_COLOURS } from '#skin/base.generated';
 import { bestLabel, contrast, moveAway, NEAR_BLACK, WHITE, type Tokens } from '#skin/colour';
 import { compileTheme, fontStack, themeFaces, type Adjustment, type Mode } from '#skin/theme';
-import { COMPONENT_VARIANTS, type AppIcon, type AssetPath, type Bilingual, type FaceRef, type Picture, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
+import { COMPONENT_VARIANTS, ICON_CHOICES, type AppIcon, type AssetPath, type Bilingual, type FaceRef, type Picture, type Skin, type SkinMenu, type ThemeChoices } from '#skin/types';
 
 /** What the app needs beside the theme's tokens. Every value comes from a closed list, a checked text or a file of the skin's. */
 export interface SkinPayload {
@@ -20,6 +20,8 @@ export interface SkinPayload {
   shell: { layout: string; tone: string; menus: SkinMenu[] };
   signIn: { layout: string; artwork: Art | null; headline: Bilingual | null; message: Bilingual | null };
   art: { empty: Art | null; error: Art | null; home: Art | null };
+  /** The skin's own icons: a name to its file's address (SDK 1.257). */
+  icons: Record<string, string>;
   words: { strings: Record<string, Bilingual> };
 }
 export interface ArtFiles {
@@ -81,6 +83,13 @@ export function resolveSkin(skin: Skin, base?: Skin): Skin {
 function labelOn(ground: string, ink: string | undefined): string {
   const enough = Math.max(contrast(WHITE, ground), Math.min(4.5, contrast(NEAR_BLACK, ground)));
   return ink !== undefined && contrast(ink, ground) >= enough ? ink : bestLabel(ground);
+}
+
+/** The weights of the skin's own files in the faces a use names; labels and headings without a face use the body's. */
+export function weightsOf(skin: Skin, use: 'heading' | 'labels', fonts = skin.fonts): Set<number> {
+  const type = skin.typography ?? {};
+  const refs = (['latin', 'arabic'] as const).map((script) => type[use]?.[script] ?? type.body?.[script]);
+  return new Set((fonts ?? []).filter((f) => refs.includes(`skin:${f.id}`)).flatMap((f) => f.files.map((file) => file.weight)));
 }
 
 /** The theme choices of a skin with its brand colour as the main one. */
@@ -155,17 +164,30 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
     });
   }
 
-  // A heading font's own 700, in headings only (docs/design/50-skins.md, question 6).
-  const strong = [type.heading?.latin ?? type.body?.latin, type.heading?.arabic ?? type.body?.arabic].some((ref) => skin.fonts?.some((f) => `skin:${f.id}` === ref && f.files.some((file) => file.weight === 700)));
+  if (type.labels) {
+    vars['font-label'] = fontStack({
+      latin: face(type.labels.latin ?? type.body?.latin, body.latin),
+      arabic: face(type.labels.arabic ?? type.body?.arabic, body.arabic),
+    });
+  }
+
+  // A heading font's own 700 is used without asking, in headings only (docs/design/50-skins.md, question 6).
+  const headingWeight = type.headingWeight ?? (weightsOf(skin, 'heading').has(700) ? 700 : 600);
+
+  // Half a marker leaves letters half on the page: they must read on both, or the whole line is marked.
+  const all = fullColours(compiled.light, 'light');
+  const mark = type.headingMark === 'marker' && contrast(all.heading ?? all.foreground, all.highlighter ?? all['primary-tint']) < 4.5 ? 'block' : (type.headingMark ?? 'none');
 
   const components = Object.fromEntries(Object.entries(COMPONENT_VARIANTS).map(([family, all]) => [family, skin.components?.[family as 'button'] ?? all[0]]));
+  const icons = Object.fromEntries(Object.entries(ICON_CHOICES).map(([name, all]) => [`icon-${name}`, skin.icons?.[name as 'weight'] ?? all[0]]));
   const shell = { layout: skin.shell?.layout ?? 'sidebar', tone: skin.shell?.tone ?? 'page', menus: [...(skin.shell?.menus ?? [])] };
   return {
     payload: {
       id: skin.id,
       version: skin.version,
       name: skin.name,
-      attributes: { ...components, tone: shell.tone, 'heading-case': type.headingCase ?? 'normal', 'heading-scale': type.headingScale ?? 'standard', 'heading-weight': strong ? 'bold' : 'standard', numbers: type.numbers ?? 'mono' },
+      attributes: { ...components, tone: shell.tone, 'heading-case': type.headingCase ?? 'normal', 'heading-scale': type.headingScale ?? 'standard', 'heading-weight': headingWeight === 600 ? 'standard' : headingWeight === 700 ? 'bold' : String(headingWeight), numbers: type.numbers ?? 'mono',
+        'label-weight': type.labelWeight === undefined ? 'standard' : String(type.labelWeight), 'heading-mark': mark, 'text-line': type.textLine ?? 'standard', ...icons },
       fonts: (skin.fonts ?? []).map((font) => ({
         variable: `font-skin-${font.id}`,
         family: font.family,
@@ -175,6 +197,7 @@ export function compileSkin(input: Skin, options: CompileOptions = {}): Resolved
       shell,
       signIn: { layout: skin.signIn?.layout ?? 'split', artwork: art(skin.signIn?.artwork), headline: skin.signIn?.headline ?? null, message: skin.signIn?.message ?? null },
       art: { empty: art(skin.art?.empty), error: art(skin.art?.error), home: art(skin.art?.home) },
+      icons: Object.fromEntries(Object.entries(skin.icons?.files ?? {}).map(([name, file]) => [name, url(file)])),
       words: { strings: { ...skin.words?.strings } },
     },
     theme: { light: compiled.light, dark: compiled.dark, vars },
