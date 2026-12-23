@@ -1,4 +1,5 @@
 import * as React from "react"
+import { PageTitle } from "./page-title"
 
 import { cn } from "./utils"
 
@@ -70,7 +71,7 @@ export function PageHeader({
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-heading text-xl md:text-2xl font-semibold tracking-tight text-heading break-words md:truncate">
                   {/* SDK 1.257: a skin's highlighter follows the words, line by line. */}
-                  <span data-slot="page-title">{title}</span>
+                  <PageTitle>{title}</PageTitle>
                 </h1>
                 {badge && <div className="shrink-0">{badge}</div>}
               </div>
@@ -104,7 +105,7 @@ export function PageHeader({
           <div className="flex flex-col gap-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-heading text-xl md:text-2xl font-semibold tracking-tight text-heading break-words md:truncate">
-                <span data-slot="page-title">{title}</span>
+                <PageTitle>{title}</PageTitle>
               </h1>
               {badge && <div className="shrink-0">{badge}</div>}
             </div>
