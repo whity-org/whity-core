@@ -212,7 +212,7 @@ test('inviting people on a list needs their role and where to, and shows only wh
   expect(screen.queryByTestId('private-chats-invites')).not.toBeInTheDocument();
   unmount();
 
-  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok({ ...settings, can_invite: true, suggested_domain: 'learnco.example', invite_roles: [{ id: 31, name: 'Learner' }] })));
+  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok({ ...settings, can_invite: true, suggested_domain: 'learnco.example', invite_roles: [{ id: 31, name: 'Learner' }, { id: 32, name: 'Guest' }] })));
   mockPatch.mockImplementation(() => Promise.resolve({ error: { error: 'x' }, response: { ok: false, status: 409 } }));
   render(<PrivateChatsSettingsPage />);
   const may = await screen.findByTestId('private-chats-may_invite');
@@ -232,6 +232,13 @@ test('inviting people on a list needs their role and where to, and shows only wh
   await userEvent.click(screen.getByRole('radio', { name: /^Any address/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(mockPatch.mock.calls[1]?.[1].body).toMatchObject({ may_invite: true, invite_any_address: true }));
+});
+
+test('the only role there is comes chosen', async () => {
+  mockGet.mockImplementation((path: string) => (path.endsWith('/invitations') ? ok({ waiting: 0, lists: [], next_at: null }) : ok({ ...settings, can_invite: true, invite_roles: [{ id: 31, name: 'Learner' }] })));
+  render(<PrivateChatsSettingsPage />);
+  await userEvent.click(await screen.findByTestId('private-chats-may_invite'));
+  expect(screen.getByRole('radio', { name: 'Learner' })).toBeChecked();
 });
 
 test('an administrator sees what waits in the workspace and stops it', async () => {
