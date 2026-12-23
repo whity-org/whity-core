@@ -73,4 +73,26 @@ final class ClientIpTest extends TestCase
         self::assertNotNull($ip);
         self::assertSame(45, strlen($ip));
     }
+
+    public function testCountingKeyGroupsAnIpv6NetworkAndNothingElse(): void
+    {
+        self::assertNull(ClientIp::countingKey(null));
+        self::assertNull(ClientIp::countingKey(' '));
+        self::assertSame('203.0.113.7', ClientIp::countingKey('203.0.113.7'));
+        self::assertSame('203.0.113.7', ClientIp::countingKey('::ffff:203.0.113.7'));
+        self::assertSame(ClientIp::countingKey('2001:db8:1:1::1'), ClientIp::countingKey('2001:db8:1:1:ffff::9'));
+        self::assertNotSame(ClientIp::countingKey('2001:db8:1:1::1'), ClientIp::countingKey('2001:db8:1:2::1'));
+        self::assertSame('not-an-address', ClientIp::countingKey('not-an-address'));
+    }
+
+    /** The gates of public plugin routes count by address after they strip the request. */
+    public function testAStrippedRequestKeepsTheAddressTheServerChecked(): void
+    {
+        $request = new \Whity\Core\Request('POST', '/api/x', [ClientIp::HEADER => '203.0.113.7', 'Cookie' => 'a=b']);
+        ClientIp::authenticate($request, ['REMOTE_ADDR' => '198.51.100.7'], ['APP_ENV' => 'production']);
+        $stripped = \Whity\Http\Middleware\PublicFormGate::anonymous($request);
+
+        self::assertNull($stripped->getHeader('Cookie'));
+        self::assertSame('198.51.100.7', ClientIp::fromRequest($stripped));
+    }
 }

@@ -161,12 +161,14 @@ export const LIMIT_KEYS = [
 export const FEATURE_KEYS = [
   'documents.form_printouts',
   'brand.remove_badge',
+  'brand.replace_product',
   'brand.custom_domain',
   'brand.own_email_sender',
   'brand.own_app',
   'sso.tenant_idp',
   'storage.custom_backend',
   'mcp.access',
+  'splash.hide_news',
 ] as const;
 
 export function featureLines(entitlements: Record<string, EntitlementValue>): FeatureLine[] {

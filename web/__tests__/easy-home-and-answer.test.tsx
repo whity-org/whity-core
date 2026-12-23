@@ -1,0 +1,211 @@
+/**
+ * Easy mode's Home and answering what waits (WHIT-1806, docs/design/53-easy-mode.md
+ * sections 4 and 5): one next step, only actions the person may do, Undo where
+ * the server can undo, and a question before what can't be undone.
+ */
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { userEvent } from '@testing-library/user-event';
+
+let mockSearch = '';
+const mockPush = jest.fn();
+const mockReplace = jest.fn();
+const mockRouter = { push: mockPush, replace: mockReplace };
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/admin/inbox',
+  useRouter: () => mockRouter,
+  useSearchParams: () => new URLSearchParams(mockSearch),
+}));
+
+let mockMode: string | null = 'easy';
+jest.mock('@whity/ui/display-preferences', () => ({ ...jest.requireActual('@whity/ui/display-preferences'), useDisplayPreferences: () => ({ appMode: mockMode }) }));
+jest.mock('@/lib/branding-context', () => ({ useBranding: () => ({ siteName: 'Whity' }), useHomePath: () => '/dashboard' }));
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7, tenant_id: 4 } }) }));
+let mockMenu: Record<string, string> = {};
+jest.mock('@/components/shell/use-shell-nav', () => ({ useShellNav: () => ({ hrefOf: (id: string) => mockMenu[id] }) }));
+let mockCan: string[] = [];
+jest.mock('@/lib/capabilities-context', () => ({ useCapabilitiesContext: () => ({ has: (p: string) => mockCan.includes(p) }) }));
+
+let mockWaiting: { data: unknown[]; counts: { total: number }; unavailable: string[] };
+let mockRoutes: unknown[];
+const mockPost = jest.fn();
+let mockInbox: unknown[] = [];
+jest.mock('@/lib/api/client', () => ({
+  api: {
+    GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? mockWaiting : { data: mockRoutes } }),
+    POST: (...args: unknown[]) => mockPost(...args),
+  },
+  apiFetch: async () => ({ ok: true, status: 200, json: async () => ({ data: mockInbox, customers: false }) }),
+}));
+
+import { EasyAnswer } from '@/components/easy/easy-answer';
+import { EasyHome } from '@/components/easy/easy-home';
+import { EasyOr } from '@/components/easy/easy-parts';
+
+const suggestion = {
+  id: 31, agent: { name: 'Sales agent', nameAr: null }, status: 'waiting', tool: 'x', tier: 1, summary: 'Send an invoice',
+  subject: 'INV-2026-0142', arguments: {}, diff: null, permissions: [], undoWindowSeconds: 1800, items: null, agentPaused: false,
+};
+const request = {
+  id: '88', title: 'Purchase of flour', subtitle: 'Purchase request', timestamp: '2026-12-23 07:00:00', status: 'open', resource_type: 'document', resource_id: '12',
+  sender: { kind: 'person', profile_id: 9, name: 'Ahmad Khalil' },
+  meta: { route_id: 5, step_id: 6, document_id: 12, subject_type: 'document', subject_id: 12, open: true, arrived_by: 'issued', decision: true, document_withdrawn: false },
+};
+const proposalRow = { key: 'proposal:31', kind: 'proposal', at: '2026-12-23 08:00:00', proposal: suggestion };
+const requestRow = { key: 'document_routing:88', kind: 'inbox', at: '2026-12-23 07:00:00', item: request };
+const waits = (...rows: unknown[]) => ({ data: rows, counts: { total: rows.length }, unavailable: [] });
+
+beforeEach(() => {
+  mockSearch = '';
+  mockMode = 'easy';
+  mockMenu = {};
+  mockCan = [];
+  mockInbox = [];
+  mockWaiting = waits();
+  mockRoutes = [{ id: 5, steps: [{ id: 6, decision: true, kind: 'decide', inputs: [] }] }];
+  mockPost.mockReset();
+  mockPush.mockReset();
+  mockReplace.mockReset();
+});
+
+describe('the easy screen or the ordinary page', () => {
+  const page = <EasyOr easy={<p>Easy</p>}><p>Ordinary</p></EasyOr>;
+  it('is ordinary until the person chooses easy mode', () => {
+    mockMode = null;
+    render(page);
+    expect(screen.getByText('Ordinary')).toBeInTheDocument();
+  });
+  it('is easy in easy mode, and the ordinary page is one address away', () => {
+    const { unmount } = render(page);
+    expect(screen.getByText('Easy')).toBeInTheDocument();
+    unmount();
+    mockSearch = 'whole=1';
+    render(page);
+    expect(screen.getByText('Ordinary')).toBeInTheDocument();
+  });
+});
+
+describe('Home', () => {
+  it('names who waits, with one button to the request, and counts the rest', async () => {
+    mockWaiting = waits(requestRow, proposalRow);
+    render(<EasyHome greeting="Good morning, Amro" />);
+    expect(await screen.findByRole('heading', { name: 'Ahmad Khalil is waiting for you' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See the request' })).toHaveAttribute('href', '/admin/inbox?answer=document_routing%3A88');
+    expect(screen.getByRole('link', { name: '1 more thing is waiting' })).toHaveAttribute('href', '/admin/inbox');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  it('says so when nothing waits, with no filled button', async () => {
+    const { container } = render(<EasyHome greeting="Good morning" />);
+    expect(await screen.findByText('Nothing is waiting for you.')).toBeInTheDocument();
+    expect(container.querySelector('[data-slot=button][data-variant=default]')).toBeNull();
+  });
+
+  it('never says nothing waits when the list could not be read', async () => {
+    mockWaiting = { ...waits(), unavailable: ['document_routing'] };
+    render(<EasyHome greeting="Good morning" />);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('Nothing is waiting for you.')).toBeNull();
+  });
+
+  it('puts an unread message next when nothing else waits', async () => {
+    mockMenu = { chat: '/chat' };
+    mockInbox = [{ id: 41, kind: 'team', type: 'direct', title: 'Awss Haddad', unread: 1, last_message: { body: 'Is it ready?' }, last_message_at: null }];
+    render(<EasyHome greeting="Good morning" />);
+    expect(await screen.findByRole('heading', { name: 'Awss Haddad wrote to you' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Read the message' })).toHaveAttribute('href', '/chat?c=41');
+  });
+
+  it('offers only what the person may do, four at most', async () => {
+    mockMenu = { contacts: '/contacts' };
+    const { unmount } = render(<EasyHome greeting="Good morning" />);
+    const list = await screen.findByRole('list', { name: 'Choose what to do' });
+    expect(list.querySelectorAll('a')).toHaveLength(1);
+    unmount();
+    mockMenu = { contacts: '/contacts', chat: '/chat', 'member-forms': '/forms', calendar: '/calendar' };
+    mockCan = ['invoices:write'];
+    render(<EasyHome greeting="Good morning" />);
+    expect((await screen.findByRole('list', { name: 'Choose what to do' })).querySelectorAll('a')).toHaveLength(4);
+    // The menu has the calendar, but the permission is missing.
+    expect(screen.queryByText('See today’s bookings')).toBeNull();
+  });
+});
+
+describe('answering an agent', () => {
+  it('does it at once and offers Undo', async () => {
+    mockWaiting = waits(proposalRow);
+    mockSearch = 'answer=proposal:31';
+    mockPost.mockResolvedValue({ response: { ok: true }, data: { data: { action: { id: 77, undoableUntil: '2026-12-23T09:00:00Z' } } } });
+    render(<EasyAnswer />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, do it' }));
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/me/agent-proposals/{id}/approve', expect.objectContaining({ params: { path: { id: 31 } } }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(mockPost).toHaveBeenLastCalledWith('/api/v1/me/agent-actions/{id}/undo', expect.objectContaining({ params: { path: { id: 77 } } }));
+    expect(await screen.findByRole('heading', { name: 'It is undone.' })).toBeInTheDocument();
+  });
+
+  it('says what went wrong and keeps the question', async () => {
+    mockWaiting = waits(proposalRow);
+    mockSearch = 'answer=proposal:31';
+    mockPost.mockResolvedValue({ response: { ok: false }, error: { error: 'The invoice changed.' } });
+    render(<EasyAnswer />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, do it' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The invoice changed.');
+    expect(screen.getByRole('button', { name: 'Yes, do it' })).toBeEnabled();
+  });
+
+  it('sends anything that is not ordinary to its full page', async () => {
+    mockWaiting = waits({ ...proposalRow, proposal: { ...suggestion, tier: 3 } }, { ...proposalRow, key: 'proposal:32', proposal: { ...suggestion, id: 32, agentPaused: true } });
+    render(<EasyAnswer />);
+    const rows = (await screen.findByRole('list', { name: 'Waiting for you' })).querySelectorAll('a');
+    expect([...rows].map((row) => row.getAttribute('href'))).toEqual(['/admin/approvals?whole=1', '/admin/approvals?whole=1']);
+  });
+});
+
+describe('answering a request', () => {
+  beforeEach(() => {
+    mockWaiting = waits(requestRow);
+    mockSearch = 'answer=document_routing:88';
+  });
+
+  it('says it is final before the person answers, then approves', async () => {
+    mockPost.mockResolvedValue({ response: { ok: true }, data: { decided: 'approved' } });
+    render(<EasyAnswer />);
+    expect(await screen.findByRole('heading', { name: 'Do you approve “Purchase of flour”?' })).toBeInTheDocument();
+    expect(screen.getByText('You can’t change your answer afterwards.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, approve' }));
+    expect(mockPost.mock.calls[0][1]).toEqual({ params: { path: { id: 12, routeId: 5 } }, body: { action: 'acknowledged', verdict: 'approved' } });
+    expect(await screen.findByRole('heading', { name: 'You approved it.' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('says when others still have to answer', async () => {
+    mockPost.mockResolvedValue({ response: { ok: true }, data: { decided: null } });
+    render(<EasyAnswer />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, approve' }));
+    expect(await screen.findByText('Other people still have to answer it.')).toBeInTheDocument();
+  });
+
+  it('asks before No, with the way back as the filled button, and keeps the reason', async () => {
+    mockSearch = 'answer=document_routing:88&step=no';
+    mockPost.mockResolvedValue({ response: { ok: true }, data: { decided: 'rejected' } });
+    render(<EasyAnswer />);
+    expect(await screen.findByRole('button', { name: 'Back to the request' })).toHaveAttribute('data-variant', 'default');
+    await userEvent.type(screen.getByLabelText('Why not?'), 'Too much butter');
+    await userEvent.click(screen.getByRole('button', { name: 'Say no' }));
+    expect(mockPost.mock.calls[0][1].body).toEqual({ action: 'acknowledged', verdict: 'rejected', note: 'Too much butter' });
+  });
+
+  it('opens the ordinary page when the step needs more than yes or no', async () => {
+    mockRoutes = [{ id: 5, steps: [{ id: 6, decision: true, kind: 'sign', inputs: [] }] }];
+    render(<EasyAnswer />);
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/admin/document-library/12?tab=routing'));
+    expect(screen.queryByRole('button', { name: 'Yes, approve' })).toBeNull();
+  });
+});
+
+it('says so when what was opened is no longer waiting', async () => {
+  mockSearch = 'answer=proposal:9';
+  render(<EasyAnswer />);
+  expect(await screen.findByRole('heading', { name: 'This is not waiting for you any more.' })).toBeInTheDocument();
+});

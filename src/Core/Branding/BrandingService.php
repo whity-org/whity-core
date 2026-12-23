@@ -62,6 +62,51 @@ final class BrandingService
     }
 
     /**
+     * Whether the product's own logo, name and icon stay, whatever this
+     * workspace set (WHIT-1808): the installation has a skin and the
+     * workspace's plan doesn't include `brand.replace_product`. What it set
+     * stays stored, prints on its papers, and comes back with the feature.
+     */
+    public function keepsProductBrand(int $tenantId): bool
+    {
+        if ($tenantId <= 0 || $this->entitlements === null) {
+            return false;
+        }
+        try {
+            $skin = trim($this->settings->getGlobal()[SettingsRegistry::BRANDING_SKIN] ?? '');
+
+            return $skin !== ''
+                && ($this->skins === null || $this->skins->find($skin) !== null)
+                && !$this->entitlements->isGranted($tenantId, EntitlementRegistry::BRAND_REPLACE_PRODUCT);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * What Settings › Branding says where the product's brand stays: whose it
+     * is, and the workspace's own files, which its papers use. Null where the
+     * workspace may replace it.
+     *
+     * @return array{name: string, own: array{logoWideUrl: ?string, logoSquareUrl: ?string}}|null
+     */
+    public function productBrand(int $tenantId): ?array
+    {
+        if (!$this->keepsProductBrand($tenantId)) {
+            return null;
+        }
+        $values = $this->settings->effective($tenantId);
+
+        return [
+            'name' => $this->effective($tenantId)->siteName,
+            'own' => [
+                'logoWideUrl' => $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_WIDE] ?? ''),
+                'logoSquareUrl' => $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? ''),
+            ],
+        ];
+    }
+
+    /**
      * The effective branding for a tenant. site_name resolves tenant→global→
      * default; each logo/favicon resolves independently; favicon falls back to
      * the square logo, then null. The main colour (2.8) resolves the same way,
@@ -70,6 +115,10 @@ final class BrandingService
     public function effective(int $tenantId): Branding
     {
         $values = $this->settings->effective($tenantId);
+        $productBrand = $this->keepsProductBrand($tenantId);
+        if ($productBrand) {
+            $values = [...$values, ...array_intersect_key($this->settings->getGlobal(), array_flip(SkinResolver::BRAND))];
+        }
 
         $wide = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_WIDE] ?? '');
         $square = $this->urlOrNull($values[SettingsRegistry::BRANDING_LOGO_SQUARE] ?? '');
@@ -81,7 +130,7 @@ final class BrandingService
         // WHIT-1225: the chosen theme, the main colour as its primary seed and
         // the overrides, compiled with the guard rails (ThemeResolver).
         $library = new ThemeLibrary($this->themes, $this->pluginThemes);
-        $skin = $this->skins === null ? null : SkinResolver::resolve($tenantId, $values, $this->settings, $this->skins, $library);
+        $skin = $this->skins === null ? null : SkinResolver::resolve($tenantId, $values, $this->settings, $this->skins, $library, $productBrand);
         $resolved = $skin ?? ThemeResolver::resolve($values, $library, $tenantId);
         $mainColor = $resolved['mainColor'];
         $theme = $resolved['theme'];
@@ -162,6 +211,7 @@ final class BrandingService
     {
         $effective = $this->effective($tenantId);
         $ownName = in_array(SettingsRegistry::SITE_NAME, $this->settings->overriddenKeys($tenantId), true)
+            && !$this->keepsProductBrand($tenantId)
             && trim($effective->siteName) !== '';
 
         $brand = [
@@ -183,7 +233,7 @@ final class BrandingService
      */
     public function hasOwnSiteName(int $tenantId): bool
     {
-        if ($tenantId === 0) {
+        if ($tenantId === 0 || $this->keepsProductBrand($tenantId)) {
             return false;
         }
 

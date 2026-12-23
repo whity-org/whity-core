@@ -8,7 +8,8 @@ use Whity\Core\Log\ScrubbedErrorLog;
 
 /**
  * A product's own choices for the installation (WHIT-1723): its name, theme,
- * home page, hidden menu items and any other setting, from `product.json`.
+ * home page, hidden menu items, any other setting, and what a workspace without a
+ * plan may do (`plan`), from `product.json`.
  *
  * They are DEFAULTS, read where a setting's built-in default is read
  * ({@see SettingsRegistry::defaultFor()}, {@see SettingsCatalog::defaultFor()}).
@@ -125,6 +126,11 @@ final class ProductFile
             if (isset($file[$field])) {
                 $wanted[$key] = $file[$field];
             }
+        }
+
+        // What a workspace has when neither a plan nor an operator says (WHIT-1808): EntitlementRegistry::defaultFor().
+        foreach (is_array($file['plan'] ?? null) ? $file['plan'] : [] as $key => $value) {
+            $wanted['plan:' . $key] = $value;
         }
 
         $values = [];

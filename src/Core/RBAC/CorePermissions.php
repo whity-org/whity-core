@@ -519,6 +519,10 @@ final class CorePermissions
     // so that an admin can give it to others).
     public const CALENDAR_SHARED_MANAGE = 'calendar:shared_manage';
     public const CALENDAR_UNIT_POST = 'calendar:unit_post';
+    // WHIT-1802 (design section 52, migration 484): make, publish and end the
+    // splash screens people see after signing in, and read their totals. Goes
+    // to the roles holding settings:write; an admin can give it to others.
+    public const SPLASH_MANAGE = 'splash:manage';
 
     // CONTACTS (migrations 261 and 262, design 3.3 A8). Customers and
     // suppliers as one record, with tags and spreadsheet import. Read and
@@ -806,6 +810,7 @@ final class CorePermissions
             self::CALENDAR_VISIT_NOTES,
             self::CALENDAR_SHARED_MANAGE,
             self::CALENDAR_UNIT_POST,
+            self::SPLASH_MANAGE,
             self::CONTACTS_READ,
             self::CONTACTS_WRITE,
             self::CONTACTS_IMPORT,

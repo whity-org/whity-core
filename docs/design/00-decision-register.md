@@ -1465,6 +1465,7 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.13 | Workspace settings | What people start with (Full, Easy, or Easy for some roles) and whether they are asked. Full and not asked are built in; an installation or a workspace changes them, never an update. A person's own answer always wins | Open: who is asked. Built as off everywhere until a workspace turns it on |
 | EZ.14 | Apps | An app adds actions, what is next and its own easy screens through the SDK (1.252), inside core's frame. It may name roles that start in easy mode. An app that brings its own easy mode says so, and core then asks nothing and hides its own | Working choice |
 | EZ.15 | Changing workspace | With more than one workspace, the name at the top is a button that opens a large list, using core's switcher | Decided |
+| EZ.16 | Sizes in a group | Cards in one group have the same width and height and line up, on a phone and a computer, in Arabic and English. The tallest sets the height; text is never cut | Decided |
 
 ## Carried forward, to be re-confirmed in their own stage
 
