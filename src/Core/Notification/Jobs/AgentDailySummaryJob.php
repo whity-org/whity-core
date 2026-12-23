@@ -81,7 +81,7 @@ final class AgentDailySummaryJob implements JobInterface
                 $done += $row['actionsToday'];
                 $waiting += $row['waiting'];
                 if ($row['actionsToday'] > 0) {
-                    $agent = $names[$agentId] ?? ($ar ? 'وكيل' : 'An agent');
+                    $agent = $names[$agentId] ?? ($ar ? 'مساعد' : 'An agent');
                     $lines[] = $ar
                         ? 'أنجز ' . $agent . ' ' . $row['actionsToday'] . ' أشياء'
                         : $agent . ' did ' . $row['actionsToday'] . ' ' . ($row['actionsToday'] === 1 ? 'thing' : 'things');
@@ -102,11 +102,11 @@ final class AgentDailySummaryJob implements JobInterface
             $content = new EmailContent(
                 heading: $ar ? 'مساء الخير، ' . $name : 'Good evening, ' . $name,
                 paragraphs: [$ar
-                    ? 'أنجز وكلاؤك ' . $done . ' أشياء اليوم. و' . $waiting . ' تحتاجك.'
+                    ? 'أنجز مساعدوك ' . $done . ' أشياء اليوم. و' . $waiting . ' تحتاجك.'
                     : 'Your agents did ' . $done . ' ' . ($done === 1 ? 'thing' : 'things') . ' today. ' . $waiting . ' ' . ($waiting === 1 ? 'needs' : 'need') . ' you.'],
                 ctaLabel: $ar ? 'افتح ' . $workspace : 'Open ' . $workspace,
                 ctaUrl: $this->appUrl,
-                preheader: $ar ? 'ما فعله وكلاؤك اليوم، وما يحتاجك.' : 'What your agents did today, and what needs you.',
+                preheader: $ar ? 'ما فعله مساعدوك اليوم، وما يحتاجك.' : 'What your agents did today, and what needs you.',
                 rows: [[$ar ? 'بانتظارك' : 'Waiting for you', (string) $waiting]],
                 checklist: $lines,
                 notice: $ar
