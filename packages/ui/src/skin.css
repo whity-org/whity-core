@@ -425,3 +425,15 @@
   height: 120px;
   background: var(--skin-empty-art) center / contain no-repeat;
 }
+
+/* ── While something loads ────────────────────────────────────────────── */
+
+/* Not the small one: inside a button or a line of text it turns in the text's own colour. */
+[data-skin-loader] [data-slot="spinner"]:not([data-size="sm"]) > svg { display: none; }
+[data-skin-loader] [data-slot="spinner"]:not([data-size="sm"])::before {
+  content: "";
+  width: 2.5rem;
+  height: 2.5rem;
+  background: var(--skin-loader) center / contain no-repeat;
+}
+[data-skin-loader] [data-slot="spinner"][data-size="lg"]::before { width: 4rem; height: 4rem; }

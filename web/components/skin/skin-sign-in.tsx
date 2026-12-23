@@ -80,7 +80,7 @@ export function SkinSignIn({
       <main data-slot="skin-sign-in-form">
         <div className="w-full max-w-sm space-y-6">
           <div data-slot="skin-sign-in-brand">
-            <SkinBrand className="block text-3xl" />
+            <SkinBrand alone className="block text-3xl" />
           </div>
           {icon}
           <div className="space-y-1">

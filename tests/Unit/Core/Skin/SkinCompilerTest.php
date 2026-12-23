@@ -68,6 +68,29 @@ final class SkinCompilerTest extends TestCase
         self::assertSame([], SkinValidator::validate($skin + $fonts(700)));
     }
 
+    /** SDK 1.256: the same cases as packages/plugin-sdk/test/skin.test.ts. */
+    public function test_the_apps_icon_the_standalone_logo_a_loader_and_drawings(): void
+    {
+        $url = static fn (string $path): string => $path;
+        $base = ['schemaVersion' => 1, 'id' => 'orbit.base', 'version' => '1.0.0', 'name' => ['en' => 'Orbit'],
+            'brand' => ['logo' => ['light' => 'assets/logo.svg'], 'mark' => ['light' => 'assets/mark.svg'], 'standalone' => ['light' => 'assets/full.svg'],
+                'icon' => ['app' => 'assets/icon.png', 'maskable' => 'assets/icon-maskable.png'], 'loader' => ['light' => 'assets/loader.svg']],
+            'art' => ['error' => 'assets/error.svg', 'home' => ['light' => 'assets/home.svg']]];
+        self::assertSame([], SkinValidator::validate($base));
+        $payload = SkinCompiler::compile($base, $url)['payload'];
+        self::assertSame(['app' => 'assets/icon.png', 'maskable' => 'assets/icon-maskable.png', 'tab' => null], $payload['brand']['icon']);
+        self::assertSame('assets/loader.svg', $payload['brand']['loader']['light']);
+        self::assertSame([null, 'assets/error.svg', 'assets/home.svg'], [$payload['art']['empty'], $payload['art']['error']['light'], $payload['art']['home']['light']]);
+        self::assertNotSame([], SkinValidator::validate([...$base, 'brand' => ['icon' => ['app' => 'assets/icon.webp']]]));
+
+        // A child with its own logo and mark is not signed in to, or installed, as its base.
+        $child = static fn (array $brand): array => SkinCompiler::compile(['id' => 'orbit.child', 'version' => '1.0.0', 'name' => ['en' => 'Orbit'], 'brand' => $brand], $url, $base)['payload']['brand'];
+        self::assertSame('assets/full.svg', $child(['colour' => '#123456'])['standalone']['light'] ?? null);
+        $own = $child(['logo' => ['light' => 'assets/own.svg'], 'mark' => ['light' => 'assets/own-mark.svg']]);
+        self::assertSame([null, null], [$own['standalone'], $own['icon']]);
+        self::assertNull($child(['icon' => ['app' => 'assets/own.png']])['icon']['maskable']);
+    }
+
     public function test_a_picture_carries_its_version_for_a_language(): void
     {
         $skin = ['id' => 'orbit.one', 'version' => '1.0.0', 'name' => ['en' => 'Orbit'],

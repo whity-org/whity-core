@@ -138,6 +138,17 @@ final class SkinResolver
                 $standard['payload']['brand'][$art] = null;
             }
         }
+        // SDK 1.256: the pictures that go with them.
+        if ($byHand(Keys::BRANDING_LOGO_WIDE)) {
+            $standard['payload']['brand']['standalone'] = null;
+        }
+        if ($byHand(Keys::BRANDING_LOGO_SQUARE)) {
+            $standard['payload']['brand']['icon'] = null;
+        }
+        $icon = $standard['payload']['brand']['icon'] ?? null;
+        if ($icon !== null && !$byHand(Keys::BRANDING_FAVICON)) {
+            $logos[Keys::BRANDING_FAVICON] = $icon['tab'] ?? $icon['app'];
+        }
         $name = ($brandOf ?? $skin)['brand']['name'] ?? ($brandOf ?? $skin)['name'];
         $named = $byHand(Keys::SITE_NAME) || \Whity\Core\Settings\ProductFile::value(Keys::SITE_NAME) !== null;
         if ($named && $values[Keys::SITE_NAME] !== $name['en']) {

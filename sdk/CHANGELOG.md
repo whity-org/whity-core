@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.256
+
+THE REST OF A BRAND'S PICTURES (WHIT-1772, WHIT-1773): `brand.icon` is the app's icon with its own background, for an installed app and the browser tab, with a file for phones that cut icons to a shape and one for 16 pixels; before, the mark was always put on white. `brand.standalone` is the logo where the product stands alone: signing in, an error, a public page, offline. `brand.loader` takes the place of the spinner while a page or a panel loads. `art.error` and `art.home` are drawings for error pages and for Home. An icon or logo a workspace sets by hand still wins over the skin's. In PHP: `Skin::icon()`, `standaloneLogo()`, `loader()`, `errorArt()` and `homeArt()`.
+
+Additive: a skin that sets none of these looks as before. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.256`.
+
 ## 1.253
 
 MORE OF A BRAND IN A SKIN (WHIT-1774): five things a skin couldn't say. `brand.ink` is the brand's own near-black: text on the brand colour where it reads at least as well as white, and the ground of an ink-toned menu. `theme.colour.overrides.<mode>.brand-foreground` now counts when it reads (4.5:1); before, it was replaced without a word. A heading font may have a 700 file, and headings, and only headings, are then drawn with it. `typography.numbers: "text"` draws figures in tables and totals in the text face, still in columns. Two new variants: `button: "flat"`, a plain fill and a bold label, and `navigation: "raised"`, the open page on the card colour with the highlight at its start. In PHP: `Skin::ink()` and `typography(numbers: 'text')`.

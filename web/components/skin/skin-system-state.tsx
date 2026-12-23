@@ -14,8 +14,9 @@ import { useBranding } from '@/lib/branding-context';
 export function useSkinSystemState(icon: SystemStateProps['icon']): Pick<SystemStateProps, 'brand' | 'art'> {
   const { skin } = useBranding();
   if (!skin) return {};
+  const drawing = skin.art.error ?? skin.art.empty;
   return {
-    brand: <SkinBrand className="block text-2xl" />,
-    art: skin.art.empty ? <SkinArt art={skin.art.empty} className="h-32 w-48 object-contain" /> : <OutcomeIcon name={icon} tone="muted" />,
+    brand: <SkinBrand alone className="block text-2xl" />,
+    art: drawing ? <SkinArt art={drawing} className="h-32 w-48 object-contain" /> : <OutcomeIcon name={icon} tone="muted" />,
   };
 }

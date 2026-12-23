@@ -5,7 +5,7 @@
  * sheet, so this shows a skin's choices without running the app; the app
  * itself is the last word.
  */
-import { emptyArtCss, skinCss } from '#skin/css';
+import { artCss, skinCss } from '#skin/css';
 import { BASE_COLOURS } from '#skin/base.generated';
 import { artIn, type Art, type ResolvedSkin } from '#skin/compile';
 import type { SkinReport } from '#skin/validate';
@@ -41,8 +41,10 @@ function surfaces(resolved: ResolvedSkin, ar: boolean, dark: boolean): string {
     const files = artIn(a, ar ? 'ar' : 'en');
     return files && escape((dark ? files.dark : null) ?? files.light);
   };
-  const logoFile = file(payload.brand.logo);
-  const logo = logoFile ? `<img src="${logoFile}" alt="${brand}" height="32">` : `<span data-slot="skin-wordmark" style="font:600 28px/1.2 var(--font-heading,var(--font-sans,system-ui))">${brand}</span>`;
+  const shown = (src: string | null | undefined, height: number) => src ? `<img src="${src}" alt="${brand}" height="${height}">` : `<span data-slot="skin-wordmark" style="font:600 28px/1.2 var(--font-heading,var(--font-sans,system-ui))">${brand}</span>`;
+  const logo = shown(file(payload.brand.logo), 32);
+  const alone = payload.brand.standalone ? shown(file(payload.brand.standalone), 44) : logo;
+  const home = file(payload.art.home);
   const menu = payload.shell.menus.at(-1)?.items.flatMap((item) => (item.label ? [say(item.label)] : [])) ?? [];
   const items = menu.length > 0 ? menu : [t('Home', 'الرئيسية'), t('Contacts', 'جهات الاتصال'), t('Calendar', 'التقويم')];
   const link = (slot: string) => items.map((label, i) => `<a data-slot="${slot}"${i === 0 ? ' aria-current="page"' : ''}>${label}</a>`).join('');
@@ -57,8 +59,8 @@ function surfaces(resolved: ResolvedSkin, ar: boolean, dark: boolean): string {
     .map((role) => `<span style="display:grid;gap:4px;font-size:13px"><i style="width:64px;height:40px;background:var(--${role},${colours.light[role]});border:1px solid var(--border)"></i>${role}</span>`)
     .join('');
   const nav = top ? `<header data-slot="brand-bar">${logo}<nav data-slot="brand-bar-nav">${link('brand-bar-link')}</nav></header>` : `<aside data-slot="app-sidebar"><div style="padding:4px 8px 14px">${logo}</div>${link('app-sidebar-link')}</aside>`;
-  return `<div data-slot="skin-sign-in" data-layout="${payload.signIn.layout}">${wide ? `<aside data-slot="skin-sign-in-panel">${art}<div data-slot="skin-sign-in-words"><p data-slot="skin-sign-in-headline" style="font-family:var(--font-heading)">${say(payload.signIn.headline)}</p></div></aside>` : ''}<main data-slot="skin-sign-in-form"><div><div data-slot="skin-sign-in-brand">${logo}</div><h1>${t('Sign in', 'تسجيل الدخول')}</h1><input data-slot="input" placeholder="${t('Email address', 'البريد الإلكتروني')}"><button data-slot="button" data-variant="default">${t('Continue', 'متابعة')}</button></div></main></div>
-<div class="app"${top ? ' data-top' : ''} data-shell-content>${nav}<main class="page"><h1>${items[1] ?? items[0]}</h1><div class="row"><button data-slot="button" data-variant="default">${t('Main action', 'الإجراء الرئيسي')}</button><button data-slot="button" data-variant="outline">${t('Second action', 'إجراء ثانٍ')}</button><span style="flex:1;min-width:180px"><input data-slot="input" placeholder="${t('Search', 'بحث')}"></span></div>
+  return `<div data-slot="skin-sign-in" data-layout="${payload.signIn.layout}">${wide ? `<aside data-slot="skin-sign-in-panel">${art}<div data-slot="skin-sign-in-words"><p data-slot="skin-sign-in-headline" style="font-family:var(--font-heading)">${say(payload.signIn.headline)}</p></div></aside>` : ''}<main data-slot="skin-sign-in-form"><div><div data-slot="skin-sign-in-brand">${alone}</div><h1>${t('Sign in', 'تسجيل الدخول')}</h1><input data-slot="input" placeholder="${t('Email address', 'البريد الإلكتروني')}"><button data-slot="button" data-variant="default">${t('Continue', 'متابعة')}</button></div></main></div>
+<div class="app"${top ? ' data-top' : ''} data-shell-content>${nav}<main class="page"><div class="row"><h1 style="flex:1">${items[1] ?? items[0]}</h1>${payload.brand.loader ? '<span data-slot="spinner" role="status"><svg></svg></span>' : ''}${home ? `<img src="${home}" alt="" height="72">` : ''}</div><div class="row"><button data-slot="button" data-variant="default">${t('Main action', 'الإجراء الرئيسي')}</button><button data-slot="button" data-variant="outline">${t('Second action', 'إجراء ثانٍ')}</button><span style="flex:1;min-width:180px"><input data-slot="input" placeholder="${t('Search', 'بحث')}"></span></div>
 <div data-slot="data-table"><table data-slot="table"><thead data-slot="table-header"><tr><th data-slot="table-head">${t('Name', 'الاسم')}</th><th data-slot="table-head">${t('Phone', 'الهاتف')}</th><th data-slot="table-head" class="hide">${t('Added', 'أضيف')}</th></tr></thead><tbody data-slot="table-body">${rows}</tbody></table></div>
 <div class="two"><section data-slot="card"><h2 data-slot="card-title">${t('A card title', 'عنوان البطاقة')}</h2><p class="text-muted-foreground">${t('Quiet text under the title, two lines at most.', 'نص هادئ تحت العنوان، سطران على الأكثر.')}</p></section><div data-slot="empty-state" role="status"><i></i><b style="font-weight:600">${t('Nothing here yet', 'لا شيء هنا بعد')}</b><span class="muted">${t('New ones appear here.', 'ستظهر العناصر الجديدة هنا.')}</span></div></div>
 <div class="mail"><b>${brand}</b><div><p>${t('Your appointment is on Saturday at 10:00.', 'موعدك يوم السبت الساعة 10:00.')}</p><p><button data-slot="button" data-variant="default">${t('See the details', 'عرض التفاصيل')}</button></p></div></div><div class="row">${palette}</div></main></div>`;
@@ -74,10 +76,11 @@ export function previewPage(report: SkinReport, variantsCss: string): string {
     const vars = (mode: 'light' | 'dark') => Object.entries(BASE_COLOURS[mode]).map(([k, v]) => `--${k}:${v};`).join('');
     const attributes = Object.entries(resolved.payload.attributes).map(([k, v]) => `data-skin-${k}="${v}"`).join(' ');
     // Paths in a skin are relative to its folder, which is the server's root here.
-    const emptyArt = emptyArtCss(resolved.payload.art.empty).replaceAll('url("', 'url("/');
-    const css = `:root{${vars('light')}--radius-card:var(--wy-radius-card,12px);--radius-dialog:var(--wy-radius-dialog,16px);--text-sm:15px;--text-lg:18px}.dark{${vars('dark')}}${skinCss(resolved)}${emptyArt}`;
+    const emptyArt = artCss('empty-art', resolved.payload.art.empty);
+    const loader = artCss('loader', resolved.payload.brand.loader);
+    const css = `:root{${vars('light')}--radius-card:var(--wy-radius-card,12px);--radius-dialog:var(--wy-radius-dialog,16px);--text-sm:15px;--text-lg:18px}.dark{${vars('dark')}}${skinCss(resolved)}${(emptyArt + loader).replaceAll('url("', 'url("/')}`;
     for (const frame of FRAMES) {
-      const doc = `<!doctype html><html lang="${frame.lang}" dir="${frame.lang === 'ar' ? 'rtl' : 'ltr'}" class="${frame.dark ? 'dark' : ''}" ${attributes}${emptyArt ? ' data-skin-empty-art' : ''}><base href="/"><style>${BASE}${css}${variantsCss}</style><body>${surfaces(resolved, frame.lang === 'ar', frame.dark === true)}</body></html>`;
+      const doc = `<!doctype html><html lang="${frame.lang}" dir="${frame.lang === 'ar' ? 'rtl' : 'ltr'}" class="${frame.dark ? 'dark' : ''}" ${attributes}${emptyArt ? ' data-skin-empty-art' : ''}${loader ? ' data-skin-loader' : ''}><base href="/"><style>${BASE}${css}${variantsCss}</style><body>${surfaces(resolved, frame.lang === 'ar', frame.dark === true)}</body></html>`;
       frames += `<section><h2>${frame.name}</h2><iframe title="${frame.name}" style="width:${frame.width}px" srcdoc="${escape(doc)}"></iframe></section>`;
     }
   }

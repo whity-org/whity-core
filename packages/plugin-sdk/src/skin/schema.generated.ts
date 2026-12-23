@@ -74,6 +74,33 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
         },
         "mark": {
           "$ref": "#/$defs/picture"
+        },
+        "standalone": {
+          "$ref": "#/$defs/picture",
+          "description": "The logo where the product stands alone: signing in, an error, offline (SDK 1.256). Without it, logo."
+        },
+        "icon": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "app"
+          ],
+          "properties": {
+            "app": {
+              "$ref": "#/$defs/iconFile"
+            },
+            "maskable": {
+              "$ref": "#/$defs/iconFile"
+            },
+            "tab": {
+              "$ref": "#/$defs/iconFile"
+            }
+          },
+          "description": "The app's icon with its own background, square and to the edges (SDK 1.256). maskable: the symbol inside the central 80% circle. tab: for a browser tab."
+        },
+        "loader": {
+          "$ref": "#/$defs/picture",
+          "description": "Shown while something loads (SDK 1.256): an animated SVG that slows down by itself under prefers-reduced-motion."
         }
       }
     },
@@ -490,7 +517,29 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "additionalProperties": false,
       "properties": {
         "empty": {
-          "description": "One file, or a picture with a dark or language version.",
+          "description": "On empty lists, and on error pages without error. One file, or a picture with a dark or language version.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/asset"
+            },
+            {
+              "$ref": "#/$defs/picture"
+            }
+          ]
+        },
+        "error": {
+          "description": "On error pages, a page that isn't there and the offline page (SDK 1.256).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/asset"
+            },
+            {
+              "$ref": "#/$defs/picture"
+            }
+          ]
+        },
+        "home": {
+          "description": "Beside the greeting on Home (SDK 1.256).",
           "anyOf": [
             {
               "$ref": "#/$defs/asset"
@@ -585,6 +634,11 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
       "type": "string",
       "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png|webp|jpg|woff2|txt)$",
       "description": "A file directly inside the skin's own assets folder."
+    },
+    "iconFile": {
+      "type": "string",
+      "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png)$",
+      "description": "An SVG or PNG directly inside the skin's own assets folder."
     },
     "pictureFiles": {
       "type": "object",

@@ -6,7 +6,7 @@ import { PublicShell } from '@/components/auth/public-shell';
 import { SkinPicker } from '@/components/skin/skin-picker';
 import { SkinBrand } from '@/components/skin/skin-brand';
 import { BrandingProvider } from '@/lib/branding-context';
-import { brandingIn, parseSkin } from '@/lib/skin';
+import { brandingIn, parseSkin, skinAttributes, skinStyleCss } from '@/lib/skin';
 import compiled from '../../tests/fixtures/skin/compiled.json';
 
 jest.mock('@whity/features/i18n', () => ({ ...jest.requireActual('@whity/features/i18n'), LanguageSwitcher: () => null }));
@@ -34,7 +34,7 @@ test('with a skin they are its sign-in page, without the way in to verify a docu
 test('a page that is not there shows the brand, and Whity’s own without a skin', () => {
   const { unmount, container } = inBrand(<NotFound />, { skin: comet, siteName: 'Comet Juniors' });
   expect(screen.getByText('Comet Juniors')).toBeInTheDocument();
-  expect(container.querySelector('img')?.getAttribute('src')).toBe(comet?.art.empty?.light);
+  expect(container.querySelector('img')?.getAttribute('src')).toBe(comet?.art.error?.light);
   unmount();
   const plain = inBrand(<NotFound />);
   expect(plain.container.querySelector('img')).toBeNull();
@@ -108,4 +108,19 @@ describe('pictures per language (SDK 1.248)', () => {
     const bad = parseSkin({ ...raw, brand: { ...raw.brand, logo: { ...raw.brand.logo, ar: { light: 'https://example.com/x.svg' } } } });
     expect(bad?.brand.logo).toEqual({ light: file('logo'), dark: file('logo-dark') });
   });
+});
+
+test('the logo for where the product stands alone, a loader and an error drawing (SDK 1.256)', () => {
+  const at = (name: string) => `/api/v1/skins/comet.juniors/${name}.svg?v=1`;
+  const { payload } = compiled.comet;
+  const skin = parseSkin({ ...payload, brand: { ...payload.brand, logo: { light: at('logo') }, standalone: { light: at('full') }, loader: { light: at('loader') }, icon: { app: at('icon'), maskable: 'https://example.com/x.svg' } } })!;
+  expect(skin.brand.icon).toEqual({ app: at('icon'), maskable: null, tab: null });
+  expect(skinAttributes(skin)).toHaveProperty('data-skin-loader');
+  expect(skinStyleCss(skin)).toContain(`--skin-loader:url("${at('loader')}")`);
+
+  const signIn = inBrand(<SkinBrand alone />, { skin });
+  expect(signIn.container.querySelector('img')).toHaveAttribute('src', at('full'));
+  signIn.unmount();
+  const menu = inBrand(<SkinBrand />, { skin });
+  expect(menu.container.querySelector('img')).toHaveAttribute('src', at('logo'));
 });

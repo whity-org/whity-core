@@ -51,6 +51,9 @@ const schema = {
         ink: { ...ref('hex'), description: 'Your near-black (SDK 1.253): text on the brand colour where it reads, and an ink-toned menu.' },
         logo: art,
         mark: art,
+        standalone: { ...art, description: 'The logo where the product stands alone: signing in, an error, offline (SDK 1.256). Without it, logo.' },
+        icon: { ...object({ app: ref('iconFile'), maskable: ref('iconFile'), tab: ref('iconFile') }, ['app']), description: 'The app\'s icon with its own background, square and to the edges (SDK 1.256). maskable: the symbol inside the central 80% circle. tab: for a browser tab.' },
+        loader: { ...art, description: 'Shown while something loads (SDK 1.256): an animated SVG that slows down by itself under prefers-reduced-motion.' },
       }),
       theme: object(Object.fromEntries(themeKeys.map((k) => [k, theme.properties[k]]))),
       fonts: { type: 'array', maxItems: 4, items: ref('font') },
@@ -68,7 +71,11 @@ const schema = {
         menus: { type: 'array', maxItems: 20, items: ref('menu') },
       }),
       signIn: object({ layout: { enum: [...T.SIGN_IN_LAYOUTS] }, artwork: art, headline: ref('bilingual'), message: ref('bilingual') }),
-      art: object({ empty: { description: 'One file, or a picture with a dark or language version.', anyOf: [ref('asset'), art] } }),
+      art: object({
+        empty: { description: 'On empty lists, and on error pages without error. One file, or a picture with a dark or language version.', anyOf: [ref('asset'), art] },
+        error: { description: 'On error pages, a page that isn\'t there and the offline page (SDK 1.256).', anyOf: [ref('asset'), art] },
+        home: { description: 'Beside the greeting on Home (SDK 1.256).', anyOf: [ref('asset'), art] },
+      }),
       words: object({
         strings: {
           type: 'object',
@@ -84,6 +91,7 @@ const schema = {
   $defs: {
     ...theme.$defs,
     asset: { type: 'string', pattern: '^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png|webp|jpg|woff2|txt)$', description: 'A file directly inside the skin\'s own assets folder.' },
+    iconFile: { type: 'string', pattern: '^assets/[A-Za-z0-9][A-Za-z0-9_-]{0,100}[.](svg|png)$', description: 'An SVG or PNG directly inside the skin\'s own assets folder.' },
     pictureFiles: object({ light: ref('asset'), dark: ref('asset') }, ['light']),
     picture: {
       description: 'light and dark are the default. en and ar replace them for that language: use them for a picture with words in it. One without dark shows its light file.',
