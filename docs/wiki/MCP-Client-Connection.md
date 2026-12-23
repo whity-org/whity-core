@@ -54,7 +54,7 @@ Owner decision, 6 December 2026. An app that signs in (Gemini, or any MCP client
 - Until the person chooses, every other tool answers with the list of workspaces and asks for a choice, and resources are not read. Nothing is done in a workspace nobody picked.
 - The choice is remembered per person and app (the token's `client_id`), in `mcp_workspace_choices`, so the next conversation starts where the last one ended.
 - Every tool result then ends with `Workspace: Olive Grove (@olive-grove)` and carries `_meta["whity/workspace"]` (`id`, `name`, `handle`).
-- An app may name the workspace a request is for, in the request's own `_meta["whity/workspace"]` (`{"id": 7}`), on `tools/call` and `resources/read`. If the connection would act in another one, the request is refused before anything runs. Whity Desktop does this on every call. Without it, nothing changes.
+- An app may name the workspace a request is for, in the request's own `_meta["whity/workspace"]` (`{"id": 7}`), on `tools/call` and `resources/read`. If the connection would act in another one, the request is refused before anything runs, and the refusal is in the audit log of the workspace it would have acted in (`mcp.workspace.refused`). Whity Desktop does this on every call. Without it, nothing changes.
 - The membership is checked on **every call**. Suspended or removed from the chosen workspace, the app must choose again; it never falls back to an older choice. Workspaces with MCP turned off are not offered. The system workspace (0) is never offered and cannot be chosen.
 - A workspace agent's own address (`/mcp/agents/<slug>`) still needs one workspace.
 

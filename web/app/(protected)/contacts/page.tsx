@@ -142,6 +142,7 @@ export default function ContactsPage() {
     },
     {
       id: 'tags',
+      phoneHide: (row) => row.tags.length === 0,
       header: t('contacts.column.tags', 'Tags'),
       cell: (row) => (
         <div className="flex flex-wrap gap-1">
@@ -155,6 +156,7 @@ export default function ContactsPage() {
     },
     {
       id: 'mobile',
+      phoneHide: (row) => !row.mobile,
       header: t('contacts.column.mobile', 'Mobile'),
       cell: (row) => (
         <span dir="ltr" className="font-mono text-sm">

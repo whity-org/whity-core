@@ -194,13 +194,13 @@ export function usePaletteData(options: PaletteDataOptions): PaletteData {
     };
   }, [open, chat, documents, arabic]);
 
-  // What is waiting: when `/approve` is typed, fresh each time.
+  // What is waiting: when `/approve` is typed, fresh each time, in the Inbox's order (M.43).
   useEffect(() => {
     if (!open || !wantWaiting) return undefined;
     // The last answer stays on screen while a fresh one loads.
     let live = true;
     api
-      .GET('/api/v1/me/waiting', { params: { query: { limit: WAITING_LIMIT } } })
+      .GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit: WAITING_LIMIT } } })
       .then(({ data: body }) => (body === undefined ? null : (body as unknown as WaitingResponse)))
       .then(
         (body) => {

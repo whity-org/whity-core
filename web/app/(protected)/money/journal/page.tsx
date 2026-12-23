@@ -60,16 +60,17 @@ export default function JournalPage() {
     { id: 'number', header: t('money.column.number', 'Number'), cell: (row) => <Code>{row.number}</Code> },
     { id: 'date', header: t('money.column.date', 'Date'), cell: (row) => dates.date(row.date) ?? '' },
     { id: 'journal', header: t('money.journal.journal', 'Journal'), cell: (row) => <Code>{row.journal_code}</Code> },
-    { id: 'memo', header: t('money.statement.what', 'What'), cell: (row) => <UserText>{row.memo}</UserText> },
-    { id: 'total', header: t('money.column.total', 'Total'), cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
+    { id: 'memo', header: t('money.statement.what', 'What'), phone: 'second', cell: (row) => <UserText>{row.memo}</UserText> },
+    { id: 'total', header: t('money.column.total', 'Total'), phone: 'top-end', cell: (row) => <Money minor={row.total_minor} currency={row.currency} /> },
   ];
 
   const draftColumns: DataTableColumn<ManualEntry>[] = [
     { id: 'date', header: t('money.column.date', 'Date'), cell: (row) => dates.date(row.date) ?? '' },
-    { id: 'memo', header: t('money.statement.what', 'What'), cell: (row) => <UserText>{row.memo}</UserText> },
-    { id: 'total', header: t('money.journal.debit', 'Debit'), cell: (row) => <Money minor={row.debit_minor} currency={row.currency} /> },
+    { id: 'memo', header: t('money.statement.what', 'What'), phone: 'second', cell: (row) => <UserText>{row.memo}</UserText> },
+    { id: 'total', header: t('money.journal.debit', 'Debit'), phone: 'top-end', cell: (row) => <Money minor={row.debit_minor} currency={row.currency} /> },
     {
       id: 'balanced',
+      phone: 'second-end',
       header: '',
       cell: (row) =>
         row.balanced ? (

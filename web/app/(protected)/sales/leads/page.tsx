@@ -64,12 +64,14 @@ export default function LeadsPage() {
     },
     {
       id: 'interest',
+      phone: 'second',
       header: t('leads.column.interest', 'Interested in'),
       cell: (row) =>
         row.interest !== '' ? <UserText className="line-clamp-2">{row.interest}</UserText> : <span className="text-muted-foreground">{t('leads.noInterest', 'Not said')}</span>,
     },
     {
       id: 'reach',
+      phoneHide: (row) => row.email === '' && row.mobile === '',
       header: t('leads.column.reach', 'Email or mobile'),
       cell: (row) =>
         row.email !== '' || row.mobile !== '' ? (
@@ -82,11 +84,13 @@ export default function LeadsPage() {
     },
     {
       id: 'value',
+      phone: 'second-end',
+      phoneHide: (row) => row.estimated_value_minor <= 0,
       header: t('leads.column.value', 'Might be worth'),
       cell: (row) => (row.estimated_value_minor > 0 ? <Money minor={row.estimated_value_minor} currency={row.currency} /> : <span className="text-muted-foreground">–</span>),
     },
     { id: 'source', header: t('leads.column.source', 'From'), cell: (row) => <span>{sourceLabel(row.source)}</span> },
-    { id: 'status', header: t('leads.column.status', 'Status'), cell: (row) => <LeadStatusBadge status={row.status as LeadStatus} /> },
+    { id: 'status', phone: 'top-end', header: t('leads.column.status', 'Status'), cell: (row) => <LeadStatusBadge status={row.status as LeadStatus} /> },
     { id: 'owner', header: t('deals.column.owner', 'Owner'), cell: (row) => <DealOwner name={row.owner_name} /> },
   ];
 

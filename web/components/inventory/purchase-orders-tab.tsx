@@ -16,6 +16,7 @@ import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { nameIn, type InventoryLocation, type InventoryPurchaseOrder } from '@/lib/inventory/api';
+import { underWay } from '@/lib/under-way';
 
 export function PurchaseOrderStatus({ order }: { order: Pick<InventoryPurchaseOrder, 'status'> }) {
   const t = useTranslation('admin');
@@ -63,20 +64,23 @@ export function PurchaseOrdersTab({ orders, places }: { orders: Loaded; places: 
         </bdi>
       ),
     },
-    { id: 'supplier', header: t('inventory.po.supplier', 'Supplier'), cell: (row) => <UserText>{row.contact_name ?? ''}</UserText> },
+    { id: 'supplier', phone: 'second', header: t('inventory.po.supplier', 'Supplier'), cell: (row) => <UserText>{row.contact_name ?? ''}</UserText> },
     { id: 'place', header: t('inventory.po.receiveInto', 'Received into'), cell: (row) => placeName(row.location_id) },
     {
       id: 'expected',
+      phoneHide: (row) => !row.expected_on,
       header: t('inventory.po.expected', 'Expected on'),
       cell: (row) => (row.expected_on ? (dates.date(row.expected_on) ?? '') : '–'),
     },
     {
       id: 'total',
+      phone: 'second-end',
       header: t('inventory.po.total', 'Total'),
       cell: (row) => <Money minor={row.total_minor} currency={row.currency} />,
     },
     {
       id: 'received',
+      phoneHide: (row) => ['draft', 'waiting_approval', 'cancelled'].includes(row.status) || !underWay(row.received_percent),
       header: t('inventory.po.received', 'Received'),
       cell: (row) =>
         row.status === 'draft' || row.status === 'waiting_approval' || row.status === 'cancelled' ? (
@@ -87,7 +91,7 @@ export function PurchaseOrdersTab({ orders, places }: { orders: Loaded; places: 
           </span>
         ),
     },
-    { id: 'state', header: '', cell: (row) => <PurchaseOrderStatus order={row} /> },
+    { id: 'state', header: '', phone: 'top-end', cell: (row) => <PurchaseOrderStatus order={row} /> },
   ];
 
   if (orders.error) {

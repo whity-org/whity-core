@@ -107,7 +107,7 @@ export function DealActivity({
         </div>
       )}
       {timeline.data !== null && (timeline.data.next ?? []).length === 0 && subject === 'deal' && (
-        <p className="text-sm text-warning-foreground" data-testid="no-next-step">
+        <p className="text-sm text-warning-text" data-testid="no-next-step">
           {t('activity.noNext', 'No next step. Plan one so this deal doesn’t go quiet.')}
         </p>
       )}

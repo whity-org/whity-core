@@ -35,6 +35,7 @@ import { NoAccess } from '@/components/no-access';
 import { DatePicker } from '@/components/ui/date-picker';
 import { UserText } from '@/components/ui/user-text';
 import { MoneyTabs } from '@/components/money/money-tabs';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -341,8 +342,8 @@ function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Con
       ) : (
         d && (
           <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-sm" data-testid="cash-flow">
-              <thead className="bg-muted/50">
+            <table className={`w-full text-sm ${phoneTable}`} data-testid="cash-flow">
+              <thead className={`bg-muted/50 ${phoneHead}`}>
                 <tr>
                   <th className="px-4 py-3 text-start font-medium">{t('money.report.month', 'Month')}</th>
                   <th className="px-4 py-3 text-end font-medium">{t('money.report.start', 'At the start')}</th>
@@ -351,40 +352,40 @@ function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Con
                   <th className="px-4 py-3 text-end font-medium">{t('money.report.end', 'At the end')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className={`divide-y divide-border ${phoneBody}`}>
                 {d.months.map((m) => (
-                  <tr key={m.month} className="h-12">
-                    <td className="px-4">{dates.calendarLabel(`${m.from}T12:00:00Z`, 'monthYear') ?? ''}</td>
-                    <td className="px-4 text-end">
+                  <tr key={m.month} className={`h-12 ${phoneRow}`}>
+                    <td className={`px-4 ${phoneName}`}>{dates.calendarLabel(`${m.from}T12:00:00Z`, 'monthYear') ?? ''}</td>
+                    <FigureCell label={t('money.report.start', 'At the start')}>
                       <Money minor={m.opening_minor ?? 0} currency={d.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={t('money.overview.in', 'In')}>
                       <Money minor={m.in_minor} currency={d.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={t('money.overview.out', 'Out')}>
                       <Money minor={m.out_minor} currency={d.currency} />
-                    </td>
-                    <td className="px-4 text-end">
+                    </FigureCell>
+                    <FigureCell label={t('money.report.end', 'At the end')}>
                       <Money minor={m.closing_minor ?? 0} currency={d.currency} />
-                    </td>
+                    </FigureCell>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="border-t border-border">
-                <tr className="h-12 font-semibold">
-                  <td className="px-4">{t('money.invoice.total', 'Total')}</td>
-                  <td className="px-4 text-end">
+              <tfoot className={`border-t border-border ${phoneBody}`}>
+                <tr className={`h-12 font-semibold ${phoneRow}`}>
+                  <td className={`px-4 ${phoneName}`}>{t('money.invoice.total', 'Total')}</td>
+                  <FigureCell label={t('money.report.start', 'At the start')}>
                     <Money minor={d.opening_minor} currency={d.currency} />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={t('money.overview.in', 'In')}>
                     <Money minor={d.in_minor} currency={d.currency} />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={t('money.overview.out', 'Out')}>
                     <Money minor={d.out_minor} currency={d.currency} />
-                  </td>
-                  <td className="px-4 text-end">
+                  </FigureCell>
+                  <FigureCell label={t('money.report.end', 'At the end')}>
                     <Money minor={d.closing_minor} currency={d.currency} />
-                  </td>
+                  </FigureCell>
                 </tr>
               </tfoot>
             </table>
@@ -451,8 +452,8 @@ function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: React
       {controls}
       {d && (
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm" data-testid={side === 'sale' ? 'aged-receivables' : 'aged-payables'}>
-          <thead className="bg-muted/50">
+        <table className={`w-full text-sm ${phoneTable}`} data-testid={side === 'sale' ? 'aged-receivables' : 'aged-payables'}>
+          <thead className={`bg-muted/50 ${phoneHead}`}>
             <tr>
               <th className="px-4 py-3 text-start font-medium">{side === 'sale' ? t('money.column.customer', 'Customer') : t('money.column.supplier', 'Supplier')}</th>
               {buckets.map((b) => (
@@ -462,17 +463,17 @@ function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: React
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className={`divide-y divide-border ${phoneBody}`}>
             {d.rows.length === 0 && (
-              <tr className="h-12">
-                <td className="px-4 text-muted-foreground" colSpan={buckets.length + 1}>
+              <tr className={`h-12 ${phoneRow}`}>
+                <td className="px-4 text-muted-foreground max-sm:px-0" colSpan={buckets.length + 1}>
                   {side === 'sale' ? t('money.aged.noneOwed', 'Nobody owes you anything.') : t('money.aged.noneOwing', 'You owe nobody anything.')}
                 </td>
               </tr>
             )}
             {d.rows.map((r) => (
-              <tr key={r.contact_id} className="h-12">
-                <td className="px-4">
+              <tr key={r.contact_id} className={`h-12 ${phoneRow}`}>
+                <td className={`px-4 ${phoneName}`}>
                   <Link href={`/contacts/${r.contact_id}`} className="hover:underline">
                     <UserText>{r.contact_name}</UserText>
                   </Link>
@@ -481,21 +482,21 @@ function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: React
                   const v = (r as Record<string, unknown>)[b.key];
                   const minor = typeof v === 'number' ? v : 0;
                   return (
-                    <td key={b.key} className={`px-4 text-end ${b.key !== 'not_due' && b.key !== 'balance_minor' && minor > 0 ? 'text-destructive' : ''}`}>
+                    <FigureCell key={b.key} label={b.label} empty={minor === 0} className={b.key !== 'not_due' && b.key !== 'balance_minor' && minor > 0 ? 'text-destructive' : undefined}>
                       {minor !== 0 ? <Money minor={minor} currency={d.currency} className={b.key === 'balance_minor' ? 'font-semibold' : undefined} /> : null}
-                    </td>
+                    </FigureCell>
                   );
                 })}
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-border">
-            <tr className="h-12 font-semibold">
-              <td className="px-4">{t('money.invoice.total', 'Total')}</td>
+          <tfoot className={`border-t border-border ${phoneBody}`}>
+            <tr className={`h-12 font-semibold ${phoneRow}`}>
+              <td className={`px-4 ${phoneName}`}>{t('money.invoice.total', 'Total')}</td>
               {buckets.map((b) => (
-                <td key={b.key} className="px-4 text-end">
+                <FigureCell key={b.key} label={b.label} empty={(d.totals[b.key] ?? 0) === 0 && b.key !== 'balance_minor'}>
                   <Money minor={d.totals[b.key] ?? 0} currency={d.currency} />
-                </td>
+                </FigureCell>
               ))}
             </tr>
           </tfoot>
@@ -516,13 +517,16 @@ function ReportTable({ compareHeader, testId, children }: { compareHeader: strin
   const t = useTranslation('admin');
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm" data-testid={testId}>
+      <table className="w-full text-sm max-sm:[&_td]:px-3 max-sm:[&_td]:py-2 max-sm:[&_th]:px-3" data-testid={testId}>
         <thead className="bg-muted/50">
           <tr>
             <th className="px-4 py-3 text-start font-medium">{t('money.accounts.account', 'Account')}</th>
-            <th className="px-4 py-3 text-end font-medium">{t('money.report.amount', 'Amount')}</th>
-            {compareHeader && <th className="px-4 py-3 text-end font-medium">{compareHeader}</th>}
-            {compareHeader && <th className="px-4 py-3 text-end font-medium">{t('money.report.change', 'Change')}</th>}
+            <th className="px-4 py-3 text-end font-medium">
+              {t('money.report.amount', 'Amount')}
+              {compareHeader && <span className="block text-xs font-normal text-muted-foreground sm:hidden">{compareHeader}</span>}
+            </th>
+            {compareHeader && <th className="px-4 py-3 text-end font-medium max-sm:hidden">{compareHeader}</th>}
+            {compareHeader && <th className="px-4 py-3 text-end font-medium max-sm:hidden">{t('money.report.change', 'Change')}</th>}
           </tr>
         </thead>
         {children}
@@ -549,7 +553,7 @@ function SectionRows({ title, section, currency, withCompare }: { title: string;
       </tr>
       {section.rows.map((r, i) => (
         <tr key={r.account_id ?? r.line ?? i} className="h-12">
-          <td className="px-4">
+          <td className={NAME}>
             {r.account_id ? (
               <Link href={`/money/accounts/${r.account_id}`} className="hover:underline">
                 <span className="me-2">
@@ -561,28 +565,18 @@ function SectionRows({ title, section, currency, withCompare }: { title: string;
               <span className="italic">{lineLabel(r.line ?? '')}</span>
             )}
           </td>
-          <td className="px-4 text-end">
-            <Money minor={r.amount_minor} currency={currency} />
-          </td>
-          {withCompare && (
-            <td className="px-4 text-end text-muted-foreground">
-              <Money minor={r.compare_minor ?? 0} currency={currency} />
-            </td>
-          )}
-          {withCompare && <Change now={r.amount_minor} then={r.compare_minor ?? 0} />}
+          <FigureCells minor={r.amount_minor} compare={r.compare_minor ?? 0} currency={currency} withCompare={withCompare} />
         </tr>
       ))}
       <tr className="h-12 font-semibold">
-        <td className="px-4">{t('money.report.totalOf', 'Total {what}', { what: title.toLowerCase() })}</td>
-        <td className="px-4 text-end">
-          <Money minor={section.total_minor} currency={currency} />
-        </td>
-        {withCompare && (
-          <td className="px-4 text-end text-muted-foreground">
-            <Money minor={section.compare_minor ?? section.rows.reduce((s, r) => s + (r.compare_minor ?? 0), 0)} currency={currency} />
-          </td>
-        )}
-        {withCompare && <td />}
+        <td className={NAME}>{t('money.report.totalOf', 'Total {what}', { what: title.toLowerCase() })}</td>
+        <FigureCells
+          minor={section.total_minor}
+          compare={section.compare_minor ?? section.rows.reduce((s, r) => s + (r.compare_minor ?? 0), 0)}
+          currency={currency}
+          withCompare={withCompare}
+          change={false}
+        />
       </tr>
     </tbody>
   );
@@ -608,32 +602,52 @@ function TotalLine({
   return (
     <tbody>
       <tr className={`h-12 ${strong ? 'font-semibold' : ''}`} data-testid={testId}>
-        <td className="px-4">{label}</td>
-        <td className="px-4 text-end">
-          <Money minor={minor} currency={currency} />
-        </td>
-        {withCompare && (
-          <td className="px-4 text-end text-muted-foreground">
-            <Money minor={compare ?? 0} currency={currency} />
-          </td>
-        )}
-        {withCompare && <Change now={minor} then={compare ?? 0} />}
+        <td className={NAME}>{label}</td>
+        <FigureCells minor={minor} compare={compare ?? 0} currency={currency} withCompare={withCompare} />
       </tr>
     </tbody>
   );
 }
 
+/** The name beside an amount: on a phone it gives way, so the amount is always whole. */
+const NAME = 'px-4 max-sm:pe-2 max-sm:[overflow-wrap:anywhere]';
+
+/**
+ * The amount, what it is compared with, and the change. A phone has room for one
+ * column of amounts, so there the other two stand under the first (WHIT-1842).
+ */
+function FigureCells({ minor, compare, currency, withCompare, change = true }: { minor: number; compare: number; currency: string; withCompare: boolean; change?: boolean }) {
+  const changed = change ? <Change now={minor} then={compare} /> : null;
+  return (
+    <>
+      <td className="px-4 text-end max-sm:ps-0">
+        <Money minor={minor} currency={currency} />
+        {withCompare && (
+          <span className="flex flex-wrap justify-end gap-x-2 text-xs font-normal text-muted-foreground sm:hidden">
+            {changed}
+            <Money minor={compare} currency={currency} />
+          </span>
+        )}
+      </td>
+      {withCompare && (
+        <td className="px-4 text-end text-muted-foreground max-sm:hidden">
+          <Money minor={compare} currency={currency} />
+        </td>
+      )}
+      {withCompare && <td className="px-4 text-end max-sm:hidden">{changed}</td>}
+    </>
+  );
+}
+
 /** The change in percent, in words beside the number; nothing when there was nothing before. */
 function Change({ now, then }: { now: number; then: number }) {
-  if (then === 0) return <td className="px-4 text-end text-muted-foreground" />;
+  if (then === 0) return null;
   const pct = Math.round(((now - then) / Math.abs(then)) * 100);
   return (
-    <td className="px-4 text-end">
-      <bdi dir="ltr" className="font-mono">
-        {pct > 0 ? '+' : ''}
-        {pct}%
-      </bdi>
-    </td>
+    <bdi dir="ltr" className="font-mono">
+      {pct > 0 ? '+' : ''}
+      {pct}%
+    </bdi>
   );
 }
 
