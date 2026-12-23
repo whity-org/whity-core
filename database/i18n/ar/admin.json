@@ -7300,7 +7300,7 @@
         "settings.privateChats.inviteRole": "الدور الذي يحصلون عليه",
         "settings.privateChats.inviteTitle": "دعوة الموجودين في قائمة",
         "settings.privateChats.inviteWhere": "العناوين التي يمكن دعوتها",
-        "settings.privateChats.inviteWho": "يحتاج المسؤول أيضًا إلى صلاحية دعوة الموجودين في قائمة ضمن أحد أدواره. ولا توجد هذه الصلاحية في أي دور في البداية.",
+        "settings.privateChats.inviteWho": "يحتاج المسؤول أيضًا إلى صلاحية دعوة الموجودين في قائمة ضمن أحد أدواره. وهي لدى مسؤولي مساحة العمل، ويمنحونها لغيرهم من صفحة الأدوار.",
         "settings.privateChats.makersAdmins": "مسؤولو مساحة العمل فقط",
         "settings.privateChats.makersManagers": "مسؤولو كل قائمة",
         "settings.privateChats.makersTitle": "من ينشئ المجموعات",
