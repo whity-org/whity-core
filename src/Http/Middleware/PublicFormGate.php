@@ -431,7 +431,7 @@ final class PublicFormGate
      * A new object because a request's headers are immutable. The superglobals go
      * too, since that is where the cookie reader and some plugin code look.
      */
-    private static function anonymous(Request $request): Request
+    public static function anonymous(Request $request): Request
     {
         $headers = $request->getHeaders();
         foreach (array_keys($headers) as $name) {

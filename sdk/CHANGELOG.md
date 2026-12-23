@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.255
+
+SIGNING IN FROM A PLUGIN'S OWN APP (WHIT-1810): `'public' => 'token'` on POST `/api/<slug>/auth/<name>` opens one route to an app that has no session yet, so it can swap a one-time code for a token. A `rateLimit` from 1 to 60 calls a minute per address is required, and the route isn't registered without it. The host removes cookies and credentials, takes small JSON bodies only, refuses other sites' pages, sends the answer as `no-store` and keeps codes and tokens out of its logs. The handler decides everything from the code, which must be random, used once, short-lived and bound to the app with PKCE. A plugin installed from a store needs a live Verified mark. The rules and a checklist are in `docs/wiki/Plugin-Sign-In-Exchange.md`.
+
+Additive: one new value for `'public'`. An older host refuses a route that has it, so add the key only when `Sdk::VERSION` is 1.255.0 or higher.
+
 ## 1.250
 
 ASKING FIRST ABOUT A FILE (WHIT-1794): a list for private chats can have a question about a file its staff attach, such as one the plugin made that isn't meant for the people on the list yet. The source implements `Chat\ChatListFileQuestion`, whose `askBeforeAttaching()` gets the list and the file's SHA-256 and answers a sentence in English and Arabic, or null. The message box shows it with "Remove" and "Attach anyway". It asks and never refuses: a plugin that throws or answers something else is logged, and the file is attached as before. Private people are not asked.

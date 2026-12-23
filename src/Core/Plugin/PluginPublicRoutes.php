@@ -68,6 +68,13 @@ use Whity\Sdk\PluginNamespace;
  * The keyless webhook above stays for a provider that sends every workspace's
  * calls to one address and names the workspace inside a signed body.
  *
+ * A SIGN-IN EXCHANGE (WHIT-1810) is the fifth: `'public' => 'token'` on POST
+ * `/api/<slug>/auth/<name>`, where a plugin's own app swaps a one-time code for a
+ * token before it has any session. {@see self::tokenRefusal()} decides the shape,
+ * and a `rateLimit` is required. It has no key and no workspace: the handler
+ * decides everything from its code. It is admitted only once
+ * {@see \Whity\Http\Middleware\SignInExchangeGate} has passed it.
+ *
  * PER PROCESS. Every FrankenPHP worker loads plugins at boot and fills its own
  * copy; a disabled, reloaded or uninstalled plugin's routes are removed with
  * its other routes.
@@ -88,6 +95,15 @@ final class PluginPublicRoutes
     public const KIND_FORM = 'form';
     public const KIND_READ = 'read';
     public const KIND_WEBHOOK = 'webhook';
+
+    /** The request attribute {@see \Whity\Http\Middleware\SignInExchangeGate} sets on a call it passed. */
+    public const TOKEN_ATTRIBUTE = 'whity.sign_in_exchange';
+
+    /** The most calls a minute from one address a sign-in exchange may allow: an office behind one address, not a guesser. */
+    public const TOKEN_MAX_PER_MINUTE = 60;
+
+    /** @var array<string, array{owner: string, name: string, path: string, limit: int}> served path => the sign-in exchange */
+    private static array $tokens = [];
 
     /** @var array<string, array{owner: string, plugin: string, form: string, kind: string}> served path => the keyed route */
     private static array $forms = [];
@@ -200,6 +216,63 @@ final class PluginPublicRoutes
             return 'a workspace webhook route cannot also require a permission or a role';
         }
         return null;
+    }
+
+    /**
+     * Why a declared SIGN-IN EXCHANGE is refused, or null when it is acceptable
+     * (WHIT-1810). A missing or unusable limit refuses the route: unlike an
+     * ordinary route's, it is never dropped with a warning.
+     */
+    public static function tokenRefusal(
+        string $pluginName,
+        string $method,
+        string $path,
+        mixed $requiredPermission,
+        mixed $requiredRole,
+        mixed $rateLimit,
+    ): ?string {
+        if (strtoupper($method) !== self::METHOD) {
+            return 'a sign-in exchange must be POST';
+        }
+        $slug = PluginNamespace::slug($pluginName);
+        if ($slug === null) {
+            return 'the plugin name yields no namespace slug';
+        }
+        $shape = '#^/api/' . preg_quote($slug, '#') . '/auth/' . self::NAME_PATTERN . '$#D';
+        if (preg_match($shape, $path) !== 1) {
+            return "a sign-in exchange must be exactly /api/{$slug}/auth/<name>, <name> matching " . self::NAME_PATTERN;
+        }
+        if ($requiredPermission !== null || $requiredRole !== null) {
+            return 'a sign-in exchange cannot also require a permission or a role';
+        }
+        if (!is_int($rateLimit) || $rateLimit < 1 || $rateLimit > self::TOKEN_MAX_PER_MINUTE) {
+            return "a sign-in exchange needs a 'rateLimit' from 1 to " . self::TOKEN_MAX_PER_MINUTE . ' calls a minute';
+        }
+        return null;
+    }
+
+    /** Record a served sign-in exchange (the router's /api/v1/... path). */
+    public static function addToken(string $owner, string $pluginName, string $servedPath, int $limit): void
+    {
+        self::$tokens[$servedPath] = ['owner' => $owner, 'name' => $pluginName, 'path' => $servedPath, 'limit' => $limit];
+    }
+
+    /**
+     * The sign-in exchange a request is for, or null (WHIT-1810). Only a POST,
+     * and only when the router resolves it to the declaring plugin's own route.
+     *
+     * @return array{owner: string, name: string, path: string, limit: int}|null
+     */
+    public static function tokenFor(\Whity\Sdk\Http\Request $request, ?Router $router): ?array
+    {
+        if (self::$tokens === [] || $router === null || strtoupper($request->getMethod()) !== self::METHOD) {
+            return null;
+        }
+        $path = explode('?', $request->getPath(), 2)[0];
+        $route = $router->match(new \Whity\Core\Request(self::METHOD, $path, [], ''));
+        $entry = $route === null ? null : (self::$tokens[$route['path']] ?? null);
+
+        return $entry !== null && ($route['namespacePrefix'] ?? null) === $entry['owner'] ? $entry : null;
     }
 
     /**
@@ -358,6 +431,7 @@ final class PluginPublicRoutes
     {
         self::$owners = array_filter(self::$owners, static fn (string $o): bool => $o !== $owner);
         self::$forms = array_filter(self::$forms, static fn (array $f): bool => $f['owner'] !== $owner);
+        self::$tokens = array_filter(self::$tokens, static fn (array $t): bool => $t['owner'] !== $owner);
     }
 
     /** Whether this exact method and served path were registered as public. */
@@ -367,6 +441,7 @@ final class PluginPublicRoutes
         $keyedMethod = $keyed === null ? null : ($keyed['kind'] === self::KIND_READ ? self::READ_METHOD : self::METHOD);
 
         return isset(self::$owners[strtoupper($method) . ' ' . $path])
+            || (isset(self::$tokens[$path]) && strtoupper($method) === self::METHOD)
             || ($keyedMethod !== null && strtoupper($method) === $keyedMethod);
     }
 
@@ -403,6 +478,10 @@ final class PluginPublicRoutes
         ) {
             return true;
         }
+        // A sign-in exchange (WHIT-1810): the same, once its gate has passed it.
+        if ($request->getAttribute(self::TOKEN_ATTRIBUTE) === true && self::tokenFor($request, $router) !== null) {
+            return true;
+        }
         $key = strtoupper($request->getMethod()) . ' ' . $path;
         $owner = self::$owners[$key] ?? null;
         if ($owner === null || $router === null) {
@@ -417,5 +496,6 @@ final class PluginPublicRoutes
     {
         self::$owners = [];
         self::$forms = [];
+        self::$tokens = [];
     }
 }
