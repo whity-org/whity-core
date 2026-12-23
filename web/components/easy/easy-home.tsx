@@ -18,9 +18,9 @@ import { useAuth } from '@/lib/auth-context';
 import { CALENDAR_READ } from '@/lib/calendar/api';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
 import { useEasyMessages } from '@/lib/easy-messages';
-import { isAhead, useEasyToday } from '@/lib/easy-today';
+import { isAhead, useEasyDay } from '@/lib/easy-today';
 import { EASY_ANSWER_PATH, useEasyWaiting } from '@/lib/easy-waiting';
-import { useCounted } from '@/lib/easy-words';
+import { firstWords, useCounted } from '@/lib/easy-words';
 
 const HOUR = 60 * 60 * 1000;
 const MOST_ACTIONS = 4;
@@ -49,7 +49,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
 
   const waiting = useEasyWaiting(1);
   const messages = useEasyMessages(chatHref !== undefined);
-  const today = useEasyToday(calendarHref !== undefined);
+  const today = useEasyDay(calendarHref !== undefined);
   const time = useDateDisplay({ timeZone: today.data?.timeZone });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -165,7 +165,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
               {next.suggestion && <Icon name="robot" size={28} className="mt-1 text-link" />}
               <span className="min-w-0 break-words">{next.title}</span>
             </h2>
-            {next.line && <p className="line-clamp-3 break-words">{next.line}</p>}
+            {next.line && <p className="break-words">{firstWords(next.line, 200)}</p>}
           </div>
           <div className="mt-1 sm:justify-self-start">
             <EasyButton main label={next.button} href={next.href} />
