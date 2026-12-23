@@ -112,6 +112,22 @@ namespace Whity\Sdk;
  *   blocks the proposal. A preview informs the person and nothing else: no
  *   plugin can approve, decline or change a proposal.
  *
+ * SDK 1.249 (WHIT-1766), optional:
+ *
+ * - `'peopleOnly' => true` on a row of `preview`: the person sees the row, and
+ *   the agent is only told that something was shown to them. Any value but
+ *   `false` counts. An older host knows no such mark and hands the row to the
+ *   agent, so a plugin that uses it must require `"whity/plugin-sdk": "^1.249"`.
+ * - `version` (callable): `fn(array $arguments, McpToolContext $context): string|int|null`.
+ *   The version of the record the call acts on, such as its `updated_at` or a
+ *   counter; null when it has none. The host reads it when the call is asked for
+ *   and again just before an approved call runs, and refuses the call when the
+ *   two differ. Run like `preview`. When it throws, the call is not asked for,
+ *   and an approved one is not run.
+ * - `title` and `titleAr` (string, at most 80 characters): the tool in plain
+ *   words for the person, in English and Arabic, on the approvals card and in
+ *   the activity. Without them the card shows `description`.
+ *
  * Budgets, REFUSED at load: `name` must match `[A-Za-z0-9_-]{1,64}` (some
  * model APIs refuse anything else) and `description` is at most 500
  * characters. New names should start with the plugin's slug and an

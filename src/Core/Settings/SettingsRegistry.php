@@ -1181,6 +1181,10 @@ final class SettingsRegistry
     public const CUSTOMER_AREA_WELCOME_AR = 'customer_area.welcome_ar';
     public const CUSTOMER_AREA_HOW_TO_PAY_EN = 'customer_area.how_to_pay_en';
     public const CUSTOMER_AREA_HOW_TO_PAY_AR = 'customer_area.how_to_pay_ar';
+    // WHIT-1744 (section 51 §8): who outside the workspace a person can turn to
+    // when nobody inside can handle what they report.
+    public const PRIVATE_CHATS_OUTSIDE_CONTACT = 'private_chats.outside_contact';
+    public const PRIVATE_CHATS_OUTSIDE_CONTACT_MAX = 200;
     // WHIT-1438 (Q8): plugin customer screens the workspace turned off, by
     // screen id. A screen not listed is on (it still shows only to customers
     // who hold its permission).
@@ -1248,6 +1252,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR,
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
+        self::PRIVATE_CHATS_OUTSIDE_CONTACT,
         self::CUSTOMER_AREA_HIDDEN_SCREENS,
         self::DESKTOP_MODULE_DEFAULTS,
     ];
@@ -1872,6 +1877,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
+        self::PRIVATE_CHATS_OUTSIDE_CONTACT => '',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
         self::DESKTOP_MODULE_DEFAULTS => '{}',
         // WHIT-1607: on keeps what every workspace had before the switch existed.
@@ -2460,6 +2466,9 @@ final class SettingsRegistry
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300
                 ? null
                 : $key . ' must be at most 300 characters.',
+            self::PRIVATE_CHATS_OUTSIDE_CONTACT => mb_strlen($value) <= self::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX
+                ? null
+                : $key . ' must be at most ' . self::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters.',
             self::CUSTOMER_AREA_HOW_TO_PAY_EN, self::CUSTOMER_AREA_HOW_TO_PAY_AR => mb_strlen($value) <= 2000
                 ? null
                 : $key . ' must be at most 2000 characters.',

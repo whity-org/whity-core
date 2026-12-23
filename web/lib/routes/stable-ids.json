@@ -73,6 +73,7 @@
     "signup": "/admin/settings/signup",
     "customer-signup": "/admin/settings/customer-signup",
     "customer-area": "/admin/settings/customer-area",
+    "private-chats": "/admin/settings/private-chats",
     "desktop": "/admin/settings/desktop",
     "sso": "/admin/settings/sso",
     "email": "/admin/settings/email",

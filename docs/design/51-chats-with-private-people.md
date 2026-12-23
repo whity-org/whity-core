@@ -160,7 +160,9 @@ One rule, in one class (`PrivateChatRule`), asked when a chat opens and at every
 - **Who gets it:** in a group, its managers and the people with the new permission `chat:moderate`. When the report is about a manager, or in a one-to-one chat, only `chat:moderate`. It arrives in their Inbox, which says that a report waits and nothing of the chat. The reported person isn't told, and nobody named in a report handles it: not the one it is about, nor the one who made it.
 - **`chat:moderate` is for reports alone.** It shows the reported message with the five before it, until the report is decided. It opens no other chat, closed or not. It starts with the roles that hold `settings:write`, and no private role is given it.
 - **Two people at least:** private chats can't be turned on until two of the staff hold `chat:moderate`, so that when a report names one of them the other handles it.
+- **Fewer than two later** doesn't turn them off: a class in the middle of a term would lose its chats for a staff change. Settings and the Inbox of the owners and of whoever is left say so until there are two again. Taking the permission or the role away is refused only when it would leave nobody while private chats are on. That holds for every such change a person makes: a permission taken from a role, a role deleted, somebody given another role or moved to another place, a role taken from a unit, a unit moved, and an approval for a plugin's role taken back. What the change tells others waits until it is kept. What happens by itself never waits, such as lent access that runs out or a plugin that is turned off; the warning covers that too. Somebody who leaves, is removed or is deactivated goes all the same; the warning covers it.
 - **When nobody is left** who may handle a report, the workspace's owners get an Inbox item, "A report needs someone else to handle it", with nothing of the report. An owner the report is about isn't told, like anybody else.
+- **When nobody else here could read it, the one who reports is told before sending,** and sees whom to turn to outside the workspace if that is set. The report is kept, and whoever is given the task later finds it waiting. The one it is about never sees it.
 - **What they can do:** remove the message, stop someone writing, close a one-to-one chat, or dismiss it. The reporter is told it was handled.
 - **Blocking:** a private person can mute anyone and report them, but not block a member of staff, whose announcements they need. A coach can close one chat with one person and open it again; the person sees "This chat is closed" and can report the messages in it. A chat closed after a report is opened again only by somebody who may handle that report; the undoing is in the audit log and shows them nothing of the chat. *(22 December 2026: the list of closed chats for `chat:moderate` was left out, so that the permission is for reports alone.)*
 - **Speed limits** for private people: 20 messages in 10 minutes in one chat, and 10 new files an hour.
@@ -224,7 +226,8 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 - **A customer's calls go through the area's own address,** `/customer-area/{handle}/private-chats/…`, because their session can be in another workspace. It answers what `/me/private-chats/…` answers, for the people of that workspace only, and reaches no other route.
 - **A member with a private role** has "Chat" in the main menu, at `/private-chats`. It is there only while they are on a list or have a chat.
 - **Live updates:** a change is told to everybody in the chat, with the chat's number and nothing else. The staff's screens and a member's hear it; a customer area has no line of its own yet, so an open chat there asks every 10 seconds and the list every 30, while the page is on screen.
-- **The reports screen and the workspace's settings page** are the second half of step 6.
+- **Reports** have a screen at `/private-chats/reports`, opened from the Inbox. It shows the kept messages, what can be done, and what was decided. Nothing on it leads into the chat. A report nobody can handle leads its owner to Roles.
+- **Settings › Private chats** holds the switch and the limits. It shows only to those who may change settings, and only where a plugin supplies a list. It says how many people handle reports, and the switch waits until there are two. It also holds an optional contact outside the workspace, shown when nobody here can read a report.
 
 ## 13. Questions for the owner (all accepted as recommended, 22 December 2026)
 
@@ -246,7 +249,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
 | Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |
-| 9 Later | Drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
+| 9 Later | Live updates for private people's own pages, which ask every 10 seconds in a chat and every 30 for the list; drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
 
 Everything stays off and out of sight in a workspace where no plugin supplies a list. Steps 2 to 8 also stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.
 

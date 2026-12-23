@@ -26,6 +26,7 @@ final class WorkspacePurgeJob implements JobInterface
     public function handle(array $payload): array
     {
         $purge = ($this->purge)();
+        $purge->lookAhead();
         $until = time() + self::SECONDS;
         $states = [];
         foreach ($purge->due() as $tenantId) {

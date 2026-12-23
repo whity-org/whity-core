@@ -152,13 +152,14 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 |---|---|
 | `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
 | `call_operation` | Calls one operation: `{operationId, arguments}`. Refusals and unknown names come back as tool errors the model can read. |
+| `call_operation_for_list` | Asks the person to approve up to 50 calls of one operation together: `{operationId, items}`. Nothing runs until they approve. See [A list for one approval](#a-list-for-one-approval). |
 
 | URL | `tools/list` returns |
 |---|---|
-| `/mcp` | the always-on tools, then `search_operations` and `call_operation` |
+| `/mcp` | the always-on tools and `get_proposal`, then `search_operations`, `call_operation` and `call_operation_for_list` |
 | `/mcp?tools=full` | every operation the caller may call (the list before WHIT-750) |
 | `/mcp?tools=discover` | only `search_operations` and `call_operation` |
-| `/mcp?tools=guided` | `init_session`, `search_operations`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
+| `/mcp?tools=guided` | `init_session`, `search_operations`, `get_proposal`, `call_operation_for_list`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
 | `?toolsets=core.forms,acme.*` | limits the list and search to those toolsets, in any mode (calls are not limited; the token's own `toolset:` scope is what restricts) |
 
 The bare URL's mode is one constant, `ToolSurfaceRequest::BARE_MODE`. Calling an operation by its own name with `tools/call` works in every mode. The WHIT-707 tools `search_tools`, `describe_tool` and `call_tool` still answer, unlisted, for one minor release.
@@ -224,6 +225,20 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`.
 - **A write with no undo is always Ask first**, whatever the grant says. An operation that declares an undo may be Allowed.
 - **Undo.** An operation declares `undo` (`windowSeconds`, the reversing `operation`, its `arguments` as JSON Pointers into `{arguments, result, before}`, and optionally a `read`). What the agent runs is recorded, and its person can undo it inside the window with `POST /api/me/agent-actions/{id}/undo`, as themselves. It is refused if what it changed has changed since. So far: creating and editing tags, tag groups and forms, for 30 minutes.
+
+#### A list for one approval
+
+`call_operation_for_list {operationId, items}` (WHIT-1766) is for doing the same thing to several items. It always files one proposal, for an agent and for a person's own app alike, whatever the grant says, and the answer carries the address of Approvals.
+
+- One operation, 1 to 50 items (`AgentProposalsApiHandler::BULK_LIMIT`), no two the same. Every item is checked first; if one could not run, nothing is asked and the answer says which.
+- Refused in a list: operations that only read, ones that need the person to confirm it is them (tier 3), and decisions on people's applications. That last rule is one constant, `ProposalList::DECISIONS_ALLOWED`.
+- The person unticks what they don't want and approves the rest: `POST /api/me/agent-proposals/{id}/approve {"items": [1, 3]}`. Without `items` a list is refused, so a screen that can't show it can't approve it.
+- The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
+- Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
+- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
+- Approve works once the person has looked through the whole list, unless every item can be undone.
+- `get_proposal` then gives each item's outcome, and names in `leftOut` the ones the person left out.
+- It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
 

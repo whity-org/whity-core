@@ -16,6 +16,7 @@ use Whity\Sdk\Inbox\KeysetInboxSource;
  * section 51 §8). A row carries no word and no name of the chat: the Inbox is
  * read in more places than the chat is, and a connected app gets no row at all.
  * A report nobody can handle is a row for the owners, who are told that alone.
+ * Fewer than two people who handle reports is a row for them and the owners.
  */
 final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
 {
@@ -76,6 +77,8 @@ final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
             status: $report['decided_at'] === null ? 'waiting' : 'decided',
             resourceType: 'private_chat_report',
             resourceId: (string) $report['id'],
+            // Names the sentence, so the app says it in the reader's language.
+            meta: ['text' => 'private_chat_report', 'type' => (string) $report['type'], 'decided' => $report['decided_at'] !== null],
         ), $reports->toDecide($tenantId, $profileId, $openOnly));
         $nobodys = array_map(static fn (array $report): InboxItem => new InboxItem(
             id: (string) $report['id'],
@@ -85,8 +88,24 @@ final class PrivateReportsInboxSource implements KeysetInboxSource, ShownToSome
             status: 'waiting',
             resourceType: 'private_chat_report_for_nobody',
             resourceId: null,
+            meta: ['text' => 'private_chat_report_for_nobody'],
         ), $reports->needsSomebodyElse($tenantId, $profileId));
         $all = [...$mine, ...$nobodys];
+        $handlers = $reports->tooFew($tenantId, $profileId);
+        if ($handlers !== null) {
+            $owner = $reports->isOwner($tenantId, $profileId);
+            $all[] = new InboxItem(
+                id: '0',
+                title: $handlers === 0 ? 'Nobody handles reported messages' : 'Only one person handles reported messages',
+                subtitle: $owner ? 'Private chats need two. Choose one more in Roles.' : 'Private chats need two. Ask an owner to choose one more.',
+                // Every day again while it is so. It says nothing about any report.
+                timestamp: gmdate('Y-m-d\T00:00:00\Z'),
+                status: 'waiting',
+                resourceType: 'private_chat_few_handlers',
+                resourceId: $owner ? 'roles' : null,
+                meta: ['text' => 'private_chat_few_handlers', 'handlers' => $handlers, 'owner' => $owner],
+            );
+        }
         usort($all, static fn (InboxItem $a, InboxItem $b): int => [$b->timestamp, (int) $b->id] <=> [$a->timestamp, (int) $a->id]);
 
         return $all;

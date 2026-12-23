@@ -126,7 +126,7 @@ describe('WaitingForYou', () => {
   });
 
   it('approves a proposal through the server', async () => {
-    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: proposal(1, '2026-11-01 09:00:00') }]);
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 1 } }]);
     render(<WaitingForYou />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }));
@@ -135,8 +135,8 @@ describe('WaitingForYou', () => {
     );
   });
 
-  it('opens a Needs verifying proposal on Approvals instead of approving it here (AG.1)', async () => {
-    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier: 3 } }]);
+  it.each([2, 3])('opens a tier %i proposal on Approvals instead of approving it here (AG.1)', async (tier) => {
+    serve([{ key: 'proposal:1', kind: 'proposal', at: '2026-11-01 09:00:00', proposal: { ...proposal(1, '2026-11-01 09:00:00'), tier } }]);
     render(<WaitingForYou />);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));

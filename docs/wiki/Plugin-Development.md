@@ -1921,6 +1921,32 @@ When an agent's call to one of your tools needs its person's approval, the host 
 
 The approvals card shows each row's `label`, `before` and `after`. The host runs the preview in a transaction it always rolls back, READ ONLY on PostgreSQL: a preview that writes gets no diff and changes nothing. A preview that throws or returns null leaves the proposal without a diff, and never stops it.
 
+**Name what the call acts on.** An AI app can ask for up to 50 calls of one tool as a single card (`call_operation_for_list`, WHIT-1766), and the person ticks the ones they want. Each item goes by the first row of your `preview` when that row has no `before`:
+
+```php
+return [
+    ['label' => 'Question', 'after' => $question['text']],            // names the item
+    ['label' => 'State', 'before' => 'Draft', 'after' => 'Approved'], // what changes
+];
+```
+
+Without such a row, or when every item would get the same name, the card shows the item's number and the arguments the call carries, with values under names such as `code`, `token` or `password` covered. The preview runs once per item, so keep it to a quick read.
+
+**From SDK 1.249** the same descriptor can also say:
+
+```php
+'title'   => 'Approve a question',      // on the card, instead of the description
+'titleAr' => 'الموافقة على سؤال',
+'version' => fn (array $arguments, McpToolContext $context): string => $this->questions->find($context->tenantId, $arguments['question'])['updated_at'],
+'preview' => fn (array $arguments, McpToolContext $context): array => [
+    ['label' => 'Question', 'after' => $text],
+    ['label' => 'Right answer', 'after' => $answer, 'peopleOnly' => true],
+],
+```
+
+- `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
+- `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
+
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
 ### AI connections (SDK 1.79)

@@ -68,7 +68,7 @@ import { Icon } from '@whity/ui/icon';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { AreaError } from '@whity/ui/page-states';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -76,7 +76,7 @@ import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { InboxNotices } from '@/components/inbox/inbox-notices';
-import type { AgentProposal } from '@/components/agents/proposals';
+import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
 import {
   opinionInboxHref,
   routingMeta,
@@ -86,6 +86,7 @@ import {
   type InboxSource,
   type InboxSourcesResponse,
 } from '@/components/documents/routing-wire';
+import { privateReportInboxHref } from '@/components/private-chats/private-chat-api';
 import { proposalsInboxHref } from '@/lib/proposals/api';
 import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
@@ -151,6 +152,7 @@ export default function InboxPage() {
 /** Waiting for me: every source of work, one source in view at a time. */
 function WaitingForMe() {
   const t = useTranslation('documents');
+  const arabic = useFormattingLocale() === 'ar';
   const itemText = useInboxItemText();
   const dates = useDateDisplay();
   const router = useRouter();
@@ -274,6 +276,9 @@ function WaitingForMe() {
       return row.meta?.answered === true
         ? { label: t('inbox.state.opinionSent', 'You sent your opinion'), done: true }
         : { label: t('inbox.state.opinion', 'Your opinion'), done: false };
+    }
+    if (row.resource_type === 'private_chat_report') {
+      return row.meta?.decided === true ? { label: t('inbox.state.done', 'Done'), done: true } : { label: t('inbox.state.decision', 'Your decision'), done: false };
     }
     const meta = routingMeta(row);
     if (meta === null) return null;
@@ -416,7 +421,7 @@ function WaitingForMe() {
               >
                 <Avatar name={proposal.agent?.name ?? ''} kind="agent" size={28} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-foreground">{proposal.summary}</span>
+                  <span className="block truncate font-medium text-foreground">{plainSummary(proposal, { arabic })}</span>
                   <span className="block truncate text-sm text-muted-foreground">{proposal.agent?.name ?? ''}</span>
                 </span>
                 <Badge variant="warning">{t('inbox.state.decision', 'Your decision')}</Badge>
@@ -480,6 +485,12 @@ function WaitingForMe() {
             // A payment that needs a decision: its page says which, and offers it (WHIT-1518).
             if (row.resource_type === 'payment' && row.resource_id) {
               router.push(`/money/takings/${encodeURIComponent(row.resource_id)}`);
+              return;
+            }
+            // A reported message of a private chat (WHIT-1745).
+            const reportPage = privateReportInboxHref(row);
+            if (reportPage !== null) {
+              router.push(reportPage);
               return;
             }
             // C3: an agent's line held for you opens its chat, where you decide it.

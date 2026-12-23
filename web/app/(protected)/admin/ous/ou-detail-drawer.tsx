@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { isLastReportHandler } from '@/lib/last-report-handler';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import {
@@ -171,7 +172,11 @@ export function OuDetailDrawer({
         params: { path: { ouId, roleId } },
       });
       if (!res.ok) {
-        throw new Error((body as { error?: string } | undefined)?.error || t('ous.detail.roles.removeError', 'Failed to remove role'));
+        throw new Error(
+          isLastReportHandler(body)
+            ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
+            : (body as { error?: string } | undefined)?.error || t('ous.detail.roles.removeError', 'Failed to remove role')
+        );
       }
       addToast(t('ous.detail.roles.removeSuccess', 'Role removed'), 'success');
       await loadDetail();

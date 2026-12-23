@@ -7,6 +7,8 @@ namespace Whity\Core\Chat\PrivateChats;
 use PDO;
 use Whity\Core\Chat\ChatException;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
 
 /**
  * The workspace's switch for private chats and its limits (WHIT-1742, design
@@ -39,8 +41,62 @@ final class PrivateChatSettings
         'file_max_mb' => self::FILE_MAX_MB,
     ];
 
-    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators)
+    /** @param SettingsService|null $workspace where the outside contact is kept; without it there is none */
+    public function __construct(private readonly PDO $db, private readonly PrivateChatModerators $moderators, private readonly ?SettingsService $workspace = null)
     {
+    }
+
+    /**
+     * Who outside the workspace somebody can turn to when nobody inside can
+     * handle their report: an address, a phone number or a sentence.
+     */
+    public function outsideContact(int $tenantId): ?string
+    {
+        $contact = trim((string) ($this->workspace?->effective($tenantId)[SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT] ?? ''));
+
+        return $contact === '' ? null : $contact;
+    }
+
+    public function setOutsideContact(int $tenantId, mixed $contact): void
+    {
+        $contact = is_string($contact) || $contact === null ? trim((string) $contact) : throw new ChatException('The outside contact is text.');
+        if (mb_strlen($contact) > SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX) {
+            throw new ChatException('The outside contact is too long (' . SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT_MAX . ' characters at most).');
+        }
+        if ($this->workspace === null) {
+            throw new ChatException('That is not available here.', 503);
+        }
+        $this->workspace->setTenant($tenantId, SettingsRegistry::PRIVATE_CHATS_OUTSIDE_CONTACT, $contact === '' ? null : $contact);
+    }
+
+    /**
+     * The switches and the outside contact in one go: all of it or nothing.
+     *
+     * @param array<string, mixed> $changes
+     * @param list<mixed>          $contact the outside contact when it was sent, or none
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int}
+     */
+    public function changeAll(int $tenantId, int $byProfileId, array $changes, array $contact): array
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            foreach ($contact as $one) {
+                $this->setOutsideContact($tenantId, $one);
+            }
+            $now = $this->change($tenantId, $byProfileId, $changes);
+            if ($own) {
+                $this->db->commit();
+            }
+
+            return $now;
+        } finally {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+        }
     }
 
     /** How many people handle reports here. Turning private chats on asks for {@see PrivateChatModerators::NEEDED}. */
