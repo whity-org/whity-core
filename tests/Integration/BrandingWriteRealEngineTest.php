@@ -336,7 +336,7 @@ final class BrandingWriteRealEngineTest extends TestCase
             new GlobalSettingsRepository($this->pdo),
             new TenantSettingsRepository($this->pdo)
         );
-        $branding = new BrandingService($settings, $storage, new BrandingAssetValidator(new SvgSanitizer()), $entitlements, $skins);
+        $branding = new BrandingService($settings, $storage, new BrandingAssetValidator(new SvgSanitizer()), entitlements: $entitlements, skins: $skins);
         $hostRepo = new TenantHostRepository($this->pdo);
         $hostResolver = new HostResolver($hostRepo, 'whity.app');
         $registry = new PermissionRegistry();
