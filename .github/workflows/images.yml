@@ -520,6 +520,9 @@ jobs:
       # WHITY_BACKEND_URL is read from the process environment per request
       # (web/lib/backend-url.ts), so this is pure runtime config: the same
       # published image takes a different origin in every deployment.
+      - name: The web image holds no build cache, and can write its own
+        run: bash scripts/ci-web-image-check.sh "${{ steps.image.outputs.web }}:${{ inputs.tag }}"
+
       - name: Start web container
         run: |
           docker run -d \
