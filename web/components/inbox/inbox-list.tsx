@@ -203,7 +203,7 @@ function Row({ row, words, busy, locked, onAnswer }: { row: InboxRow; words: Row
           )}
           <RowChanges changes={words.changes} />
         </div>
-        <p className="shrink-0 text-sm text-muted-foreground sm:w-40" title={dates.dateTime(row.at) ?? undefined}>
+        <p className="shrink-0 text-sm text-muted-foreground sm:w-40" title={dates.dateTime(row.at) ?? ''}>
           <bdi>{words.from}</bdi>
           {when !== null && (
             <>

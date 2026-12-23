@@ -290,7 +290,7 @@ final class MeWaitingApiRealEngineTest extends TestCase
      */
     private static function titles(array $body): array
     {
-        return array_map(static fn (array $row): string => $row['item']['title'] ?? $row['proposal']['summary'], $body['data']);
+        return array_map(static fn (array $row): string => $row['item']['title'] ?? $row['proposal']['summary'], array_values($body['data']));
     }
 
     private function propose(int $tenantId, int $profileId, string $summary, string $createdAt): int

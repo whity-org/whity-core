@@ -24,6 +24,7 @@ export function useWhen(): (value: string) => string | null {
       const now = Date.now();
       const age = Math.max(0, now - at);
       // Arabic counts one, two, a few and many apart; the browser knows how.
+      // @date-display-ignore: a duration in words, never a date; hidden dates already returned null above
       const inArabic = arabic ? new Intl.RelativeTimeFormat('ar-u-nu-latn') : null;
       if (age < MINUTE) return t('when.now', 'Just now');
       if (age < HOUR) return inArabic?.format(-Math.floor(age / MINUTE), 'minute') ?? t('dashboard.ago.minutes', '{n} min ago', { n: Math.floor(age / MINUTE) });

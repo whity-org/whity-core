@@ -180,7 +180,7 @@ final class MeWaitingApiHandler
             }
         }
 
-        $page = (new InboxAggregate(is_string($only) && $only !== '' ? [$only => $all[$only]] : $all))
+        $page = (new InboxAggregate($only !== '' ? [$only => $all[$only]] : $all))
             ->page($tenantId, $profile, !$done, $cursor, $limit, $done);
 
         $proposals = [];
