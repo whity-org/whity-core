@@ -32,7 +32,7 @@ export function TopBar() {
   const { siteName, skin, logoSquareUrl, logoSquareDarkUrl } = useBranding();
   const homePath = useHomePath();
   const several = memberships.length > 1;
-  const mark = logoSquareUrl ? { light: logoSquareUrl, dark: logoSquareDarkUrl ?? undefined } : null;
+  const mark = logoSquareUrl ? { light: logoSquareUrl, dark: logoSquareDarkUrl ?? null } : null;
   // ⌘ on Apple keyboards, Ctrl elsewhere. The server snapshot is Ctrl, so the
   // server render and hydration agree before the client's answer lands.
   const shortcut = useSyncExternalStore(
