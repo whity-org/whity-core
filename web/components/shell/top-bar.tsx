@@ -35,7 +35,7 @@ export function TopBar() {
   return (
     <header data-top-bar="" className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-card py-3 ps-4 pe-4 sm:ps-17 md:px-6">
       {memberships.length > 1 && (
-        <div className="w-2/5 max-w-52 shrink-0 md:hidden" data-testid="top-bar-workspace">
+        <div className="w-[55%] max-w-60 shrink-0 md:hidden" data-testid="top-bar-workspace">
           <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed={false} className="min-h-11" />
         </div>
       )}
