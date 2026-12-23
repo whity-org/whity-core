@@ -19,7 +19,7 @@ import { AFTER_SIGN_IN_WAIT_MS, useAfterSignIn, useAfterSignInState } from '@/li
 import { api } from '@/lib/api/client';
 import { useBranding } from '@/lib/branding-context';
 
-type Waiting = components['schemas']['SplashWaiting'];
+type Waiting = Omit<components['schemas']['SplashWaiting'], 'picture_url'> & { picture_url: string | null };
 type Answer = components['schemas']['SplashAnswerRequest']['answer'];
 
 /** The picture may take what is left of this, so waiting for it never costs the splash its turn. */
@@ -41,10 +41,11 @@ export function SplashAfterSignIn({ easy = false }: { easy?: boolean }) {
       try {
         const { data } = await api.GET('/api/v1/me/splash');
         const waiting = data?.data ?? null;
-        // Open with the picture in place, not with an empty box, but never wait long for it.
-        const left = PICTURE_WAIT_MS - (performance.now() - started);
-        if (waiting?.picture_url && left > 0) await Promise.race([ready(waiting.picture_url), new Promise((go) => setTimeout(go, left))]);
-        setSplash(waiting);
+        // With its picture ready, or without one: never with an empty box, and never waiting long.
+        const left = Math.max(0, PICTURE_WAIT_MS - (performance.now() - started));
+        const url = waiting?.picture_url;
+        const inTime = !!url && (await Promise.race([ready(url), new Promise<false>((go) => setTimeout(go, left, false))]));
+        setSplash(waiting && { ...waiting, picture_url: inTime ? url : null });
       } catch {
         setSplash(null);
       }
@@ -104,11 +105,16 @@ export function SplashAfterSignIn({ easy = false }: { easy?: boolean }) {
   );
 }
 
-async function ready(url: string): Promise<void> {
-  const picture = new Image();
-  picture.src = url;
-  // A broken picture still opens: its box stays plain and the words say everything.
-  await picture.decode?.().catch(() => undefined);
+/** Loaded and ready to paint. False when it is broken. */
+async function ready(url: string): Promise<boolean> {
+  try {
+    const picture = new Image();
+    picture.src = url;
+    await picture.decode();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function keep(id: number, answer: Answer): Promise<void> {

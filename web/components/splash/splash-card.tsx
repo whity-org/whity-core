@@ -28,7 +28,10 @@ export interface SplashCardProps {
   /** Who speaks: the workspace, or the installation for the operator's. */
   from: string;
   link: string;
+  /** Without one the words have the whole card. */
   pictureUrl: string | null;
+  /** For the author: keeps the picture's place while there is none yet. */
+  pictureRoom?: boolean;
   easy?: boolean;
   /** Wraps the heading, so a dialog can take its name from it. */
   heading?: (heading: ReactNode) => ReactNode;
@@ -60,10 +63,11 @@ export function splashWords(texts: SplashCardProps['texts'], language: string | 
 
 const TALL = 'min-h-11 @max-[40rem]:min-h-12';
 
-export function SplashCard({ texts, from, link, pictureUrl, easy = false, heading, onOpen, onLater, onDismiss, onNotNow }: SplashCardProps) {
+export function SplashCard({ texts, from, link, pictureUrl, pictureRoom = false, easy = false, heading, onOpen, onLater, onDismiss, onNotNow }: SplashCardProps) {
   const t = useTranslation('common');
   const { language, words } = splashWords(texts, useLanguageCode());
   const host = outsideHost(link);
+  const pictured = pictureUrl !== null || pictureRoom;
   const own = { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' } as const;
   const title = (
     <h2 {...own} className="text-2xl font-semibold text-balance">
@@ -73,13 +77,20 @@ export function SplashCard({ texts, from, link, pictureUrl, easy = false, headin
 
   return (
     <div className="grid min-h-full @min-[40rem]:place-items-center @min-[40rem]:p-8">
-    <div className="grid w-full bg-card text-card-foreground @max-[40rem]:grid-rows-[auto_1fr] @min-[40rem]:max-w-[920px] @min-[40rem]:grid-cols-2 @min-[40rem]:overflow-hidden @min-[40rem]:rounded-dialog @min-[40rem]:shadow-float">
-      <div className="h-[31cqh] min-h-40 bg-muted @min-[40rem]:h-full @min-[40rem]:min-h-110">
-        {pictureUrl !== null && (
-          // eslint-disable-next-line @next/next/no-img-element -- an uploaded picture, served as it is
-          <img src={pictureUrl} alt={words.alt} lang={language} className="size-full object-cover" />
-        )}
-      </div>
+    <div
+      className={cn(
+        'grid w-full bg-card text-card-foreground @min-[40rem]:overflow-hidden @min-[40rem]:rounded-dialog @min-[40rem]:shadow-float',
+        pictured ? '@max-[40rem]:grid-rows-[auto_1fr] @min-[40rem]:max-w-[920px] @min-[40rem]:grid-cols-2' : '@min-[40rem]:max-w-[480px]'
+      )}
+    >
+      {pictured && (
+        <div className="h-[31cqh] min-h-40 bg-muted @min-[40rem]:h-full @min-[40rem]:min-h-110">
+          {pictureUrl !== null && (
+            // eslint-disable-next-line @next/next/no-img-element -- an uploaded picture, served as it is
+            <img src={pictureUrl} alt={words.alt} lang={language} className="size-full object-cover" />
+          )}
+        </div>
+      )}
       <div className="flex min-w-0 flex-col gap-3 p-8 @max-[40rem]:px-5 @max-[40rem]:pt-6 @max-[40rem]:pb-[calc(1.75rem+env(safe-area-inset-bottom))]">
         <p className="text-xs text-muted-foreground">{t('splash.from', 'From {name}', { name: from })}</p>
         {heading ? heading(title) : title}
