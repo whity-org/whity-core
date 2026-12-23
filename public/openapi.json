@@ -225435,7 +225435,57 @@
                 "type": "object",
                 "properties": {
                     "data": {
-                        "$ref": "#/components/schemas/PrivateChatFile"
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "image",
+                                    "video",
+                                    "file",
+                                    "voice"
+                                ]
+                            },
+                            "content_type": {
+                                "type": "string"
+                            },
+                            "byte_size": {
+                                "type": "integer"
+                            },
+                            "filename": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "ask": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "en": {
+                                        "type": "string"
+                                    },
+                                    "ar": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "en",
+                                    "ar"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "kind",
+                            "content_type",
+                            "byte_size",
+                            "filename",
+                            "ask"
+                        ]
                     }
                 },
                 "required": [

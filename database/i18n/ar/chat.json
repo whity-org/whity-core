@@ -568,6 +568,8 @@
         "private.everyone.body": "يرى كل من في المجموعة اسم من يكتب، وعلى الرسائل السابقة أيضًا.",
         "private.everyone.confirm": "السماح للجميع بالكتابة",
         "private.everyone.title": "السماح للجميع بالكتابة؟",
+        "private.file.anyway": "إرفاقه مع ذلك",
+        "private.file.leave": "إزالة",
         "private.gone": "لم يعد بإمكانك فتح هذه المحادثة",
         "private.goneBody": "ربما خرجت من المجموعة، أو أُوقفت المحادثات الخاصة.",
         "private.group.about": "عن هذه المجموعة",

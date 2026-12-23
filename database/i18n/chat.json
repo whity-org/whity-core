@@ -567,6 +567,8 @@
         "private.everyone.body": "Everyone in the group sees the name of whoever writes, on earlier messages too.",
         "private.everyone.confirm": "Let everyone write",
         "private.everyone.title": "Let everyone write?",
+        "private.file.anyway": "Attach anyway",
+        "private.file.leave": "Remove",
         "private.gone": "You can’t open this chat any more",
         "private.goneBody": "You may have left the group, or private chats were turned off.",
         "private.group.about": "About this group",

@@ -438,3 +438,33 @@ test('an address of a chat that is gone says so', async () => {
   render(<Home start={77} />);
   expect(await screen.findByText('You can’t open this chat any more')).toBeInTheDocument();
 });
+
+test('a plugin’s question about a file waits for an answer before anything is sent, and never refuses (WHIT-1794)', async () => {
+  serve(AREA);
+  answers['GET /4'] = { data: { ...groupDetail, my_role: 'manager', can_write: true, why_not: null } };
+  let id = 30;
+  answers['POST /4/files'] = () => ({ status: 201, data: { id: ++id, kind: 'file', content_type: 'application/pdf', byte_size: 4, filename: 'test.pdf', ask: id === 33 ? null : { en: 'This is the test of Class 4B.', ar: 'هذا اختبار الصف 4ب.' } } });
+  answers['POST /4/messages'] = { status: 201, data: line({ id: 90, body: 'Read this', mine: true }) };
+  render(<Home start={4} />);
+
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Message' }), 'Read this');
+  const pick = () => userEvent.upload(screen.getByTestId('private-file'), new File(['test'], 'test.pdf', { type: 'application/pdf' }));
+  await pick();
+  expect(await screen.findByTestId('private-file-question')).toHaveTextContent('test.pdfThis is the test of Class 4B.');
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+
+  // Taken off: the words can go without it.
+  await userEvent.click(within(screen.getByTestId('private-file-question')).getByRole('button', { name: 'Remove test.pdf' }));
+  expect(screen.queryByTestId('private-file-question')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+
+  await pick();
+  await userEvent.click(await screen.findByRole('button', { name: 'Attach anyway' }));
+  expect(screen.queryByTestId('private-file-question')).not.toBeInTheDocument();
+  await pick();
+  await waitFor(() => expect(screen.getAllByText('test.pdf')).toHaveLength(2));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+  await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(asked(`POST ${AREA}/4/messages`)).toHaveLength(1));
+  expect(JSON.parse(asked(`POST ${AREA}/4/messages`)[0][1].body).files).toEqual([32, 33]);
+});

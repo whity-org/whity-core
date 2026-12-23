@@ -9224,7 +9224,15 @@ final class CoreApiSchemas
                 'byte_size' => self::int(),
                 'filename' => self::str(true),
             ], ['id', 'kind', 'content_type', 'byte_size', 'filename']),
-            'PrivateChatFileResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatFile')),
+            // `ask` (WHIT-1794): what to ask the staff before this file goes, from the list's plugin.
+            'PrivateChatFileResponse' => self::dataEnvelope(self::object([
+                'id' => self::int(),
+                'kind' => ['type' => 'string', 'enum' => ['image', 'video', 'file', 'voice']],
+                'content_type' => self::str(),
+                'byte_size' => self::int(),
+                'filename' => self::str(true),
+                'ask' => ['type' => ['object', 'null'], 'properties' => ['en' => self::str(), 'ar' => self::str()], 'required' => ['en', 'ar']],
+            ], ['id', 'kind', 'content_type', 'byte_size', 'filename', 'ask'])),
             'PrivateChatEditRequest' => self::object(['body' => self::str()], ['body']),
             'PrivateChatStopRequest' => self::object(['profile_id' => self::int(), 'for' => ['type' => 'string', 'enum' => ['day', 'week', 'undone']]], ['profile_id', 'for']),
             'PrivateChatReportRequest' => self::object(['reason' => ['type' => 'string', 'enum' => \Whity\Core\Chat\PrivateChats\PrivateChatReports::REASONS], 'note' => self::str()], ['reason']),

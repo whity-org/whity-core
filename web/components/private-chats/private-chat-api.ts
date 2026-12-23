@@ -21,6 +21,7 @@ export type PrivateStaff = PrivateContacts['staff'][number];
 export type PrivatePerson = Schemas['PrivateChatPeopleResponse']['data'][number];
 export type PrivatePreferences = Schemas['PrivateChatPreferences'];
 export type PrivateFile = Schemas['PrivateChatFile'];
+export type UploadedFile = Schemas['PrivateChatFileResponse']['data'];
 export type PrivateLists = Schemas['PrivateChatListResponse']['data'];
 export type PrivateChatChange = Schemas['PrivateChatChangeRequest'];
 export type ReportReason = Schemas['PrivateChatReportRequest']['reason'];
@@ -114,7 +115,7 @@ export function privateChatApi(base: string) {
     upload: (type: Kind, id: number, file: File) => {
       const form = new FormData();
       form.append('file', file, file.name);
-      return call<PrivateFile>(`${at(type, id)}/files`, 'POST', form);
+      return call<UploadedFile>(`${at(type, id)}/files`, 'POST', form);
     },
     fileUrl: (type: Kind, id: number, fileId: number) => `${base}${at(type, id)}/files/${fileId}`,
     preferences: () => call<PrivatePreferences>('/preferences'),
