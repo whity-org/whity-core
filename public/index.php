@@ -4913,6 +4913,8 @@ $brandingService = new \Whity\Core\Branding\BrandingService(
     static fn (): array => $pluginLoader->getPluginThemes(),
     $skinLibrary,
 );
+// WHIT-1801: the workspace switcher shows each workspace's own logo.
+$authHandler->useWorkspaceLogo($brandingService->squareLogo(...));
 $documentVerificationHandler = new \Whity\Api\DocumentVerificationApiHandler(
     $documentQrService,
     $documentRepository,
