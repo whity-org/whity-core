@@ -10144,12 +10144,34 @@ $privateGroups = new \Whity\Core\Chat\PrivateChats\PrivateGroups(
     $privateChatFiles,
     $privateChatChanged,
 );
+$chatListInvites = new \Whity\Core\Chat\Invites\ChatListInvites(
+    $db->getPdo(),
+    $chatListRegistry,
+    $privateChatRule,
+    new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($db->getPdo(), $chatListRegistry, $privateChatSettings),
+    $privateChatSettings,
+    $settingsService,
+    new \Whity\Core\Chat\Invites\ChatListInviteLimits($db->getPdo(), $settingsService),
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::CHAT_INVITE_LIST),
+    $auditLogger,
+);
 $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
     $privateGroups,
     $privateChatSettings,
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
     $auditLogger,
+    $chatListInvites,
 );
+$privateChatInvitesHandler = new \Whity\Api\PrivateChatInvitesApiHandler(
+    $privateGroups,
+    $chatListInvites,
+    static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
+);
+// WHIT-1749: inviting the people on a list who have no account.
+$router->register('GET',    '/api/me/private-chats/{id:\d+}/invitations', [$privateChatInvitesHandler, 'show'],    null);
+$router->register('POST',   '/api/me/private-chats/{id:\d+}/invitations', [$privateChatInvitesHandler, 'ask'],     null);
+$router->register('GET',    '/api/private-chats/invitations',             [$privateChatInvitesHandler, 'waiting'], null);
+$router->register('DELETE', '/api/private-chats/invitations',             [$privateChatInvitesHandler, 'stop'],    null);
 $router->register('GET',   '/api/me/private-chats',                   [$privateChatsHandler, 'list'],           null);
 $router->register('POST',  '/api/me/private-chats',                   [$privateChatsHandler, 'make'],           null);
 $router->register('GET',   '/api/me/private-chats/{id:\d+}',          [$privateChatsHandler, 'show'],           null);

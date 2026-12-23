@@ -19,10 +19,12 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { AreaError, EmptyFirstTime } from '@whity/ui/page-states';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { SaveBar } from '@whity/ui/save-bar';
 import { Switch } from '@whity/ui/switch';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 
@@ -118,6 +120,14 @@ export default function PrivateChatsSettingsPage() {
       setProblem(t('settings.privateChats.fileSizeBad', 'Write a whole number from 1 to 10 for the largest file.'));
       return;
     }
+    if (current.may_invite && current.invite_role_id === null) {
+      setProblem(t('settings.privateChats.needInviteRole', 'Choose the role that invited people get.'));
+      return;
+    }
+    if (current.may_invite && !current.invite_any_address && (current.invite_domains ?? '').trim() === '') {
+      setProblem(t('settings.privateChats.needInviteWhere', 'Write the domains to invite at, or choose any address.'));
+      return;
+    }
     setSaving(true);
     setProblem(null);
     const { error, response } = await api.PATCH('/api/v1/private-chats/settings', { body: Object.fromEntries(changed.map((key) => [key, draft[key]])) as Change });
@@ -131,7 +141,9 @@ export default function PrivateChatsSettingsPage() {
     const text = (error as { error?: unknown } | undefined)?.error;
     setProblem(
       response.status === 409
-        ? t('settings.privateChats.needTwo', 'First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.')
+        ? draft.may_invite === true
+          ? t('settings.privateChats.needCustomerArea', 'First turn on the customer area in Settings. Invited people use it.')
+          : t('settings.privateChats.needTwo', 'First let two people handle reported messages, in Roles. When a report is about one of them, the other handles it.')
         : typeof text === 'string'
           ? text
           : t('settings.privateChats.saveFailed', 'The settings weren’t saved. Try again.')
@@ -147,7 +159,7 @@ export default function PrivateChatsSettingsPage() {
           <CardTitle>{t('settings.privateChats.onTitle', 'Private chats in this workspace')}</CardTitle>
           <CardDescription>{t('settings.privateChats.onBody', 'When this is off, nobody can open these chats, and nothing in them is deleted.')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-4 text-sm">
           <label className="flex min-h-10 items-center gap-3 max-sm:min-h-12">
             <Switch checked={current.enabled} disabled={!data.enabled && missing} onCheckedChange={(enabled) => update({ enabled })} data-testid="private-chats-enabled" />
             <span>{current.enabled ? t('settings.privateChats.on', 'On') : t('settings.privateChats.off', 'Off')}</span>
@@ -194,7 +206,7 @@ export default function PrivateChatsSettingsPage() {
           <CardTitle>{t('settings.privateChats.allowTitle', 'What is allowed')}</CardTitle>
           <CardDescription>{t('settings.privateChats.allowBody', 'What you turn off here is off in every group, whatever its own settings say.')}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 text-sm">
           {choices.map(({ key, label, hint }) => (
             <label key={key} className="flex min-h-12 items-start gap-3">
               <Switch className="mt-0.5" checked={current[key]} onCheckedChange={(on) => update({ [key]: on })} data-testid={`private-chats-${key}`} />
@@ -205,7 +217,7 @@ export default function PrivateChatsSettingsPage() {
             </label>
           ))}
           {current.may_send_files && (
-            <div className="max-w-56">
+            <div className="max-w-xs">
               <Input
                 label={t('settings.privateChats.fileSize', 'Largest file, in MB (1 to 10)')}
                 type="number"
@@ -226,7 +238,7 @@ export default function PrivateChatsSettingsPage() {
         <CardHeader>
           <CardTitle>{t('settings.privateChats.makersTitle', 'Who makes groups')}</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="text-sm">
           <RadioGroup
             value={current.groups_by}
             onValueChange={(value) => update({ groups_by: value as Settings['groups_by'] })}
@@ -248,6 +260,89 @@ export default function PrivateChatsSettingsPage() {
         </CardContent>
       </Card>
 
+      {data.can_invite && (
+        <Card data-testid="private-chats-invites">
+          <CardHeader>
+            <CardTitle>{t('settings.privateChats.inviteTitle', 'Invite the people on a list')}</CardTitle>
+            <CardDescription>
+              {t('settings.privateChats.inviteBody', 'The managers of a list can email its people an invitation to open an account. Nobody types an address: they come from the plugin. Everybody invited becomes a customer, never a member of staff.')}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <label className="flex min-h-10 items-center gap-3 max-sm:min-h-12">
+              <Switch checked={current.may_invite} onCheckedChange={(on) => update({ may_invite: on, ...(on && current.invite_role_id === null && data.invite_roles.length === 1 ? { invite_role_id: data.invite_roles[0].id } : {}) })} data-testid="private-chats-may_invite" />
+              <span>{t('settings.privateChats.mayInvite', 'Managers may invite the people on their lists')}</span>
+            </label>
+            <p className="text-sm text-muted-foreground">{t('settings.privateChats.inviteWho', 'A manager also needs “Invite the people on a list” in one of their roles. Administrators have it, and give it to others in Roles.')}</p>
+            {current.may_invite && (
+              <>
+                {data.invite_roles.length === 0 ? (
+                  <p className="text-sm">{t('settings.privateChats.noInviteRole', 'There is no private role that is safe for customers yet. The plugin adds one, or you make one in Roles.')}</p>
+                ) : (
+                  <section className="grid grid-cols-1 gap-1">
+                    <h3 className="font-medium">{t('settings.privateChats.inviteRole', 'The role they get')}</h3>
+                    <RadioGroup
+                      value={current.invite_role_id === null ? '' : String(current.invite_role_id)}
+                      onValueChange={(value) => update({ invite_role_id: Number(value) })}
+                      aria-label={t('settings.privateChats.inviteRole', 'The role they get')}
+                      className="grid gap-1"
+                    >
+                      {data.invite_roles.map((role) => (
+                        <label key={role.id} className="flex min-h-10 cursor-pointer items-center gap-3 max-sm:min-h-12">
+                          <RadioGroupItem value={String(role.id)} />
+                          <bdi>{role.name}</bdi>
+                        </label>
+                      ))}
+                    </RadioGroup>
+                  </section>
+                )}
+                <section className="grid grid-cols-1 gap-1">
+                  <h3 className="font-medium">{t('settings.privateChats.inviteWhere', 'The addresses that may be invited')}</h3>
+                  <RadioGroup
+                    value={current.invite_any_address ? 'any' : 'domains'}
+                    onValueChange={(value) => update({ invite_any_address: value === 'any' })}
+                    aria-label={t('settings.privateChats.inviteWhere', 'The addresses that may be invited')}
+                    className="grid grid-cols-1 gap-1"
+                  >
+                    <label className="flex min-h-10 cursor-pointer items-center gap-3 max-sm:min-h-12">
+                      <RadioGroupItem value="domains" />
+                      {t('settings.privateChats.inviteDomainsOnly', 'Only at the domains you write')}
+                    </label>
+                    {!current.invite_any_address && (
+                      <div className="max-w-lg min-w-0 ps-8">
+                        <Input
+                          aria-label={t('settings.privateChats.inviteDomains', 'Domains')}
+                          dir="ltr"
+                          placeholder="example.com"
+                          value={current.invite_domains ?? ''}
+                          onChange={(e) => update({ invite_domains: e.target.value })}
+                        />
+                        <p className="mt-1.5 text-sm text-muted-foreground">{t('settings.privateChats.inviteDomainsHint', 'What comes after the @ in their addresses. With a space between them if there are several.')}</p>
+                        {data.suggested_domain !== null && (current.invite_domains ?? '').trim() === '' && (
+                          <Button variant="outline" className="mt-2" onClick={() => update({ invite_domains: data.suggested_domain ?? '' })}>
+                            {t('settings.privateChats.inviteDomainUse', 'Use yours:')} <bdi dir="ltr">{data.suggested_domain}</bdi>
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    <label className="flex min-h-10 cursor-pointer items-start gap-3 py-2 max-sm:min-h-12">
+                      <RadioGroupItem value="any" className="mt-0.5" />
+                      <span className="grid gap-0.5">
+                        <span>{t('settings.privateChats.inviteAny', 'Any address')}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {t('settings.privateChats.inviteAnyHint', 'Also personal ones, such as at gmail.com. If an address on the list is wrong, a stranger can open the account and read the group.')}
+                        </span>
+                      </span>
+                    </label>
+                  </RadioGroup>
+                </section>
+              </>
+            )}
+            <WaitingInvites />
+          </CardContent>
+        </Card>
+      )}
+
       {problem !== null && (
         <Alert variant="destructive">
           <AlertDescription>{problem}</AlertDescription>
@@ -265,6 +360,53 @@ export default function PrivateChatsSettingsPage() {
           setProblem(null);
         }}
         onSave={() => void save()}
+      />
+    </div>
+  );
+}
+
+type Waiting = components['schemas']['PrivateChatInvitesWaitingResponse']['data'];
+
+/** The invitations that wait in the whole workspace, and the button that stops them. */
+function WaitingInvites() {
+  const t = useTranslation('admin');
+  const { addToast } = useToast();
+  const { dateTime } = useDateDisplay();
+  const [asking, setAsking] = useState(false);
+  const { data, refetch } = useFetch<Waiting>(async () => {
+    const { data: body, response } = await api.GET('/api/v1/private-chats/invitations');
+    if (!response.ok || !body) throw new Error('failed');
+    return body.data;
+  }, []);
+  if (!data || data.waiting === 0) return null;
+  const stop = async () => {
+    const { data: body, response } = await api.DELETE('/api/v1/private-chats/invitations');
+    if (!response.ok || !body) {
+      addToast(t('settings.privateChats.stopFailed', 'The invitations weren’t stopped. Try again.'), 'error');
+      return;
+    }
+    setAsking(false);
+    refetch();
+    addToast(t('settings.privateChats.stopped', 'Invitations stopped: {count}', { count: String(body.data.stopped) }), 'success');
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border p-4" data-testid="private-chats-waiting">
+      <p className="min-w-60 flex-1 text-sm">
+        {data.next_at
+          ? t('settings.privateChats.waitingUntil', 'Invitations waiting to go: {count}. Today’s limit is reached; the next goes after {time}.', { count: String(data.waiting), time: dateTime(data.next_at) ?? '' })
+          : t('settings.privateChats.waiting', 'Invitations waiting to go: {count}. A few go every minute.', { count: String(data.waiting) })}
+      </p>
+      <Button variant="outline" onClick={() => setAsking(true)}>
+        {t('settings.privateChats.stop', 'Stop them')}
+      </Button>
+      <ConfirmAction
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('settings.privateChats.stopTitle', 'Stop the invitations that wait?')}
+        description={t('settings.privateChats.stopBody', 'What has gone out stays, and its links keep working. The managers can ask again.')}
+        confirmLabel={t('settings.privateChats.stop', 'Stop them')}
+        cancelLabel={t('settings.privateChats.stopCancel', 'Cancel')}
+        onConfirm={stop}
       />
     </div>
   );

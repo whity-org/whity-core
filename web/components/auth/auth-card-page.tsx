@@ -47,7 +47,7 @@ export function AuthCardPage({
             />
           ) : null}
           <CardTitle className="text-2xl">{title}</CardTitle>
-          <CardDescription>{description}</CardDescription>
+          {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
         <CardContent className={contentClassName}>{children}</CardContent>
       </Card>

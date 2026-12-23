@@ -895,6 +895,7 @@ Planned: 0.2.27.
 - Contribute\PluginChatCommandsInterface: a plugin's own /commands in team chat, each a POST route of the plugin under its permission; the answer is shown to the person, who can send it to the chat as their own message (SDK 1.191)
 - Chat\ObjectConversations host service: a conversation about one of the workspace's records (an order) with its customer or another workspace's staff, open, add and remove guests, close; Testing\FakeObjectConversations (SDK 1.216)
 - Lists for private chats: Contribute\PluginChatListsInterface says who is on a class or a course, Chat\ChatLists::changed() that one changed; core keeps a copy and decides who may chat; Testing\FakeChatLists (SDK 1.243)
+- Chat\ChatListInviteSource: the people on a list and how to reach them, so its managers can invite those with no account; membership.customer_joined says who joined (SDK 1.246)
 
 **Missing**
 

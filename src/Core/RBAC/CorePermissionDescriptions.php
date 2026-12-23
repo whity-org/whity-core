@@ -151,6 +151,7 @@ final class CorePermissionDescriptions
         CorePermissions::MESSAGES_REPLY               => 'Reply to customers and write internal notes in conversations',
         CorePermissions::MESSAGES_MANAGE              => 'Assign conversations, change their status and set up message channels',
         CorePermissions::CHAT_MODERATE                => 'Handle reported messages of private people: see the message and the few before it, and nothing else of the chat',
+        CorePermissions::CHAT_INVITE_LIST             => 'Invite the people on a list you manage who have no account yet, where the workspace allows it',
         CorePermissions::PUBLIC_FORM_KEYS_MANAGE      =>'Issue and revoke the keys that open a plugin\'s public form for this workspace',
         CorePermissions::CONVENING_READ               => 'See the tenant\'s convening bodies, their meetings, agendas and recorded decisions',
         CorePermissions::CONVENING_MANAGE             => 'Create and change convening bodies and their membership, build agendas, schedule ',
