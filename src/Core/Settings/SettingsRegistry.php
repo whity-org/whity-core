@@ -774,6 +774,13 @@ final class SettingsRegistry
     // only adds an offer; the normal form stays, and both share one draft.
     public const FORMS_GUIDED_MODE = 'forms.guided_mode';
 
+    // WHIT-1812 (design section 53 §8). What people here start with until they
+    // choose: `full`, `easy`, or `roles:` and the role ids that start with easy
+    // mode; and whether they are asked after they sign in. Full and not asked,
+    // so an update changes nothing for anybody.
+    public const EASY_MODE_START = 'easy_mode.start';
+    public const EASY_MODE_ASK = 'easy_mode.ask';
+
     // #1730. At the `signed` level of `documents.qr_public_detail`, whether the
     // public check also names who signed. Off: a holder reads "Director, signed
     // 21 Nov 2026", not the director's name. Tenant-overridable: the workspace
@@ -1435,6 +1442,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
         self::FORMS_GUIDED_MODE,
+        self::EASY_MODE_ASK,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
@@ -1774,6 +1782,8 @@ final class SettingsRegistry
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
         self::FORMS_GUIDED_MODE => 'false',
+        self::EASY_MODE_START => 'full',
+        self::EASY_MODE_ASK => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
         // Ten faces. Enough to recognise a group at a glance — "yes, those are
         // the instructors" — and small enough that nobody mistakes the sample
@@ -2353,6 +2363,10 @@ final class SettingsRegistry
             self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
+            self::EASY_MODE_START => preg_match('/^(full|easy|roles:[1-9][0-9]{0,17}(,[1-9][0-9]{0,17}){0,99})$/D', $value) === 1
+                ? null
+                : 'easy_mode.start must be full, easy, or roles: and at least one role.',
+            self::EASY_MODE_ASK => self::validateBoolean($value, self::EASY_MODE_ASK),
             self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => self::validateBoolean($value, self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES),
             self::GROUPS_PREVIEW_SAMPLE_SIZE => self::validateGroupsPreviewSampleSize($value),
             self::DATA_TYPES_BULK_MAX_IDS => self::validateBulkMaxIds($value),

@@ -8091,7 +8091,12 @@ $router->register('DELETE', '/api/me/push-devices/{id:\d+}', [$pushDevicesHandle
 
 // A person's text size and Show technical details (design decisions W.3, A.3).
 // Self-scoped, session-gated, no RBAC permission.
-$displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo());
+$displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler(
+    $tokenValidator,
+    $db->getPdo(),
+    // WHIT-1812: what each workspace's people start with, and whether they are asked.
+    new \Whity\Core\EasyMode\EasyModeStart($db->getPdo(), $settingsService),
+);
 $router->register('GET', '/api/me/display-preferences', [$displayPreferencesHandler, 'get'], null);
 $router->register('PUT', '/api/me/display-preferences', [$displayPreferencesHandler, 'update'], null);
 
