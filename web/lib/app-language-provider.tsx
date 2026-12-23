@@ -35,7 +35,7 @@ export function AppLanguageProvider({ children }: { children: React.ReactNode })
     <LanguageProvider
       identityKey={user?.id ?? null}
       productName={productName}
-      productNames={names && names.en === productName ? (names as Record<string, string | undefined>) : undefined}
+      productNames={names && names.en === productName ? { en: names.en, ar: names.ar } : undefined}
       words={skin?.words.strings}
       startInBrowserLanguage={customerArea}
     >
