@@ -8,7 +8,7 @@ use Whity\Auth\TokenValidator;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Core\Inbox\InboxAggregate;
 use Whity\Core\Inbox\InboxSourceRegistry;
-use Whity\Core\Inbox\ShownToSome;
+use Whity\Core\Inbox\VisibleInboxSources;
 use Whity\Sdk\Inbox\InboxCursor;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -61,24 +61,12 @@ final class MeInboxApiHandler
         private readonly TokenValidator $tokenValidator,
         private readonly InboxSourceRegistry $sources,
         /** @var (\Closure(): list<string>)|null The page ids hidden here (#2386). */
-        private readonly ?\Closure $hiddenPages = null,
+        ?\Closure $hiddenPages = null,
     ) {
+        $this->visible = new VisibleInboxSources($sources, $hiddenPages);
     }
 
-    /**
-     * The page each core source's items open on (WHIT-1619). Hiding the page
-     * takes its tab out of the inbox; anything not named here always shows.
-     */
-    private const PAGE_OF_SOURCE = [
-        'accounting_stock_cost' => 'money',
-        'payments' => 'money',
-        'crm' => 'sales',
-        'proposals' => 'sales',
-        'referrals' => 'sales',
-        'platforms' => 'platform',
-        'connections' => 'settings.connections',
-        'webhooks' => 'settings.connections',
-    ];
+    private readonly VisibleInboxSources $visible;
 
     /**
      * GET /api/me/inbox/sources — what the caller may ask for, with each
@@ -97,14 +85,11 @@ final class MeInboxApiHandler
         }
         [$profileId, $tenantId] = $ctx;
 
-        $hidden = $this->hiddenPages === null ? [] : ($this->hiddenPages)();
+        $visible = $this->visible->for($tenantId, $profileId);
         $data = [];
         foreach ($this->sources->catalogue() as $entry) {
-            if (in_array(self::PAGE_OF_SOURCE[$entry['key']] ?? '', $hidden, true)) {
-                continue;
-            }
-            $source = $this->sources->get($entry['key']);
-            if ($source === null || ($source instanceof ShownToSome && !$source->isShownTo($tenantId, $profileId))) {
+            $source = $visible[$entry['key']] ?? null;
+            if ($source === null) {
                 continue;
             }
             $data[] = $entry + ['open_count' => $source->count($tenantId, $profileId, true)];
@@ -198,7 +183,7 @@ final class MeInboxApiHandler
         $limitRaw = $query['limit'] ?? '';
         $limit = ctype_digit($limitRaw) ? (int) $limitRaw : 25;
 
-        $page = (new InboxAggregate($this->sources))->page($tenantId, $profileId, $openOnly, $cursor, $limit);
+        $page = (new InboxAggregate($this->visible->for($tenantId, $profileId)))->page($tenantId, $profileId, $openOnly, $cursor, $limit);
 
         return Response::json([
             'data' => array_map(

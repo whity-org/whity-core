@@ -9618,10 +9618,18 @@ $router->register('GET',  '/api/me/agent-proposals',                    [$agentP
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/identity-check', [$agentProposalsHandler, 'identityCheck'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/approve',  [$agentProposalsHandler, 'approve'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline',  [$agentProposalsHandler, 'decline'], null);
+$router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$agentProposalsHandler, 'takeBack'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
-// WHIT-872 (H.2): every inbox source and the caller's proposals in one list, oldest
-// first. Session-gated and self-scoped like the two surfaces it reads.
-$meWaitingHandler = new \Whity\Api\MeWaitingApiHandler($inboxSourceRegistry, $agentProposals, $agentAssignments, $agentProposalSubjects);
+// WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
+// oldest first for Home, urgent and newest first for the Inbox. Session-gated and self-scoped like the two surfaces it reads.
+$meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
+    $inboxSourceRegistry,
+    $agentProposals,
+    $agentAssignments,
+    $agentProposalSubjects,
+    static fn (): array => \Whity\Core\Navigation\HiddenNavIds::all($settingsService),
+    $mcpToolCatalogue,
+);
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only
 // what the caller holds the permission for, and each card's data is its own route.

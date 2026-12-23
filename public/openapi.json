@@ -97567,6 +97567,107 @@
                 }
             }
         },
+        "/api/v1/me/agent-proposals/{id}/decline/undo": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_proposals_id_decline_undo",
+                "summary": "Undo declining an agent's proposal",
+                "tags": [
+                    "me"
+                ],
+                "description": "The proposal waits for you again. Only just after you declined it.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the proposal.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The proposal, waiting again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentProposalResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such proposal made on your behalf",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It was not declined by you just now, or it has run out of time",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/agent-proposals/{id}/identity-check": {
             "post": {
                 "operationId": "post_api_v1_me_agent_proposals_id_identity_check",
@@ -110562,15 +110663,51 @@
                 "tags": [
                     "inbox"
                 ],
-                "description": "At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. There are no pages: the rest is on Inbox and Approvals.",
+                "description": "At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order=newest`, the Inbox's list: urgent first, then the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.",
                 "parameters": [
                     {
                         "name": "limit",
                         "in": "query",
                         "required": false,
-                        "description": "How many rows (default 6, max 200: the Inbox reads the whole list)",
+                        "description": "How many rows (default 6, max 200; with `order=newest` default 25, max 100)",
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "required": false,
+                        "description": "`newest` for the list of the Inbox and Home; omit for the oldest first",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "required": false,
+                        "description": "With `order=newest`: `done` for what the caller has dealt with instead",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "source",
+                        "in": "query",
+                        "required": false,
+                        "description": "With `order=newest`: only this kind, a key from `types`",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "With `order=newest`: the next_cursor of the previous page",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -110617,6 +110754,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "'cursor' or 'source' is not one this endpoint knows",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -253363,6 +253510,38 @@
                         ]
                     },
                     "unavailable": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "types": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "label": {
+                                    "type": "string"
+                                },
+                                "count": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "label",
+                                "count"
+                            ]
+                        }
+                    },
+                    "next_cursor": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "truncated": {
                         "type": "array",
                         "items": {
                             "type": "string"

@@ -22,13 +22,13 @@
     h('div', { className: 'wm-dcard__why' }, 'Invoice INV-1042 is 12 days overdue. The reminder goes by WhatsApp, in Arabic.'),
     h('div', { className: 'wm-dcard__btns' }, h(W.Button, { variant: 'outline' }, 'Decline'), h(W.Button, { icon: 'check' }, 'Approve')))); }
   var stackHome = h(F, null, homeHead('5 things are waiting for you'),
-    h('div', { className: 'wm-body' }, h('div', { className: 'wm-sec' }, h('h2', null, 'Waiting for you'), h('a', { href: '#' }, 'See as list')), card(), h('div', { className: 'wm-count' }, '1 of 5 · oldest first'),
+    h('div', { className: 'wm-body' }, h('div', { className: 'wm-sec' }, h('h2', null, 'Waiting for you'), h('a', { href: '#' }, 'See as list')), card(), h('div', { className: 'wm-count' }, '1 of 5 · urgent first'),
       h('div', { className: 'wm-sec' }, h('h2', null, 'Today')), h('div', { className: 'wm-mini' }, h('div', null, h('span', null, 'Sales'), h('b', null, '$642')), h('div', null, h('span', null, 'Agents did'), h('b', null, '14 things')))),
     bottom({ active: 'home' }));
   function li(agent, ic, t, sub, amt, age) { return h('div', { className: 'wm-li' + (agent ? ' is-agent' : '') }, h('span', { className: 'wm-li__ic' }, I(agent ? 'robot' : ic, 20)), h('div', { style: { minWidth: 0 } }, h('b', null, t), h('small', null, sub)), h('div', { className: 'wm-li__end' }, amt ? h('strong', null, amt) : null, age)); }
   var listHome = h(F, null, homeHead('5 things are waiting for you'),
     h('div', { className: 'wm-body' }, h('div', { className: 'wm-sec' }, h('h2', null, 'Waiting for you'), h('a', { href: '#' }, 'One at a time')),
-      h('div', { className: 'wm-list' }, li(true, '', 'Payment reminder, Example Café', 'Billing assistant', '$312.00', '2 d'), li(false, 'document', 'Purchase order PO-0142', 'Ahmad Khalil', '$1,240.00', '1 d'), li(true, '', 'Reorder flour and butter', 'Stock assistant', '$412.50', '5 h'), li(true, '', 'Credit note CN-0031', 'Billing assistant', '$48.00', '3 h'), li(false, 'calendar', 'Leave, 3–5 November', 'Awss Haddad', '', '2 h'))),
+      h('div', { className: 'wm-list' }, li(true, '', 'Payment reminder, Example Café', 'Urgent · Billing assistant', '$312.00', '2 d'), li(false, 'calendar', 'Leave, 3–5 November', 'Awss Haddad', '', '2 h'), li(true, '', 'Credit note CN-0031', 'Billing assistant', '$48.00', '3 h'), li(true, '', 'Reorder flour and butter', 'Stock assistant', '$412.50', '5 h'), li(false, 'document', 'Purchase order PO-0142', 'Ahmad Khalil', '$1,240.00', '1 d'))),
     bottom({ active: 'home' }));
   var decision = h(F, null, h('div', { className: 'wm-nav' }, h('button', { 'aria-label': 'Back' }, I('chevron-left', 26)), h('b', null, '1 of 5'), h('button', { 'aria-label': 'More' }, I('more', 22))),
     h('div', { className: 'wm-body' }, h(W.ActorChip, { kind: 'agent', name: 'Billing assistant', onBehalfOf: 'Amro Saleh' }),

@@ -13557,6 +13557,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/agent-proposals/{id}/decline/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo declining an agent's proposal
+         * @description The proposal waits for you again. Only just after you declined it.
+         */
+        post: operations["post_api_v1_me_agent_proposals_id_decline_undo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/agent-proposals/{id}/identity-check": {
         parameters: {
             query?: never;
@@ -15548,7 +15568,7 @@ export interface paths {
         };
         /**
          * What is waiting for the caller: every inbox source and their agent proposals, oldest first
-         * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. There are no pages: the rest is on Inbox and Approvals.
+         * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order=newest`, the Inbox's list: urgent first, then the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.
          */
         get: operations["get_api_v1_me_waiting"];
         put?: never;
@@ -47458,6 +47478,13 @@ export interface components {
                 total: number;
             };
             unavailable: string[];
+            types?: {
+                key: string;
+                label: string;
+                count: number;
+            }[];
+            next_cursor?: string | null;
+            truncated?: string[];
         };
         WaitingRow: {
             key: string;
@@ -120538,6 +120565,83 @@ export interface operations {
             };
         };
     };
+    post_api_v1_me_agent_proposals_id_decline_undo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the proposal. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal, waiting again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such proposal made on your behalf */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It was not declined by you just now, or it has run out of time */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_me_agent_proposals_id_identity_check: {
         parameters: {
             query?: never;
@@ -131242,8 +131346,16 @@ export interface operations {
     get_api_v1_me_waiting: {
         parameters: {
             query?: {
-                /** @description How many rows (default 6, max 200: the Inbox reads the whole list) */
+                /** @description How many rows (default 6, max 200; with `order=newest` default 25, max 100) */
                 limit?: number;
+                /** @description `newest` for the list of the Inbox and Home; omit for the oldest first */
+                order?: string;
+                /** @description With `order=newest`: `done` for what the caller has dealt with instead */
+                state?: string;
+                /** @description With `order=newest`: only this kind, a key from `types` */
+                source?: string;
+                /** @description With `order=newest`: the next_cursor of the previous page */
+                cursor?: string;
             };
             header?: never;
             path?: never;
@@ -131289,6 +131401,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 'cursor' or 'source' is not one this endpoint knows */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

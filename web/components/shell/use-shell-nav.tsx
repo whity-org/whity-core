@@ -145,9 +145,9 @@ function prettifyGroupId(groupId: string): string {
 
 
 /**
- * The three reads behind the waiting counts, shared by every mounted shell
+ * The reads behind the waiting counts, shared by every mounted shell
  * (WHIT-1245). The sidebar and the phone tab bar are both mounted, one hidden
- * by CSS, and each used to make its own three reads on every page change. A
+ * by CSS, and each used to make its own on every page change. A
  * read for the same page and the same nudge within a moment is answered from
  * the one already made. A nudge or a new page is a new key, so counts still
  * follow every change.
@@ -166,10 +166,9 @@ function sharedWaitingCounts(key: string): Promise<Record<string, number>> {
 }
 
 async function readWaitingCounts(): Promise<Record<string, number>> {
-  // Three reads at once; a failed one shows no count rather than a wrong one.
-  const [sources, proposals, chats] = await Promise.all([
-    api.GET('/api/v1/me/inbox/sources').catch(() => null),
-    api.GET('/api/v1/me/agent-proposals', { params: { query: { status: 'waiting' } } }).catch(() => null),
+  // Two reads at once; a failed one shows no count rather than a wrong one.
+  const [waiting, chats] = await Promise.all([
+    api.GET('/api/v1/me/waiting', { params: { query: { limit: 1 } } }).catch(() => null),
     api.GET('/api/v1/chat/inbox').catch(() => null),
   ]);
   const list = (result: { data?: unknown } | null): Record<string, unknown>[] => {
@@ -178,10 +177,12 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
   };
   const sum = (rows: Record<string, unknown>[], key: string) =>
     rows.reduce((total, row) => total + (typeof row[key] === 'number' ? (row[key] as number) : 0), 0);
-  const approvals = list(proposals).length;
-  // The Inbox's Waiting for me holds agents' proposals too (owner, 16 Nov
-  // 2026), so its count does; Approvals keeps its own count of them.
-  const inbox = sum(list(sources), 'open_count') + approvals;
+  // The Inbox holds agents' proposals too (owner, 16 Nov 2026), so its count
+  // does; Approvals keeps its own count of them. Both are the counts the Inbox
+  // itself shows, from the same place (WHIT-1816).
+  const counts = (waiting?.data as { counts?: { total?: number; proposals?: number } } | undefined)?.counts;
+  const inbox = counts?.total ?? 0;
+  const approvals = counts?.proposals ?? 0;
   // Chat (CH.3, UC.1): unread messages over every chat the person is in,
   // customer conversations included for people who may read them.
   const chat = sum(list(chats), 'unread');
@@ -189,10 +190,9 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
 }
 
 /**
- * How many things wait for the person, by nav item id: the Inbox's open items,
- * summed over its sources (`GET /api/me/inbox/sources` carries each source's
- * open count for exactly this badge), the agent proposals waiting for
- * their approval (`GET /api/me/agent-proposals?status=waiting`), and unread
+ * How many things wait for the person, by nav item id: the Inbox's items and,
+ * among them, the agent proposals waiting for their approval (both the counts
+ * of `GET /api/me/waiting`, which the Inbox page shows too), and unread
  * chat messages (`GET /api/v1/chat/inbox`, the sidebar's and the phone tab bar's Chat count). Re-read on every page change, so acting
  * on an item and moving on updates the count. A failed read shows no count
  * rather than a wrong one.
@@ -200,7 +200,7 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
 export function useWaitingCounts(pathname: string | null): Record<string, number> {
   const { user } = useAuth();
   // Read at fetch time, not a dependency: auth resolving is not a page change
-  // and must not cost three more reads.
+  // and must not cost more reads.
   const reader = useRef('');
   const readerKey = `${user?.id ?? ''}@${user?.tenant_id ?? ''}`;
   useEffect(() => {

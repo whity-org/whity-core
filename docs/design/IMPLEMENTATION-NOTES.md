@@ -91,7 +91,7 @@ The A17 session's plan is WHIT-1093 to WHIT-1099 on migrations 278–282.
 | M7 Plugin and saved blocks | Partial | #1875, #1861–#1874, #1924 | `PluginDocumentThemesInterface`; `SavedBlockVersionChange` not shown; required parts don't block issuing; "Delete and keep copies" |
 | M8 Arabic, type, accessibility | Done | #1852, #1856 | A recorded keyboard audit of every menu action |
 | A0 Ease of use | Done | #1546 | — |
-| A1 Home, People, Inbox | Done, with diffs | #1561, #1572, #1575, #1588, #1880 | Inbox tabs against `TplInbox`; Users table width; no bell or help in the top bar |
+| A1 Home, People, Inbox | Done, with diffs | #1561, #1572, #1575, #1588, #1880 | Users table width; no bell or help in the top bar |
 | A2 Forms | Done | #1569 and follow-ups | — |
 | A3 Documents and routing | Done | #1570, #1638 | — |
 | A4 AI and agents | Done | #1564 | — |
@@ -797,7 +797,7 @@ Tokens 2.9, text size and technical details per person, and what every screen sh
 | Screen | Now | Cards | Existing API | Main gaps |
 | --- | --- | --- | --- | --- |
 | A01 Dashboard | Placeholder | `TplHome`, `TplHomeMember` | `/api/admin/stats`, `/api/me/inbox`, `/api/me/agent-proposals` | Whole page. `/admin` still goes to stats |
-| A02 Inbox | Partly | `TplInbox` | `/api/me/inbox` | From column, row click, translated states |
+| A02 Inbox | Built (WHIT-1816) | `TplInbox` | `/api/me/waiting` | One list, urgent first, then newest (M.43) |
 | A03 Approvals | Nearly | `TplAgentApprovals`, `TplAgentApprovalsAr` | `/api/me/agent-proposals`, `/api/me/agent-actions` | Permission codes, skeletons, retry |
 | A10 Users | Partly | `TplUsers`, `TplUserRecord`, `TplUserRecordAr` | `/api/users` | Tabs, save bar, names, avatars, filters, bulk |
 | A11 Groups | Partly | `TplUserGroups` | `/api/user-groups` | Drawer, "Profile #" |

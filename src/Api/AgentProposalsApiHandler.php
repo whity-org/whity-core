@@ -510,6 +510,43 @@ final class AgentProposalsApiHandler
     }
 
     /**
+     * Undo a decline just made (WHIT-1816): the proposal waits for the same
+     * person again. Nothing ran when it was declined, and nothing runs now.
+     *
+     * @param array<string, string> $params
+     */
+    public function takeBack(Request $request, array $params = []): Response
+    {
+        $caller = $this->caller($request);
+        if ($caller instanceof Response) {
+            return $caller;
+        }
+        [$tenantId, $profileId] = $caller;
+        $id = (int) ($params['id'] ?? 0);
+
+        $proposal = $this->proposals->find($id, $tenantId);
+        if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
+            return Response::error('Proposal not found', 404);
+        }
+        if (!$this->proposals->takeBackDecline($id, $tenantId, $profileId)) {
+            return Response::error('This decline can no longer be undone', 409);
+        }
+        $this->audit?->record('agent.proposal.decline_undone', [
+            'tenant_id'   => $tenantId,
+            'target_type' => 'agent_proposal',
+            'target_id'   => $id,
+            'metadata'    => ['tool' => $proposal['tool']],
+        ]);
+
+        $fresh = $this->proposals->find($id, $tenantId);
+        return Response::json(['data' => $fresh !== null ? self::present(
+            $fresh,
+            $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
+            subject: $this->subjects?->one($tenantId, $fresh),
+        ) : null], 200);
+    }
+
+    /**
      * Why an impact plan can't be approved as it stands (WHIT-1042,
      * TplImpactPlan), or null. A Whity Builder publish or rollback whose tests
      * failed is refused: the person asks the builder to fix it instead. One

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use Whity\Core\Inbox\InboxAggregate;
 use Whity\Core\Inbox\InboxSourceRegistry;
 use Whity\Core\Inbox\InvalidInboxSourceException;
+use Whity\Core\Inbox\VisibleInboxSources;
 use Whity\Sdk\Inbox\InboxCursor;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Sdk\Inbox\InboxOrder;
@@ -108,7 +109,7 @@ final class InboxAggregateTest extends TestCase
         $registry = new InboxSourceRegistry();
         $registry->registerCoreSource('alpha', self::offsetSource(self::items('a', 137, 10_000)));
         $registry->register('Acme', ['tasks' => self::keysetSource('acme:tasks', self::items('t', 61, 9_999, true))]);
-        $aggregate = new InboxAggregate($registry);
+        $aggregate = new InboxAggregate((new VisibleInboxSources($registry))->for(1, 1));
 
         foreach ([1, 7, 25, 100] as $size) {
             $seen = [];
@@ -139,7 +140,7 @@ final class InboxAggregateTest extends TestCase
         $registry->registerCoreSource('alpha', self::offsetSource(self::items('a', 5, 10_000)));
         $registry->register('Acme', ['tasks' => self::keysetSource('acme:tasks', self::items('t', 4, 100, true))]);
 
-        $page = (new InboxAggregate($registry))->page(1, 1, true, null, 3);
+        $page = (new InboxAggregate((new VisibleInboxSources($registry))->for(1, 1)))->page(1, 1, true, null, 3);
 
         self::assertTrue($page['items'][0]['item']->urgent);
         self::assertTrue($page['items'][1]['item']->urgent, 't0 and t3 are urgent and older than every alpha item');
@@ -167,7 +168,7 @@ final class InboxAggregateTest extends TestCase
             }
         });
 
-        $page = (new InboxAggregate($registry))->page(1, 1, true, null, 10);
+        $page = (new InboxAggregate((new VisibleInboxSources($registry))->for(1, 1)))->page(1, 1, true, null, 10);
 
         self::assertSame(['broken'], $page['unavailable']);
         self::assertCount(3, $page['items']);
@@ -178,7 +179,7 @@ final class InboxAggregateTest extends TestCase
     {
         $registry = new InboxSourceRegistry();
         $registry->registerCoreSource('deep', self::offsetSource(self::items('d', 1_200, 100_000)));
-        $aggregate = new InboxAggregate($registry);
+        $aggregate = new InboxAggregate((new VisibleInboxSources($registry))->for(1, 1));
 
         $last = self::items('d', 1_200, 100_000)[1_050];
         $page = $aggregate->page(1, 1, true, InboxCursor::fromItem('deep', $last), 10);

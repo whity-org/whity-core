@@ -2,7 +2,7 @@
 
 /**
  * What waits for the person, as easy mode's Home and answer pages read it: the
- * same `GET /api/v1/me/waiting` as Home's own list (H.2), oldest first.
+ * same `GET /api/v1/me/waiting` as Home's own list, but oldest first (53-easy-mode).
  */
 import { useMemo } from 'react';
 import { useFormattingLocale } from '@whity/features/i18n';

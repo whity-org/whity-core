@@ -4,14 +4,13 @@
  * The Inbox's Mentions and Updates tabs (M.43, merge map N2): the person's
  * notices, split by `GET /api/me/notifications?tab=`. Mentions are someone
  * naming them in a chat or a comment. Updates are everything else that isn't
- * already in Waiting for me, grouped by day. A row is marked read when it's
+ * already in To do, grouped by day. A row is marked read when it's
  * opened, and opens what it's about when the notice says where.
  */
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@whity/ui/button';
-import { EmptyState } from '@whity/ui/empty-state';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Pagination } from '@whity/ui/pagination';
 import { useTranslation } from '@whity/features/i18n';
@@ -19,6 +18,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { cn } from '@/lib/utils';
+import { QuietLine } from './quiet-line';
 
 export interface Notice {
   id: number;
@@ -114,16 +114,12 @@ export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; 
     );
   }
   if (rows.length === 0) {
-    return tab === 'mentions' ? (
-      <EmptyState
-        title={t('inbox.mentions.empty.title', 'No one has mentioned you')}
-        description={t('inbox.mentions.empty.description', 'When someone names you in a chat or a comment, it shows here.')}
-      />
-    ) : (
-      <EmptyState
-        title={t('inbox.updates.empty.title', 'No updates yet')}
-        description={t('inbox.updates.empty.description', 'What happens to your work, such as decisions, signatures and changes, shows here.')}
-      />
+    return (
+      <QuietLine>
+        {tab === 'mentions'
+          ? t('inbox.mentions.empty', 'No one has mentioned you. When someone names you in a chat or a comment, it shows here.')
+          : t('inbox.updates.empty', 'No updates yet. What happens to your work, such as a decision or a signature, shows here.')}
+      </QuietLine>
     );
   }
 
@@ -131,18 +127,18 @@ export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; 
   const pagination = notices.data?.pagination;
 
   return (
-    <div className="space-y-4">
+    <div>
       {unread > 0 && (
-        <div className="flex justify-end">
+        <div className="flex justify-end border-b border-border px-4 py-2">
           <Button variant="outline" onClick={() => void markAll()}>
             {t('inbox.notices.markAll', 'Mark all as read')}
           </Button>
         </div>
       )}
       {groups.map((group) => (
-        <section key={group.day || 'all'} aria-label={group.day || undefined} className="space-y-1">
-          {group.day !== '' && <h2 className="px-1 text-sm font-semibold text-muted-foreground">{group.day}</h2>}
-          <ul className="divide-y divide-border rounded-card border border-border bg-card">
+        <section key={group.day || 'all'} aria-label={group.day || undefined} className="border-b border-border last:border-b-0">
+          {group.day !== '' && <h2 className="px-4 pt-3 text-sm font-semibold text-muted-foreground">{group.day}</h2>}
+          <ul className="divide-y divide-border">
             {group.rows.map((notice) => (
               <li key={notice.id}>
                 <button
@@ -174,7 +170,9 @@ export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; 
         </section>
       ))}
       {pagination && pagination.totalPages > 1 && (
-        <Pagination page={pagination.page} perPage={pagination.perPage} total={pagination.total} onPageChange={setPage} />
+        <div className="border-t border-border px-4 py-3">
+          <Pagination page={pagination.page} perPage={pagination.perPage} total={pagination.total} onPageChange={setPage} />
+        </div>
       )}
     </div>
   );
