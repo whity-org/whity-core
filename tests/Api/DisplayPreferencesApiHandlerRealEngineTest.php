@@ -10,7 +10,12 @@ use Tests\Support\RecipientProfiles;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\DisplayPreferencesApiHandler;
 use Whity\Auth\TokenValidator;
+use Whity\Core\EasyMode\EasyModeStart;
 use Whity\Core\Request;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Mcp\McpExposure;
 use Whity\OpenAPI\CoreApiSchemas;
 
@@ -22,13 +27,19 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
 {
     private const CALLER = 101;
     private const OTHER = 202;
+    private const ROLE = 9001;
+
+    /** What every workspace starts with: full, and nobody asked. */
+    private const UNASKED = ['askAppMode' => true, 'appModeStart' => 'full', 'appModeAsked' => false];
 
     private PDO $pdo;
+    private SettingsService $settings;
 
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
         RecipientProfiles::seed($this->pdo);
+        $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
     }
 
     /** @param array<string, mixed>|null $claims */
@@ -37,7 +48,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $tv = $this->createMock(TokenValidator::class);
         $tv->method('validateAccessToken')->willReturn($claims);
 
-        return new DisplayPreferencesApiHandler($tv, $this->pdo);
+        return new DisplayPreferencesApiHandler($tv, $this->pdo, new EasyModeStart($this->pdo, $this->settings));
     }
 
     private function authed(): DisplayPreferencesApiHandler
@@ -65,7 +76,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $response = $this->authed()->get(new Request('GET', '/api/me/display-preferences'));
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null], $this->data($response));
+        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($response));
     }
 
     public function testAChangeIsStoredAndReachesOnlyThatPerson(): void
@@ -73,11 +84,11 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $response = $this->authed()->update($this->put('{"textSize":"larger","showTechnicalDetails":true}'));
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['textSize' => 'larger', 'showTechnicalDetails' => true, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null], $this->data($response));
+        self::assertSame(['textSize' => 'larger', 'showTechnicalDetails' => true, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($response));
 
         $other = $this->handler(['profile_id' => self::OTHER, 'active_tenant_id' => 1])
             ->get(new Request('GET', '/api/me/display-preferences'));
-        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null], $this->data($other));
+        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($other));
     }
 
     public function testChangingOneLeavesTheOther(): void
@@ -85,7 +96,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $this->authed()->update($this->put('{"textSize":"larger"}'));
         $response = $this->authed()->update($this->put('{"showTechnicalDetails":true}'));
 
-        self::assertSame(['textSize' => 'larger', 'showTechnicalDetails' => true, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null], $this->data($response));
+        self::assertSame(['textSize' => 'larger', 'showTechnicalDetails' => true, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($response));
     }
 
     public function testAnimationsAreStoredAndLeaveTheRest(): void
@@ -94,7 +105,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         $response = $this->authed()->update($this->put('{"animations":"calm"}'));
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['textSize' => 'larger', 'showTechnicalDetails' => false, 'animations' => 'calm', 'contrast' => 'standard', 'appMode' => null], $this->data($response));
+        self::assertSame(['textSize' => 'larger', 'showTechnicalDetails' => false, 'animations' => 'calm', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($response));
 
         $off = $this->authed()->update($this->put('{"animations":"off"}'));
         self::assertSame('off', $this->data($off)['animations']);
@@ -111,7 +122,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
     {
         $easy = $this->authed()->update($this->put('{"appMode":"easy"}'));
         self::assertSame(200, $easy->getStatusCode());
-        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => 'easy'], $this->data($easy));
+        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => 'easy'] + self::UNASKED, $this->data($easy));
 
         $other = $this->handler(['profile_id' => self::OTHER, 'active_tenant_id' => 1])
             ->get(new Request('GET', '/api/me/display-preferences'));
@@ -126,6 +137,72 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
         self::assertSame('full', $this->data($this->authed()->update($this->put('{"appMode":"full"}')))['appMode']);
     }
 
+    public function testAWorkspaceDecidesWhatItsOwnPeopleStartWithAndWhetherTheyAreAsked(): void
+    {
+        $this->memberships();
+        self::assertSame(['full', false], $this->start(1));
+
+        $this->settings->setTenant(1, SettingsRegistry::EASY_MODE_START, 'easy');
+        self::assertSame(['easy', false], $this->start(1));
+        self::assertSame(['full', false], $this->start(2), 'each workspace says so for itself');
+
+        // For some roles: only those who hold one of them there.
+        $this->settings->setTenant(1, SettingsRegistry::EASY_MODE_START, 'roles:' . self::ROLE . ',999');
+        self::assertSame(['easy', false], $this->start(1));
+        $this->settings->setTenant(1, SettingsRegistry::EASY_MODE_START, 'roles:999');
+        self::assertSame(['full', false], $this->start(1));
+
+        // The answer holds everywhere, so one workspace that asks is enough.
+        $this->settings->setTenant(2, SettingsRegistry::EASY_MODE_ASK, 'true');
+        self::assertSame(['full', true], $this->start(1));
+
+        // One setting on the installation asks everybody, and a workspace can still say no.
+        $this->settings->setTenant(2, SettingsRegistry::EASY_MODE_ASK, 'false');
+        self::assertSame(['full', false], $this->start(1));
+        $this->settings->setGlobal(SettingsRegistry::EASY_MODE_ASK, 'true');
+        self::assertSame(['full', true], $this->start(1));
+    }
+
+    public function testCustomersAndTheSystemWorkspaceAreNeverAsked(): void
+    {
+        $this->memberships();
+        $this->settings->setGlobal(SettingsRegistry::EASY_MODE_ASK, 'true');
+        $this->settings->setGlobal(SettingsRegistry::EASY_MODE_START, 'easy');
+        self::assertSame(['easy', true], $this->start(1));
+        self::assertSame(['full', false], $this->start(0));
+
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = " . self::CALLER . ' AND tenant_id = 1');
+        self::assertSame(['full', false], $this->start(1));
+    }
+
+    public function testDoNotAskMeAgainIsKeptAndCanBeTurnedBackOn(): void
+    {
+        $answered = $this->data($this->authed()->update($this->put('{"appMode":"easy","askAppMode":false}')));
+        self::assertSame(['easy', false], [$answered['appMode'], $answered['askAppMode']]);
+        // Changing the mode later doesn't start the question again.
+        self::assertFalse($this->data($this->authed()->update($this->put('{"appMode":"full"}')))['askAppMode']);
+        self::assertTrue($this->data($this->authed()->update($this->put('{"askAppMode":true}')))['askAppMode']);
+    }
+
+    /** The caller works in two workspaces, with a role in each. */
+    private function memberships(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Learnco', 'learnco')");
+        $this->pdo->exec('INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES
+            (' . self::ROLE . ", 'counter', '', 1, CURRENT_TIMESTAMP), (9002, 'teacher', '', 2, CURRENT_TIMESTAMP)");
+        $this->pdo->exec('INSERT INTO memberships (profile_id, tenant_id, role_id, is_primary, status, created_at) VALUES
+            (' . self::CALLER . ', 1, ' . self::ROLE . ", true, 'active', CURRENT_TIMESTAMP), (" . self::CALLER . ", 2, 9002, false, 'active', CURRENT_TIMESTAMP)");
+    }
+
+    /** @return array{string, bool} */
+    private function start(int $tenantId): array
+    {
+        $data = $this->data($this->handler(['profile_id' => self::CALLER, 'active_tenant_id' => $tenantId])
+            ->get(new Request('GET', '/api/me/display-preferences')));
+
+        return [$data['appModeStart'], $data['appModeAsked']];
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('invalidBodies')]
     public function testAnInvalidBodyIsRefusedWithNoWrite(string $json): void
     {
@@ -133,7 +210,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
 
         self::assertSame(422, $response->getStatusCode());
         $current = $this->authed()->get(new Request('GET', '/api/me/display-preferences'));
-        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null], $this->data($current));
+        self::assertSame(['textSize' => 'standard', 'showTechnicalDetails' => false, 'animations' => 'full', 'contrast' => 'standard', 'appMode' => null] + self::UNASKED, $this->data($current));
     }
 
     /** @return array<string, array{string}> */
@@ -143,6 +220,7 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
             'unknown size'      => ['{"textSize":"huge"}'],
             'non-boolean'       => ['{"showTechnicalDetails":"yes"}'],
             'unknown mode'      => ['{"appMode":"simple","textSize":"larger"}'],
+            'asking is a yes'   => ['{"askAppMode":"no","textSize":"larger"}'],
             'unknown motion'    => ['{"animations":"fast"}'],
             'one bad motion'    => ['{"animations":"none","textSize":"larger"}'],
             'one bad, one good' => ['{"textSize":"huge","showTechnicalDetails":true}'],

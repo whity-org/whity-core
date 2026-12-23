@@ -80,7 +80,15 @@ final class SkinValidator
                 }
             }
         }
-        foreach (['body', 'heading'] as $use) {
+        foreach (['headingWeight' => 'heading', 'labelWeight' => 'labels'] as $key => $use) {
+            $asked = $skin['typography'][$key] ?? null;
+            // A skin that starts from another may use its fonts, which aren't here.
+            if ($asked === null || ($asked >= 400 && $asked <= 600) || isset($skin['extends']) || in_array($asked, self::weights($skin, $use), true)) {
+                continue;
+            }
+            $problems[] = ['path' => "typography.{$key}", 'message' => "typography.{$key} is {$asked}, but no font of yours for {$use} has a file at {$asked}.", 'fix' => "Add the {$asked} cut to `fonts` and name it in `typography.{$use}`, or choose 400, 500 or 600."];
+        }
+        foreach (['body', 'heading', 'labels'] as $use) {
             foreach (['latin' => self::LATIN, 'arabic' => self::ARABIC] as $script => $hosted) {
                 $face = $skin['typography'][$use][$script] ?? null;
                 if ($face === null) {
@@ -106,6 +114,31 @@ final class SkinValidator
     }
 
     /**
+     * The weights of the skin's own files in the faces a use names (SDK 1.257).
+     * Labels and headings without a face use the body's.
+     *
+     * @param array<string, mixed> $skin
+     * @param 'heading'|'labels' $use
+     * @return list<int>
+     */
+    public static function weights(array $skin, string $use): array
+    {
+        $type = $skin['typography'] ?? [];
+        $refs = [];
+        foreach (['latin', 'arabic'] as $script) {
+            $refs[] = $type[$use][$script] ?? $type['body'][$script] ?? null;
+        }
+        $out = [];
+        foreach ($skin['fonts'] ?? [] as $font) {
+            if (in_array('skin:' . $font['id'], $refs, true)) {
+                array_push($out, ...array_column($font['files'], 'weight'));
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Every file a skin names, by where it names it.
      *
      * @param array<string, mixed> $skin
@@ -123,7 +156,7 @@ final class SkinValidator
                 }
             }
         };
-        foreach (['brand', 'fonts', 'signIn', 'art'] as $part) {
+        foreach (['brand', 'fonts', 'signIn', 'art', 'icons'] as $part) {
             $walk($skin[$part] ?? null, $part);
         }
 

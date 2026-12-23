@@ -24,6 +24,8 @@ final class SkinCompilerTest extends TestCase
         return [
             'fernlight' => ['fernlight', 'examples/skins/fernlight'],
             'aldermoor' => ['aldermoor', 'examples/skins/aldermoor'],
+            'quillhouse' => ['quillhouse', 'examples/skins/quillhouse'],
+            'sunnyside' => ['sunnyside', 'examples/skins/sunnyside'],
             'comet' => ['comet', 'examples/plugins/CometSkin/skin'],
         ];
     }
@@ -66,6 +68,31 @@ final class SkinCompilerTest extends TestCase
         self::assertSame('bold', SkinCompiler::compile($skin + $fonts(700), $url)['payload']['attributes']['heading-weight']);
         self::assertSame('standard', SkinCompiler::compile($skin + $fonts(600), $url)['payload']['attributes']['heading-weight']);
         self::assertSame([], SkinValidator::validate($skin + $fonts(700)));
+    }
+
+    /** SDK 1.257: the same cases as packages/plugin-sdk/test/skin.test.ts. */
+    public function test_icons_labels_weights_and_a_marked_title(): void
+    {
+        $url = static fn (string $path): string => $path;
+        $own = ['latin' => 'skin:heavy', 'arabic' => 'skin:heavy'];
+        $skin = ['schemaVersion' => 1, 'id' => 'orbit.one', 'version' => '1.0.0', 'name' => ['en' => 'Orbit'], 'brand' => ['colour' => '#0c95d4', 'ink' => '#032230'],
+            'theme' => ['colour' => ['overrides' => ['light' => ['highlighter' => '#0ce466', 'on-highlighter' => '#032230']]]],
+            'fonts' => [['id' => 'heavy', 'family' => 'Heavy', 'scripts' => ['latin', 'arabic'], 'files' => [['path' => 'assets/h8.woff2', 'weight' => 800], ['path' => 'assets/h9.woff2', 'weight' => 900]], 'licence' => ['id' => 'OFL-1.1', 'file' => 'assets/heavy.txt']]],
+            'typography' => ['heading' => $own, 'labels' => $own, 'headingWeight' => 900, 'labelWeight' => 800, 'headingMark' => 'marker'],
+            'icons' => ['weight' => 'bold', 'container' => 'circle', 'files' => ['home' => 'assets/home.svg']],
+            'components' => ['stat' => 'circle']];
+        self::assertSame([], SkinValidator::validate($skin));
+        self::assertSame('assets/home.svg', SkinValidator::assets($skin)['icons.files.home'] ?? null);
+        $out = SkinCompiler::compile($skin, $url);
+        $a = $out['payload']['attributes'];
+        self::assertSame(['900', '800', 'marker', 'bold', 'circle', 'circle', 'line'], [$a['heading-weight'], $a['label-weight'], $a['heading-mark'], $a['icon-weight'], $a['icon-container'], $a['stat'], $a['tab']]);
+        self::assertStringStartsWith('var(--font-skin-heavy), ', $out['theme']['vars']['font-label']);
+        self::assertSame(['home' => 'assets/home.svg'], $out['payload']['icons']);
+
+        $dark = ['colour' => ['overrides' => ['light' => ['highlighter' => '#10384a', 'on-highlighter' => '#ffffff']]]];
+        self::assertSame('block', SkinCompiler::compile([...$skin, 'theme' => $dark], $url)['payload']['attributes']['heading-mark']);
+        self::assertSame(['typography.headingWeight'], array_column(SkinValidator::validate([...$skin, 'typography' => ['headingWeight' => 900]]), 'path'));
+        self::assertNotSame([], SkinValidator::validate([...$skin, 'icons' => ['files' => ['home' => 'assets/home.png']]]));
     }
 
     /** SDK 1.256: the same cases as packages/plugin-sdk/test/skin.test.ts. */

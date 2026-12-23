@@ -76,7 +76,8 @@ So a developer had to guess token names from the CSS, copy colours by hand into 
 | `brand` | `colour` (exact), `ink` (SDK 1.253), `name`, `logo`, `mark`, each with a light and dark file, and another pair for a language when it has words in it (SDK 1.248) |
 | `theme` | A theme v1 body, unchanged: colour, type, shape, density, elevation, motion |
 | `fonts` | Own faces: files, scripts, licence |
-| `typography` | Face per use and per script; `headingCase`; `headingScale`; `numbers` (SDK 1.253) |
+| `typography` | Face per use and per script; `headingCase`; `headingScale`; `numbers` (SDK 1.253); `labels`, weights to 900, `headingMark` and `textLine` (SDK 1.257) |
+| `icons` | Weight, ends, two-tone, a tile or circle behind the menu's, the open page's filled, and own files (SDK 1.257) |
 | `components` | One variant for each family |
 | `shell` | `layout`, `tone`, and `menus` by role |
 | `signIn` | `layout`, `artwork`, `headline`, `message` |
