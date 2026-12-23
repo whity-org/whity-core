@@ -46,8 +46,10 @@ For each look, by the look a person was given:
 1. **What people keep.** Of those who tried both, which one they use at the end. This is the main measure. Beside it always stands how many never tried the other look, so nobody reads it as everybody's opinion.
 2. People using it, and how many tried the other one.
 3. The answers: how many of each number, how many chose "Not now", and the free lines without who or where.
-4. For each named job: how many were started, how many finished, and the usual time. A product names its jobs through the plugin SDK, for example writing a question, building an exam and marking a sheet. A job sends its name, start and end, never what it was about.
-5. Errors in the browser, for each 100 visits.
+4. For each named job: how many were started, how many finished, and the usual time, by the server's clock. A product names its jobs through the plugin SDK, for example writing a question, building an exam and marking a sheet. A job sends its name, start and end, never what it was about.
+5. Errors in the browser, for each 100 days of use: one person on one day is one.
+
+The answers, jobs and errors count for the look a person was given first, also after they changed it.
 
 **Privacy.** Totals only. A group under five people is not shown, and neither is one that could be worked out from the others. The free lines follow the same rule: they show only when at least five people with that look wrote one. Nothing about students or customers is kept. The rows with people in them are deleted 30 days after the end; the totals stay.
 

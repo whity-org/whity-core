@@ -268,13 +268,13 @@ final class LookComparisonRealEngineTest extends TestCase
         foreach (range(11, 20) as $person) {
             $this->page($person);
         }
-        $result = $this->result($id);
+        $result = $this->shown($id);
         self::assertSame([10, 0, 'too_few', null], [$result['people'], $result['tried'], $result['verdict'], $result['more_kept']]);
         self::assertSame([[5, 0, 0, null], [5, 0, 0, null]], array_map(static fn (array $look): array => [$look['people'], $look['tried'], $look['kept'], $look['ease']], $result['looks']));
 
         // One person tries the other look: that must not show, not even as the rest.
         $this->change(12, 'other');
-        $result = $this->result($id);
+        $result = $this->shown($id);
         self::assertNull($result['tried']);
         self::assertSame([null, null], array_column($result['looks'], 'tried'));
         self::assertSame([null, null], array_column($result['looks'], 'kept'));
@@ -286,7 +286,7 @@ final class LookComparisonRealEngineTest extends TestCase
             }
             $this->pdo->exec("UPDATE look_comparison_people SET tries = 1 WHERE profile_id = {$person}");
         }
-        $result = $this->result($id);
+        $result = $this->shown($id);
         self::assertSame([10, 'too_few', self::SOFT], [$result['tried'], $result['verdict'], $result['more_kept']]);
         self::assertSame([self::BOLD => 0, self::SOFT => 10], array_column($result['looks'], 'kept', 'skin'));
 
@@ -296,6 +296,7 @@ final class LookComparisonRealEngineTest extends TestCase
             $this->mine('answer', $person, ['ease' => 5, 'note' => 'Clear']);
         }
         self::assertSame([null, null, null], $this->said($id));
+        self::assertCount(5, $soft);
         $this->mine('answer', $soft[4], ['ease' => 4, 'note' => 'A larger font']);
         self::assertSame([5, 4.8, ['A larger font', 'Clear', 'Clear', 'Clear', 'Clear']], $this->said($id));
     }
@@ -315,11 +316,11 @@ final class LookComparisonRealEngineTest extends TestCase
         $add(self::BOLD, self::SOFT, 14);
         $add(self::SOFT, self::SOFT, 15);
         $add(self::SOFT, self::BOLD, 14);
-        self::assertSame('too_few', $this->result($id)['verdict'], '29 of one look');
+        self::assertSame('too_few', $this->shown($id)['verdict'], '29 of one look');
         $add(self::SOFT, self::BOLD, 1);
-        self::assertSame('no_difference', $this->result($id)['verdict']);
+        self::assertSame('no_difference', $this->shown($id)['verdict']);
         $add(self::BOLD, self::BOLD, 25);
-        self::assertSame(self::BOLD, $this->result($id)['verdict']);
+        self::assertSame(self::BOLD, $this->shown($id)['verdict']);
     }
 
     public function testThirtyDaysAfterTheEndTheTotalsStayAndThePeopleGo(): void
@@ -328,14 +329,14 @@ final class LookComparisonRealEngineTest extends TestCase
         foreach (range(11, 20) as $person) {
             $this->page($person);
         }
-        $before = $this->result($id);
+        $before = $this->shown($id);
         $results = new LookResults($this->pdo);
         self::assertSame(0, $results->putAway(new \DateTimeImmutable('+90 days')), 'it still runs');
         $this->operator('stop', ['id' => (string) $id]);
         self::assertSame(0, $results->putAway(new \DateTimeImmutable('+29 days')));
         self::assertSame(1, $results->putAway(new \DateTimeImmutable('+31 days')));
         self::assertSame('0', $this->values('SELECT COUNT(*) FROM look_comparison_people')[0]);
-        self::assertEquals($before, $this->result($id));
+        self::assertEquals($before, $this->shown($id));
         self::assertSame(0, $results->putAway(new \DateTimeImmutable('+31 days')));
     }
 
@@ -397,7 +398,7 @@ final class LookComparisonRealEngineTest extends TestCase
      * @return array<string, mixed>
      * @phpstan-impure
      */
-    private function result(int $id): array
+    private function shown(int $id): array
     {
         return $this->data($this->operator('result', ['id' => (string) $id]));
     }
@@ -405,7 +406,7 @@ final class LookComparisonRealEngineTest extends TestCase
     /** @return array{mixed, mixed, mixed} what people with the soft look answered */
     private function said(int $id): array
     {
-        $look = array_column($this->result($id)['looks'], null, 'skin')[self::SOFT];
+        $look = array_column($this->shown($id)['looks'], null, 'skin')[self::SOFT];
 
         return [$look['answers'], $look['ease'], $look['notes']];
     }

@@ -47,7 +47,11 @@ final class LooksApiHandler
         });
     }
 
-    /** The start or end of a named job, or an error in the browser. @param array<string, string> $params */
+    /**
+     * The start or end of a named job, or an error in the browser.
+     *
+     * @param array<string, string> $params
+     */
     public function event(Request $request, array $params = []): Response
     {
         return $this->run($request, function (int $tenantId, ?int $me) use ($request): Response {
