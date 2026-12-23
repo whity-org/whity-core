@@ -20,6 +20,7 @@ import { privateChatApi } from './private-chat-api';
 import { ListHeading, PrivateChatRow, StaffRow } from './private-chat-list';
 import { PrivateThread, type PrivateQuote } from './private-thread';
 import { usePrivateChats } from './use-private-chats';
+import { usePrivateName } from './words';
 
 export function PrivateChatsHome({
   base,
@@ -41,6 +42,7 @@ export function PrivateChatsHome({
 }) {
   const t = useTranslation('chat');
   const api = useMemo(() => privateChatApi(base), [base]);
+  const nameOf = usePrivateName();
   const chats = usePrivateChats(api);
   const { rows, contacts, seen, reload } = chats;
   const [opening, setOpening] = useState(false);
@@ -103,7 +105,7 @@ export function PrivateChatsHome({
             )}
             {others.length > 0 && (
               <>
-                <ListHeading>{t('private.home.people', 'People you can write to')}</ListHeading>
+                <ListHeading>{chats.labels.people ? nameOf(chats.labels.people) : t('private.home.people', 'People you can write to')}</ListHeading>
                 <ul>
                   {others.map((s) => (
                     <li key={s.profile_id}>

@@ -1257,6 +1257,10 @@
                 {
                     "what": "Chat\\ChatListInviteSource: the people on a list and how to reach them, so its managers can invite those with no account; membership.customer_joined says who joined",
                     "since": "1.246"
+                },
+                {
+                    "what": "Contribute\\PluginChatListLabelsInterface: a plugin's own headings for private chats, in English and Arabic",
+                    "since": "1.247"
                 }
             ],
             "missing": [

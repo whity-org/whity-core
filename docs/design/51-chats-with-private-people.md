@@ -257,6 +257,7 @@ Phones first, Arabic first; section 26 and UC.13 sizes.
 | 7 Notifications | Levels for guests, pushes from a job, the summary, the daily email | – | – |
 | 8 End and keeping | Read-only, deletion, the person's own copy | – | – |
 | Invitations (WHIT-1749) | Invite the people on a list who have no account (section 11); after step 4, used after step 5 | 1.246 | 475 |
+| Words (WHIT-1745) | A plugin's own headings for "Private chats" and "People you can write to" (`PluginChatListLabelsInterface`); Whity's where it gives none or two plugins differ. Settings, roles and reports keep Whity's | 1.247 | – |
 | 9 Later | Live updates for private people's own pages, which ask every 10 seconds in a chat and every 30 for the list; drafts from AI apps; reading with a reason, after the lawyer's check | – | 1 |
 
 Everything stays off and out of sight in a workspace where no plugin supplies a list. Steps 2 to 8 also stay behind the workspace switch, and no private person is let in before step 5. Step 6 can start beside step 4 on example data.

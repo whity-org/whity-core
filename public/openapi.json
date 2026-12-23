@@ -225288,12 +225288,40 @@
                                         "name"
                                     ]
                                 }
+                            },
+                            "labels": {
+                                "type": "object",
+                                "properties": {
+                                    "section": {
+                                        "nullable": true,
+                                        "allOf": [
+                                            {
+                                                "$ref": "#/components/schemas/PrivateChatName"
+                                            }
+                                        ],
+                                        "description": "A plugin's own words for \"Private chats\", or null for Whity's"
+                                    },
+                                    "people": {
+                                        "nullable": true,
+                                        "allOf": [
+                                            {
+                                                "$ref": "#/components/schemas/PrivateChatName"
+                                            }
+                                        ],
+                                        "description": "A plugin's own words for \"People you can write to\", or null for Whity's"
+                                    }
+                                },
+                                "required": [
+                                    "section",
+                                    "people"
+                                ]
                             }
                         },
                         "required": [
                             "on",
                             "groups",
-                            "lists"
+                            "lists",
+                            "labels"
                         ]
                     }
                 },

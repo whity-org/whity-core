@@ -10156,6 +10156,7 @@ $privateChatsHandler = new \Whity\Api\PrivateChatsApiHandler(
     static fn (int $tenantId, int $profileId): bool => $permissionResolver->hasPermission($profileId, $tenantId, CorePermissions::SETTINGS_WRITE),
     $auditLogger,
     $chatListInvites,
+    registry: $chatListRegistry,
 );
 $privateChatInvitesHandler = new \Whity\Api\PrivateChatInvitesApiHandler(
     $privateGroups,

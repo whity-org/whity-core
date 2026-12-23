@@ -141,7 +141,7 @@ final class PrivateGroupsRealEngineTest extends TestCase
 
         self::assertFalse($groups->possible(self::LEARNCO));
         self::assertSame(404, $handler->settings($this->request('GET', '/api/private-chats/settings', self::ADAM))->getStatusCode());
-        self::assertSame(['on' => false, 'groups' => [], 'lists' => []], $this->data($handler->list($this->request('GET', '/api/me/private-chats', self::CARLA))));
+        self::assertSame(['on' => false, 'groups' => [], 'lists' => [], 'labels' => ['section' => null, 'people' => null]], $this->data($handler->list($this->request('GET', '/api/me/private-chats', self::CARLA))));
     }
 
     public function testAManagerMakesTheGroupOnce(): void
