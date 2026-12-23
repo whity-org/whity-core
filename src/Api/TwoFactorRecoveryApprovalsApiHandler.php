@@ -7,7 +7,9 @@ namespace Whity\Api;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\PasswordResetMailer;
+use Whity\Core\Identity\RecoveryAccessRule;
 use Whity\Core\Identity\TwoFactorRecoveryService;
+use Whity\Core\Mail\AccountSecurityMailer;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -34,6 +36,10 @@ use Whity\Http\JsonBody;
  * authenticator code, or a code emailed to them). The first approval only
  * records itself; the second clears the two-step and sends the reset link.
  *
+ * WHIT-1781: neither admin may have less access than the person: the one who
+ * starts it and both who approve ({@see RecoveryAccessRule}). Rejecting stays
+ * open to every admin.
+ *
  * TENANT-SCOPED to the TARGET profile's OWN tenant (mirrors
  * {@see PasswordResetApprovalsApiHandler}). Gated on
  * {@see CorePermissions::TWO_FACTOR_RECOVERY_APPROVE}.
@@ -45,8 +51,10 @@ final class TwoFactorRecoveryApprovalsApiHandler
         private readonly TwoFactorRecoveryService $service,
         private readonly RoleChecker $roleChecker,
         private readonly AuditLogger $audit,
+        private readonly RecoveryAccessRule $access,
         private readonly ?PasswordResetMailer $resetMailer = null,
         private readonly ?GatedApproval $gate = null,
+        private readonly ?AccountSecurityMailer $securityMailer = null,
     ) {}
 
     /**
@@ -90,6 +98,12 @@ final class TwoFactorRecoveryApprovalsApiHandler
         if ($subject === null) {
             return Response::error('A request_id or profile_id is required', 422);
         }
+        // Say no before a code is sent, not after it was typed.
+        [$kind, $id] = explode(':', $subject, 2);
+        $refused = $this->refuseMoreAccess($ctx, $kind === 'request' ? $this->service->pendingProfile((int) $id, $ctx['tenantId']) : (int) $id);
+        if ($refused !== null) {
+            return $refused;
+        }
 
         return GatedApprovalHttp::start($this->gate, $ctx['tenantId'], $ctx['userId'], GatedApproval::TWO_FACTOR_RECOVERY, $subject);
     }
@@ -113,20 +127,28 @@ final class TwoFactorRecoveryApprovalsApiHandler
             return Response::error('A valid request id is required', 422);
         }
 
+        $personId = $this->service->pendingProfile($requestId, $ctx['tenantId']);
+        $refused = $this->refuseMoreAccess($ctx, $personId);
+        if ($refused !== null) {
+            return $refused;
+        }
+
         $method = $this->confirmIdentity($ctx, 'request:' . $requestId, JsonBody::parsed($request));
         if ($method instanceof Response) {
             return $method;
         }
 
         try {
-            // The first approval only counts while its admin is still an admin here.
+            // The first approval only counts while its admin is still an admin
+            // here who may help this person (WHIT-1781).
             $result = $this->service->approveForTenant(
                 $requestId,
                 $ctx['tenantId'],
                 $ctx['userId'],
                 $method,
                 fn (int $profileId, int $tenantId): bool => $this->roleChecker
-                    ->hasPermissionForProfile($profileId, CorePermissions::TWO_FACTOR_RECOVERY_APPROVE, $tenantId),
+                    ->hasPermissionForProfile($profileId, CorePermissions::TWO_FACTOR_RECOVERY_APPROVE, $tenantId)
+                    && $personId !== null && $this->access->mayHelp($profileId, $tenantId, $personId),
             );
             if (is_string($result)) {
                 return self::refusal($result);
@@ -148,6 +170,7 @@ final class TwoFactorRecoveryApprovalsApiHandler
 
             $this->auditApproval($ctx['userId'], $result['profile_id'], $method);
             $this->sendResetLink($result['email'], $result['reset_token']);
+            $this->securityMailer?->twoStepResetByAdmins($result['profile_id'], $ctx['tenantId']);
 
             return Response::json(['data' => ['id' => $requestId, 'status' => 'approved']], 200);
         } catch (\Throwable $e) {
@@ -250,6 +273,11 @@ final class TwoFactorRecoveryApprovalsApiHandler
             return Response::error('A valid profile_id is required', 422);
         }
 
+        $refused = $this->refuseMoreAccess($ctx, $targetProfileId);
+        if ($refused !== null) {
+            return $refused;
+        }
+
         $method = $this->confirmIdentity($ctx, 'profile:' . $targetProfileId, $body);
         if ($method instanceof Response) {
             return $method;
@@ -291,6 +319,18 @@ final class TwoFactorRecoveryApprovalsApiHandler
     private function confirmIdentity(array $ctx, string $subject, array $body): string|Response
     {
         return GatedApprovalHttp::confirm($this->gate, $ctx['tenantId'], $ctx['userId'], GatedApproval::TWO_FACTOR_RECOVERY, $subject, $body);
+    }
+
+    /**
+     * WHIT-1781: no approval for somebody with access this admin doesn't have.
+     *
+     * @param array{tenantId:int,userId:int} $ctx
+     */
+    private function refuseMoreAccess(array $ctx, ?int $personId): ?Response
+    {
+        return $personId === null || $this->access->mayHelp($ctx['userId'], $ctx['tenantId'], $personId)
+            ? null
+            : RecoveryAccessRule::refusal();
     }
 
     /** @param array<string, mixed> $body */

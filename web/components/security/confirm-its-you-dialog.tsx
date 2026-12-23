@@ -144,18 +144,24 @@ export function isIdentityCheckFailure(body: unknown): boolean {
   return reason === IDENTITY_CHECK_FAILED || details?.reason === IDENTITY_CHECK_FAILED;
 }
 
+/** The server's reason when the person has access this administrator doesn't have (WHIT-1781). */
+export function isMoreAccessRefusal(body: unknown): boolean {
+  const reason = (body as { details?: { reason?: unknown } } | null | undefined)?.details?.reason;
+  return reason === 'person_has_more_access';
+}
+
 /**
  * Start the check at one of the gated `identity-check` routes. Returns the
  * check, or the server's words for why it could not start.
  */
 export async function startIdentityCheck(
   start: () => Promise<{ data?: unknown; error?: unknown; response: Response }>,
-): Promise<{ check: IdentityCheck } | { error: string | null }> {
+): Promise<{ check: IdentityCheck } | { error: string | null; body?: unknown }> {
   try {
     const { data, error, response } = await start();
     const body = (data ?? error ?? {}) as { data?: IdentityCheck; error?: string };
     if (!response.ok || body.data === undefined) {
-      return { error: body.error ?? null };
+      return { error: body.error ?? null, body };
     }
     return { check: body.data };
   } catch {

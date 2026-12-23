@@ -103,6 +103,16 @@ it('asks for a code before approving, then sends it', async () => {
   )).toBe(true);
 });
 
+it('says who can help when the person has more access', async () => {
+  respond({ data: [REQUEST] });
+  render(<TwoFactorRecoveryApprovalsPage />);
+  await waitFor(() => expect(screen.getByTestId('two-factor-recovery-approve-701')).toBeInTheDocument());
+
+  respond({ error: 'x', details: { reason: 'person_has_more_access' } }, false, 403);
+  fireEvent.click(screen.getByTestId('two-factor-recovery-approve-701'));
+  await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('the people who run this Whity site'), 'error', 10000));
+});
+
 it('does not let the first admin give the second approval', async () => {
   respond({ data: [{ ...REQUEST, first_approval: { profile_id: 10, display_name: 'Amro Saleh', at: '2026-11-12T08:34:00Z', method: 'totp' } }] });
   render(<TwoFactorRecoveryApprovalsPage />);

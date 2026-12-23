@@ -60,8 +60,11 @@ final class PasswordResetApprovalsApiRealEngineTest extends TestCase
         TenantContext::reset();
         $this->pdo = $this->makeSchema();
         $this->service = new PasswordResetService($this->pdo);
+        $this->mail = new \Tests\Unit\Core\Mail\CapturingMailer();
         $this->handler = $this->makeHandler();
     }
+
+    private \Tests\Unit\Core\Mail\CapturingMailer $mail;
 
     protected function tearDown(): void
     {
@@ -332,6 +335,50 @@ final class PasswordResetApprovalsApiRealEngineTest extends TestCase
 
     // ==================== helpers ====================
 
+    /** WHIT-1781. */
+    public function testAnAdminCannotApproveForSomebodyWithAccessTheyDoNotHave(): void
+    {
+        $requester = $this->seedProfile('owner@acme.test', self::TENANT_A);
+        $requestId = $this->stageRequest($requester);
+        (new \Whity\Core\Tenant\WorkspaceOwners($this->pdo))->add(self::TENANT_A, $requester, null);
+        TenantContext::setTenantId(self::TENANT_A);
+
+        foreach ([
+            $this->handler->identityCheck($this->req(self::ADMIN_A, self::TENANT_A, ['request_id' => $requestId])),
+            $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A), ['id' => (string) $requestId]),
+        ] as $res) {
+            self::assertSame(403, $res->getStatusCode(), $res->getBody());
+            self::assertSame('person_has_more_access', $this->decode($res)['details']['reason'] ?? null);
+        }
+        self::assertSame(0, $this->epochOf($requester));
+        self::assertSame([], $this->mailed());
+
+        (new \Whity\Core\Tenant\WorkspaceOwners($this->pdo))->add(self::TENANT_A, self::ADMIN_A, null);
+        self::assertSame(200, $this->handler->approve($this->req(self::ADMIN_A, self::TENANT_A), ['id' => (string) $requestId])->getStatusCode());
+        self::assertSame(['owner@acme.test: Your password reset was approved'], $this->mailed());
+    }
+
+    /** @return list<string> who was written to, and the subject */
+    private function mailed(): array
+    {
+        return array_map(static fn (array $m): string => $m[0] . ': ' . $m[1], $this->mail->sent);
+    }
+
+    private function securityMailer(): \Whity\Core\Mail\AccountSecurityMailer
+    {
+        $settings = new \Whity\Core\Settings\SettingsService(
+            new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo),
+            new \Whity\Core\Settings\TenantSettingsRepository($this->pdo),
+        );
+
+        return new \Whity\Core\Mail\AccountSecurityMailer(
+            new \Whity\Core\Mail\BrandedEmailSender($this->mail, new \Whity\Core\Mail\EmailLayout(), $settings),
+            new \Whity\Core\Identity\ProfileEmailRepository($this->pdo),
+            $this->pdo,
+            'https://app.test/settings',
+        );
+    }
+
     private function stageRequest(int $profileId, string $password = 'a-staged-password-1'): int
     {
         $token = $this->service->issue($profileId);
@@ -382,7 +429,7 @@ final class PasswordResetApprovalsApiRealEngineTest extends TestCase
         $registry->registerCorePermissions();
         $roleChecker = new RoleChecker($this->databaseFor($this->pdo), $registry);
 
-        return new PasswordResetApprovalsApiHandler($this->service, $roleChecker, new AuditLogger($this->pdo, new NullLogger()), null, $withGate ? $this->gate() : null);
+        return new PasswordResetApprovalsApiHandler($this->service, $roleChecker, new AuditLogger($this->pdo, new NullLogger()), new \Whity\Core\Identity\RecoveryAccessRule(new \Whity\Core\RBAC\RoleGrantGuard($roleChecker), new \Whity\Core\Tenant\WorkspaceOwners($this->pdo)), $this->securityMailer(), $withGate ? $this->gate() : null);
     }
 
     /**

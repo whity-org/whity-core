@@ -1096,7 +1096,7 @@
                 "tags": [
                     "auth"
                 ],
-                "description": "Two different admins must approve, and the person asking can never approve their own (AG.1). Each approval first confirms the admin is who they say with a code.",
+                "description": "Two different admins must approve, and the person asking can never approve their own (AG.1). Neither admin may approve for somebody with access they don't have (403 `person_has_more_access`); the platform workspace always can. Each approval first confirms the admin is who they say with a code.",
                 "parameters": [
                     {
                         "name": "id",
@@ -117666,6 +117666,7 @@
                 "tags": [
                     "auth"
                 ],
+                "description": "Nobody approves for somebody with access they don't have (403 `person_has_more_access`); the platform workspace always can. The person gets an email.",
                 "parameters": [
                     {
                         "name": "id",

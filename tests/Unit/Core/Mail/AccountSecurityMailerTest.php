@@ -120,6 +120,32 @@ final class AccountSecurityMailerTest extends TestCase
         self::assertStringContainsString('dir="rtl"', (string) $html);
     }
 
+    public function testAResetByAdministratorsAlwaysTellsThePersonWhatToDo(): void
+    {
+        $this->settings->setGlobal(SettingsRegistry::MAIL_EVENT_PASSWORD_RESET, 'false');
+
+        self::assertTrue($this->subject->twoStepResetByAdmins($this->profileId, 0));
+        self::assertTrue($this->subject->passwordResetApproved($this->profileId, 0));
+        self::assertSame(['Your two-step sign-in was reset', 'Your password reset was approved'], array_column($this->mailer->sent, 1));
+        foreach ($this->mailer->sent as [$to, , $text]) {
+            self::assertSame('amro@example.test', $to);
+            self::assertStringContainsString("If you didn't ask for this", $text);
+            self::assertStringContainsString('Forgot password', $text);
+        }
+
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        $this->subject->passwordResetApproved($this->profileId, 0);
+        self::assertStringContainsString('إن لم تطلب ذلك', (string) $this->mailer->sent[2][2]);
+
+        // Their own choice comes before the workspace's language.
+        $this->pdo->exec("UPDATE profiles SET language_code = 'en' WHERE id = {$this->profileId}");
+        $this->subject->twoStepResetByAdmins($this->profileId, 0);
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'en');
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = {$this->profileId}");
+        $this->subject->twoStepResetByAdmins($this->profileId, 0);
+        self::assertSame(['Your two-step sign-in was reset', 'أُعيد ضبط الدخول بخطوتين لحسابك'], array_column(array_slice($this->mailer->sent, 3), 1));
+    }
+
     public function testDeviceLabelsInPlainWords(): void
     {
         self::assertSame('Chrome on Windows', DeviceLabel::from(self::CHROME));

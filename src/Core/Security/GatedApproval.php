@@ -86,7 +86,10 @@ final class GatedApproval
     {
         [$kind, $subject] = explode(':', $purpose, 2) + [1 => ''];
 
-        return in_array($kind, self::KINDS, true) && preg_match('/^[A-Za-z0-9_\-]{1,64}$/D', $subject) === 1;
+        return in_array($kind, self::KINDS, true)
+            // A two-step reset names what it is about: "request:12" or "profile:7".
+            && preg_match('/^[A-Za-z0-9_\-]+(:[A-Za-z0-9_\-]+)?$/D', $subject) === 1
+            && strlen($subject) <= 64;
     }
 
     /**
