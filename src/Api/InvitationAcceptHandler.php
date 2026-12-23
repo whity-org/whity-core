@@ -119,7 +119,8 @@ final class InvitationAcceptHandler
      *
      * A password is required only when the address has no profile yet; one sent
      * alongside an address that already has an account is ignored rather than
-     * applied, because joining a workspace is not a credential change.
+     * applied, because joining a workspace is not a credential change. `language`
+     * is the one the page was read in, and only a new account starts with it.
      */
     public function accept(Request $request): Response
     {
@@ -152,7 +153,7 @@ final class InvitationAcceptHandler
         }
 
         try {
-            $result = $this->service->accept($token, $passwordHash);
+            $result = $this->service->accept($token, $passwordHash, is_string($body['language'] ?? null) ? $body['language'] : null);
         } catch (\Throwable $e) {
             error_log('[invitations] accept failed: ' . $e->getMessage());
 

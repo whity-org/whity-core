@@ -36566,6 +36566,8 @@ export interface components {
         InvitationAcceptRequest: {
             token: string;
             password?: string;
+            /** @description The language the invitation was read in. A new account starts with it; an existing one keeps its own. */
+            language?: string;
         };
         InvitationAcceptResponse: {
             data: {

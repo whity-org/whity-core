@@ -15197,6 +15197,7 @@ final class CoreApiSchemas
             'InvitationAcceptRequest' => self::object([
                 'token' => self::str(),
                 'password' => self::str(),
+                'language' => ['type' => 'string', 'description' => 'The language the invitation was read in. A new account starts with it; an existing one keeps its own.'],
             ], ['token']),
             // 'joined' = a membership was created (or an invited one activated);
             // 'already_member' = they were in this tenant already, so nothing

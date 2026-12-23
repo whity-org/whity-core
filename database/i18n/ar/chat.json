@@ -186,6 +186,7 @@
         "compose.label": "رسالة",
         "compose.mention": "الإشارة إلى شخص أو مساعد",
         "compose.mentionList": "الأشخاص والمساعدون في هذه المحادثة",
+        "compose.placeholderPhone": "رسالة…",
         "compose.placeholderShort": "رسالة إلى {name}",
         "compose.replyingTo": "رد على {name}",
         "compose.save": "حفظ",

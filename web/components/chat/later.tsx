@@ -20,7 +20,7 @@ import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { TimeSelect } from '@/components/time-select';
 import { Input } from '@/components/ui/input';
-import { plainChatText } from '@/lib/chat-format';
+import { nameInSentence, plainChatText } from '@/lib/chat-format';
 import { chatDraftKey, dropChatDraft } from '@/lib/chat-drafts';
 import { cn } from '@/lib/utils';
 import type { ChatDraftKept, ChatLater, ChatReminder, ChatSaved, ChatScheduled } from '@/lib/chat-wire';
@@ -511,7 +511,7 @@ function WordsDialog({ t, message, onSave, onClose }: { t: TranslateFn; message:
       <DialogContent className="sm:max-w-[30rem]" closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{t('later.wordsTitle', 'Edit the message')}</DialogTitle>
-          <DialogDescription>{t('later.wordsAbout', 'For {name}. It still goes out at the same time.', { name: chatTitle(message.chat) })}</DialogDescription>
+          <DialogDescription>{t('later.wordsAbout', 'For {name}. It still goes out at the same time.', { name: nameInSentence(chatTitle(message.chat)) })}</DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-4"
