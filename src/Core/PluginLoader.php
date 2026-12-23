@@ -1275,8 +1275,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $label = $descriptor['label'];
             $names = [];
             foreach (is_array($label) ? $label : [] as $language => $name) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
-                if (is_string($language) && is_string($name) && trim($name) !== '' && mb_strlen(trim($name)) <= self::ROLE_NAME_MAX) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
-                    $names[$language] = trim($name);
+                if (is_string($name) && trim($name) !== '' && mb_strlen(trim($name)) <= self::ROLE_NAME_MAX) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                    $names[(string) $language] = trim($name);
                 }
             }
             if (!isset($names['en'])) {
