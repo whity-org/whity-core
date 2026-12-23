@@ -219,7 +219,7 @@ final class AuditSentences
      *   audit.sentence.splash_created = {actor} made the splash screen {target}
      *   audit.sentence.splash_deleted = {actor} deleted the splash screen {target}
      *   audit.sentence.splash_ended = {actor} ended the splash screen {target}
-     *   audit.sentence.splash_news_changed = {actor} turned news from the operator on or off
+     *   audit.sentence.splash_kinds_changed = {actor} chose which of the operator’s splash screens to show
      *   audit.sentence.splash_published = {actor} published the splash screen {target}
      *   audit.sentence.taxonomy_tag_deleted = {actor} deleted a tag
      *   audit.sentence.taxonomy_tag_group_deleted = {actor} deleted a tag group
@@ -478,7 +478,7 @@ final class AuditSentences
         'splash.created' => '{actor} made the splash screen {target}',
         'splash.deleted' => '{actor} deleted the splash screen {target}',
         'splash.ended' => '{actor} ended the splash screen {target}',
-        'splash.news.changed' => '{actor} turned news from the operator on or off',
+        'splash.kinds.changed' => '{actor} chose which of the operator’s splash screens to show',
         'splash.published' => '{actor} published the splash screen {target}',
         'taxonomy.tag.deleted' => '{actor} deleted a tag',
         'taxonomy.tag_group.deleted' => '{actor} deleted a tag group',

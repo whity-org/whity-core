@@ -470,7 +470,7 @@ export function featureLabel(key: string, t: (k: string, d: string) => string): 
     case 'documents.form_printouts':
       return t('tiers.key.formPrintouts', 'Custom form printouts');
     case 'splash.hide_news':
-      return t('tiers.key.splashHideNews', 'Turning off news from the operator');
+      return t('tiers.key.splashHideNews', 'Choosing which of the operator’s splash screens to show');
     case 'mcp.access':
       return t('tiers.key.mcpAccess', 'AI agents and assistants');
     case 'customers.per_month':

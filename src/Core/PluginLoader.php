@@ -1293,6 +1293,63 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private const ROLE_NAME_MAX = 60;
 
     /**
+     * Each plugin's checked ready-made splash screens (SDK 1.254, WHIT-1805), by plugin key.
+     *
+     * @var array<string, list<\Whity\Sdk\Splash\Splash>>
+     */
+    private array $splashes = [];
+
+    /**
+     * The ready-made splash screens of the plugins that are on in a workspace.
+     *
+     * @return list<array{plugin: string, splash: \Whity\Sdk\Splash\Splash}>
+     */
+    public function getPluginSplashes(int $tenantId): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if (isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            foreach ($this->splashes[$pluginKey] ?? [] as $splash) {
+                $out[] = ['plugin' => $info['plugin']->getName(), 'splash' => $splash];
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return list<\Whity\Sdk\Splash\Splash> */
+    private function collectSplashes(PluginInterface $plugin, string $pluginKey): array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginSplashesInterface) {
+            return [];
+        }
+        try {
+            $declared = $plugin->getSplashes();
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getSplashes');
+
+            return [];
+        }
+        $out = [];
+        foreach ($declared as $i => $splash) {
+            $problems = $splash instanceof \Whity\Sdk\Splash\Splash ? \Whity\Core\Splash\ReadySplash::problems($splash) : ['it is not a Splash']; // @phpstan-ignore instanceof.alwaysTrue (plugin-supplied value; the SDK type is PHPDoc only)
+            if ($problems === [] && isset($out[$splash->id])) {
+                $problems = ["another one has the id {$splash->id}"];
+            }
+            if ($problems !== []) {
+                $this->logWarning("[Plugin:{$pluginKey}] getSplashes(): splash {$i} dropped: " . implode('; ', array_slice($problems, 0, 5)));
+                continue;
+            }
+            $out[$splash->id] = $splash;
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * Each plugin's checked contact fields (SDK 1.119), by plugin key.
      *
      * @var array<string, list<array{key: string, label: array{en: string, ar: string}, kind: string, options: list<string>, required: bool, in_list: bool, edit_permission: ?string}>>
@@ -1442,6 +1499,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * @var array<string, list<array{plugin: string, name: string, description: array{en: string, ar: string}, hint: array{en: string, ar: string}|null, permission: string, route: string}>>
      */
     private array $chatCommands = [];
+
+    /**
+     * What each plugin adds to easy mode (SDK 1.252), checked.
+     *
+     * @var array<string, array{actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}|null>
+     */
+    private array $easyModes = [];
 
     /**
      * States and steps each plugin adds to core's records (SDK 1.195,
@@ -1662,6 +1726,29 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 continue;
             }
             $out[] = ['plugin' => $info['plugin']->getName(), 'setup' => $dashboard['setup'], 'widgets' => $dashboard['widgets']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * What the plugins that are on in a workspace add to easy mode (SDK 1.252,
+     * WHIT-1820), in load order. Who may see an action is the caller's business:
+     * {@see \Whity\Api\EasyModeApiHandler} checks the permissions.
+     *
+     * @param int|null $tenantId null for the workspace the call runs in
+     * @return list<array{plugin: string, actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}>
+     */
+    public function getEasyModes(?int $tenantId = null): array
+    {
+        $out = [];
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $part = $this->easyModes[$pluginKey] ?? null;
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($part === null || isset($this->administrativelyDisabled[$pluginKey]) || $lifecycle === null || !$lifecycle->isActive() || $this->isOffForWorkspace($pluginKey, $tenantId)) {
+                continue;
+            }
+            $out[] = ['plugin' => $info['plugin']->getName()] + $part;
         }
 
         return $out;
@@ -1953,6 +2040,42 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return $out;
+    }
+
+    /**
+     * Read what a plugin adds to easy mode (SDK 1.252, WHIT-1820). A bad part is
+     * left out alone, with a logged reason.
+     *
+     * @param array<string, string|null> $registeredGetRoutes
+     * @param list<string> $screenIds
+     * @return array{actions: list<array{id: string, label: array{en: string, ar: string}, line: array{en: string, ar: string}|null, icon: string|null, permission: string, href: string}>, next: array{source: string, permission: string}|null, startsEasy: list<string>, own: bool}|null
+     */
+    private function collectEasyMode(PluginInterface $plugin, string $pluginKey, array $registeredGetRoutes, array $screenIds): ?array
+    {
+        if (!$plugin instanceof \Whity\Sdk\Contribute\PluginEasyModeInterface) {
+            return null;
+        }
+        try {
+            [$part, $problems] = \Whity\Core\EasyMode\PluginEasyMode::read(
+                $plugin->getEasyMode(),
+                array_values(array_map('strval', $plugin->getPermissions())),
+                $registeredGetRoutes,
+                $screenIds,
+                $plugin instanceof PluginRolesInterface ? array_map('strval', array_keys($plugin->getRoles())) : [],
+            );
+        } catch (Throwable $e) {
+            $this->handlePluginThrowable($pluginKey, $e, 'getEasyMode');
+
+            return null;
+        }
+        foreach ($problems as $problem) {
+            $this->logWarning("[Plugin:{$pluginKey}] getEasyMode(): left out: {$problem}");
+        }
+        if ($part['next'] !== null) {
+            $part['next']['source'] = $this->router->versionedPath($part['next']['source']);
+        }
+
+        return $part;
     }
 
     /**
@@ -6272,6 +6395,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // 4c'. Commands it adds to team chat (SDK 1.191, WHIT-1503).
         $this->chatCommands[$pluginKey] = $this->collectChatCommands($plugin, $pluginKey, $registeredWriteRoutes);
 
+        // What it adds to easy mode (SDK 1.252, WHIT-1820).
+        $this->easyModes[$pluginKey] = $this->collectEasyMode($plugin, $pluginKey, $registeredGetRoutes, $screenIds);
+
         // 4c''. States and steps it adds to core's records (SDK 1.195, WHIT-1520).
         unset($this->stateExtensions[$pluginKey]);
         $stateExtension = $this->collectStateExtensions($plugin, $pluginKey);
@@ -6306,6 +6432,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->themes[$pluginKey] = $this->collectThemes($plugin, $pluginKey);
         $this->skins[$pluginKey] = $this->collectSkins($plugin, $pluginKey);
         $this->roleNames[$pluginKey] = $this->collectRoleNames($plugin, $pluginKey);
+        $this->splashes[$pluginKey] = $this->collectSplashes($plugin, $pluginKey);
 
         // 4e. Fields on contacts (SDK 1.119, WHIT-1209): data only, each
         //     checked alone and named under the plugin.

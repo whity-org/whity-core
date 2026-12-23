@@ -105,6 +105,26 @@ export interface WhityHost {
    * otherwise it does nothing. {@link useWhityJob} is the usual way to call it.
    */
   job: (id: string) => WhityJob;
+  /**
+   * Whether the person uses easy mode here (SDK 1.252): larger text and
+   * controls, and core's own bar in place of the menu. For a screen that needs
+   * only small changes; a screen of its own is {@link WebExtension.easyScreens}.
+   */
+  easy: boolean;
+  /**
+   * Light or dark, and a way to change it at once, without a reload (SDK
+   * 1.252). It is the person's own setting, the one in My settings, so change
+   * it only when they press something that says so.
+   */
+  theme: WhityHostTheme;
+}
+
+export interface WhityHostTheme {
+  /** What shows now. The same as `skin.mode`. */
+  mode: 'light' | 'dark';
+  /** What the person chose; `system` follows their device. */
+  preference: 'light' | 'dark' | 'system';
+  set: (preference: 'light' | 'dark' | 'system') => void;
 }
 
 /** The live skin, resolved: every colour has a value. */
@@ -312,6 +332,12 @@ export interface WebExtension {
   plugin: string;
   /** Screens by the feature id they render. */
   screens: Readonly<Record<string, WebExtensionScreen>>;
+  /**
+   * What some of those screens show in easy mode, by the same feature id and at
+   * the same address (optional, SDK 1.252). Build them from `@whity/ui/easy`.
+   * `?whole=1` in the address shows the ordinary screen.
+   */
+  easyScreens?: Readonly<Record<string, WebExtensionScreen>>;
   /** Rows for Ctrl+K's Actions (optional). */
   actions?: readonly WebExtensionAction[];
   /** Things shown over every page, such as tours (optional). */
@@ -349,6 +375,14 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
     if (typeof extension.screens[id] !== 'function' && typeof extension.screens[id] !== 'object') {
       throw new Error(`defineWebExtension(${extension.plugin}): screen '${id}' is not a component.`);
+    }
+  }
+  for (const [id, screen] of Object.entries(extension.easyScreens ?? {})) {
+    if (!ids.includes(id)) {
+      throw new Error(`defineWebExtension(${extension.plugin}): easy screen '${id}' has no ordinary screen in \`screens\`.`);
+    }
+    if (typeof screen !== 'function' && typeof screen !== 'object') {
+      throw new Error(`defineWebExtension(${extension.plugin}): easy screen '${id}' is not a component.`);
     }
   }
 
@@ -454,12 +488,65 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
   return Object.freeze({
     plugin: extension.plugin,
     screens: Object.freeze({ ...extension.screens }),
+    easyScreens: Object.freeze({ ...extension.easyScreens }),
     actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
     overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
     recordTabs: Object.freeze(recordTabs.map((tab) => Object.freeze({ ...tab }))),
     recordLinks: Object.freeze(recordLinks.map((link) => Object.freeze({ ...link }))),
     slots: Object.freeze(slots.map((slot) => Object.freeze({ ...slot }))),
   });
+}
+
+/**
+ * What wants the moment after sign-in (SDK 1.254): `setup`, a question the
+ * plugin needs answered before it can help; `tour`, which can always wait.
+ */
+export type AfterSignInKind = 'setup' | 'tour';
+
+export interface AfterSignInRequest {
+  /** Unique within the plugin, kebab-case: `level-question`. */
+  id: string;
+  kind: AfterSignInKind;
+  /** Whether you have something to show; `null` while you don't know yet. */
+  wants: boolean | null;
+}
+
+export interface AfterSignInPlace {
+  /** True while the moment is yours: show yourself. */
+  active: boolean;
+  /** Call it when the person has answered or closed you. */
+  done: () => void;
+}
+
+const AfterSignInContext = createContext<((request: AfterSignInRequest) => AfterSignInPlace) | null>(null);
+
+/** Provided by the host around every overlay. `use` is a hook, and always the same one. Plugins don't render it. */
+export function AfterSignInHost({ use, children }: { use: (request: AfterSignInRequest) => AfterSignInPlace; children?: ReactNode }) {
+  return createElement(AfterSignInContext.Provider, { value: use }, children);
+}
+
+/**
+ * Take a place in the queue for the moment after sign-in (SDK 1.254), in an
+ * overlay. At most one splash screen, question or tour opens for each sign-in,
+ * so a person is never met by two:
+ *
+ * ```tsx
+ * const place = useAfterSignIn({ id: 'level-question', kind: 'setup', wants: level === undefined ? null : level === null });
+ * if (!place.active) return null;
+ * return <LevelQuestion onAnswer={place.done} />;
+ * ```
+ *
+ * Ask from the overlay's first render, with `wants: null` until you know. After
+ * 3 seconds, or once the person starts to click or type, nothing opens and the
+ * next sign-in is yours to ask again. It never opens for somebody who followed
+ * a link, nor on a reload.
+ */
+export function useAfterSignIn(request: AfterSignInRequest): AfterSignInPlace {
+  const usePlace = useContext(AfterSignInContext);
+  if (usePlace === null) {
+    throw new Error('useAfterSignIn() is only available inside an overlay the host renders.');
+  }
+  return usePlace(request);
 }
 
 const WhityHostContext = createContext<WhityHost | null>(null);
@@ -515,6 +602,7 @@ export interface ScreenLayoutProps {
    * showing, for work that needs the whole window: composing a paper,
    * scanning, a letter editor. Implies full width. The screen must give the
    * person its own way back (a Back or Done button), because the menu is gone.
+   * In easy mode core's own bar stays, with Home and Leave easy mode (SDK 1.252).
    */
   focus?: boolean;
 }

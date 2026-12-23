@@ -900,6 +900,30 @@
       "since": "0.1.0"
     },
     {
+      "path": "/admin/settings/splash-screens",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "splash-screens"
+      ],
+      "since": "0.2.40"
+    },
+    {
+      "path": "/admin/settings/splash-screens/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "splash-screens"
+      ],
+      "since": "0.2.40"
+    },
+    {
       "path": "/admin/settings/sso",
       "kind": "page",
       "area": "protected",

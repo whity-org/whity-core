@@ -73,6 +73,7 @@
     "signup": "/admin/settings/signup",
     "customer-signup": "/admin/settings/customer-signup",
     "customer-area": "/admin/settings/customer-area",
+    "splash-screens": "/admin/settings/splash-screens",
     "private-chats": "/admin/settings/private-chats",
     "looks": "/admin/settings/looks",
     "desktop": "/admin/settings/desktop",

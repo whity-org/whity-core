@@ -8110,12 +8110,10 @@ $router->register('DELETE', '/api/me/push-devices/{id:\d+}', [$pushDevicesHandle
 
 // A person's text size and Show technical details (design decisions W.3, A.3).
 // Self-scoped, session-gated, no RBAC permission.
-$displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler(
-    $tokenValidator,
-    $db->getPdo(),
-    // WHIT-1812: what each workspace's people start with, and whether they are asked.
-    new \Whity\Core\EasyMode\EasyModeStart($db->getPdo(), $settingsService),
-);
+// WHIT-1812: what each workspace's people start with, and whether they are asked.
+$easyModeStart = new \Whity\Core\EasyMode\EasyModeStart($db->getPdo(), $settingsService, static fn (int $tenantId): array => $pluginLoader->getEasyModes($tenantId));
+\Whity\register_service(\Whity\Sdk\Easy\EasyMode::class, new \Whity\Core\EasyMode\HostEasyMode($db->getPdo(), $easyModeStart));
+$displayPreferencesHandler = new \Whity\Api\DisplayPreferencesApiHandler($tokenValidator, $db->getPdo(), $easyModeStart);
 $router->register('GET', '/api/me/display-preferences', [$displayPreferencesHandler, 'get'], null);
 $router->register('PUT', '/api/me/display-preferences', [$displayPreferencesHandler, 'update'], null);
 
@@ -8321,18 +8319,19 @@ $router->register('GET',    '/api/branding',                        [$brandingHa
 // and answers their own; nothing shows until somebody with splash:manage
 // publishes one. The system workspace makes the operator's, for all.
 $splashToday = static fn (int $tenantId): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::TIMEZONE] ?? 'UTC'))))->format('Y-m-d');
-$operatorNews = new \Whity\Core\Splash\OperatorNews($entitlementService, $settingsService);
+$operatorKinds = new \Whity\Core\Splash\OperatorKinds($db->getPdo(), $entitlementService, $settingsService);
 $splashesHandler = new \Whity\Api\SplashesApiHandler(
     new \Whity\Core\Splash\Splashes($db->getPdo(), $splashToday),
     new \Whity\Core\Splash\SplashForPerson(
         $db->getPdo(),
         $splashToday,
         static fn (int $tenantId, int $profileId): bool => $roleChecker->hasPermissionForProfile($profileId, CorePermissions::SETTINGS_WRITE, $tenantId),
-        $operatorNews,
+        $operatorKinds,
     ),
-    $operatorNews,
+    $operatorKinds,
     $storageDriver,
     $auditLogger,
+    static fn (int $tenantId): array => $pluginLoader->getPluginSplashes($tenantId),
 );
 $splashOnly = ['mcp' => ['expose' => false]];
 $router->register('GET',    '/api/me/splash',                  [$splashesHandler, 'waiting'],        null, null, null, $splashOnly);
@@ -9650,6 +9649,9 @@ $dashboardHandler->useTemplateOffers(static fn (int $tenantId): array => $worksp
 $dashboardHandler->useTemplateSetup(static fn (int $tenantId): array => $workspaceTemplatesHandler->dashboardSetup($tenantId));
 $router->register('GET', '/api/me/dashboard', [$dashboardHandler, 'show'], null);
 $router->register('PUT', '/api/me/dashboard/layout', [$dashboardHandler, 'saveLayout'], null);
+// WHIT-1820 (SDK 1.252): what the caller's apps add to easy mode's Home, each under its own permission.
+$easyModeHandler = new \Whity\Api\EasyModeApiHandler($roleChecker, $pluginLoader, static fn (): string => $serverLabels->languageCode());
+$router->register('GET', '/api/me/easy-mode', [$easyModeHandler, 'show'], null);
 // WHIT-815: workspace agents (persona, toolsets, starting grant) and the
 // presets they start from. Gated on agents:manage, which migration 180 grants
 // to every role holding mcp:tokens:manage. Writes are agentPolicy refuse.

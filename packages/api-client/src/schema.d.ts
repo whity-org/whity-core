@@ -13927,6 +13927,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/easy-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The big actions the caller's apps add to easy mode's Home, and the routes that say what is next
+         * @description Only from plugins on in this workspace, and only what the caller holds the permission for, in the caller's language. It carries no data: each `next` source is the plugin's own route, which applies its own permission and the caller's scope.
+         */
+        get: operations["get_api_v1_me_easy_mode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/emails": {
         parameters: {
             query?: never;
@@ -22062,11 +22082,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read whether news from the operator is off, and the roles to choose from */
+        /** Read which of the operator's splash screens show here, and the roles to choose from */
         get: operations["get_api_v1_splashes_settings"];
         /**
-         * Turn news from the operator on or off
-         * @description Turning it off needs a plan with `splash.hide_news`. What people need to know is always shown.
+         * Choose which of the operator's splash screens show here
+         * @description By kind; what you leave out stays. Needs a plan with `splash.hide_news`: without it every kind shows, and the choice is kept for later. A required notice always shows.
          */
         put: operations["put_api_v1_splashes_settings"];
         post?: never;
@@ -31783,6 +31803,8 @@ export interface components {
             appModeStart: "easy" | "full";
             /** @description Whether a workspace of theirs asks its people after they sign in (WHIT-1812). */
             appModeAsked: boolean;
+            /** @description A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here. */
+            appModeOwn: boolean;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -33707,6 +33729,24 @@ export interface components {
             plugin: string;
             featureId: string | null;
             reason: string;
+        };
+        EasyModeAction: {
+            key: string;
+            plugin: string;
+            label: string;
+            line: string | null;
+            icon: string | null;
+            href: string;
+        };
+        EasyModeNextSource: {
+            plugin: string;
+            source: string;
+        };
+        EasyModeResponse: {
+            data: {
+                actions: components["schemas"]["EasyModeAction"][];
+                next: components["schemas"]["EasyModeNextSource"][];
+            };
         };
         EmailCodeRequest: {
             email: string;
@@ -45390,10 +45430,17 @@ export interface components {
              */
             status: "draft" | "published" | "ended";
             /**
-             * @description `service` is what people need to know; only the operator makes those.
-             * @enum {string}
+             * @description What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own.
+             * @enum {string|null}
              */
-            kind: "news" | "service";
+            kind: "required" | "new" | "tips" | "offers" | null;
+            /**
+             * @description What a required notice is about. Null for the others.
+             * @enum {string|null}
+             */
+            notice_for: "security" | "maintenance" | "terms" | "payment" | null;
+            /** @description Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it. */
+            reason: string;
             /** @enum {string} */
             audience: "staff";
             /**
@@ -45432,11 +45479,20 @@ export interface components {
             later: number;
         };
         SplashRequest: {
+            /** @description When making one: the id of a ready-made splash screen, from the settings. Gives what you leave out, and the picture. */
+            start_from?: string;
             /**
-             * @description `service` is what people need to know; only the operator makes those.
-             * @enum {string}
+             * @description What the operator's is; it needs one to be published. `required` shows in every workspace, on every plan, before any other. Null for a workspace's own.
+             * @enum {string|null}
              */
-            kind?: "news" | "service";
+            kind?: "required" | "new" | "tips" | "offers" | null;
+            /**
+             * @description What a required notice is about. Null for the others.
+             * @enum {string|null}
+             */
+            notice_for?: "security" | "maintenance" | "terms" | "payment" | null;
+            /** @description Why everybody must see a required notice. Kept in the audit log, never shown to the people who see it. */
+            reason?: string;
             /** @enum {string} */
             audience?: "staff";
             /**
@@ -45486,16 +45542,41 @@ export interface components {
             ends_on?: string | null;
         };
         SplashSettings: {
-            news_hidden: boolean;
-            may_hide_news: boolean;
+            shows: {
+                new: boolean;
+                tips: boolean;
+                offers: boolean;
+            };
+            /** @description Whether the plan lets the workspace choose. When not, every kind shows. */
+            may_choose: boolean;
+            /** @description For the operator: how many workspaces turned each kind off. Never which ones. Null for a workspace. */
+            hidden_in: {
+                new: number;
+                tips: number;
+                offers: number;
+            } | null;
             /** @description The roles a splash screen can be for. */
             roles: {
                 id: number;
                 name: string;
             }[];
+            /** @description Ready-made ones to start from, brought by plugins. */
+            ready: {
+                id: string;
+                /** @description The name of the plugin that brings it. */
+                plugin: string;
+                heading: {
+                    en: string;
+                    ar: string;
+                };
+            }[];
         };
         SplashSettingsRequest: {
-            news_hidden: boolean;
+            shows: {
+                new?: boolean;
+                tips?: boolean;
+                offers?: boolean;
+            };
         };
         SplashTexts: {
             /** @description The heading. */
@@ -45511,6 +45592,8 @@ export interface components {
             id: number;
             /** @enum {string} */
             from: "workspace" | "operator";
+            /** @description A required notice: offer Later and I've read it (`dismissed`), never Dismiss. `not_now` always brings it back. */
+            required: boolean;
             texts: {
                 en?: components["schemas"]["SplashTexts"];
                 ar?: components["schemas"]["SplashTexts"];
@@ -122472,6 +122555,71 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_easy_mode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The actions and the routes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EasyModeResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_emails: {
         parameters: {
             query?: never;
@@ -166118,7 +166266,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The choice, and whether the plan allows it */
+            /** @description What shows, and whether the plan lets the workspace choose */
             200: {
                 headers: {
                     [name: string]: unknown;
