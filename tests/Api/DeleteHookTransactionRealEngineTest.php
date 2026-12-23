@@ -6,13 +6,11 @@ namespace Tests\Api;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
-use Tests\Support\FixedCodeGate;
 use Tests\Support\MockRequestFactory;
 use Tests\Support\RecordingHookManager;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\OusApiHandler;
 use Whity\Api\RolesApiHandler;
-use Whity\Api\TenantsApiHandler;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Hooks\HookVetoException;
@@ -21,7 +19,7 @@ use Whity\Sdk\Hooks\HookVetoException;
  * WC-713 — entity deletion and its cleanup hooks must be ONE atomic unit.
  *
  * The defect these tests pin (issue #713 item 4): `OusApiHandler::delete()`,
- * `TenantsApiHandler::delete()` and `RolesApiHandler::delete()` ran
+ * `RolesApiHandler::delete()` ran
  *
  *     dispatch('*.deleting')  →  DELETE (autocommit!)  →  dispatch('*.deleted')
  *
@@ -234,61 +232,6 @@ final class DeleteHookTransactionRealEngineTest extends TestCase
         $this->assertSame(1, $this->countRow('organizational_units', 14));
     }
 
-    // ==================== Tenants ====================
-
-    /**
-     * Same guarantee on the tenant path, where the stakes are highest: a tenant
-     * delete cascades across 32 core FK constraints, and a plugin's tenant-scoped
-     * tables have none of them.
-     */
-    public function testThrowingTenantDeletedListenerRollsTheDeleteBack(): void
-    {
-        $this->seedPluginRows('tenant', 2, 4);
-
-        $hooks = $this->hooks();
-        $hooks->listen('tenant.deleted', static function (array $data): array {
-            throw new \RuntimeException('tenant cleanup exploded');
-        });
-
-        MockRequestFactory::setTestTenant(0);
-        $response = $this->deleteTenant($hooks);
-
-        $this->assertSame(500, $response->getStatusCode());
-        $this->assertSame(1, $this->countRow('tenants', 2), 'A failed tenant.deleted listener must roll the delete back.');
-        $this->assertSame(4, $this->countPluginRows('tenant', 2));
-        $this->assertSame([], $hooks->asyncEvents());
-    }
-
-    public function testTenantDeletingVetoReturns409AndKeepsTheRow(): void
-    {
-        $hooks = $this->hooks();
-        $hooks->listen('tenant.deleting', static function (array $data): array {
-            throw HookVetoException::forEvent('tenant.deleting', 'An export is still running for this workspace.');
-        });
-
-        MockRequestFactory::setTestTenant(0);
-        $response = $this->deleteTenant($hooks);
-
-        $this->assertSame(409, $response->getStatusCode());
-        $body = $this->decode($response->getBody());
-        $this->assertSame('Cannot delete tenant: blocked by an installed plugin', $body['error']);
-        $this->assertSame('An export is still running for this workspace.', $body['details']['reason']);
-        $this->assertSame(1, $this->countRow('tenants', 2));
-    }
-
-    public function testSuccessfulTenantDeleteStillCommits(): void
-    {
-        $hooks = $this->hooks();
-
-        MockRequestFactory::setTestTenant(0);
-        $response = $this->deleteTenant($hooks);
-
-        $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame(0, $this->countRow('tenants', 2));
-        $this->assertSame(['tenant.deleting', 'tenant.deleted'], $hooks->dispatched);
-        $this->assertSame(['tenant.deleted.async'], $hooks->asyncEvents());
-    }
-
     // ==================== Roles ====================
 
     /**
@@ -409,17 +352,6 @@ final class DeleteHookTransactionRealEngineTest extends TestCase
     private function ous(RecordingHookManager $hooks): OusApiHandler
     {
         return new OusApiHandler($this->pdo, $hooks);
-    }
-
-    /** As the operator, who confirmed it's them. */
-    private function deleteTenant(RecordingHookManager $hooks): \Whity\Core\Response
-    {
-        $handler = new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
-        $request = new Request('DELETE', '/api/tenants/2', [], (string) json_encode(['code' => FixedCodeGate::CODE]));
-        $request->user = (object) ['profile_id' => 1];
-        $handler->deleteIdentityCheck($request, ['id' => 2]);
-
-        return $handler->delete($request, ['id' => 2]);
     }
 
     private function roles(RecordingHookManager $hooks): RolesApiHandler

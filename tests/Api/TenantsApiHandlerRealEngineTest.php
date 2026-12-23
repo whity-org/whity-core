@@ -9,6 +9,12 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\FixedCodeGate;
 use Tests\Support\MockRequestFactory;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Api\TenantsApiHandler;
 use Whity\Core\ApiKeys\ApiKeyScopes;
 use Whity\Core\Audit\AuditLogger;
@@ -551,11 +557,7 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
             $response->getStatusCode(),
             'A tenant whose only membership is suspended must be deletable (active count is 0).'
         );
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn(),
-            'The tenant must be deleted.'
-        );
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 2')->fetchColumn());
     }
 
     /**
@@ -637,11 +639,8 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $data = json_decode($response->getBody(), true);
         $this->assertSame(2, $data['data']['id']);
-        $this->assertSame('Tenant deleted', $data['data']['message']);
-        $this->assertSame(
-            0,
-            (int) $this->pdo->query('SELECT COUNT(*) FROM tenants WHERE id = 2')->fetchColumn()
-        );
+        $this->assertSame('Tenant is closing', $data['data']['message']);
+        $this->assertSame('closing', $this->pdo->query('SELECT lifecycle FROM tenants WHERE id = 2')->fetchColumn());
     }
 
     /**
@@ -849,7 +848,7 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         return (string) $stmt->fetchColumn();
     }
 
-    /** This route is the operator's: not for the admin of any other workspace, their own included. */
+    /** An owner deletes their workspace from My workspaces; this route is the operator's, their own workspace included. */
     public function testNobodyOutsideTheSystemWorkspaceDeletesWithThisRoute(): void
     {
         MockRequestFactory::setTestTenant(1);
@@ -859,32 +858,49 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
                 $this->assertSame(403, $response->getStatusCode(), "{$action} {$id}");
             }
         }
-        $this->assertSame(2, (int) $this->scalarOf('SELECT COUNT(*) FROM tenants WHERE id IN (1, 2)'));
+        $this->assertSame(0, (int) $this->scalarOf("SELECT COUNT(*) FROM tenants WHERE lifecycle <> 'active'"));
     }
 
-    /** One code, for one workspace. */
-    public function testTheOperatorConfirmsItIsThem(): void
+    /** Closing it and ending its days early: each its own check, for that workspace only. */
+    public function testTheOperatorConfirmsItIsThemForEachStep(): void
     {
         MockRequestFactory::setTestTenant(0);
         $handler = $this->handler();
         $delete = fn (?string $code, int $id = 2) => $handler->delete($this->asProfile(new Request('DELETE', "/api/tenants/{$id}", [], (string) json_encode(['code' => $code])), 501), ['id' => $id])->getStatusCode();
+        $check = fn (): int => $handler->deleteIdentityCheck($this->asProfile(new Request('POST', '/api/tenants/2/deletion/identity-check', []), 501), ['id' => 2])->getStatusCode();
 
         $this->assertSame(403, $delete(FixedCodeGate::CODE), 'No check was started.');
-        $this->assertSame(200, $handler->deleteIdentityCheck($this->asProfile(new Request('POST', '/api/tenants/2/deletion/identity-check', []), 501), ['id' => 2])->getStatusCode());
+        $this->assertSame(200, $check());
         $this->assertSame(403, $delete(null));
         $this->assertSame(403, $delete('000000'));
         $this->assertSame(403, $delete(FixedCodeGate::CODE, 1), 'Another workspace.');
+        $this->assertSame('active', $this->scalarOf('SELECT lifecycle FROM tenants WHERE id = 2'));
         $this->assertSame(200, $delete(FixedCodeGate::CODE));
-        $this->assertSame(404, $delete(FixedCodeGate::CODE));
+        $this->assertSame('closing', $this->scalarOf('SELECT lifecycle FROM tenants WHERE id = 2'));
+
+        $until = $this->scalarOf('SELECT deletion_purge_at FROM tenants WHERE id = 2');
+        $this->assertSame(403, $delete(FixedCodeGate::CODE), 'The code that closed it does not end its days.');
+        $this->assertSame($until, $this->scalarOf('SELECT deletion_purge_at FROM tenants WHERE id = 2'));
+        $this->assertSame(200, $check());
+        $this->assertSame(200, $delete(FixedCodeGate::CODE));
+        $this->assertLessThanOrEqual(gmdate('Y-m-d H:i:s'), $this->scalarOf('SELECT deletion_purge_at FROM tenants WHERE id = 2'));
     }
 
     public function testWithoutAPersonOrTheGateNothingIsDeleted(): void
     {
         MockRequestFactory::setTestTenant(0);
         $this->assertSame(401, $this->handler()->delete(new Request('DELETE', '/api/tenants/2', [], '{"code":"123456"}'), ['id' => 2])->getStatusCode());
-        $handler = new TenantsApiHandler($this->pdo, new HookManager());
+
+        $hooks = new HookManager();
+        $handler = new TenantsApiHandler($this->pdo, $hooks);
+        $handler->useDeletion(new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $hooks,
+        ));
         $this->assertSame(503, $handler->delete($this->asProfile(new Request('DELETE', '/api/tenants/2', [], '{"code":"123456"}'), 501), ['id' => 2])->getStatusCode());
-        $this->assertSame('Tenant B', $this->pdo->query('SELECT name FROM tenants WHERE id = 2')->fetchColumn());
+        $this->assertSame('active', $this->scalarOf('SELECT lifecycle FROM tenants WHERE id = 2'));
     }
 
     /** Not an agent, a connected app or an API key, whatever permissions they were given. */
@@ -972,7 +988,15 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         $hooks->method('dispatch')->willReturnArgument(1);
         $hooks->method('dispatchAsync');
 
-        return new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
+        $handler = new TenantsApiHandler($this->pdo, $hooks, null, FixedCodeGate::make($this->pdo));
+        $handler->useDeletion(new WorkspaceDeletion(
+            $this->pdo,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            new QueueService(new JobRepository($this->pdo)),
+            $hooks,
+        ));
+
+        return $handler;
     }
 
     private function seedUser(int $id, int $tenantId, string $email): void

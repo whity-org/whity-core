@@ -266,6 +266,24 @@ final class Events
     public const WORKSPACE_OWNERSHIP_TRANSFERRED = 'workspace.ownership_transferred';
 
     /**
+     * An owner asked to delete a workspace (since 1.245). It is closed from now
+     * on: nobody but its owners can sign in, and nothing in it changes. Its data
+     * is deleted at `purge_at` unless an owner keeps it. Delete nothing yet; that
+     * is what {@see self::TENANT_DELETING} and {@see self::TENANT_DELETED} are for.
+     *
+     * Payload: `tenant_id`, `requested_by`, `purge_at` (UTC, `Y-m-d H:i:s`).
+     */
+    public const WORKSPACE_DELETION_SCHEDULED = 'workspace.deletion_scheduled';
+
+    /**
+     * An owner kept a workspace that was closing (since 1.245). It is open again
+     * with everything in it.
+     *
+     * Payload: `tenant_id`, `kept_by`.
+     */
+    public const WORKSPACE_DELETION_CANCELLED = 'workspace.deletion_cancelled';
+
+    /**
      * A person closed their Whity ID (since 1.233). They can't sign in and are
      * signed out here; it is deleted 30 days later unless they reopen it.
      * Global: runs with no workspace. Payload: `profile_id`, `tenant_ids` (the

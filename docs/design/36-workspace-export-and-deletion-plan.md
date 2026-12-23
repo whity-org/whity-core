@@ -19,7 +19,7 @@
 | Plugins hear about a deletion only through a hook they may ignore, and their tables have no foreign key to `tenants` | A plugin can leave data behind without anyone knowing. The purge has to look for itself (5) |
 | A plugin can declare a table "global" that still holds workspace data. Whity Pay does: `whity_pay_customers` (by `subject_ref`) and `whity_pay_workspace_hooks` (by `tenant_id`) | The declaration can't be trusted for deletion. The scan reads the real columns |
 | A workspace with its own storage falls back to the installation's when its plan loses that entitlement | Its files can be in two places. Both are checked |
-| `backup-db.sh` copies the database, not the files. It deletes its local copies after 14 days and leaves remote copies to the bucket's own rule | "At most 30 days" is true only where the operator has set that rule (4.6) |
+| `backup-db.sh` copies the database, not the files. It deletes its local copies after 14 days and leaves remote copies to the bucket's own rule | How long a copy lives depends on those rules (4.6) |
 | Restoring a backup brings a deleted workspace back | Restoring needs a step that deletes it again (4.6) |
 
 ## 2. Where a workspace's data lives
@@ -150,6 +150,19 @@ The workspace then stays Closing and the job tries again the next day. The owner
 
 **Customers' bookings.** The design says customers with upcoming bookings get one email but not clearly when. This plan sends it at the end, because an email at the start could not be taken back. A booking that falls inside the 14 days is the owner's to handle, and the page lists them first (question 2).
 
+**As built** (M4d):
+
+- Off by default everywhere: `workspaces.self_delete` ships as `off`. `auto` follows "people create their own workspaces", for later.
+- The payment plugin stops and starts renewal through `RenewalControl` (SDK 1.245). A plugin without it still works; the page then asks the owner to cancel the subscription first. Ending the subscription for good is the plugin's, in `tenant.deleting`, and it can refuse there.
+- Plugins hear that a workspace is closing or was kept (`workspace.deletion_scheduled`, `workspace.deletion_cancelled`). There is no separate event for the end: `tenant.deleted.async` is it.
+- The emails can't be turned off. Members and customers are told nobody's name.
+- Keeping it needs no identity check, because it only puts back what was there.
+- The operator's Delete goes the same way: 14 days closed, and asked again while it is closing, it is deleted within the hour. It works from the System workspace only, asks "Confirm it's you" for each of the two steps, and no agent, connected app or API key reaches it.
+- Keeping a workspace is noted outside the database, under `kept-workspaces/`. A backup from the days it was closing brings the request back; the purge sees that note and never carries it out. If the note could not be written, the workspace is kept all the same and the operator's activity log says so.
+- A request whose date had passed more than two days before the worker first looked waits until the operator deletes it again. That happens after a restore, or when the worker stood still.
+- Rows of other workspaces. A delete names the workspace, but a foreign key with `ON DELETE CASCADE` or `SET NULL` reaches any row that points there. `tests/Integration/workspace-links.txt` lists every such key, and a new one fails a test until it is added. By six of them a row of another workspace can point at this one, and is meant to go with it: a place, an application or a subscription on the platform it ran, the answers of such an application, and the notifications and paired phone of a browser session that was in this workspace. A row that points at it by any other key stops the deletion before anything is gone.
+- A column named `*_tenant_id` that nobody has answered for stops it too, when a row of another workspace names this one there.
+
 ### 4.4 The purge, step by step
 
 The daily job takes one workspace at a time, under a database lock, so two workers never purge at once.
@@ -184,7 +197,8 @@ The workspace's **own** books and invoices to its customers are deleted. In many
 
 ### 4.6 Backups
 
-- The page's sentence uses a number the operator sets, and shows it only when it is set. Otherwise it says that backups keep a copy for a limited time, and names no number. There is no default: 30 days is only true where the operator has set it.
+- On app.whity.dev, backups can hold a deleted workspace's data for up to 36 days after it is deleted. On a self-hosted server, the operator's own backup rules apply. (Owner, 22 December 2026.)
+- The page and the last email say "Backup copies may still hold this workspace until whoever runs this site deletes them". They name a number of days only when the operator has set `workspaces.backup_days`, which counts every copy of a backup.
 - **After a restore** the deleted workspace is back. The purge therefore also writes each deleted id and date to a small file in the installation's storage, outside the database. The restore guide gets a step, `whity-cli workspace:purge --again`, that deletes them again before the site opens. It works from the list, and only for ids on it.
 
 ### 4.7 How we know it is complete and touched nothing else

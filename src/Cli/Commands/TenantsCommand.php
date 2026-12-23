@@ -162,6 +162,7 @@ class TenantsCommand extends BaseCommand implements CliCommand
 
         // A person confirms it's them (WHIT-1368), and the shell can't ask for that.
         echo "Workspace {$id} was not deleted. Delete it on the Tenants page, where you confirm it's you.\n";
+        echo "whity-cli workspace:purge shows what is waiting to be deleted.\n";
 
         return 1;
     }

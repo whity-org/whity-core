@@ -28,7 +28,7 @@ import BillingPage from '@/app/(protected)/admin/billing/page';
 const ok = (data: unknown) => ({ ok: true, status: 200, json: async () => ({ data }) });
 
 const TENANTS = [
-  { id: 7, name: 'Example Bakery', slug: 'example-bakery', userCount: 3, createdAt: '2026-01-01T00:00:00Z', plan: null, status: { state: 'active', daysLeft: null } },
+  { id: 7, name: 'Example Bakery', slug: 'example-bakery', userCount: 3, createdAt: '2026-01-01T00:00:00Z', closesAt: null, plan: null, status: { state: 'active', daysLeft: null } },
 ];
 
 beforeEach(() => {
@@ -64,7 +64,7 @@ describe('tenants list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Row actions' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
 
-    const confirm = await screen.findByRole('button', { name: 'Delete Tenant' });
+    const confirm = await screen.findByRole('button', { name: 'Delete workspace' });
     expect(confirm).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Type Example Bakery to confirm'), 'Example Bakery');
     expect(confirm).toBeEnabled();

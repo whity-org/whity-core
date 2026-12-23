@@ -97,6 +97,11 @@ export default function SignupSettingsPage() {
 
 function SignupSettingsForm({ addToast }: { addToast: AddToast }) {
   const t = useTranslation('admin');
+  const deleteLabels: Record<string, string> = {
+    auto: t('settings.workspaces.selfDelete.auto', 'Only where people create their own'),
+    on: t('settings.workspaces.selfDelete.on', 'Yes'),
+    off: t('settings.workspaces.selfDelete.off', 'No'),
+  };
   const { data, loading, error, refetch } = useFetch(async () => {
     const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
@@ -212,6 +217,7 @@ function SignupSettingsForm({ addToast }: { addToast: AddToast }) {
                 key={entry.key}
                 entry={entry}
                 idPrefix="signup"
+                optionLabel={entry.key === 'workspaces.self_delete' ? (option) => deleteLabels[option] ?? option : undefined}
                 value={valueOf(entry)}
                 error={fieldErrors[entry.key]}
                 onChange={(value) => setField(entry.key, value)}

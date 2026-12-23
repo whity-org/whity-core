@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.245
+
+A WORKSPACE CAN BE DELETED (WHIT-1368): an owner can delete a workspace, which first closes for 14 days. `workspace.deletion_scheduled` and `workspace.deletion_cancelled` say when that starts and when an owner keeps it; delete nothing on either. `tenant.deleting`, `tenant.deleted` and `tenant.deleted.async` still fire when the data goes, with the same payload. A payment plugin can implement `Billing\RenewalControl`, so that renewal stops when the workspace closes and starts again if it is kept.
+
+Purely additive: two events and one optional interface. A payment plugin without it keeps working; its customers cancel their subscription before they can delete a workspace.
+
 ## 1.244
 
 A WORKSPACE'S EXPORT (WHIT-1367): a plugin adds its data to "Download everything", the copy an owner can take of a whole workspace. The plugin class implements `Contribute\WorkspaceExportPart`, and core calls it in the background with the workspace in scope and a `Workspace\ExportWriter`: `records()` writes a file with a record per line, from a generator for a large table, `file()` writes one file, and `leftOut()` says in the README what is not there. Write only this workspace's rows, no secrets, and nothing an owner can't read in Whity.

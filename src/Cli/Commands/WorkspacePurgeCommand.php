@@ -7,6 +7,7 @@ namespace Whity\Cli\Commands;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditOrigin;
 use Whity\Core\Kernel\HostKernel;
+use Whity\Core\Tenant\Deletion\DeletionNotifier;
 use Whity\Core\Tenant\Deletion\PurgeRefused;
 use Whity\Core\Tenant\Deletion\PurgeResult;
 use Whity\Core\Tenant\Deletion\WorkspacePurge;
@@ -22,7 +23,8 @@ use Whity\Core\Tenant\Deletion\WorkspacePurge;
  *       Deletes the workspaces whose 14 days are over, as the hourly job does.
  *   whity-cli workspace:purge --again [--yes]
  *       After restoring a backup: deletes again the workspaces that had been
- *       deleted since. Without --yes it only lists them.
+ *       deleted since. Without --yes it only lists them. It also names those
+ *       that an owner has kept since; they are closed again, and not deleted.
  */
 final class WorkspacePurgeCommand implements CliCommand, CommandHelp
 {
@@ -84,8 +86,11 @@ final class WorkspacePurgeCommand implements CliCommand, CommandHelp
         $pdo = $host['db']->getPdo();
         $audit = new AuditLogger($pdo, null, AuditOrigin::cli('workspace:purge'));
 
+        // What --again deletes was deleted before, and its people were told then.
+        $notifier = $lookAgain === null ? \Whity\app(DeletionNotifier::class) : null;
+
         return $lookAgain === null
-            ? WorkspacePurge::forInstallation($pdo, $hooks, $loader->getPlugins(...), $audit)
+            ? WorkspacePurge::forInstallation($pdo, $hooks, $loader->getPlugins(...), $audit, notifier: $notifier instanceof DeletionNotifier ? $notifier : null)
             : WorkspacePurge::forInstallation($pdo, $hooks, $loader->getPlugins(...), $audit, null, $lookAgain);
     }
 
@@ -121,6 +126,10 @@ final class WorkspacePurgeCommand implements CliCommand, CommandHelp
 
     private function again(WorkspacePurge $purge, bool $yes): int
     {
+        $kept = $purge->keptBefore();
+        if ($kept !== []) {
+            echo 'Kept by an owner since, and closed again now: ' . implode(', ', $kept) . ". They are not deleted. An owner opens each one again with \"Keep the workspace\".\n";
+        }
         $back = $purge->cameBack();
         if ($back === []) {
             echo "No deleted workspace is back.\n";

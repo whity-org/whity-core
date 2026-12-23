@@ -370,15 +370,27 @@ final class QueueWorkCommand implements CliCommand
                 ),
                 false
             );
+            $deletionNotifier = new \Whity\Core\Tenant\Deletion\DeletionNotifier(
+                $pdo,
+                $workerSender,
+                new \Whity\Core\Identity\ProfileEmailRepository($pdo),
+                $workerSettings,
+                \Whity\Core\Http\FrontendUrls::fromEnv(),
+            );
+            $registry->register(
+                \Whity\Core\Tenant\Deletion\DeletionNoticeJob::NAME,
+                new \Whity\Core\Tenant\Deletion\DeletionNoticeJob($pdo, $deletionNotifier),
+                false
+            );
             // WHIT-1368: deletes workspaces whose 14 days are over. Internal: only the scheduler asks.
             $registry->register(
                 \Whity\Core\Tenant\Deletion\WorkspacePurgeJob::NAME,
-                new \Whity\Core\Tenant\Deletion\WorkspacePurgeJob(static function () use ($pdo, $hookManager, $loaded, $auditLogger): \Whity\Core\Tenant\Deletion\WorkspacePurge {
+                new \Whity\Core\Tenant\Deletion\WorkspacePurgeJob(static function () use ($pdo, $hookManager, $loaded, $auditLogger, $deletionNotifier): \Whity\Core\Tenant\Deletion\WorkspacePurge {
                     if (!$loaded->loader instanceof \Whity\Core\PluginLoader) {
                         throw new \RuntimeException('The plugins are not loaded, so nothing may be deleted.');
                     }
 
-                    return \Whity\Core\Tenant\Deletion\WorkspacePurge::forInstallation($pdo, $hookManager, $loaded->loader->getPlugins(...), $auditLogger);
+                    return \Whity\Core\Tenant\Deletion\WorkspacePurge::forInstallation($pdo, $hookManager, $loaded->loader->getPlugins(...), $auditLogger, notifier: $deletionNotifier);
                 }),
                 false
             );
