@@ -118,7 +118,8 @@ final class PaidWorkspacesOutsideLimitRealEngineTest extends TestCase
         $pid = $this->profile('Amro Saleh');
         $id = $this->create($pid, 'Example Bakery');
         $this->put($id, 'team', ['status' => 'active']);
-        $this->pdo->prepare("UPDATE tenants SET lifecycle = 'closing' WHERE id = :t")->execute([':t' => $id]);
+        $this->pdo->prepare("UPDATE tenants SET lifecycle = 'closing', deletion_purge_at = :at WHERE id = :t")
+            ->execute([':at' => self::FUTURE, ':t' => $id]);
 
         self::assertSame(1, $this->creator->stateFor($pid)['counted']);
         self::assertSame(WorkspaceCreator::LIMIT_REACHED, $this->creator->createFor($pid, 'Example Cafe')['status']);
