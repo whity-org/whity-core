@@ -75,6 +75,12 @@ final class FieldLabels
     {
     }
 
+    /** The reader's language code, English when nobody can say. */
+    public function language(): string
+    {
+        return $this->labels?->languageCode() ?? 'en';
+    }
+
     public function get(string $key, string $english): string
     {
         return $this->labels?->label(self::DOMAIN, $key, $english) ?? $english;

@@ -1465,6 +1465,9 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.14 | Apps | An app adds actions, what is next and its own easy screens through the SDK (1.252), inside core's frame. It may name roles that start in easy mode. An app that brings its own easy mode says so, and core then asks nothing and hides its own | Working choice |
 | EZ.15 | Changing workspace | With more than one workspace, the name at the top is a button that opens a large list, using core's switcher | Decided |
 | EZ.16 | Sizes in a group | Cards in one group have the same width and height and line up, on a phone and a computer, in Arabic and English. The tallest sets the height; text is never cut | Decided |
+| EZ.17 | A request's facts | The total first with its currency, then up to three main fields, only what the document prints. It says so when there is no amount | Decided |
+| EZ.18 | Numbers | Home and the lists count by one rule and in the same words | Decided |
+| EZ.19 | The product's logo | Always in the bar, beside the workspace's name when there is more than one; the square mark is enough on a phone. White-labeling and skins change it as in the full app | Decided |
 
 ## Carried forward, to be re-confirmed in their own stage
 
