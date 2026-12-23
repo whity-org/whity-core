@@ -97,7 +97,7 @@ The first rule that finds something wins:
 | 3 | Somebody wrote to them and has no answer | Chat |
 | 4 | Something they began and didn't finish, such as a form | Forms |
 
-An agent's proposal says which agent and for whom, and stays dashed (AG rules). Apps add their own rows (section 8).
+An agent's proposal says which agent and for whom, and stays dashed (AG rules). Apps add their own rows (section 9).
 
 ### Which actions
 
