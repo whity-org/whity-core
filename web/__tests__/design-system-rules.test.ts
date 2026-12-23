@@ -65,7 +65,9 @@ describe('no font weight 700 (decision 3.6)', () => {
   });
 
   it('declares no CSS font-weight of 700 or more', () => {
-    const hits = files.filter((f) => /font-weight:\s*(?:bold|bolder|[7-9]00)\b|fontWeight:\s*['"]?(?:[7-9]00)/.test(readFileSync(f, 'utf8')));
+    // A brand's own heading font may be bold in headings (docs/design/50-skins.md, question 6): that one rule is let through.
+    const read = (f: string) => readFileSync(f, 'utf8').replace(/^\[data-skin-heading-weight="bold"\] .*$/m, '');
+    const hits = files.filter((f) => /font-weight:\s*(?:bold|bolder|[7-9]00)\b|fontWeight:\s*['"]?(?:[7-9]00)/.test(read(f)));
     expect(hits.map((f) => path.relative(ROOT, f))).toEqual([]);
   });
 });

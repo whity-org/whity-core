@@ -74,16 +74,16 @@ export type ColourRole = (typeof COLOUR_ROLES)[number];
 
 /** The variants of each component family. The first of each is Whity's own look. */
 export const COMPONENT_VARIANTS = {
-  /** `tonal`: a soft fill. `poster`: big, heavy, flat. `ruled`: an outline with a double foot. */
-  button: ['filled', 'tonal', 'poster', 'ruled'],
+  /** `tonal`: a soft fill. `poster`: big, heavy, flat. `ruled`: an outline with a double foot. `flat`: a plain fill and a bold label (SDK 1.253). */
+  button: ['filled', 'tonal', 'poster', 'ruled', 'flat'],
   /** `raised`: a shadow, no border. `tinted`: a fill, no border. `ruled`: a rule on top, no box. */
   card: ['bordered', 'raised', 'tinted', 'ruled'],
   /** `striped`: every other row filled. `cards`: each row its own card. `ledger`: rules, no box. */
   table: ['lines', 'striped', 'cards', 'ledger'],
   /** `filled`: a fill and a foot line. `underlined`: a foot line only. */
   field: ['boxed', 'filled', 'underlined'],
-  /** How the open page is marked in the menu. */
-  navigation: ['tint', 'pill', 'bar', 'underline'],
+  /** How the open page is marked in the menu. `raised`: on the card colour, bold, with the highlight at its start (SDK 1.253). */
+  navigation: ['tint', 'pill', 'bar', 'underline', 'raised'],
 } as const;
 export type ComponentFamily = keyof typeof COMPONENT_VARIANTS;
 export type SkinComponents = { [F in ComponentFamily]?: (typeof COMPONENT_VARIANTS)[F][number] };
@@ -93,6 +93,8 @@ export const SHELL_TONES = ['page', 'ink', 'brand'] as const;
 export const SIGN_IN_LAYOUTS = ['split', 'cover', 'centred', 'letterhead'] as const;
 export const HEADING_CASES = ['normal', 'upper'] as const;
 export const HEADING_SCALES = ['standard', 'loud'] as const;
+/** The face of figures in tables and totals (SDK 1.253). `mono` is Whity's own. */
+export const NUMBER_FACES = ['mono', 'text'] as const;
 
 /** A path inside the skin's own folder, such as `assets/art.svg`. */
 export type AssetPath = string;
@@ -104,8 +106,8 @@ export interface SkinFont {
   family: string;
   /** Which scripts the files cover. A skin needs both between its body faces. */
   scripts: readonly ('latin' | 'arabic')[];
-  /** woff2 only. `weight` is the slot it fills: put the brand's bold at 600 if that is its strong cut. */
-  files: readonly { path: AssetPath; weight: 400 | 500 | 600; script?: 'latin' | 'arabic' }[];
+  /** woff2 only. `weight` is the slot it fills: put the brand's bold at 600 if that is its strong cut. A heading font with a 700 file has its headings at 700 (SDK 1.253); nothing else is. */
+  files: readonly { path: AssetPath; weight: 400 | 500 | 600 | 700; script?: 'latin' | 'arabic' }[];
   licence: {
     /** `OFL-1.1`, `Apache-2.0`, or `commercial` with `holder`. */
     id: 'OFL-1.1' | 'Apache-2.0' | 'UFL-1.0' | 'commercial';
@@ -164,6 +166,8 @@ export interface Skin {
     name?: Bilingual;
     /** The brand colour, kept exactly as given wherever `brand` is used. */
     colour?: Hex;
+    /** The brand's own near-black (SDK 1.253): text on the brand colour where it reads, and an ink-toned menu. Kept dark enough to carry white text. */
+    ink?: Hex;
     /** The wide logo. Give an Arabic wordmark as `ar`. */
     logo?: Picture;
     mark?: Picture;
@@ -175,6 +179,8 @@ export interface Skin {
     heading?: { latin?: FaceRef; arabic?: FaceRef };
     headingCase?: OneOf<typeof HEADING_CASES>;
     headingScale?: OneOf<typeof HEADING_SCALES>;
+    /** Figures in tables and totals: Whity's fixed-width face, or your text face (SDK 1.253). */
+    numbers?: OneOf<typeof NUMBER_FACES>;
   };
   components?: SkinComponents;
   shell?: { layout?: OneOf<typeof SHELL_LAYOUTS>; tone?: OneOf<typeof SHELL_TONES>; menus?: readonly SkinMenu[] };
