@@ -1441,9 +1441,9 @@ The owner's direction: "accelerate this general use case of plugin devs using wh
 
 Every page before sign-in, every error page, the offline page and the operator's first steps (`/onboarding`) follow the skin (WHIT-1739, WHIT-1754).
 
-## Splash screens after sign-in (PROPOSED 23 December 2026, waiting for the owner)
+## Splash screens after sign-in (PROPOSED 23 December 2026; the kinds DECIDED the same day)
 
-Asked for by the owner on 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later". Specified in section 52 (`52-splash-screens.md`, WHIT-1797). **These rows are proposals, not decisions**, until the owner answers section 52 §8.
+Asked for by the owner on 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later". Specified in section 52 (`52-splash-screens.md`, WHIT-1797). **SP.9 is the owner's decision; the other rows are proposals**, which the owner can still change.
 
 | # | Decision | Proposed |
 | --- | --- | --- |
@@ -1455,7 +1455,7 @@ Asked for by the owner on 23 December 2026: "we want whity to support marketing 
 | SP.6 | Never in the way | Nothing opens when the call fails, takes over 3 seconds, or the person has started to click or type |
 | SP.7 | Who makes them | People with "Make splash screens", for their workspace; the operator, for all workspaces |
 | SP.8 | Who sees them | Staff: all, or chosen roles; for the operator's, all or the people who run each workspace. Never private people or customers |
-| SP.9 | The operator's news | News or service. A workspace may turn news off when its plan includes it (every paid plan, and installations without plans). Service can't be turned off. **Open: the owner's answer to Q1** |
+| SP.9 | The operator's kinds | Required notice, what's new, tips and training, offers and marketing. A required notice always shows, first, on every plan, with a reason in the audit log. A workspace on a paid plan turns each of the others off or on; on a free plan all show. **The owner, 23 Dec 2026:** "make it tiered… so they can keep what they want if paid". Names and details: coordinating agent |
 | SP.10 | Fields only | No HTML or scripts. English and Arabic; one language is enough to publish, with a warning (coordinating agent, 23 Dec 2026). Text for the picture is required |
 | SP.11 | Links | A page in Whity, or https. The splash says where an outside link leads, and opens it in a new tab |
 | SP.12 | States | Draft, published, ended, with a first and last day. A change doesn't bring it back to people who dismissed it; a copy does |

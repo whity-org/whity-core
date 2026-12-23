@@ -1,6 +1,6 @@
 # 52 · Splash screens after sign-in
 
-**Status: proposed on 23 December 2026 (WHIT-1797). Waiting for the owner.** The register rows are SP.1–SP.16, marked as proposals. Nothing shows anywhere until an admin publishes a splash.
+**Status: proposed on 23 December 2026 (WHIT-1797); the owner decided the kinds in section 3 the same day.** The register rows are SP.1–SP.16. Nothing shows anywhere until an admin publishes a splash.
 
 The owner, 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later".
 
@@ -32,7 +32,7 @@ One queue decides what may open after a sign-in ([`web/lib/after-sign-in.tsx`](.
 
 A splash opens on the home page only. Password, two-step code, choosing a workspace, accepting an invitation and the operator's first set-up all come before the home page, so it can't cover them. Somebody who followed a link to a record goes to the record and sees no splash that time. If the call fails, takes over 3 seconds, or the person has already started to click or type, nothing opens.
 
-**Which one**, when several are waiting: the author's order (first, usual, last); then one the person hasn't seen before one they put off; then the workspace's before the operator's; then the newest.
+**Which one**, when several are waiting: a required notice first; then the author's order (first, usual, last); then one the person hasn't seen before one they put off; then the workspace's before the operator's; then the newest.
 
 ## 3. Who makes them, who sees them
 
@@ -44,9 +44,21 @@ A splash opens on the home page only. Password, two-step code, choosing a worksp
 
 **Private people and customers never see one.** Each splash has an audience, and `staff` is the only one there is. Customer-area splashes get their own value and their own page in the customer area later; the server refuses the value today.
 
-**The operator's splashes come in two kinds.** **News** is marketing. **Service** is something people need to know, such as a change of address or of price. The rule proposed:
+**The operator's splashes come in four kinds.** The owner, 23 December 2026, asked whether a paid workspace may turn them off: "make it tiered... feature announcment, marketing, etc not all are the same so they can keep what they want if paid". The names and the details below are the coordinating agent's reading of that.
 
-> A workspace may turn off the operator's **news** when its plan includes `splash.hide_news`. The operator gives it with a plan, like "remove Built on Whity" (BM.5). We put it in every paid plan, and a self-hosted installation without plans has it. **Service** can't be turned off. When the plan no longer includes it, news shows again and the choice is kept for later.
+| Kind | For | A paid workspace | A free workspace |
+| --- | --- | --- | --- |
+| **Required notice** | Security, maintenance, changed terms, a payment problem | Always shown | Always shown |
+| **What's new** | New features | Turns it off or on | Shown |
+| **Tips and training** | How to do something better | Turns it off or on | Shown |
+| **Offers and marketing** | Plans, prices, events | Turns it off or on | Shown |
+
+- The operator **must choose** a kind to publish. Nothing is chosen at first.
+- A **required notice** also needs what it is about and why everybody must see it. Both go in the audit log with the author's name; the people who see the notice don't see the reason. The editor says that an offer or a new feature must not go out as one. A copy asks for the reason again.
+- The three switches are in the workspace's Settings → Splash screens, all on at first. On a free plan they are visible, on and locked, with one line saying why.
+- The server decides at each sign-in, from the plan feature `splash.hide_news`. An installation without plans has it. When the plan no longer includes it, every kind shows again and the choices are kept for later.
+- The editor and the publish question tell the operator who will not see it: "Not shown in 12 workspaces that turned off “Offers and marketing”". A total, never which ones.
+- A workspace's own splashes, also one started from a plugin's, have no kind and no switch.
 
 ## 4. The editor
 
@@ -75,24 +87,24 @@ A change to a published splash shows at once, but not to people who dismissed it
 
 ## 5. Data
 
-Migration 484. All three carry `tenant_id`; the operator's rows are tenant 0's.
+Migration 484, and 486 for the kinds. All three carry `tenant_id`; the operator's rows are tenant 0's.
 
 | Table | Holds |
 | --- | --- |
-| `splashes` | State, kind, audience, reach (all, the people who run the workspace, or roles), order, dates, link, picture, the texts as JSON for each language, who made it |
+| `splashes` | State, kind (the operator's only), what a required notice is about and why, audience, reach (all, the people who run the workspace, or roles), order, dates, link, picture, the texts as JSON for each language, who made it |
 | `splash_roles` | The roles chosen |
 | `splash_answers` | One row for each person and splash: first shown, last answer, how often put off. Deleted with the account or the splash |
 
 The phone and desktop apps already have in-app messages (`app_messages`, WHIT-1605): a banner or card that anyone may read without signing in, chosen by plan and app version, with nothing kept about who saw it. A splash is the opposite on each point (signed in, by role, remembered for each person), so it has its own tables. It uses the same shape for texts and the same rule for links.
 
-`sessions.after_sign_in_at` (migration 482) keeps "once for each sign-in". Making, changing, publishing, ending and deleting a splash, and turning news off, are in the audit log. What a person answered is not.
+`sessions.after_sign_in_at` (migration 482) keeps "once for each sign-in". Making, changing, publishing, ending and deleting a splash, and choosing which kinds to show, are in the audit log. What a person answered is not.
 
 | Address | For |
 | --- | --- |
 | `GET /api/v1/me/splash` | The one splash waiting for me, or nothing |
 | `POST /api/v1/me/splash/{id}` | `shown`, `opened`, `dismissed`, `later`, or `not_now` (easy mode) |
 | `/api/v1/splashes`, `/{id}`, `/{id}/picture`, `/{id}/publish`, `/{id}/end`, `/{id}/copy` | The authors, with `splash:manage` |
-| `/api/v1/splashes/settings` | The operator's news, on or off, and the roles to choose from |
+| `/api/v1/splashes/settings` | Which of the operator's kinds show here, and the roles to choose from |
 
 AI apps connected to Whity are not offered any of these.
 
@@ -118,9 +130,9 @@ Customer-area and private people's splashes; the phone and desktop apps; video, 
 
 ## 8. Questions
 
-**Open, for the owner:**
+**Decided by the owner on 23 December 2026:**
 
-1. **May a workspace turn off the operator's news?** Yes on paid plans, as in section 3 *(proposed, and built that way until answered)*, or yes for everyone, or never.
+1. **May a workspace turn off the operator's splashes?** By kind, on paid plans, as in section 3.
 
 **Decided by the coordinating agent on 23 December 2026, not by the owner,** who can still change them:
 
