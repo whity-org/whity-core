@@ -14973,6 +14973,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/private-chats/{id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Managers: the people on the list and who can be invited (WHIT-1749). `on` is false when this person may not invite them */
+        get: operations["get_api_v1_me_private_chats_id_invitations"];
+        put?: never;
+        /** Managers: email an invitation to the people on the list. A job sends them, within the limits of 24 hours */
+        post: operations["post_api_v1_me_private_chats_id_invitations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/private-chats/{id}/messages": {
         parameters: {
             query?: never;
@@ -18162,6 +18180,24 @@ export interface paths {
         put: operations["put_api_v1_plugins_plugin_workspace_access"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/private-chats/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Administrators: the invitations that wait to be sent */
+        get: operations["get_api_v1_private_chats_invitations"];
+        put?: never;
+        post?: never;
+        /** Administrators: stop the invitations that wait. What went out stays */
+        delete: operations["delete_api_v1_private_chats_invitations"];
         options?: never;
         head?: never;
         patch?: never;
@@ -36010,6 +36046,7 @@ export interface components {
                 role_name: string | null;
                 customer_account?: boolean;
                 customer_area_path?: string | null;
+                for_chats?: boolean;
             };
         };
         InvitationRevokedResponse: {
@@ -39538,6 +39575,50 @@ export interface components {
         PrivateChatFileResponse: {
             data: components["schemas"]["PrivateChatFile"];
         };
+        PrivateChatInviteRequest: {
+            /**
+             * @description Those never invited, or those invited a week ago or more
+             * @enum {string}
+             */
+            who: "new" | "again";
+            /** @description The number the manager confirmed */
+            count: number;
+        };
+        PrivateChatInvitesResponse: {
+            data: {
+                on: boolean;
+                people: {
+                    name: string;
+                    /** @enum {string} */
+                    state: "account" | "waiting" | "invited" | "not_invited";
+                }[];
+                /** @description How many can be invited now */
+                new: number;
+                /** @description How many can be reminded now */
+                again: number;
+                /** @description Outside the workspace's domains, or turned away before */
+                not_allowed: number;
+                /** @description How many emails wait to be sent */
+                waiting: number;
+                /** @description When a limit is reached: the time the next one goes */
+                next_at: string | null;
+            };
+        };
+        PrivateChatInvitesStoppedResponse: {
+            data: {
+                stopped: number;
+            };
+        };
+        PrivateChatInvitesWaitingResponse: {
+            data: {
+                waiting: number;
+                lists: {
+                    name: components["schemas"]["PrivateChatName"];
+                    waiting: number;
+                }[];
+                next_at: string | null;
+            };
+        };
         PrivateChatListResponse: {
             data: {
                 on: boolean;
@@ -39730,10 +39811,26 @@ export interface components {
             private_messages: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb: number;
+            /** @description Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749) */
+            may_invite: boolean;
+            /** @description The private role invited people get, one of `invite_roles` */
+            invite_role_id: number | null;
+            /** @description The only domains to invite at, with a space between them */
+            invite_domains: string;
+            /** @description Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two */
+            invite_any_address: boolean;
             /** @description Who outside the workspace to turn to when nobody inside can handle a report */
             outside_contact: string | null;
             /** @description How many people handle reported messages. Turning private chats on needs two */
             moderators: number;
+            /** @description Whether a plugin here says how to reach the people on its lists */
+            can_invite: boolean;
+            invite_roles: {
+                id: number;
+                name: string;
+            }[];
+            /** @description The domain of your own confirmed address, unless anybody can open an address there */
+            suggested_domain: string | null;
         };
         PrivateChatSettingsRequest: {
             enabled?: boolean;
@@ -39746,6 +39843,14 @@ export interface components {
             private_messages?: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb?: number;
+            /** @description Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749) */
+            may_invite?: boolean;
+            /** @description The private role invited people get, one of `invite_roles` */
+            invite_role_id?: number | null;
+            /** @description The only domains to invite at, with a space between them */
+            invite_domains?: string;
+            /** @description Invite at any address and not only at `invite_domains`. `may_invite` needs one of the two */
+            invite_any_address?: boolean;
             outside_contact?: string | null;
         };
         PrivateChatSettingsResponse: {
@@ -114059,7 +114164,7 @@ export interface operations {
                     "application/json": components["schemas"]["InvitationPreviewResponse"];
                 };
             };
-            /** @description The invitation link is invalid, expired, or already used */
+            /** @description The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -114119,7 +114224,7 @@ export interface operations {
                     "application/json": components["schemas"]["InvitationAcceptResponse"];
                 };
             };
-            /** @description The invitation link is invalid, expired, or already used */
+            /** @description The link does not work. The code says why: unknown, used, expired, replaced, withdrawn or closed */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -126925,6 +127030,171 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_private_chats_id_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatInvitesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_private_chats_id_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivateChatInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description They wait to be sent */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatInvitesResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The number is another one by now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Who, or how many, is missing */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -144594,6 +144864,136 @@ export interface operations {
             };
             /** @description access must be all, choose or operator */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_private_chats_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What waits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatInvitesWaitingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_private_chats_invitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many were stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatInvitesStoppedResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not yours to see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1185,6 +1185,9 @@ final class SettingsRegistry
     // when nobody inside can handle what they report.
     public const PRIVATE_CHATS_OUTSIDE_CONTACT = 'private_chats.outside_contact';
     public const PRIVATE_CHATS_OUTSIDE_CONTACT_MAX = 200;
+    // WHIT-1749 (section 51 §11): invitations from plugins' lists that the whole
+    // installation sends in 24 hours, so sign-in mail always finds room. 0 stops them.
+    public const PRIVATE_CHATS_INVITATIONS_PER_DAY = 'private_chats.invitations_per_day';
     // WHIT-1438 (Q8): plugin customer screens the workspace turned off, by
     // screen id. A screen not listed is on (it still shows only to customers
     // who hold its permission).
@@ -1253,6 +1256,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
         self::PRIVATE_CHATS_OUTSIDE_CONTACT,
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
         self::CUSTOMER_AREA_HIDDEN_SCREENS,
         self::DESKTOP_MODULE_DEFAULTS,
     ];
@@ -1299,6 +1303,7 @@ final class SettingsRegistry
         self::SSO_ENABLED,
         self::SSO_SELF_PROVISION_WORKSPACE,
         self::WORKSPACES_SELF_CREATE_ENABLED,
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
         self::WORKSPACES_MAX_OWNED_PER_PERSON,
         self::WORKSPACES_SELF_DELETE,
         self::WORKSPACES_BACKUP_DAYS,
@@ -1878,6 +1883,7 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
         self::PRIVATE_CHATS_OUTSIDE_CONTACT => '',
+        self::PRIVATE_CHATS_INVITATIONS_PER_DAY => '1000',
         self::CUSTOMER_AREA_HIDDEN_SCREENS => '[]',
         self::DESKTOP_MODULE_DEFAULTS => '{}',
         // WHIT-1607: on keeps what every workspace had before the switch existed.
@@ -2247,6 +2253,7 @@ final class SettingsRegistry
             self::SSO_ENABLED => self::validateBoolean($value, self::SSO_ENABLED),
             self::SSO_SELF_PROVISION_WORKSPACE => self::validateBoolean($value, self::SSO_SELF_PROVISION_WORKSPACE),
             self::WORKSPACES_SELF_CREATE_ENABLED => self::validateBoolean($value, self::WORKSPACES_SELF_CREATE_ENABLED),
+            self::PRIVATE_CHATS_INVITATIONS_PER_DAY => self::validateWholeNumberBetween($value, self::PRIVATE_CHATS_INVITATIONS_PER_DAY, 0, 100000),
             self::WORKSPACES_MAX_OWNED_PER_PERSON => self::validateWholeNumberBetween($value, self::WORKSPACES_MAX_OWNED_PER_PERSON, 0, 1000),
             self::WORKSPACES_BACKUP_DAYS => self::validateWholeNumberBetween($value, self::WORKSPACES_BACKUP_DAYS, 0, 3650),
             self::WORKSPACES_SELF_DELETE => in_array($value, self::ENUM_OPTIONS[self::WORKSPACES_SELF_DELETE], true) ? null : "workspaces.self_delete must be 'auto', 'on' or 'off'.",

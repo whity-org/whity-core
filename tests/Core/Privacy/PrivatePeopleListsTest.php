@@ -39,6 +39,8 @@ final class PrivatePeopleListsTest extends TestCase
         'Api/MeHomeApiHandler.php',
         'Api/MeWorkspacesApiHandler.php',
         'Auth/AuthHandler.php',
+        // Reads the manager who asked, to put their own name in the invitation.
+        'Core/Chat/Invites/ChatListInviteSending.php',
         'Core/Contacts/ContactRepository.php',
         // Reads one person at a time, to write to them by their own name.
         'Core/Form/FormDraftReminders.php',

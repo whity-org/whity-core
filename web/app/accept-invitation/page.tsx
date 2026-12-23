@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import type { WorkspaceBrand } from '@/lib/branding-context';
@@ -10,7 +10,7 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { useTranslation } from '@whity/features/i18n';
+import { LanguageContext, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
@@ -22,7 +22,7 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * administrator sent lands — INVITATION_ACCEPT_URL points here.
  *
  * Mirrors web/app/reset-password/page.tsx (Suspense-wrapped useSearchParams,
- * generic error messaging, the X-Requested-With CSRF header, credentials:
+ * the X-Requested-With CSRF header, credentials:
  * 'include'), with the one difference that decides this screen's shape: the
  * invitee MAY ALREADY HAVE AN ACCOUNT, in another tenant. So the page asks the
  * backend first and renders one of two quite different things:
@@ -43,7 +43,31 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * whole screen mirrors from <html dir> alone (see lib/direction-context.tsx).
  */
 
-type Status = 'loading' | 'form' | 'accepted' | 'error' | 'suspended';
+type Status = 'loading' | 'form' | 'accepted' | Problem;
+
+/**
+ * Why it stopped, each in its own words (WHIT-1749): a link that is wrong, used,
+ * expired, replaced, withdrawn or closed; the workspace's answer; and `busy` and
+ * `failed`, which say nothing about the link and can be tried again.
+ */
+type Problem = 'unknown' | 'used' | 'expired' | 'replaced' | 'withdrawn' | 'closed' | 'suspended' | 'seats' | 'busy' | 'failed';
+
+const CODES: Record<string, Problem> = {
+  invitation_unknown: 'unknown',
+  invitation_used: 'used',
+  invitation_expired: 'expired',
+  invitation_replaced: 'replaced',
+  invitation_withdrawn: 'withdrawn',
+  invitation_closed: 'closed',
+  suspended: 'suspended',
+  seat_limit: 'seats',
+};
+
+function problemOf(status: number, body: unknown): Problem {
+  if (status === 429) return 'busy';
+  const code = (body as { details?: { code?: unknown } } | undefined)?.details?.code;
+  return (typeof code === 'string' ? CODES[code] : undefined) ?? (status === 404 || status === 400 ? 'unknown' : 'failed');
+}
 
 interface InvitationPreview {
   email: string;
@@ -53,6 +77,25 @@ interface InvitationPreview {
   passwordSignIn: boolean;
   inviterName: string | null;
   roleName: string | null;
+  /** From a plugin's list for private chats (WHIT-1749). */
+  forChats: boolean;
+}
+
+/**
+ * The page opens in the email's language (`lang` in its link) for somebody who
+ * isn't signed in: this is often their first visit, so nothing else says it.
+ * They can still switch, and a person's own setting is never touched.
+ */
+function useLinkLanguage(wanted: string | null, signedIn: boolean | null) {
+  const language = useContext(LanguageContext);
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current || !language || language.isLoading || signedIn === null) return;
+    applied.current = true;
+    if (!signedIn && wanted !== null && wanted !== language.currentLanguage && language.availableLanguages.some((l) => l.code === wanted)) {
+      void language.setLanguage(wanted).catch(() => undefined);
+    }
+  }, [language, signedIn, wanted]);
 }
 
 function AcceptInvitationInner() {
@@ -60,8 +103,9 @@ function AcceptInvitationInner() {
   const token = searchParams.get('token');
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
-  const [status, setStatus] = useState<Status>(token ? 'loading' : 'error');
+  const [status, setStatus] = useState<Status>(token ? 'loading' : 'unknown');
   const [invitation, setInvitation] = useState<InvitationPreview | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -87,11 +131,11 @@ function AcceptInvitationInner() {
 
     void (async () => {
       try {
-        const { data: body, response } = await api.GET('/api/v1/invitations/accept', {
+        const { data: body, error: failure, response } = await api.GET('/api/v1/invitations/accept', {
           params: { query: { token } },
         });
         if (!response.ok) {
-          setStatus('error');
+          setStatus(problemOf(response.status, failure));
           return;
         }
         const data = (body as { data?: Record<string, unknown> } | undefined)?.data;
@@ -102,6 +146,7 @@ function AcceptInvitationInner() {
           passwordSignIn: data?.password_sign_in !== false,
           inviterName: typeof data?.inviter_name === 'string' ? data.inviter_name : null,
           roleName: typeof data?.role_name === 'string' ? data.role_name : null,
+          forChats: data?.for_chats === true,
         });
         // WHIT-1428: an invitation to a customer's account lands on its Home,
         // also after a sign-in provider's round trip.
@@ -124,17 +169,32 @@ function AcceptInvitationInner() {
         }
         setStatus('form');
       } catch {
-        setStatus('error');
+        setStatus('failed');
       }
     })();
   }, [token]);
+
+  const tooMany = t('acceptInvitation.problem.busy', 'There were too many tries from your network, so your invitation wasn’t checked. Wait a few minutes and try again.');
+  const notReached = t('acceptInvitation.problem.failed', 'We couldn’t check your invitation just now. The problem is on our side or in your connection, not in your link. Try again.');
+  const problems: Record<Problem, string> = {
+    unknown: t('acceptInvitation.problem.unknown', 'This isn’t an invitation link we know. Open it from the email again, or copy all of it.'),
+    used: t('acceptInvitation.problem.used', 'This invitation has already been accepted. Sign in to continue.'),
+    expired: t('acceptInvitation.problem.expired', 'This invitation has expired. Ask whoever invited you for a new one.'),
+    replaced: t('acceptInvitation.problem.replaced', 'There is a newer invitation than this one. Use the link in the latest email.'),
+    withdrawn: t('acceptInvitation.problem.withdrawn', 'This invitation was withdrawn or declined. Ask whoever invited you for a new one.'),
+    closed: t('acceptInvitation.problem.closed', 'This invitation can’t be used now. Ask whoever invited you.'),
+    suspended: t('acceptInvitation.suspended', 'Your access to this workspace has been suspended. Contact an administrator.'),
+    seats: t('acceptInvitation.problem.seats', 'This workspace has reached its staff limit. Ask an administrator to make room, then open the link again.'),
+    busy: tooMany,
+    failed: notReached,
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
 
     if (!token || invitation === null) {
-      setStatus('error');
+      setStatus('unknown');
       return;
     }
 
@@ -162,10 +222,6 @@ function AcceptInvitationInner() {
         setStatus('accepted');
         return;
       }
-      if (response.status === 409) {
-        setStatus('suspended');
-        return;
-      }
       if (response.status === 422) {
         const body = (failure ?? {}) as { error?: unknown };
         setError(
@@ -176,11 +232,15 @@ function AcceptInvitationInner() {
         return;
       }
 
-      // 400 (invalid/expired/used) and anything else — the backend never
-      // distinguishes those, and neither do we.
-      setStatus('error');
+      const problem = problemOf(response.status, failure);
+      if (problem === 'busy' || problem === 'failed') {
+        // The invitation still stands, and so does what they typed.
+        setError(problem === 'busy' ? tooMany : notReached);
+        return;
+      }
+      setStatus(problem);
     } catch {
-      setStatus('error');
+      setError(notReached);
     } finally {
       setSubmitting(false);
     }
@@ -191,13 +251,20 @@ function AcceptInvitationInner() {
   // joining a workspace's staff with a role.
   const customer = areaPath !== null;
 
-  const title = customer
+  const stopped = status !== 'loading' && status !== 'form' && status !== 'accepted';
+  const title = stopped
+    ? t('acceptInvitation.problem.title', 'Your invitation')
+    : customer
       ? workspace !== ''
         ? t('acceptInvitation.customer.title', 'Your account with {workspace}', { workspace })
         : t('acceptInvitation.customer.titlePlain', 'Your account')
       : t('acceptInvitation.title', 'Accept your invitation');
-  const description = status === 'accepted'
+  const description = stopped
+    ? undefined
+    : status === 'accepted'
       ? t('acceptInvitation.subtitle.accepted', 'You are all set')
+      : customer && invitation?.forChats
+        ? t('acceptInvitation.customer.subtitleChats', 'Read announcements and get messages in one place.')
       : customer
         ? t('acceptInvitation.customer.subtitle', 'See your bookings, bills and messages in one place.')
         : workspace !== ''
@@ -351,39 +418,27 @@ function AcceptInvitationInner() {
         </div>
       )}
 
-      {status === 'suspended' && (
-        <div className="space-y-4" data-testid="accept-invitation-suspended">
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t(
-                'acceptInvitation.suspended',
-                'Your access to this workspace has been suspended. Contact an administrator.'
-              )}
-            </AlertDescription>
+      {stopped && (
+        <div className="space-y-4" data-testid={`accept-invitation-${status}`}>
+          <Alert variant={status === 'used' ? 'default' : 'destructive'}>
+            <AlertDescription>{problems[status]}</AlertDescription>
           </Alert>
-          <p className="text-sm text-center text-muted-foreground">
-            <Link href="/login" className="font-medium text-link hover:underline">
-              {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-            </Link>
-          </p>
-        </div>
-      )}
-
-      {status === 'error' && (
-        <div className="space-y-4" data-testid="accept-invitation-error">
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t(
-                'acceptInvitation.error.invalidLink',
-                'This invitation link is invalid, has expired, or has already been used. Ask an administrator to send you a new one.'
-              )}
-            </AlertDescription>
-          </Alert>
-          <p className="text-sm text-center text-muted-foreground">
-            <Link href="/login" className="font-medium text-link hover:underline">
-              {t('acceptInvitation.backToSignIn', 'Back to sign in')}
-            </Link>
-          </p>
+          {(status === 'busy' || status === 'failed') && (
+            <Button className="w-full" onClick={() => window.location.reload()}>
+              {t('acceptInvitation.tryAgain', 'Try again')}
+            </Button>
+          )}
+          {status === 'used' ? (
+            <Button asChild className="w-full">
+              <Link href="/login">{t('acceptInvitation.continue', 'Continue to sign in')}</Link>
+            </Button>
+          ) : (
+            <p className="text-sm text-center text-muted-foreground">
+              <Link href="/login" className="font-medium text-link hover:underline">
+                {t('acceptInvitation.backToSignIn', 'Back to sign in')}
+              </Link>
+            </p>
+          )}
         </div>
       )}
     </>

@@ -329,6 +329,32 @@ final class CoreJobs
             $chatListCopy = static fn (): \Whity\Core\Chat\Lists\ChatListCopy => new \Whity\Core\Chat\Lists\ChatListCopy($pdo, \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class));
             $registry->register(\Whity\Core\Chat\Lists\ChatListRefreshJob::NAME, new \Whity\Core\Chat\Lists\ChatListRefreshJob($chatListCopy), false);
             $registry->register(\Whity\Core\Chat\Lists\ChatListsCheckJob::NAME, new \Whity\Core\Chat\Lists\ChatListsCheckJob($chatListCopy, $calendarQueue), false);
+            // WHIT-1749: invitations to the people on those lists. Internal: the scheduler queues it in a minute that has some.
+            $registry->register(\Whity\Core\Chat\Invites\ChatListInvitesJob::NAME, new \Whity\Core\Chat\Invites\ChatListInvitesJob(
+                static fn (): array => \Whity\Core\Chat\Invites\ChatListInviteSending::workspaces($pdo),
+                static function () use ($pdo, $calendarSettings, $calendarLogger, $coreSender): \Whity\Core\Chat\Invites\ChatListInviteSending {
+                    $permissions = new \Whity\Core\RBAC\PermissionRegistry();
+                    $permissions->registerCorePermissions();
+                    $roles = new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $permissions, $calendarLogger);
+                    $holds = static fn (string $permission): \Closure => static fn (int $tenantId, int $profileId): bool => $roles->hasPermissionForProfile($profileId, $permission, $tenantId);
+                    $lists = \Whity\app(\Whity\Core\Chat\Lists\ChatListRegistry::class);
+                    $rule = new \Whity\Core\Chat\Lists\PrivateChatRule($pdo, $lists);
+                    $settings = new \Whity\Core\Chat\PrivateChats\PrivateChatSettings($pdo, new \Whity\Core\Chat\PrivateChats\PrivateChatModerators($rule, $holds(\Whity\Core\RBAC\CorePermissions::CHAT_MODERATE)), $calendarSettings);
+                    $limits = new \Whity\Core\Chat\Invites\ChatListInviteLimits($pdo, $calendarSettings);
+                    $audit = new \Whity\Core\Audit\AuditLogger($pdo, $calendarLogger);
+
+                    return new \Whity\Core\Chat\Invites\ChatListInviteSending(
+                        $pdo,
+                        new \Whity\Core\Chat\Invites\ChatListInvites($pdo, $lists, $rule, new \Whity\Core\Chat\PrivateChats\PrivateChatSwitch($pdo, $lists, $settings), $settings, $calendarSettings, $limits, $holds(\Whity\Core\RBAC\CorePermissions::CHAT_INVITE_LIST), $audit),
+                        $limits,
+                        $settings,
+                        new \Whity\Core\Identity\InvitationService($pdo, new \Whity\Core\Identity\ProfileProvisioner($pdo)),
+                        new \Whity\Core\Chat\Invites\ChatListInviteMailer($coreSender, \Whity\Core\Http\FrontendUrls::fromEnv()->link(\Whity\Core\Http\FrontendUrls::INVITATION_ACCEPT)),
+                        $audit,
+                    );
+                },
+                $calendarQueue,
+            ), false);
             // WHIT-1744: earlier words of private chats, kept 30 days. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob::NAME, new \Whity\Core\Chat\PrivateChats\PrivateChatKeptWordsJob(
                 static fn (): \Whity\Core\Chat\PrivateChats\PrivateChatLines => new \Whity\Core\Chat\PrivateChats\PrivateChatLines(
