@@ -249,6 +249,21 @@ final class ChatAttachments
     }
 
     /**
+     * Every file of a conversation that is about to be deleted, sent or not.
+     * Throws when one can't be deleted; the caller then keeps the conversation.
+     */
+    public function deleteForConversation(int $tenantId, int $conversationId): void
+    {
+        $stmt = $this->db->prepare('SELECT f.storage_key FROM ' . self::FROM . ' WHERE a.tenant_id = :tid AND a.conversation_id = :cid');
+        $stmt->execute([':tid' => $tenantId, ':cid' => $conversationId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $key) {
+            $this->storage->delete((string) $key);
+            \Whity\Core\Storage\StoredFiles::forget($this->db, $tenantId, (string) $key);
+        }
+        $this->db->prepare('DELETE FROM chat_attachments WHERE tenant_id = :tid AND conversation_id = :cid')->execute([':tid' => $tenantId, ':cid' => $conversationId]);
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */

@@ -8797,7 +8797,7 @@ $meCustomerHandler = new \Whity\Api\MeCustomerApiHandler(
     $customerReach,
     new \Whity\Core\Customers\MyOrders($customerReach, $customerRecords),
     $customerConsents,
-    new \Whity\Core\Customers\CustomerExport($inventoryDb, $customerReach, $customerRecords, $customerConsents),
+    new \Whity\Core\Customers\CustomerExport($inventoryDb, $customerReach, $customerRecords, $customerConsents, new \Whity\Core\Chat\PrivateChats\PrivateChatOwnWords($db->getPdo())),
     new DatabaseSharedStore($db->getPdo()),
 );
 $router->register('GET',  '/api/me/platforms', [$meCustomerHandler, 'platforms'], null);
@@ -10201,6 +10201,7 @@ $router->register('POST',  '/api/me/private-chats/{id:\d+}/read',     [$privateC
 $router->register('PATCH', '/api/me/private-chats/{id:\d+}/notify',   [$privateChatsHandler, 'notify'],         null);
 $router->register('GET',   '/api/private-chats/settings',             [$privateChatsHandler, 'settings'],       null);
 $router->register('PATCH', '/api/private-chats/settings',             [$privateChatsHandler, 'changeSettings'], null);
+$router->register('GET',   '/api/private-chats/keeping',              [$privateChatsHandler, 'keeping'],        null);
 // One to one, for two people who are on a list together (WHIT-1743).
 $privateDirects = new \Whity\Core\Chat\PrivateChats\PrivateDirects(
     $db->getPdo(),

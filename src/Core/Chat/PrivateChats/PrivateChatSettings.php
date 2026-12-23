@@ -6,6 +6,7 @@ namespace Whity\Core\Chat\PrivateChats;
 
 use PDO;
 use Whity\Core\Chat\ChatException;
+use Whity\Core\Chat\Lists\PrivateChatRule;
 use Whity\Core\Identity\PublicMailDomains;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Identity\CustomerSafeRole;
@@ -41,6 +42,9 @@ final class PrivateChatSettings
         'private_messages' => true,
         // The largest file a private person sends.
         'file_max_mb' => self::FILE_MAX_MB,
+        // How long people still write after a list ends, and then read (WHIT-1747).
+        'read_only_after_days' => PrivateChatRule::DAYS_AFTER_END,
+        'keep_months' => 12,
         // Inviting the people on a list (WHIT-1749): the switch, the private
         // role they get, and the only domains to invite at, with a space between
         // them. Any address is a choice of its own, never an empty box.
@@ -50,8 +54,14 @@ final class PrivateChatSettings
         'invite_any_address' => false,
     ];
 
+    /** The two periods: the least, the most, and what the period is called. The nightly check asks a plugin about a list for 30 days after it ends. */
+    private const PERIODS = [
+        'read_only_after_days' => [0, 30, 'The number of days'],
+        'keep_months' => [1, 24, 'The number of months'],
+    ];
+
     /** The settings that aren't on or off. */
-    private const OTHERS = ['groups_by', 'file_max_mb', 'invite_role_id', 'invite_domains'];
+    private const OTHERS = ['groups_by', 'file_max_mb', 'read_only_after_days', 'keep_months', 'invite_role_id', 'invite_domains'];
     private const DOMAINS_MAX = 20;
     private const DOMAIN = '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/D';
 
@@ -88,7 +98,7 @@ final class PrivateChatSettings
      *
      * @param array<string, mixed> $changes
      * @param list<mixed>          $contact the outside contact when it was sent, or none
-     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool}
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, read_only_after_days: int, keep_months: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool}
      */
     public function changeAll(int $tenantId, int $byProfileId, array $changes, array $contact): array
     {
@@ -113,17 +123,31 @@ final class PrivateChatSettings
         }
     }
 
+    /**
+     * How many chats would be planned for deletion tonight, a week from then, if
+     * people could read them for only `$months` months. None while it is off.
+     */
+    public function wouldPlan(int $tenantId, mixed $months, int $now): int
+    {
+        [$least, $most, $words] = self::PERIODS['keep_months'];
+        if (!is_string($months) || !ctype_digit($months) || (int) $months < $least || (int) $months > $most) {
+            throw new ChatException("{$words} is a whole number from {$least} to {$most}.");
+        }
+
+        return $this->get($tenantId)['enabled'] ? PrivateChatKeeping::wouldPlan($this->db, $tenantId, (int) $months, $now) : 0;
+    }
+
     /** How many people handle reports here. Turning private chats on asks for {@see PrivateChatModerators::NEEDED}. */
     public function moderators(int $tenantId): int
     {
         return count($this->moderators->all($tenantId));
     }
 
-    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool} */
+    /** @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, read_only_after_days: int, keep_months: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool} */
     public function get(int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb,
+            'SELECT enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, read_only_after_days, keep_months,
                     may_invite, invite_role_id, invite_domains, invite_any_address
                FROM private_chat_settings WHERE tenant_id = :tid'
         );
@@ -142,6 +166,8 @@ final class PrivateChatSettings
             'may_send_files' => DbBool::of($row['may_send_files']),
             'private_messages' => DbBool::of($row['private_messages']),
             'file_max_mb' => (int) $row['file_max_mb'],
+            'read_only_after_days' => (int) $row['read_only_after_days'],
+            'keep_months' => (int) $row['keep_months'],
             'may_invite' => DbBool::of($row['may_invite']),
             'invite_role_id' => $row['invite_role_id'] === null ? null : (int) $row['invite_role_id'],
             'invite_domains' => (string) $row['invite_domains'],
@@ -151,13 +177,14 @@ final class PrivateChatSettings
 
     /**
      * @param array<mixed> $changes any of the settings; the others stay
-     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool}
+     * @return array{enabled: bool, groups_by: string, everyone_may_write: bool, may_reply_privately: bool, may_show_names: bool, may_send_files: bool, private_messages: bool, file_max_mb: int, read_only_after_days: int, keep_months: int, may_invite: bool, invite_role_id: int|null, invite_domains: string, invite_any_address: bool}
      */
     public function change(int $tenantId, int $byProfileId, array $changes): array
     {
         $now = $this->get($tenantId);
         $groupsBy = $now['groups_by'];
         $fileMaxMb = $now['file_max_mb'];
+        $periods = array_intersect_key($now, self::PERIODS);
         $roleId = $now['invite_role_id'];
         $domains = $now['invite_domains'];
         $on = array_diff_key($now, array_flip(self::OTHERS));
@@ -172,6 +199,12 @@ final class PrivateChatSettings
                     throw new ChatException('The largest file is a number of MB from 1 to ' . self::FILE_MAX_MB . '.');
                 }
                 $fileMaxMb = $value;
+            } elseif (isset(self::PERIODS[$key])) {
+                [$least, $most, $words] = self::PERIODS[$key];
+                if (!is_int($value) || $value < $least || $value > $most) {
+                    throw new ChatException("{$words} is a whole number from {$least} to {$most}.");
+                }
+                $periods[$key] = $value;
             } elseif ($key === 'invite_role_id') {
                 if ($value !== null && (!is_int($value) || !$this->mayInviteAs($tenantId, $value))) {
                     throw new ChatException('Choose a private role that is safe for customers.');
@@ -201,10 +234,11 @@ final class PrivateChatSettings
             throw new ChatException('First turn on the customer area in Settings. Invited people use it.', 409);
         }
         $stmt = $this->db->prepare(
-            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, may_invite, invite_role_id, invite_domains, invite_any_address, changed_by_profile_id, changed_at)
-             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :file_max_mb, :may_invite, :invite_role_id, :invite_domains, :invite_any_address, :by, NOW())
+            'INSERT INTO private_chat_settings (tenant_id, enabled, groups_by, everyone_may_write, may_reply_privately, may_show_names, may_send_files, private_messages, file_max_mb, read_only_after_days, keep_months, may_invite, invite_role_id, invite_domains, invite_any_address, changed_by_profile_id, changed_at)
+             VALUES (:tid, :enabled, :groups_by, :everyone_may_write, :may_reply_privately, :may_show_names, :may_send_files, :private_messages, :file_max_mb, :read_only_after_days, :keep_months, :may_invite, :invite_role_id, :invite_domains, :invite_any_address, :by, NOW())
              ON CONFLICT (tenant_id) DO UPDATE SET enabled = excluded.enabled, groups_by = excluded.groups_by, everyone_may_write = excluded.everyone_may_write,
                     may_reply_privately = excluded.may_reply_privately, may_show_names = excluded.may_show_names, may_send_files = excluded.may_send_files, private_messages = excluded.private_messages, file_max_mb = excluded.file_max_mb,
+                    read_only_after_days = excluded.read_only_after_days, keep_months = excluded.keep_months,
                     may_invite = excluded.may_invite, invite_role_id = excluded.invite_role_id, invite_domains = excluded.invite_domains, invite_any_address = excluded.invite_any_address,
                     changed_by_profile_id = excluded.changed_by_profile_id, changed_at = excluded.changed_at'
         );
@@ -212,6 +246,9 @@ final class PrivateChatSettings
         $stmt->bindValue(':by', $byProfileId, PDO::PARAM_INT);
         $stmt->bindValue(':groups_by', $groupsBy);
         $stmt->bindValue(':file_max_mb', $fileMaxMb, PDO::PARAM_INT);
+        foreach ($periods as $key => $value) {
+            $stmt->bindValue(':' . $key, $value, PDO::PARAM_INT);
+        }
         $stmt->bindValue(':invite_role_id', $roleId, $roleId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindValue(':invite_domains', $domains);
         foreach ($on as $key => $value) {

@@ -9135,12 +9135,13 @@ final class CoreApiSchemas
                 'ends_on' => self::str(true),
                 'stopped_until' => ['type' => 'string', 'nullable' => true, 'description' => 'When the caller may write again, if the managers stopped them for a time'],
                 'notify' => self::privateNotify(),
+                'readable_until' => self::str(true) + ['description' => 'For a chat that has ended: the day it is deleted (WHIT-1747)'],
                 'stopped' => ['type' => 'array', 'description' => 'For managers: who may not write now', 'items' => self::object(['profile_id' => self::int(), 'name' => self::str(), 'until' => self::str(true)], ['profile_id', 'name', 'until'])],
                 'locked' => ['type' => 'array', 'items' => self::str(), 'description' => 'For managers: the settings the workspace has fixed to off'],
                 'without_account' => ['type' => 'integer', 'description' => 'For managers: how many on the list have no account yet'],
                 'changed_by' => self::str(true),
                 'changed_at' => self::str(true),
-            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on', 'stopped_until', 'notify']),
+            ], [...array_keys(self::privateChat()), 'managers', 'people_count', 'settings', 'paused_until', 'ends_on', 'stopped_until', 'notify', 'readable_until']),
             'PrivateChatMessage' => self::object([
                 'id' => self::int(),
                 'kind' => ['type' => 'string', 'enum' => ['message', 'event']],
@@ -9213,6 +9214,7 @@ final class CoreApiSchemas
                 'somebody' => ['type' => 'boolean', 'description' => 'Somebody here who is not named in the report can read it'],
                 'outside_contact' => self::str(true) + ['description' => 'When nobody can: who outside the workspace to turn to, if it says'],
             ], ['somebody', 'outside_contact'])),
+            'PrivateChatKeepingResponse' => self::dataEnvelope(self::object(['chats' => self::int()], ['chats'])),
             'PrivateChatSettingsResponse' => self::dataEnvelope(SchemaBuilder::ref('PrivateChatSettings')),
             // Files, reports and closed chats (WHIT-1744).
             'PrivateChatFile' => self::object([
@@ -9254,7 +9256,8 @@ final class CoreApiSchemas
                 'files' => ['type' => 'boolean', 'description' => 'Whether they may send files here'],
                 'staff' => ['type' => 'object', 'nullable' => true, 'description' => 'For a private person: what the member of staff says about answering', 'properties' => self::privateStaffState()],
                 'notify' => self::privateNotify(),
-            ], [...array_keys(self::privateDirect()), 'lists', 'files', 'staff', 'notify']),
+                'readable_until' => self::str(true) + ['description' => 'For a chat that has ended: the day it is deleted (WHIT-1747)'],
+            ], [...array_keys(self::privateDirect()), 'lists', 'files', 'staff', 'notify', 'readable_until']),
             'PrivateDirectMessage' => self::object([
                 'id' => self::int(),
                 'body' => self::str(),
@@ -18174,6 +18177,24 @@ final class CoreApiSchemas
                 ],
             ],
             [
+                'method' => 'GET',
+                'path' => '/api/private-chats/keeping',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'How many private chats would be deleted a week from now if they were kept for fewer months, for administrators',
+                    'tags' => ['chat'],
+                    'mcp' => ['expose' => false],
+                    'parameters' => [
+                        ['name' => 'keep_months', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 24]],
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('How many', 'PrivateChatKeepingResponse'),
+                        422 => self::errorResponse('Not a number of months from 1 to 24'),
+                    ] + $notFound + self::authErrors(),
+                ],
+            ],
+            [
                 'method' => 'PATCH',
                 'path' => '/api/private-chats/settings',
                 'requiredRole' => null,
@@ -26998,6 +27019,8 @@ final class CoreApiSchemas
             'may_send_files' => self::bool(),
             'private_messages' => self::bool(),
             'file_max_mb' => ['type' => 'integer', 'description' => 'The largest file a private person sends, from 1 to 10'],
+            'read_only_after_days' => ['type' => 'integer', 'description' => 'How long people still write after a list ends, from 0 to 30 days (WHIT-1747)'],
+            'keep_months' => ['type' => 'integer', 'description' => 'How long they can read it after that, from 1 to 24 months. Then it is deleted'],
             'may_invite' => ['type' => 'boolean', 'description' => 'Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)'],
             'invite_role_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'The private role invited people get, one of `invite_roles`'],
             'invite_domains' => ['type' => 'string', 'description' => 'The only domains to invite at, with a space between them'],

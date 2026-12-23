@@ -22,13 +22,13 @@ use Whity\Mcp\Auth\McpCallerScope;
  * - only the workspace's own ordinary staff may manage or chat one to one from
  *   the staff side. A private person there, a learner who helps out, is a
  *   helper: they write in the group and nothing more;
- * - a list counts until 14 days after its last day, and only while the plugin
+ * - a list counts until 14 days after its last day, or what the workspace chose, and only while the plugin
  *   that supplies it is on;
  * - a connected AI app gets no for every question.
  */
 final class PrivateChatRule
 {
-    /** How long after a list's last day people can still write. */
+    /** How long after a list's last day people can still write, unless the workspace chose otherwise. */
     public const DAYS_AFTER_END = 14;
 
     /** Runs the group: writes, and changes its settings. */
@@ -63,7 +63,7 @@ final class PrivateChatRule
                 AND ' . self::ordinaryStaff('s') . ' AND ' . self::belongs('p') . '
               ORDER BY l.name_en, l.id'
         );
-        $stmt->execute([':tid' => $tenantId, ':since' => self::since(), ':a1' => $one, ':a2' => $one, ':b1' => $other, ':b2' => $other]);
+        $stmt->execute([':tid' => $tenantId, ':since' => $this->since($tenantId), ':a1' => $one, ':a2' => $one, ':b1' => $other, ':b2' => $other]);
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             if ($this->registry->source((string) $row['list_type'], $tenantId) !== null) {
@@ -96,7 +96,7 @@ final class PrivateChatRule
                JOIN chat_list_people x ON x.chat_list_id = l.id AND x.tenant_id = l.tenant_id
               WHERE l.tenant_id = :tid AND l.id = :list AND x.profile_id = :pid AND " . self::open() . ' AND ' . self::belongs('x')
         );
-        $stmt->execute([':tid' => $tenantId, ':list' => $listId, ':pid' => $profileId, ':since' => self::since()]);
+        $stmt->execute([':tid' => $tenantId, ':list' => $listId, ':pid' => $profileId, ':since' => $this->since($tenantId)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row === false || $this->registry->source((string) $row['list_type'], $tenantId) === null) {
             return null;
@@ -136,7 +136,7 @@ final class PrivateChatRule
     public function counts(int $tenantId, int $listId): bool
     {
         $stmt = $this->db->prepare('SELECT l.list_type FROM chat_lists l WHERE l.tenant_id = :tid AND l.id = :list AND ' . self::open());
-        $stmt->execute([':tid' => $tenantId, ':list' => $listId, ':since' => self::since()]);
+        $stmt->execute([':tid' => $tenantId, ':list' => $listId, ':since' => $this->since($tenantId)]);
         $type = $stmt->fetchColumn();
 
         return $type !== false && $this->registry->source((string) $type, $tenantId) !== null;
@@ -161,7 +161,7 @@ final class PrivateChatRule
                 AND NOT EXISTS (SELECT 1 FROM private_chats g WHERE g.tenant_id = l.tenant_id AND g.chat_list_id = l.id)' . $managed . '
               ORDER BY l.name_en, l.id'
         );
-        $stmt->execute([':tid' => $tenantId, ':since' => self::since()] + ($managerId === null ? [] : [':me' => $managerId]));
+        $stmt->execute([':tid' => $tenantId, ':since' => $this->since($tenantId)] + ($managerId === null ? [] : [':me' => $managerId]));
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             if ($this->registry->source((string) $row['list_type'], $tenantId) !== null) {
@@ -314,7 +314,7 @@ final class PrivateChatRule
                 AND ' . self::ordinaryStaff('s') . ' AND ' . self::belongs('p') . ($listId === null ? '' : ' AND l.id = :list') . '
               ORDER BY who.display_name, who.id, l.name_en, l.id'
         );
-        $stmt->execute([':tid' => $tenantId, ':me' => $profileId, ':since' => self::since()] + ($listId === null ? [] : [':list' => $listId]));
+        $stmt->execute([':tid' => $tenantId, ':me' => $profileId, ':since' => $this->since($tenantId)] + ($listId === null ? [] : [':list' => $listId]));
 
         return array_values(array_filter(
             $stmt->fetchAll(PDO::FETCH_ASSOC),
@@ -346,9 +346,14 @@ final class PrivateChatRule
         return 'l.gone_at IS NULL AND (l.ends_on IS NULL OR l.ends_on >= :since)';
     }
 
-    private static function since(): string
+    /** The first last day with which a list still counts here. */
+    public function since(int $tenantId, ?int $now = null): string
     {
-        return gmdate('Y-m-d', time() - self::DAYS_AFTER_END * 86400);
+        $stmt = $this->db->prepare('SELECT read_only_after_days FROM private_chat_settings WHERE tenant_id = :tid');
+        $stmt->execute([':tid' => $tenantId]);
+        $days = $stmt->fetchColumn();
+
+        return gmdate('Y-m-d', ($now ?? time()) - ($days === false ? self::DAYS_AFTER_END : (int) $days) * 86400);
     }
 
     /** Whether the person of this row of chat_list_people has an active membership here, of either kind. */

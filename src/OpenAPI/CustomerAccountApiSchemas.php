@@ -58,7 +58,7 @@ final class CustomerAccountApiSchemas
             ]),
             self::route('GET', '/api/me/export', null, $person + [
                 'summary' => 'Download everything about you as a customer',
-                'description' => 'A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms.',
+                'description' => 'A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms, and what you wrote yourself in private chats.',
                 'responses' => [
                     200 => ['description' => 'The file', 'content' => ['application/json' => ['schema' => ['type' => 'object', 'additionalProperties' => true]]]],
                     429 => self::error('Too many for now'),

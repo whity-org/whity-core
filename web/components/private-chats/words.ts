@@ -46,9 +46,10 @@ export function useUsualLine(): (staff: PrivateDirectDetail['staff'] | undefined
 /** Why there is no message box, in place of it; null when they can write. */
 export function useWhyNot(): (chat: PrivateDetail) => string | null {
   const t = useTranslation('chat');
-  const { dateTime } = useDateDisplay();
+  const { date, dateTime } = useDateDisplay();
   return (chat) => {
     if (chat.can_write) return null;
+    const until = date(chat.readable_until ?? null);
     if (chat.type === 'group') {
       switch (chat.why_not) {
         case 'managers_only':
@@ -64,7 +65,9 @@ export function useWhyNot(): (chat: PrivateDetail) => string | null {
             ? t('private.why.stoppedUntil', 'The managers stopped you from writing here until {time}. You can still read.', { time: dateTime(chat.stopped_until) ?? '' })
             : t('private.why.stopped', 'The managers stopped you from writing here. You can still read.');
         default:
-          return t('private.why.groupEnded', 'This group has ended. You can still read it.');
+          return until
+            ? t('private.why.groupEndedUntil', 'This group has ended. You can read it until {date}. Then it is deleted.', { date: until })
+            : t('private.why.groupEnded', 'This group has ended. You can still read it.');
       }
     }
     switch (chat.why_not) {
@@ -76,7 +79,9 @@ export function useWhyNot(): (chat: PrivateDetail) => string | null {
       case 'not_taking':
         return t('private.why.notTaking', '{name} doesn’t take private messages now.', { name: chat.with.name });
       default:
-        return t('private.why.ended', 'You are no longer in a group together. You can still read this chat.');
+        return until
+          ? t('private.why.endedUntil', 'You are no longer in a group together. You can read this chat until {date}. Then it is deleted.', { date: until })
+          : t('private.why.ended', 'You are no longer in a group together. You can still read this chat.');
     }
   };
 }

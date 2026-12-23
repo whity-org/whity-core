@@ -93,6 +93,8 @@ final class PrivateChatReports
         $forModerators = $this->forModerators($tenantId, $listId, $line);
 
         $report = $this->lines->inOneGo(function () use ($tenantId, $id, $messageId, $about, $me, $reason, $note, $forModerators, $line, $earlier): ?int {
+            // Before the report, whose foreign key takes a weaker lock on the same row: two reports at once and the nightly deletion would wait for each other.
+            PrivateChatKeeping::reported($this->db, $tenantId, $id);
             $stmt = $this->db->prepare(
                 'INSERT INTO private_chat_reports (tenant_id, conversation_id, message_id, reported_profile_id, reporter_profile_id, reason, note, for_moderators)
                  VALUES (:tid, :id, :mid, :about, :me, :reason, :note, :mods) ON CONFLICT DO NOTHING RETURNING id'

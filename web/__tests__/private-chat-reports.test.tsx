@@ -156,7 +156,7 @@ test('the Inbox leads to the report, or to Roles when nobody can handle it', () 
   expect(privateReportInboxHref({ resource_type: 'chat', resource_id: '3' })).toBeNull();
 });
 
-const settings = { enabled: false, groups_by: 'managers', everyone_may_write: true, may_reply_privately: true, may_show_names: false, may_send_files: true, private_messages: true, file_max_mb: 10, outside_contact: null, moderators: 2, may_invite: false, invite_role_id: null as number | null, invite_domains: '', invite_any_address: false, suggested_domain: null as string | null, can_invite: false, invite_roles: [] as { id: number; name: string }[] };
+const settings = { enabled: false, groups_by: 'managers', everyone_may_write: true, may_reply_privately: true, may_show_names: false, may_send_files: true, private_messages: true, file_max_mb: 10, read_only_after_days: 14, keep_months: 12, outside_contact: null, moderators: 2, may_invite: false, invite_role_id: null as number | null, invite_domains: '', invite_any_address: false, suggested_domain: null as string | null, can_invite: false, invite_roles: [] as { id: number; name: string }[] };
 const ok = (data: unknown) => Promise.resolve({ data: { data }, response: { ok: true, status: 200 } });
 
 test('private chats can’t be turned on before two people handle reports', async () => {
@@ -175,7 +175,7 @@ test('saving sends only what was changed, and a wrong size is not sent', async (
   // Changed and changed back: nothing to send.
   await userEvent.click(screen.getByTestId('private-chats-may_show_names'));
   await userEvent.click(screen.getByTestId('private-chats-may_show_names'));
-  const size = screen.getByRole('spinbutton');
+  const size = screen.getByRole('spinbutton', { name: /Largest file/ });
   await userEvent.clear(size);
   await userEvent.type(size, '20');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -186,6 +186,20 @@ test('saving sends only what was changed, and a wrong size is not sent', async (
   await userEvent.type(size, '5');
   await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(mockPatch).toHaveBeenCalledWith('/api/v1/private-chats/settings', { body: { enabled: true, file_max_mb: 5 } }));
+});
+
+test('a shorter time says how many chats it would delete, before saving', async () => {
+  mockGet.mockImplementation((path: string) => (path.endsWith('/keeping') ? ok({ chats: 3 }) : ok({ ...settings, enabled: true })));
+  render(<PrivateChatsSettingsPage />);
+  const months = await screen.findByRole('spinbutton', { name: /Months they can read/ });
+  await userEvent.clear(months);
+  await userEvent.type(months, '18');
+  expect(screen.queryByTestId('private-chats-would-go')).not.toBeInTheDocument();
+  await userEvent.clear(months);
+  await userEvent.type(months, '6');
+  expect(await screen.findByTestId('private-chats-would-go')).toHaveTextContent('Chats this would delete a week from now, with their files: 3');
+  expect(mockGet).toHaveBeenLastCalledWith('/api/v1/private-chats/keeping', { params: { query: { keep_months: 6 } } });
+  expect(mockPatch).not.toHaveBeenCalled();
 });
 
 test('where no plugin supplies a list there is nothing to set', async () => {

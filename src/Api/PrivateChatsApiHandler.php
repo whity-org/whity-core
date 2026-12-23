@@ -157,6 +157,20 @@ final class PrivateChatsApiHandler extends PrivateChatsHandler
         });
     }
 
+    /**
+     * Before somebody shortens how long chats are kept: how many would be deleted a week later.
+     *
+     * @param array<string, string> $params
+     */
+    public function keeping(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $tenantId, int $me) use ($request): Response {
+            $this->adminsOnly($tenantId, $me);
+
+            return Response::json(['data' => ['chats' => $this->settings->wouldPlan($tenantId, MessagesApiHandler::query($request)['keep_months'] ?? null, time())]]);
+        });
+    }
+
     /** @param array<string, string> $params */
     public function changeSettings(Request $request, array $params = []): Response
     {

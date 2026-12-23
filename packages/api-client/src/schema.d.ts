@@ -13901,7 +13901,7 @@ export interface paths {
         };
         /**
          * Download everything about you as a customer
-         * @description A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms.
+         * @description A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms, and what you wrote yourself in private chats.
          */
         get: operations["get_api_v1_me_export"];
         put?: never;
@@ -18235,6 +18235,23 @@ export interface paths {
         post?: never;
         /** Administrators: stop the invitations that wait. What went out stays */
         delete: operations["delete_api_v1_private_chats_invitations"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/private-chats/keeping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many private chats would be deleted a week from now if they were kept for fewer months, for administrators */
+        get: operations["get_api_v1_private_chats_keeping"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -39650,6 +39667,8 @@ export interface components {
              * @enum {string}
              */
             notify: "usual" | "all" | "nothing";
+            /** @description For a chat that has ended: the day it is deleted (WHIT-1747) */
+            readable_until: string | null;
             /** @description For managers: who may not write now */
             stopped?: {
                 profile_id: number;
@@ -39719,6 +39738,11 @@ export interface components {
                     waiting: number;
                 }[];
                 next_at: string | null;
+            };
+        };
+        PrivateChatKeepingResponse: {
+            data: {
+                chats: number;
             };
         };
         PrivateChatListResponse: {
@@ -39929,6 +39953,10 @@ export interface components {
             private_messages: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb: number;
+            /** @description How long people still write after a list ends, from 0 to 30 days (WHIT-1747) */
+            read_only_after_days: number;
+            /** @description How long they can read it after that, from 1 to 24 months. Then it is deleted */
+            keep_months: number;
             /** @description Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749) */
             may_invite: boolean;
             /** @description The private role invited people get, one of `invite_roles` */
@@ -39961,6 +39989,10 @@ export interface components {
             private_messages?: boolean;
             /** @description The largest file a private person sends, from 1 to 10 */
             file_max_mb?: number;
+            /** @description How long people still write after a list ends, from 0 to 30 days (WHIT-1747) */
+            read_only_after_days?: number;
+            /** @description How long they can read it after that, from 1 to 24 months. Then it is deleted */
+            keep_months?: number;
             /** @description Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749) */
             may_invite?: boolean;
             /** @description The private role invited people get, one of `invite_roles` */
@@ -40052,6 +40084,8 @@ export interface components {
              * @enum {string}
              */
             notify: "usual" | "all" | "nothing";
+            /** @description For a chat that has ended: the day it is deleted (WHIT-1747) */
+            readable_until: string | null;
         };
         PrivateDirectListResponse: {
             data: components["schemas"]["PrivateDirect"][];
@@ -145295,6 +145329,82 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_private_chats_keeping: {
+        parameters: {
+            query: {
+                keep_months: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateChatKeepingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conversation not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a number of months from 1 to 24 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

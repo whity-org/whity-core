@@ -45,9 +45,10 @@ const groupDetail = {
   ends_on: null,
   stopped_until: null,
   notify: 'usual',
+  readable_until: null,
 };
 const direct = { id: 9, type: 'direct', with: { profile_id: 10, name: 'Carla Coach' }, my_role: 'person', can_write: true, why_not: null, closed_as: null, unread: 0, last_message_at: '2026-12-22T08:00:00Z' };
-const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } }, notify: 'usual' };
+const directDetail = { ...direct, lists: [{ en: 'Class 4B', ar: null }], files: false, staff: { takes_messages: true, note: null, usual: { days: [0, 1, 2, 3, 4], from: '09:00', to: '15:00', now: true, next: '2026-12-23T07:00:00Z' } }, notify: 'usual', readable_until: null };
 const line = (over: Record<string, unknown>) => ({ id: 70, body: 'Bring your books', author: { profile_id: 10, name: 'Carla Coach', role: 'manager' }, mine: false, can_edit: false, can_delete: false, can_report: true, files: [], edited_at: null, removed: null, created_at: '2026-12-22T09:00:00Z', ...over });
 
 type Answer = { status?: number; data?: unknown; error?: string };
@@ -150,6 +151,13 @@ test('somebody chooses what one chat tells them, from the choices that differ', 
   await userEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
   await waitFor(() => expect(screen.getAllByRole('menuitemradio')).toHaveLength(3));
   expect(screen.getByRole('menuitemradio', { name: 'Nothing' })).toBeChecked();
+});
+
+test('a group that ended says until when it can be read', async () => {
+  serve(AREA);
+  answers['GET /4'] = { data: { ...groupDetail, why_not: 'ended', readable_until: '2027-12-22' } };
+  render(<Home start={4} />);
+  expect(await screen.findByTestId('private-why-not')).toHaveTextContent('You can read it until 2027-12-22. Then it is deleted.');
 });
 
 test('a report asks for a reason and says who sees it', async () => {

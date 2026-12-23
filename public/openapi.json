@@ -99486,7 +99486,7 @@
                 "tags": [
                     "me"
                 ],
-                "description": "A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms.",
+                "description": "A JSON file: your account, your platforms, every consent you gave or took back, and from each workspace your bookings, bills and forms, and what you wrote yourself in private chats.",
                 "responses": {
                     "200": {
                         "description": "The file",
@@ -129493,6 +129493,99 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/private-chats/keeping": {
+            "get": {
+                "operationId": "get_api_v1_private_chats_keeping",
+                "summary": "How many private chats would be deleted a week from now if they were kept for fewer months, for administrators",
+                "tags": [
+                    "chat"
+                ],
+                "parameters": [
+                    {
+                        "name": "keep_months",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 24
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "How many",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PrivateChatKeepingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Conversation not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a number of months from 1 to 24",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -225225,6 +225318,11 @@
                         ],
                         "description": "usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email"
                     },
+                    "readable_until": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "For a chat that has ended: the day it is deleted (WHIT-1747)"
+                    },
                     "stopped": {
                         "type": "array",
                         "description": "For managers: who may not write now",
@@ -225284,7 +225382,8 @@
                     "paused_until",
                     "ends_on",
                     "stopped_until",
-                    "notify"
+                    "notify",
+                    "readable_until"
                 ]
             },
             "PrivateChatEditRequest": {
@@ -225490,6 +225589,25 @@
                             "waiting",
                             "lists",
                             "next_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "PrivateChatKeepingResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "chats": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "chats"
                         ]
                     }
                 },
@@ -226321,6 +226439,14 @@
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
                     },
+                    "read_only_after_days": {
+                        "type": "integer",
+                        "description": "How long people still write after a list ends, from 0 to 30 days (WHIT-1747)"
+                    },
+                    "keep_months": {
+                        "type": "integer",
+                        "description": "How long they can read it after that, from 1 to 24 months. Then it is deleted"
+                    },
                     "may_invite": {
                         "type": "boolean",
                         "description": "Whether managers with chat:invite-list may invite the people on their lists (WHIT-1749)"
@@ -226384,6 +226510,8 @@
                     "may_send_files",
                     "private_messages",
                     "file_max_mb",
+                    "read_only_after_days",
+                    "keep_months",
                     "may_invite",
                     "invite_role_id",
                     "invite_domains",
@@ -226426,6 +226554,14 @@
                     "file_max_mb": {
                         "type": "integer",
                         "description": "The largest file a private person sends, from 1 to 10"
+                    },
+                    "read_only_after_days": {
+                        "type": "integer",
+                        "description": "How long people still write after a list ends, from 0 to 30 days (WHIT-1747)"
+                    },
+                    "keep_months": {
+                        "type": "integer",
+                        "description": "How long they can read it after that, from 1 to 24 months. Then it is deleted"
                     },
                     "may_invite": {
                         "type": "boolean",
@@ -226705,6 +226841,11 @@
                             "nothing"
                         ],
                         "description": "usual: at once what the staff write and every message one to one, and the rest of a group in a summary at 18:00. all: every message at once. nothing: no notification and no email"
+                    },
+                    "readable_until": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "For a chat that has ended: the day it is deleted (WHIT-1747)"
                     }
                 },
                 "required": [
@@ -226720,7 +226861,8 @@
                     "lists",
                     "files",
                     "staff",
-                    "notify"
+                    "notify",
+                    "readable_until"
                 ]
             },
             "PrivateDirectListResponse": {

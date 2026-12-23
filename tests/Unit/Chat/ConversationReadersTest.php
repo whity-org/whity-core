@@ -77,6 +77,8 @@ final class ConversationReadersTest extends TestCase
         // file's id too: ChatService then finds its chat, which names team, and PrivateChatLines compares it with the chat the person can read.
         'ChatAttachments::FROM' => 1,
         'ChatAttachments::attach' => 1,
+        // For a private chat alone: PrivateChatKeeping found it in private_chats, and deletes the conversation itself by its kind.
+        'ChatAttachments::deleteForConversation' => 1,
         'ChatAttachments::deleteForMessage' => 1,
         'ChatAttachments::media' => 1,
         'ChatAttachments::setTranscript' => 1,
