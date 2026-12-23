@@ -23,6 +23,7 @@ use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\McpExposure;
 use Whity\OpenAPI\CoreApiSchemas;
+use Whity\Mcp\Auth\McpCallerScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -948,6 +949,41 @@ final class TenantsApiHandlerRealEngineTest extends TestCase
         );
 
         $this->assertSame(400, $response->getStatusCode());
+    }
+
+    /** WHIT-1368: on every page and search, for the System workspace alone. */
+    public function testTheListSaysWhyDeletionsWaitToTheOperatorOnly(): void
+    {
+        $waits = [
+            'since' => (int) strtotime('2026-12-20 10:00:00 UTC'),
+            'ahead' => false,
+            'reasons' => [
+                ['code' => 'plugin_table', 'details' => ['acme_orders'], 'more' => 0],
+                ['code' => 'files', 'details' => ['tenants/2/documents/a.pdf'], 'more' => 3],
+                ['code' => 'made_up', 'details' => [], 'more' => 0],
+            ],
+        ];
+        $this->pdo->prepare("UPDATE tenants SET lifecycle = 'closing', deletion_purge_at = '2026-12-20 09:00:00', deletion_progress = ? WHERE id = 2")
+            ->execute([(string) json_encode(['waits' => $waits])]);
+
+        MockRequestFactory::setTestTenant(0);
+        $list = fn (): array => (array) json_decode($this->handler()->list(new Request('GET', '/api/tenants?q=nothing-matches-this'))->getBody(), true);
+        $body = $list();
+        $this->assertSame([], $body['data']);
+        $this->assertCount(1, $body['waitingDeletions']);
+        $it = $body['waitingDeletions'][0];
+        $this->assertSame([2, '2026-12-20T09:00:00Z', '2026-12-20T10:00:00Z', false], [$it['id'], $it['closesAt'], $it['since'], $it['ahead']]);
+        $this->assertSame(array_slice($waits['reasons'], 0, 2), $it['reasons']);
+
+        // A file's name can be a person's.
+        $app = McpCallerScope::runAs((object) ['profile_id' => 501], $list);
+        $this->assertSame([['acme_orders'], []], array_column($app['waitingDeletions'][0]['reasons'], 'details'));
+
+        foreach ([1, 2] as $workspace) {
+            MockRequestFactory::setTestTenant($workspace);
+            $own = (array) json_decode($this->handler()->list(new Request('GET', '/api/tenants'))->getBody(), true);
+            $this->assertSame([], $own['waitingDeletions']);
+        }
     }
 
     // ==================== Helpers ====================

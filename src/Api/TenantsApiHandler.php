@@ -19,7 +19,9 @@ use Whity\Http\InputLimits;
 use Whity\Http\JsonBody;
 use Whity\Http\ListQuery;
 use Whity\Http\ListSpec;
+use Whity\Core\Tenant\Deletion\DeletionProgress;
 use Whity\Core\Tenant\Deletion\DeletionRefused;
+use Whity\Core\Tenant\Deletion\DeletionWait;
 use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\TenantProvisioner;
@@ -27,6 +29,7 @@ use Whity\Core\Tenant\HandleException;
 use Whity\Core\Tenant\HandleRules;
 use Whity\Core\Tenant\Handles;
 use Whity\Core\Tenant\WorkspaceLifecycle;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Core\Tenant\WorkspaceOwners;
 use PDO;
 
@@ -303,11 +306,47 @@ class TenantsApiHandler
                 $rows
             );
 
-            return Response::json(['data' => $tenants, 'pagination' => $q->meta($total)], 200);
+            return Response::json([
+                'data' => $tenants,
+                'pagination' => $q->meta($total),
+                // Whatever the page and the search: the operator should not have to find them.
+                'waitingDeletions' => $isSystemUser ? $this->waitingDeletions() : [],
+            ], 200);
         } catch (\Exception $e) {
             error_log('[TenantsApiHandler] list failed: ' . $e->getMessage());
             return Response::error('Failed to fetch tenant', 500);
         }
+    }
+
+    /**
+     * Why each deletion waits, or will when its 14 days are over (WHIT-1368).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function waitingDeletions(): array
+    {
+        $waiting = DeletionProgress::waiting($this->db);
+        $others = $waiting === [] ? [] : (new LocalizedTexts($this->db))->forTenants(array_column($waiting, 'id'));
+        // What a file is called can say something about a person, so a connected AI app only learns that there are files.
+        $isApp = McpCallerScope::active() !== null;
+
+        return array_map(static function (array $it) use ($others, $isApp): array {
+            $names = LocalizedText::merge($it['name'], $it['name_language'], $others[$it['id']] ?? []);
+
+            return [
+                'id' => $it['id'],
+                'name' => $it['name'],
+                'nameLanguage' => $it['name_language'],
+                'names' => $names === [] ? new \stdClass() : $names,
+                'closesAt' => $it['closes_at'] === null ? null : gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($it['closes_at'] . ' UTC')),
+                'since' => gmdate('Y-m-d\TH:i:s\Z', $it['waits']['since']),
+                'ahead' => $it['waits']['ahead'],
+                'reasons' => array_map(
+                    static fn (array $reason): array => $isApp && $reason['code'] === DeletionWait::FILES ? [...$reason, 'details' => []] : $reason,
+                    $it['waits']['reasons'],
+                ),
+            ];
+        }, $waiting);
     }
 
     /**

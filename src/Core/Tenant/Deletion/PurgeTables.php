@@ -9,6 +9,8 @@ use Whity\Core\Tenant\CoreTables;
 use Whity\Core\Tenant\IndirectlyScopedTables;
 use Whity\Core\Tenant\TableOwnershipRegistry;
 use Whity\Core\Tenant\WorkspaceData;
+use Whity\Sdk\PluginInterface;
+use Whity\Sdk\Tenant\PluginTablesInterface;
 
 /**
  * The tables a purge empties, read from the database itself (WHIT-1368).
@@ -62,6 +64,44 @@ final class PurgeTables
         }
 
         return $out;
+    }
+
+    /**
+     * Every table the plugins have described, in lower case.
+     *
+     * @param iterable<PluginInterface> $plugins
+     * @return list<string>
+     */
+    public static function describedBy(iterable $plugins): array
+    {
+        $tables = [];
+        foreach ($plugins as $plugin) {
+            if ($plugin instanceof PluginTablesInterface) {
+                $tables = [...$tables, ...array_map('strtolower', array_keys($plugin->getOwnedTables()))];
+            }
+        }
+
+        return $tables;
+    }
+
+    /**
+     * The tables a deletion waits for until a plugin describes them.
+     *
+     * @param list<string> $described
+     * @return list<DeletionWait>
+     */
+    public function nobodyDescribed(int $tenantId, array $described): array
+    {
+        return [
+            ...array_map(
+                static fn (string $table): DeletionWait => new DeletionWait(DeletionWait::PLUGIN_TABLE, "The table {$table} has data of this workspace, and no installed plugin has described it.", [$table]),
+                $this->undescribed($tenantId, $described),
+            ),
+            ...array_map(
+                static fn (string $table): DeletionWait => new DeletionWait(DeletionWait::PLUGIN_TABLE, "The table {$table} doesn't say which workspace its rows belong to, and no installed plugin has described it.", [$table]),
+                $this->unknown($described),
+            ),
+        ];
     }
 
     /**

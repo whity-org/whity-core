@@ -45272,6 +45272,8 @@ export interface components {
         TenantListResponse: {
             data: components["schemas"]["Tenant"][];
             pagination: components["schemas"]["Pagination"];
+            /** @description For the System workspace only, whatever the page or search: deletions that wait for something, or will when their 14 days are over. Empty for everybody else. */
+            waitingDeletions: components["schemas"]["WaitingDeletion"][];
         };
         TenantNotificationSettingsEntry: {
             channel: string;
@@ -46286,6 +46288,28 @@ export interface components {
             targets: components["schemas"]["UsersBulkTarget"][];
             /** @description Days before it is enforced. Default 0: from their next sign-in. */
             grace_period_days?: number;
+        };
+        WaitingDeletion: {
+            id: number;
+            name: string;
+            nameLanguage: string;
+            names: {
+                ar?: string;
+                en?: string;
+            };
+            closesAt: string | null;
+            /** @description When it began to wait, or when that was noticed. */
+            since: string;
+            /** @description Its 14 days are not over yet, and it will wait then. */
+            ahead: boolean;
+            reasons: {
+                /** @enum {string} */
+                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "storage" | "plugin" | "files" | "rows" | "error";
+                /** @description Which tables or files, or what a plugin said. File names are left out for a connected AI app. */
+                details: string[];
+                /** @description How many more there are than the details name. */
+                more: number;
+            }[];
         };
         WaitingInvitation: {
             id: number;

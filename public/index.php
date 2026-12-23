@@ -9755,6 +9755,7 @@ $workspaceDeletion = new \Whity\Core\Tenant\Deletion\WorkspaceDeletion(
     new \Whity\Core\Tenant\Deletion\WorkspaceRenewal($billingPortal),
     // The installation's own storage, never the workspace's.
     new \Whity\Core\Tenant\Deletion\DeletedWorkspaces($defaultStorageDriver),
+    static fn (): array => \Whity\Core\Tenant\Deletion\PurgeTables::describedBy($pluginLoader->getPlugins()),
 );
 $tenantsHandler->useDeletion($workspaceDeletion);
 \Whity\register_service(\Whity\Core\Tenant\Deletion\DeletionNotifier::class, new \Whity\Core\Tenant\Deletion\DeletionNotifier( // @phpstan-ignore-line
