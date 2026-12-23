@@ -194,7 +194,7 @@ export function EasyHome({ greeting }: { greeting: string }) {
       )}
       {actions.length > 0 && (
         <section className="grid gap-4">
-          <h2 className="text-lg font-semibold">{next ? t('easy.choose', 'Or choose what to do') : t('easy.chooseOnly', 'Choose what to do')}</h2>
+          <h2 className="text-lg font-semibold">{next || reading ? t('easy.choose', 'Or choose what to do') : t('easy.chooseOnly', 'Choose what to do')}</h2>
           <EasyChoices label={t('easy.chooseOnly', 'Choose what to do')} choices={actions.slice(0, MOST_ACTIONS)} pairs />
         </section>
       )}

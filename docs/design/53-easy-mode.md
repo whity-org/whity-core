@@ -70,6 +70,8 @@ It uses core's own switcher, its data and its rules, which the work on skins is 
 | Filled buttons | One | The page's own |
 | Width | 860px for lists, 680px for one question | The page's own |
 
+**Cards in one group are the same size** (the owner, 23 December 2026, EZ.16). The same width and the same height, lined up, on a phone and a computer, in Arabic and English. When one text is longer, every card in the group takes the tallest one's height; text is never cut. The same holds for a page's buttons. `EasyChoices` and `EasyButtons` do this, so a screen uses them rather than its own boxes, and a browser test measures it.
+
 Weights stay 400, 500 and 600. Text is always the ink colour, never the muted grey. Someone with Larger text or Higher contrast on keeps them; easy mode never changes those settings, so leaving it leaves them as they were.
 
 ### Keyboard and screen reader
