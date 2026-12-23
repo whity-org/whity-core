@@ -103,7 +103,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             $audit,
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation')
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
         );
         $this->acceptHandler = new InvitationAcceptHandler(
             $this->service,
@@ -232,7 +232,7 @@ final class InvitationsApiRealEngineTest extends TestCase
             new AuditLogger($this->pdo, new NullLogger()),
             new DatabaseSharedStore($this->pdo),
             $this->settings,
-            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation')
+            new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo)
         );
     }
 
@@ -284,6 +284,27 @@ final class InvitationsApiRealEngineTest extends TestCase
             $this->stripToken($this->mailer->sent[1]['body']),
             'A forwarded invitation must not disclose whether its recipient already had an account.'
         );
+    }
+
+    /** WHIT-1786: the person's own language when they chose one here, else the workspace's, with its name in that language. */
+    public function testTheMailIsInTheReadersLanguage(): void
+    {
+        $this->pdo->exec("UPDATE tenants SET name = 'Learnco', name_language = 'en' WHERE id = " . self::TENANT_A);
+        (new \Whity\Core\i18n\LocalizedTexts($this->pdo))->replace(self::TENANT_A, 'tenant', self::TENANT_A, ['ar' => 'ليرنكو']);
+
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
+        $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = (SELECT profile_id FROM profile_emails WHERE email = 'bob@elsewhere.example')");
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'bob@elsewhere.example']);
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'ghost@example.test']);
+        $this->settings->setTenant(self::TENANT_A, \Whity\Core\Settings\SettingsRegistry::LOCALE, 'ar');
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'other@example.test']);
+
+        self::assertSame(
+            ['You have been invited to Learnco', 'دعوة إلى ليرنكو', 'You have been invited to Learnco', 'دعوة إلى ليرنكو'],
+            array_column($this->mailer->sent, 'subject'),
+        );
+        self::assertStringContainsString('&lang=ar', $this->mailer->sent[1]['body']);
+        self::assertStringContainsString('&lang=en', $this->mailer->sent[2]['body']);
     }
 
     public function testInvitingAnActiveMemberIs409(): void

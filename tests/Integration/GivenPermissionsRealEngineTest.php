@@ -638,7 +638,7 @@ final class GivenPermissionsRealEngineTest extends TestCase
                 ($this->sent)($toEmail);
             }
         };
-        $handler = new InvitationsApiHandler($this->pdo, new InvitationService($this->pdo, new ProfileProvisioner($this->pdo)), $this->checker(), new AuditLogger($this->pdo, new NullLogger()), new ArraySharedStore(), $settings, new InvitationMailer(new BrandedEmailSender($mailer, new EmailLayout(), $settings), 'https://app.test/accept'));
+        $handler = new InvitationsApiHandler($this->pdo, new InvitationService($this->pdo, new ProfileProvisioner($this->pdo)), $this->checker(), new AuditLogger($this->pdo, new NullLogger()), new ArraySharedStore(), $settings, new InvitationMailer(new BrandedEmailSender($mailer, new EmailLayout(), $settings), 'https://app.test/accept', $this->pdo));
         $handler->useGrantGuard($guard);
 
         return $handler;

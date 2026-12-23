@@ -181,7 +181,7 @@ final class AccountSecurityMailer
             return false;
         }
 
-        $lang = $this->ownLanguage($profileId) ?? $this->sender->language($tenantId);
+        $lang = ReaderLanguage::of($this->db, $profileId) ?? $this->sender->language($tenantId);
         $w = self::WORDS[$lang];
 
         return $this->sender->send($tenantId, $email, $w[$what . '.subject'], new EmailContent(
@@ -217,20 +217,6 @@ final class AccountSecurityMailer
 
         // The session just recorded is the only one from this browser.
         return (int) $same->fetchColumn() <= 1;
-    }
-
-    /** The language the person chose for themselves, or null when they have not. */
-    private function ownLanguage(int $profileId): ?string
-    {
-        $stmt = $this->db->prepare('SELECT language_code FROM profiles WHERE id = :id');
-        $stmt->execute([':id' => $profileId]);
-        $code = strtolower(trim((string) $stmt->fetchColumn()));
-
-        return match (true) {
-            str_starts_with($code, 'ar') => 'ar',
-            str_starts_with($code, 'en') => 'en',
-            default => null,
-        };
     }
 
     private function primaryEmail(int $profileId): ?string

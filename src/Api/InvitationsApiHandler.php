@@ -541,7 +541,7 @@ final class InvitationsApiHandler
         }
 
         try {
-            $delivery = $this->mailer->sendInvitation($email, $this->tenantName($tenantId), $token, $ttlDays);
+            $delivery = $this->mailer->sendInvitation($email, $tenantId, $token, $ttlDays);
         } catch (\Throwable $e) {
             error_log('[invitations] mail dispatch failed: ' . $e->getMessage());
 
@@ -551,17 +551,5 @@ final class InvitationsApiHandler
         return $delivery === InvitationMailer::OFF
             ? ['delivery' => $delivery, 'link' => $this->mailer->buildLink($token)]
             : ['delivery' => $delivery];
-    }
-
-    private function tenantName(int $tenantId): string
-    {
-        try {
-            $stmt = $this->db->prepare('SELECT name FROM tenants WHERE id = :id');
-            $stmt->execute([':id' => $tenantId]);
-
-            return (string) ($stmt->fetchColumn() ?: '');
-        } catch (\Throwable) {
-            return '';
-        }
     }
 }

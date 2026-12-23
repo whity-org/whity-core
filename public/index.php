@@ -2247,6 +2247,7 @@ $invitationUrlBase = $frontendUrls->linkOrPath(\Whity\Core\Http\FrontendUrls::IN
 $invitationMailer = new \Whity\Core\Identity\InvitationMailer(
     $brandedEmailSender,
     $invitationUrlBase,
+    $db->getPdo(),
 );
 $invitationsHandler = new \Whity\Api\InvitationsApiHandler(
     $db->getPdo(),

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Whity\Core\Identity;
 
+use PDO;
+use Whity\Core\Document\Print\WorkspaceName;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
+use Whity\Core\Mail\ReaderLanguage;
 use Whity\Core\Settings\SettingsRegistry;
 
 /**
@@ -27,7 +30,9 @@ use Whity\Core\Settings\SettingsRegistry;
  * switch for the same category is a switch somebody will miss.
  *
  * ONE THING THE COPY MUST NOT SAY: whether the address already has an account.
- * The mail is identical either way. The invitee learns which flow they are in
+ * The words are the same either way. Only the language can differ: somebody
+ * who chose one here is written to in it, anybody else in the workspace's
+ * (WHIT-1786). The invitee learns which flow they are in
  * from the accept page, after presenting the token — the recipient of the mail
  * has proven mailbox control, but the mail itself may be forwarded, quoted in a
  * ticket, or sent to an address chosen by an administrator who was guessing.
@@ -47,14 +52,14 @@ final class InvitationMailer
     public function __construct(
         private readonly BrandedEmailSender $sender,
         private readonly string $acceptUrlBase,
+        private readonly PDO $db,
     ) {}
 
     /**
      * Send the invitation link.
      *
-     * @param string $tenantName The inviting workspace's display name; blank
-     *        falls back to the instance name, so a tenant with no name set
-     *        still produces a sentence rather than a gap.
+     * @param int    $tenantId   The inviting workspace. One with no name falls
+     *        back to the instance name, so there is a sentence and not a gap.
      * @param string $rawToken   Resolved from {@see InvitationService::invite()}
      *        and embedded in the link; nothing else about it is transmitted.
      * @param int    $ttlDays    How long the link stays usable — stated in the
@@ -63,37 +68,64 @@ final class InvitationMailer
      * @return self::SENT|self::OFF
      * @throws \Throwable when the mail server refuses it; the caller reports {@see FAILED}
      */
-    public function sendInvitation(string $email, string $tenantName, string $rawToken, int $ttlDays): string
+    public function sendInvitation(string $email, int $tenantId, string $rawToken, int $ttlDays): string
     {
         if (!$this->eventEnabled() || !$this->sender->canDeliver()) {
             return self::OFF;
         }
 
+        $language = $this->languageOf($email) ?? $this->sender->language($tenantId);
+        $ar = $language === 'ar';
         $branding = $this->sender->branding(0);
-        $workspace = trim($tenantName) !== '' ? trim($tenantName) : $branding->siteName;
-        $link = $this->buildLink($rawToken);
-        $expiry = $ttlDays === 1 ? '1 day' : $ttlDays . ' days';
+        $workspace = (new WorkspaceName($this->db))->in($tenantId, $language) ?? $branding->siteName;
+        $link = $this->buildLink($rawToken) . '&lang=' . $language;
+        $expiry = match (true) {
+            !$ar => $ttlDays === 1 ? '1 day' : $ttlDays . ' days',
+            $ttlDays === 1 => 'يومًا واحدًا',
+            $ttlDays === 2 => 'يومين',
+            $ttlDays <= 10 => $ttlDays . ' أيام',
+            default => $ttlDays . ' يومًا',
+        };
 
         // EM.1 `invitation`: sent by the workspace, so its name heads the email.
         $this->sender->deliver(
             0,
             $email,
-            'You have been invited to ' . $workspace,
+            $ar ? 'دعوة إلى ' . $workspace : 'You have been invited to ' . $workspace,
             new EmailContent(
-                heading: 'You are invited to ' . $workspace,
+                heading: $ar ? 'ندعوك إلى ' . $workspace : 'You are invited to ' . $workspace,
                 paragraphs: [
-                    "Set your password and you're in; it takes a minute.",
+                    $ar ? 'اختر كلمة مرورك وستدخل مباشرة؛ يستغرق ذلك دقيقة.' : "Set your password and you're in; it takes a minute.",
                 ],
-                ctaLabel: 'Accept the invitation',
+                ctaLabel: $ar ? 'اقبل الدعوة' : 'Accept the invitation',
                 ctaUrl: $link,
-                footnote: 'The link works for ' . $expiry . " and only once. If you weren't expecting this, you can ignore it: nothing is created until you accept.",
-                preheader: 'Join the team in ' . $workspace . '. The link works for ' . $expiry . '.',
-                notice: 'Sent by ' . $workspace . ' because someone invited this address.',
+                footnote: $ar
+                    ? 'يعمل الرابط ' . $expiry . ' ولمرة واحدة. إن لم تكن تتوقع هذه الدعوة فتجاهلها، فلن يُنشأ شيء قبل قبولها.'
+                    : 'The link works for ' . $expiry . " and only once. If you weren't expecting this, you can ignore it: nothing is created until you accept.",
+                preheader: $ar
+                    ? 'انضم إلى الفريق في ' . $workspace . '. يعمل الرابط ' . $expiry . '.'
+                    : 'Join the team in ' . $workspace . '. The link works for ' . $expiry . '.',
+                notice: $ar
+                    ? 'أرسلتها ' . $workspace . ' لأن أحدًا دعا هذا العنوان.'
+                    : 'Sent by ' . $workspace . ' because someone invited this address.',
+                language: $language,
             ),
             new EmailOptions(branding: new EmailBranding($workspace, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),
         );
 
         return self::SENT;
+    }
+
+    /** What the person behind this address chose, when it is somebody's confirmed address here. */
+    private function languageOf(string $email): ?string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT p.language_code FROM profile_emails e JOIN profiles p ON p.id = e.profile_id
+             WHERE e.verified = TRUE AND ' . EmailAddress::MATCH . ' LIMIT 1'
+        );
+        $stmt->execute([EmailAddress::normalise($email)]);
+
+        return ReaderLanguage::from($stmt->fetchColumn());
     }
 
     private function eventEnabled(): bool
