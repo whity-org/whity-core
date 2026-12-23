@@ -22,7 +22,7 @@
  *     {@link isWebExtensionScreen}).
  */
 
-import { Component, Suspense, createContext, useCallback, useContext, useMemo, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   AfterSignInHost,
@@ -427,6 +427,20 @@ function useOverlayPlace({ id, kind, wants }: AfterSignInRequest): AfterSignInPl
 const OverlayName = createContext('');
 
 /**
+ * Stands in while an overlay's code is still coming, so a splash doesn't take
+ * the turn of a question that hasn't had the chance to ask. The parent hears it
+ * too and holds on until after the overlays' own first effects.
+ */
+function OverlaysComing({ onChange }: { onChange: (coming: boolean) => void }) {
+  useAfterSignIn({ id: 'plugins-coming', kind: 'setup', wants: null });
+  useLayoutEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
+}
+
+/**
  * Every plugin overlay this person may see (a tour's step card, say), mounted
  * once in the shell beside the page. Hidden for printing and in focus mode
  * with the rest of the shell chrome. Each gets the same host a screen gets,
@@ -440,10 +454,11 @@ export function WebExtensionOverlays(): ReactNode {
     () => visibleWebExtensionOverlays(registeredWebExtensionOverlays(), features ?? [], has),
     [features, has]
   );
-  // An overlay mounts only when the features are known. Until then nothing that
-  // goes after a plugin's question may take the moment after sign-in.
+  // An overlay mounts only when the features are known and its code is here. Until
+  // then nothing that goes after a plugin's question may take the moment after sign-in.
+  const [coming, setComing] = useState(false);
   const unknown = plugins?.isLoading === true && registeredWebExtensionOverlays().length > 0;
-  useAfterSignIn({ id: 'plugins', kind: 'setup', wants: unknown ? null : false });
+  useAfterSignIn({ id: 'plugins', kind: 'setup', wants: unknown || coming ? null : false });
 
   if (visible.length === 0) {
     return null;
@@ -451,7 +466,7 @@ export function WebExtensionOverlays(): ReactNode {
 
   return (
     <div data-shell-chrome="" data-plugin-overlays="" className="contents print:hidden">
-      <Suspense fallback={null}>
+      <Suspense fallback={<OverlaysComing onChange={setComing} />}>
         {visible.map(({ overlay, feature }) => {
           const Overlay = overlay.component;
           const name = `${overlay.plugin}/${overlay.id}`;

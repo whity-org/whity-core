@@ -271,7 +271,7 @@ final class SplashesRealEngineTest extends TestCase
             [['id' => 'Exams/are-here', 'plugin' => 'Exams', 'heading' => $both('Exams are here', 'الاختبارات وصلت')]],
             $this->data($this->call('settings'))['ready']
         );
-        $made = $this->data($this->call('create', [], ['start_from' => 'Exams/are-here', 'link' => '/calendar']));
+        $made = $this->data($this->call('create', [], ['start_from' => 'Exams/are-here', 'link' => '/calendar']), 201);
         self::assertSame(['draft', 'Exams are here', '/calendar'], [$made['status'], $made['texts']['en']['heading'], $made['link']]);
         self::assertStringEndsWith('.png', (string) $made['picture_url']);
         self::assertNull($this->waiting(self::AWSS), 'Nobody sees it until a person publishes it');

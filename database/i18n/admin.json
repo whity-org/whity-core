@@ -7900,6 +7900,8 @@
         "splashes.loadFailed": "The splash screens could not be loaded",
         "splashes.loading": "Loading the splash screens",
         "splashes.new": "New splash screen",
+        "splashes.new.empty": "Empty",
+        "splashes.new.ready": "Start from a ready-made one",
         "splashes.news.hint": "Splash screens the operator makes for every workspace. What people need to know is always shown.",
         "splashes.news.noPlan": "Splash screens the operator makes for every workspace. Turning them off comes with a paid plan.",
         "splashes.news.off": "News is off",

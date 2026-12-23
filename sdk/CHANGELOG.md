@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.254
+
+THE MOMENT AFTER SIGN-IN (WHIT-1805): two ways in for a plugin. `useAfterSignIn({ id, kind, wants })` from `@whity/plugin-sdk/web`, in an overlay, takes a place in core's queue, so a plugin's own question (`setup`) or tour (`tour`) never opens on top of a splash screen or another plugin's. And `Contribute\PluginSplashesInterface` brings ready-made splash screens, each a `Splash\Splash` with words in English and Arabic, a picture and one link. They are offered in Settings where the plugin is on, start a draft that belongs to the workspace, and are seen by nobody until a person publishes them. One with problems is dropped with the reasons in the log; the plugin keeps loading.
+
+Additive: nothing changes for a plugin that uses neither. An older host never calls `getSplashes()`, and its web build has no `useAfterSignIn`, so a plugin that uses the hook must require `^1.254`.
+
 ## 1.253
 
 MORE OF A BRAND IN A SKIN (WHIT-1774): five things a skin couldn't say. `brand.ink` is the brand's own near-black: text on the brand colour where it reads at least as well as white, and the ground of an ink-toned menu. `theme.colour.overrides.<mode>.brand-foreground` now counts when it reads (4.5:1); before, it was replaced without a word. A heading font may have a 700 file, and headings, and only headings, are then drawn with it. `typography.numbers: "text"` draws figures in tables and totals in the text face, still in columns. Two new variants: `button: "flat"`, a plain fill and a bold label, and `navigation: "raised"`, the open page on the card colour with the highlight at its start. In PHP: `Skin::ink()` and `typography(numbers: 'text')`.
