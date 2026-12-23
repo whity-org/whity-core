@@ -6265,6 +6265,7 @@
         "roles.record.private.hint": "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.",
         "roles.record.private.label": "Keep these people private",
         "roles.record.private.locked": "The plugin that made this role keeps it private.",
+        "roles.record.private.visitRecords": "A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access.",
         "roles.record.readOnly.systemRole": "This is a global base role. Only the system tenant can change it.",
         "roles.record.save": "Save changes",
         "roles.record.stat.scope.global": "Global base role",

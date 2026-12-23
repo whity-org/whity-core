@@ -127779,6 +127779,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "A private role would open visit records (`private_role`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "The plugin does not ask for this, or the role does not exist there",
                         "content": {
@@ -145769,7 +145779,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists",
+                        "description": "Role name already exists, or a private role would open visit records (`private_role`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -146073,7 +146083,7 @@
                         }
                     },
                     "409": {
-                        "description": "Role name already exists, or a plugin keeps the role private",
+                        "description": "Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -146877,6 +146887,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A private role would open visit records (`private_role`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -235993,6 +236013,9 @@
                         "type": "boolean"
                     },
                     "privateLocked": {
+                        "type": "boolean"
+                    },
+                    "mayBePrivate": {
                         "type": "boolean"
                     },
                     "manageable": {

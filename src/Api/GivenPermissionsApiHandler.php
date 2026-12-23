@@ -11,6 +11,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\RBAC\RoleGrantGuard;
+use Whity\Core\RBAC\StaffOnlyPermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\GatedApproval;
@@ -34,8 +35,8 @@ use Whity\Mcp\Auth\McpPrincipal;
  * reach them, and {@see self::enter()} refuses them again. Taking the
  * permission away is the ordinary `DELETE /api/roles/{id}/permissions`.
  *
- * Never a private role, nor one a private role inherits from: those are for
- * people who don't work here.
+ * Never a private role, nor one a private role builds on
+ * ({@see StaffOnlyPermissions}).
  *
  * No audit entry, no permission: both are written together or not at all.
  */
@@ -171,7 +172,7 @@ final class GivenPermissionsApiHandler
             return RoleGrantGuard::refusal(is_string($permission) ? [$permission] : [], 'You can only grant permissions you hold');
         }
         if ($entered[2]['private']) {
-            return Response::error('This role, or one that builds on it, is for people who don\'t work here. Choose another role.', 409, ['code' => 'private_role']);
+            return StaffOnlyPermissions::refusal();
         }
 
         return [...$entered, $permission];
@@ -211,25 +212,15 @@ final class GivenPermissionsApiHandler
      */
     private function role(int $tenantId, int $roleId): ?array
     {
-        $stmt = $this->db->prepare('SELECT id, name, parent_id, private_set_by FROM roles WHERE tenant_id = :tenant');
-        $stmt->execute([':tenant' => $tenantId]);
-        $all = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), null, 'id');
-        if (!isset($all[$roleId])) {
+        $stmt = $this->db->prepare('SELECT name FROM roles WHERE id = :id AND tenant_id = :tenant');
+        $stmt->execute([':id' => $roleId, ':tenant' => $tenantId]);
+        $name = $stmt->fetchColumn();
+        if (!is_string($name)) {
             return null;
         }
-        $family = [$roleId => $all[$roleId]];
-        do {
-            $before = count($family);
-            foreach ($all as $id => $row) {
-                if ($row['parent_id'] !== null && isset($family[(int) $row['parent_id']])) {
-                    $family[$id] = $row;
-                }
-            }
-        } while (count($family) > $before);
-        $private = array_filter($family, static fn (array $row): bool => $row['private_set_by'] !== null) !== [];
-        unset($family[$roleId]);
+        $staffOnly = new StaffOnlyPermissions($this->db);
 
-        return ['id' => $roleId, 'name' => (string) $all[$roleId]['name'], 'private' => $private, 'heirs' => array_values(array_map(static fn (array $row): string => (string) $row['name'], $family))];
+        return ['id' => $roleId, 'name' => $name, 'private' => $staffOnly->reachesPrivate($roleId), 'heirs' => array_column($staffOnly->heirs($roleId), 'name')];
     }
 
     /** @param array{id: int, name: string, private: bool, heirs: list<string>} $role */

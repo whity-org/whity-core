@@ -5,12 +5,14 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RoleRecordScreen, type RolesAdapter, type RoleWithPermissions } from '@whity/features/roles';
+import { createRolesAdapter } from '@/lib/roles-adapter';
 import { GivenPermissions } from '@/components/roles/given-permissions';
 
 const mockGet = jest.fn();
 const mockPost = jest.fn();
 const mockToast = jest.fn();
 jest.mock('@/lib/api/client', () => ({
+  apiFetch: jest.fn(),
   api: { GET: (...args: unknown[]) => mockGet(...args), POST: (...args: unknown[]) => mockPost(...args) },
 }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
@@ -124,4 +126,49 @@ it('keeps the tick on the page, with other unsaved changes', async () => {
   expect(await screen.findByRole('button', { name: `has users:read ${NOTES}` })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(updateRole).toHaveBeenCalledWith(7, expect.objectContaining({ name: 'Surgery', permissions: [1, 2] })));
+});
+
+const editableRole = (over: object) =>
+  ({
+    id: 7,
+    name: 'Clinic',
+    description: 'Doctors',
+    manageable: true,
+    global: false,
+    private: false,
+    permissions: [],
+    sections: { details: { state: 'editable', denial: null }, permissions: { state: 'editable', denial: null } },
+    ...over,
+  }) as unknown as RoleWithPermissions;
+
+const screenFor = (role: RoleWithPermissions, updateRole = jest.fn()) => (
+  <RoleRecordScreen
+    adapter={
+      {
+        getRole: jest.fn().mockResolvedValue(role),
+        getRoleAssignments: jest.fn().mockResolvedValue({ assignments: [], total: 0 }),
+        getRoleActivity: jest.fn().mockResolvedValue([]),
+        listPermissions: jest.fn().mockResolvedValue([]),
+        updateRole,
+      } as unknown as RolesAdapter
+    }
+    roleId={7}
+    t={(key, fallback) => fallback ?? key}
+    onBack={jest.fn()}
+  />
+);
+
+it('says why a role that opens visit records can not be private', async () => {
+  render(screenFor(editableRole({ mayBePrivate: false })));
+  expect(await screen.findByRole('switch', { name: 'Keep these people private' })).toBeDisabled();
+  expect(screen.getByText(/can read visit records can't be private/)).toBeInTheDocument();
+});
+
+it('says it too when only the server knew', async () => {
+  const request = jest.fn().mockResolvedValue({ status: 409, body: { error: 'x', details: { code: 'private_role' } } });
+  const { updateRole } = createRolesAdapter({ request });
+  render(screenFor(editableRole({ mayBePrivate: true }), updateRole as jest.Mock));
+  fireEvent.click(await screen.findByRole('switch', { name: 'Keep these people private' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/can't be private/);
 });

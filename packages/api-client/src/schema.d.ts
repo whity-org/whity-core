@@ -43069,6 +43069,7 @@ export interface components {
             builtIn?: boolean;
             private?: boolean;
             privateLocked?: boolean;
+            mayBePrivate?: boolean;
             manageable: boolean;
             global: boolean;
         };
@@ -143670,6 +143671,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description A private role would open visit records (`private_role`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description The plugin does not ask for this, or the role does not exist there */
             422: {
                 headers: {
@@ -156800,7 +156810,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Role name already exists */
+            /** @description Role name already exists, or a private role would open visit records (`private_role`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -157041,7 +157051,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Role name already exists, or a plugin keeps the role private */
+            /** @description Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -157561,6 +157571,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A private role would open visit records (`private_role`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

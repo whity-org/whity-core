@@ -40,6 +40,7 @@
  *   roles.record.readOnly.systemRole = This is a global base role. Only the system tenant can change it.
  *   roles.record.private.hint = Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them.
  *   roles.record.private.label = Keep these people private
+ *   roles.record.private.visitRecords = A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access.
  *   roles.record.private.locked = The plugin that made this role keeps it private.
  *   roles.record.save = Save changes
  *   roles.record.stat.scope.global = Global base role
@@ -415,7 +416,7 @@ export function RoleRecordScreen({
   const handleGiven = (name: string) => {
     const given = catalogue.find((p) => p.name === name);
     if (!current || !given) return;
-    setSaved({ ...current, permissions: [...(current.permissions ?? []).filter((p) => p.id !== given.id), given] });
+    setSaved({ ...current, mayBePrivate: false, permissions: [...(current.permissions ?? []).filter((p) => p.id !== given.id), given] });
     setDraft((was) => was && { ...was, permissionIds: [...was.permissionIds.filter((id) => id !== given.id), given.id] });
   };
 
@@ -466,6 +467,11 @@ export function RoleRecordScreen({
         );
         return;
       }
+      if (result === 'private-role') {
+        setFieldError(privateRefused);
+        onNotify?.(privateRefused, 'error');
+        return;
+      }
       onNotify?.(t('roles.record.success', 'Role updated successfully'), 'success');
       const next: RoleWithPermissions = {
         ...current,
@@ -475,6 +481,8 @@ export function RoleRecordScreen({
         ...(canEditPermissions
           ? {
               permissions: catalogue.filter((p) => form.permissionIds.includes(p.id)),
+              // Not known until the page is read again; the server decides meanwhile.
+              mayBePrivate: changes.permissions ? undefined : current.mayBePrivate,
             }
           : {}),
       };
@@ -539,6 +547,10 @@ export function RoleRecordScreen({
   //
   // The `key` is the same string the server keyed its verdict by. One name, so a
   // region and the ruling that governs it cannot drift apart.
+  const privateRefused = t(
+    'roles.record.private.visitRecords',
+    "A role that can read visit records can't be private, or the base of a private one: private roles are for people who don't work here. Take visit records away first, under Access."
+  );
   const privateHint = t(
     'roles.record.private.hint',
     "Connected AI apps don't see people who hold only private roles in lists or searches, and they are not part of team chat. Numbers still count them."
@@ -584,7 +596,7 @@ export function RoleRecordScreen({
           <Switch
             id="role-record-private"
             checked={form.private}
-            disabled={current.privateLocked === true}
+            disabled={current.privateLocked === true || (current.mayBePrivate === false && !form.private)}
             aria-describedby="role-record-private-hint"
             onCheckedChange={(checked) => setDraft({ ...form, private: checked === true })}
           />
@@ -596,7 +608,9 @@ export function RoleRecordScreen({
               {privateHint}
               {current.privateLocked === true
                 ? ` ${t('roles.record.private.locked', 'The plugin that made this role keeps it private.')}`
-                : ''}
+                : current.mayBePrivate === false
+                  ? ` ${privateRefused}`
+                  : ''}
             </p>
           </div>
         </div>

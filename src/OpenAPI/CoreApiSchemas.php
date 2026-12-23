@@ -960,7 +960,7 @@ final class CoreApiSchemas
                     400 => self::errorResponse('Validation failed, or tenant_id and global both sent'),
                     403 => self::errorResponse('Only the system tenant may name a target tenant or create a global role'),
                     404 => self::errorResponse('The named target tenant does not exist'),
-                    409 => self::errorResponse('Role name already exists'),
+                    409 => self::errorResponse('Role name already exists, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -979,7 +979,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('Update confirmation', 'MutationResponse'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
-                    409 => self::errorResponse('Role name already exists, or a plugin keeps the role private'),
+                    409 => self::errorResponse('Role name already exists, a plugin keeps the role private, or a private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('name over 255 or description over 10000 characters'),
                 ] + self::authErrors(),
             ]),
@@ -1032,6 +1032,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('The grants added and the resulting set', 'RolePermissionsGrantResponse'),
                     400 => self::errorResponse('permissions missing or not an array'),
                     404 => self::errorResponse('Role not found or not manageable by the tenant'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/roles/{id:\d+}/permissions', CorePermissions::ROLES_MANAGE, [
@@ -4164,6 +4165,7 @@ final class CoreApiSchemas
                     200 => self::jsonResponse('Approved', 'PluginCoreGrantChangeResponse'),
                     403 => self::errorResponse('Not the platform operator, or a permission the operator does not hold'),
                     404 => self::errorResponse('Plugin not loaded'),
+                    409 => self::errorResponse('A private role would open visit records (`private_role`)'),
                     422 => self::errorResponse('The plugin does not ask for this, or the role does not exist there'),
                 ],
             ]),
@@ -5226,6 +5228,8 @@ final class CoreApiSchemas
             'private' => self::bool(),
             // A plugin keeps it private; it can't be turned off here.
             'privateLocked' => self::bool(),
+            // One role only: false while it, or a role it builds on, opens visit records (WHIT-1778).
+            'mayBePrivate' => self::bool(),
             // True when the current tenant may update/delete this role. A global
             // NULL-tenant base role is visible but not manageable by a regular
             // tenant (only the SYSTEM tenant may manage it); the admin UI gates

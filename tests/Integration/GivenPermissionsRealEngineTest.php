@@ -16,6 +16,8 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Plugin\PluginCoreGrants;
+use Whity\Core\PluginRoleSeeder;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\RBAC\RoleGrantGuard;
 use Whity\Core\Request;
@@ -24,6 +26,9 @@ use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Sdk\Contribute\CorePermissionRequestsInterface;
+use Whity\Sdk\PluginInterface;
+use Whity\Sdk\PluginRolesInterface;
 
 /**
  * An administrator gives calendar:visit_notes to a role without holding it
@@ -203,7 +208,7 @@ final class GivenPermissionsRealEngineTest extends TestCase
     /** The ordinary ways to change a role, an import's among them, keep "only what you hold". */
     public function testEveryOtherWayStaysClosed(): void
     {
-        $roles = new RolesApiHandler($this->pdo, $this->hooks, grantGuard: new RoleGrantGuard($this->checker()));
+        $roles = $this->roles();
         $body = ['permissions' => [self::NOTES]];
         foreach ([
             'grant' => $roles->grantPermissions($this->request($body), ['id' => (string) $this->clinic]),
@@ -221,9 +226,161 @@ final class GivenPermissionsRealEngineTest extends TestCase
         self::assertFalse($this->has($this->clinic));
     }
 
+    // ── No private role ever has it, whichever comes first ───────────────────
+
+    public function testARoleThatHasItCannotBeMadePrivate(): void
+    {
+        $this->allow($this->clinic);
+        self::assertFalse($this->mayBePrivate($this->clinic));
+        $this->assertRefused($this->edit($this->clinic, ['private' => true]));
+        self::assertNull($this->privateMark($this->clinic));
+        // Any other change still works, and so does taking it away in the same save.
+        self::assertSame(200, $this->edit($this->clinic, ['description' => 'Doctors'])->getStatusCode());
+        self::assertSame(200, $this->edit($this->clinic, ['private' => true, 'permissions' => []])->getStatusCode());
+        self::assertSame('admin', $this->privateMark($this->clinic));
+        self::assertTrue($this->mayBePrivate($this->clinic));
+    }
+
+    public function testNorOneThatInheritsIt(): void
+    {
+        $night = $this->role('night shift', self::NORTH, []);
+        $this->pdo->exec("UPDATE roles SET parent_id = {$this->clinic} WHERE id = {$night}");
+        self::assertTrue($this->mayBePrivate($night));
+        $this->allow($this->clinic);
+        self::assertFalse($this->mayBePrivate($night));
+        $this->assertRefused($this->edit($night, ['private' => true]));
+    }
+
+    /** Somebody who holds it may tick it for a role, but not for a private one or its base. */
+    public function testTheOrdinaryTickRefusesPrivateRolesToo(): void
+    {
+        $this->allow($this->runs);
+        $learner = $this->role('learner', self::NORTH, []);
+        $this->pdo->exec("UPDATE roles SET private_set_by = 'admin', parent_id = {$this->clinic} WHERE id = {$learner}");
+        $body = ['permissions' => [self::NOTES]];
+        foreach ([$learner, $this->clinic] as $role) {
+            $this->assertRefused($this->roles()->grantPermissions($this->request($body), ['id' => (string) $role]));
+            $this->assertRefused($this->edit($role, $body));
+            self::assertFalse($this->has($role));
+        }
+        $this->assertRefused($this->roles()->create($this->request(['name' => 'new', 'description' => 'new', 'private' => true] + $body)));
+        // An ordinary role is fine.
+        self::assertSame(200, $this->edit($this->role('nurses', self::NORTH, []), $body)->getStatusCode());
+    }
+
+    public function testAPluginsPrivateRoleNeverBuildsOnItNorGetsIt(): void
+    {
+        $this->allow($this->clinic);
+        $plugin = new class implements PluginInterface, PluginRolesInterface, CorePermissionRequestsInterface {
+            public bool $private = true;
+
+            public function getName(): string
+            {
+                return 'Learnco';
+            }
+
+            public function getVersion(): string
+            {
+                return '1.0.0';
+            }
+
+            public function getRoutes(): array
+            {
+                return [];
+            }
+
+            public function getPermissions(): array
+            {
+                return [];
+            }
+
+            public function getHooks(): array
+            {
+                return [];
+            }
+
+            public function getMigrations(): array
+            {
+                return [];
+            }
+
+            public function getRoles(): array
+            {
+                return ['learner' => ['parent' => 'clinic', 'private' => $this->private], 'coach' => ['parent' => 'clinic']];
+            }
+
+            public function getRolePermissions(): array
+            {
+                return [];
+            }
+
+            public function getCorePermissionRequests(): array
+            {
+                return ['learner' => ['calendar:visit_notes']];
+            }
+        };
+        (new PluginRoleSeeder($this->pdo))->seed($plugin, self::NORTH);
+        $id = fn (string $name): int => $this->int("SELECT id FROM roles WHERE name = '{$name}' AND tenant_id = " . self::NORTH);
+        $learner = $id('learner');
+        self::assertSame('plugin', $this->privateMark($learner));
+        self::assertSame(0, $this->int("SELECT COUNT(*) FROM roles WHERE id = {$learner} AND parent_id IS NOT NULL"));
+        self::assertSame($this->clinic, $this->int('SELECT parent_id FROM roles WHERE id = ' . $id('coach')));
+
+        try {
+            (new PluginCoreGrants($this->pdo))->approve($plugin, 'learner', self::NORTH, null);
+            self::fail('approved for a private role');
+        } catch (\DomainException) {
+            self::assertFalse($this->has($learner));
+        }
+
+        // Declared private only later, when the role has it already.
+        $plugin->private = false;
+        (new PluginRoleSeeder($this->pdo))->seed($plugin, self::NORTH);
+        self::assertNull($this->privateMark($learner));
+        (new PluginCoreGrants($this->pdo))->approve($plugin, 'learner', self::NORTH, null);
+        $plugin->private = true;
+        (new PluginRoleSeeder($this->pdo))->seed($plugin, self::NORTH);
+        self::assertNull($this->privateMark($learner));
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private ?GivenPermissionsApiHandler $made = null;
+
+    private function roles(): RolesApiHandler
+    {
+        return new RolesApiHandler($this->pdo, $this->hooks, grantGuard: new RoleGrantGuard($this->checker()));
+    }
+
+    /** @param array<string, mixed> $body */
+    private function edit(int $role, array $body): Response
+    {
+        return $this->roles()->update($this->request($body), ['id' => (string) $role]);
+    }
+
+    private function allow(int $role): void
+    {
+        $this->call('identityCheck', $role);
+        self::assertSame(200, $this->call('give', $role, ['code' => FixedCodeGate::CODE])->getStatusCode());
+    }
+
+    private function assertRefused(Response $response): void
+    {
+        self::assertSame([409, 'private_role'], [$response->getStatusCode(), $this->details($response)['code'] ?? null], $response->getBody());
+    }
+
+    private function mayBePrivate(int $role): bool
+    {
+        return $this->data($this->roles()->get($this->request([]), ['id' => (string) $role]))['mayBePrivate'];
+    }
+
+    private function privateMark(int $role): ?string
+    {
+        $stmt = $this->pdo->query("SELECT private_set_by FROM roles WHERE id = {$role}");
+        $mark = $stmt === false ? null : $stmt->fetchColumn();
+
+        return is_string($mark) ? $mark : null;
+    }
 
     private function checker(): RoleChecker
     {
