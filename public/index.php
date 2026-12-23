@@ -1697,6 +1697,20 @@ $publicFormGate = new \Whity\Http\Middleware\PublicFormGate(
     \Whity\Http\Middleware\PublicFormGate::readsEnabledFromEnv($_ENV),
 );
 $kernel->use($publicFormGate);
+// A plugin's sign-in exchange (WHIT-1810): in the same place and for the same
+// reason. Marks are read from their cache only, never fetched on a request.
+$kernel->use(new \Whity\Http\Middleware\SignInExchangeGate(
+    $router,
+    new DatabaseSharedStore($db->getPdo()),
+    (new \Whity\Core\Plugin\Trust\SignInExchangeTrust(
+        $db->getPdo(),
+        new \Whity\Core\Plugin\Trust\CodePluginVerification($db->getPdo(), new \Whity\Core\Plugin\Store\StoreMarks(
+            $publicFormGlobals,
+            new \Whity\Core\Plugin\PluginRecords($db->getPdo()),
+            static fn (string $url): ?array => null,
+        )),
+    ))->allows(...),
+));
 $kernel->use(new RequestBodyValidator());
 $kernel->use(new CsrfGuard());
 $kernel->use($tenantIsolationMiddleware);
