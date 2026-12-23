@@ -642,6 +642,7 @@ Planned: later.
 - Anonymous form posts ('public' => 'form', PublicForm) (SDK 1.67)
 - Anonymous link reads ('public' => 'read', PublicRead) (SDK 1.69)
 - Workspace webhook addresses for outside services ('public' => 'webhook', PublicWebhook) (SDK 1.213)
+- Sign-in from a plugin's own app: a one-time code swapped for a token before there is a session ('public' => 'token') (SDK 1.255)
 
 **Missing**
 

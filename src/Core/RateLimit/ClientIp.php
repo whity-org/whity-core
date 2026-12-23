@@ -87,6 +87,29 @@ final class ClientIp
     }
 
     /**
+     * The address to count by: IPv4 as it is, IPv6 by its /64, because one
+     * connection owns a whole /64 and can use a new address for every call.
+     * Null when the address isn't known.
+     */
+    public static function countingKey(?string $ip): ?string
+    {
+        $ip = trim((string) $ip);
+        if ($ip === '') {
+            return null;
+        }
+        $packed = @inet_pton($ip);
+        if ($packed === false || strlen($packed) !== 16) {
+            return $ip;
+        }
+        // IPv4 written as IPv6 (::ffff:192.0.2.1) is one visitor, not a network.
+        if (str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")) {
+            return (string) inet_ntop(substr($packed, 12));
+        }
+
+        return bin2hex(substr($packed, 0, 8)) . '::/64';
+    }
+
+    /**
      * Decide whether this request's client-IP header is to be believed, and
      * store the answer on the request for {@see self::fromRequest()}.
      *
