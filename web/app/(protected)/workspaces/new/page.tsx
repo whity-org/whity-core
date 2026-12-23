@@ -208,7 +208,7 @@ export default function NewWorkspacePage() {
         <Alert>
           <AlertDescription>
             {disabled
-              ? t('workspaceNew.disabled', 'This Whity doesn’t let people make their own workspaces. Ask its administrator.')
+              ? t('workspaceNew.disabled', 'This {product} doesn’t let people make their own workspaces. Ask its administrator.')
               : t(
                   'workspaceNew.limit',
                   'You already own {limit} workspaces, the most this {product} allows. Hand one over to someone else to make room.',
