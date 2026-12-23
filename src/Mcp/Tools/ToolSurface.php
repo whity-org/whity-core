@@ -71,6 +71,19 @@ final class ToolSurface
         ];
     }
 
+    /** The only value of `resultAfterApproval` (SDK 1.261). */
+    public const RESULT_FULL = 'full';
+
+    /**
+     * Whether an operation's `resultAfterApproval` lets the app that asked read the
+     * whole answer of a call a person approved (WHIT-1844). Anything but the exact
+     * word means no: the app is told that it is done, with a reference.
+     */
+    public static function answersInFull(mixed $mark): bool
+    {
+        return $mark === self::RESULT_FULL;
+    }
+
     /** Dot-separated segments of `[a-z0-9_-]`. */
     public static function isToolsetId(string $id): bool
     {

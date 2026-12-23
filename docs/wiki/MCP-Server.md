@@ -222,7 +222,7 @@ A person's own client acts as that person. An **agent** (principal kind `ai-agen
 
 For each permission a grant says Off, Ask first or Allowed. New grants start with reads Allowed and writes Ask first, and an agent can never do more than its person.
 
-- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`.
+- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`, which says that it is done and gives a reference, not what the operation answered (WHIT-1844). An operation whose answer never holds anything about a person can answer in full: `'mcp' => ['resultAfterApproval' => 'full']` in the route's schema, or `resultAfterApproval` on a plugin's tool (SDK 1.261).
 - **A write with no undo is always Ask first**, whatever the grant says. An operation that declares an undo may be Allowed.
 - **Undo.** An operation declares `undo` (`windowSeconds`, the reversing `operation`, its `arguments` as JSON Pointers into `{arguments, result, before}`, and optionally a `read`). What the agent runs is recorded, and its person can undo it inside the window with `POST /api/me/agent-actions/{id}/undo`, as themselves. It is refused if what it changed has changed since. So far: creating and editing tags, tag groups and forms, for 30 minutes.
 
@@ -237,7 +237,7 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
 - A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
 - Approve works once the person has looked through the whole list, unless every item can be undone.
-- `get_proposal` then gives each item's outcome, and names in `leftOut` the ones the person left out.
+- `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.

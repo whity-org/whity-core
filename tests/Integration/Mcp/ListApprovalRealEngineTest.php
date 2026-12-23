@@ -58,6 +58,9 @@ final class ListApprovalRealEngineTest extends TestCase
     /** @var list<array{action: string, metadata: array<string, mixed>}> */
     private array $audited = [];
 
+    /** @var array<string, mixed> what the operation answers */
+    private array $answer = ['ok' => true];
+
     protected function setUp(): void
     {
         $this->whileRunning = static fn (int $question): null => null;
@@ -85,12 +88,14 @@ final class ListApprovalRealEngineTest extends TestCase
                 }
                 $this->ran[] = $arguments['question'];
                 ($this->whileRunning)($arguments['question']);
-                return ['ok' => true];
+                return $this->answer;
             },
             'requiredPermission' => $permission,
             'annotations'        => ['readOnlyHint' => $readOnly],
         ];
         self::assertNull($authored->register($tool('lessons_approve', 'lessons:manage'), self::PLUGIN));
+        self::assertNull($authored->register(['resultAfterApproval' => 'full'] + $tool('lessons_check', 'lessons:manage'), self::PLUGIN));
+        self::assertStringContainsString('resultAfterApproval', (string) $authored->register(['resultAfterApproval' => 'everything'] + $tool('lessons_wrong', 'lessons:manage'), self::PLUGIN));
         self::assertNull($authored->register($tool('lessons_read', 'lessons:manage', true), self::PLUGIN));
         self::assertNull($authored->register($tool('lessons_delete', 'lessons:delete'), self::PLUGIN));
         self::assertNull($authored->register($tool('lessons_review', 'forms:review'), self::PLUGIN));
@@ -199,6 +204,35 @@ final class ListApprovalRealEngineTest extends TestCase
         $second = $this->approve($this->ask(range(10, 16))['proposal']['id'], range(1, 7))[1];
         self::assertSame(['refused', 'refused', 'refused', 'refused', 'refused', 'not_run', 'not_run'], array_column($second['items'], 'status'));
         self::assertTrue($second['result']['isError']);
+    }
+
+    /** WHIT-1844: what an item answered is for the person; an operation marked as safe answers the app too. */
+    public function testWhatAnItemAnsweredStaysWithThePerson(): void
+    {
+        $this->broken = [2];
+        foreach (['lessons_approve' => false, 'lessons_check' => true] as $operation => $full) {
+            $id    = $this->ask([1, 2], $operation)['proposal']['id'];
+            $items = $this->approve($id, [1, 2])[1]['items'];
+            self::assertSame('This question is locked.', $items[1]['message'], 'the web says why');
+
+            $read = $this->call('get_proposal', ['id' => $id])['proposal'];
+            self::assertSame(['done', 'refused'], array_column($read['items'], 'status'));
+            self::assertSame($full ? [['ok' => true], null] : [], array_map(static fn (string $answer): mixed => json_decode($answer, true), array_column($read['items'], 'message')));
+            self::assertSame('1 done, 1 not done, 0 left out.', $read['result']['content'][0]['text'], 'core\'s own count');
+            self::assertSame($full, !str_contains((string) ($read['message'] ?? ''), 'see why in Approvals'));
+        }
+    }
+
+    public function testADoneItemGivesItsRecordsNumberHoweverLongTheAnswer(): void
+    {
+        $this->answer = ['data' => ['id' => 57, 'body' => str_repeat('Rana ', 400)]];
+        $id = $this->ask([1, 2])['proposal']['id'];
+        $this->approve($id, [1]);
+
+        $read = $this->call('get_proposal', ['id' => $id])['proposal'];
+        self::assertSame(['id' => 57], $read['items'][0]['reference']);
+        self::assertArrayNotHasKey('reference', $read['items'][1], 'left out');
+        self::assertStringNotContainsString('Rana', (string) json_encode($read));
     }
 
     public function testAnItemCutOffWhileItRanIsNeverCalledNotStarted(): void

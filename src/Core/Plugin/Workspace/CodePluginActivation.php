@@ -521,8 +521,10 @@ final class CodePluginActivation
         $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
         $stmt->execute();
 
+        /** @var list<array<string, mixed>> $found */
+        $found = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $rows = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        foreach (\Whity\Core\Privacy\PrivatePeople::onRecords($this->db, $found, $tenantId, ['display_name' => 'changed_by_profile_id']) as $row) {
             $by = $row['changed_by_profile_id'] !== null
                 ? ['id' => (int) $row['changed_by_profile_id'], 'name' => (string) ($row['display_name'] ?? '')]
                 : null;

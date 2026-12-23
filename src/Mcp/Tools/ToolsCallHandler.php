@@ -1472,6 +1472,18 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
+     * Whether the app that asked may read what an approved call answered: only when
+     * the operation says so itself (WHIT-1844). A route wins over a plugin's tool of
+     * the same name, as it does when the call runs.
+     */
+    public function answersInFull(string $toolName): bool
+    {
+        return $this->toolDeriver->findDeclarationByName($toolName) !== null
+            ? $this->toolDeriver->answersInFull($toolName)
+            : $this->authoredTools?->answersInFull($toolName) === true;
+    }
+
+    /**
      * What the person reads on the card: the plugin's title for it (SDK 1.249),
      * else the description the app reads.
      *

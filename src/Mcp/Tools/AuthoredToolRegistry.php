@@ -58,7 +58,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
      *     preview: ?callable,
      *     version: ?callable,
-     *     titles: array{en?: string, ar?: string}
+     *     titles: array{en?: string, ar?: string},
+     *     answersInFull: bool
      * }>
      */
     private array $tools = [];
@@ -201,6 +202,11 @@ final class AuthoredToolRegistry implements HostWiredService
         if ($version !== null && !is_callable($version)) {
             return "tool '{$name}' has a non-callable `version`; use fn(array \$arguments, McpToolContext \$context): string|int|null";
         }
+        // SDK 1.261 (WHIT-1844): the app that asked may read what an approved call answered.
+        $answer = $descriptor['resultAfterApproval'] ?? null;
+        if ($answer !== null && !ToolSurface::answersInFull($answer)) {
+            return "tool '{$name}' has resultAfterApproval " . json_encode($answer) . "; use '" . ToolSurface::RESULT_FULL . "', or leave it out";
+        }
         // SDK 1.249: the tool in plain words for the person, in both languages.
         $titles = [];
         foreach (['en' => 'title', 'ar' => 'titleAr'] as $language => $key) {
@@ -234,6 +240,7 @@ final class AuthoredToolRegistry implements HostWiredService
             'preview'            => $preview,
             'version'            => $version,
             'titles'             => $titles,
+            'answersInFull'      => $answer !== null,
         ];
 
         return null;
@@ -247,6 +254,12 @@ final class AuthoredToolRegistry implements HostWiredService
     public function titlesOf(string $name): array
     {
         return $this->tools[$name]['titles'] ?? [];
+    }
+
+    /** Whether the tool says its answer is safe for the app that asked (SDK 1.261). */
+    public function answersInFull(string $name): bool
+    {
+        return $this->tools[$name]['answersInFull'] ?? false;
     }
 
     /**
@@ -560,7 +573,8 @@ final class AuthoredToolRegistry implements HostWiredService
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
      *     preview: ?callable,
      *     version: ?callable,
-     *     titles: array{en?: string, ar?: string}
+     *     titles: array{en?: string, ar?: string},
+     *     answersInFull: bool
      * }|null
      */
     public function get(string $name): ?array

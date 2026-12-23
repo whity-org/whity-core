@@ -153,8 +153,7 @@ final class PrivatePeopleNamesRealEngineTest extends TestCase
         self::assertSame(PrivatePeople::NAME, $rows['form.submitted']['actor']['name']);
         self::assertNull($rows['form.submitted']['ipAddress']);
         self::assertSame(PrivatePeople::NAME, $rows['user.updated']['target']['name']);
-        self::assertSame(['title' => 'Leave'], $rows['form.published']['metadata'], 'an event about nobody private is whole');
-        self::assertSame('192.0.2.7', $rows['form.published']['ipAddress']);
+        // What an event recorded is kept from an app whoever it is about: AiAppsReadNoValuesRealEngineTest.
     }
 
     private static function asAiApp(callable $call): mixed
