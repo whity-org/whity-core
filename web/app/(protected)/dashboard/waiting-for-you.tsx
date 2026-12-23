@@ -23,11 +23,9 @@ import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { opensAlone, plainSummary, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
-import { proposalsInboxHref } from '@/lib/proposals/api';
-import { platformInboxHref } from '@/lib/platform/api';
 import { useInboxItemText } from '@/lib/inbox-item-text';
-import { opinionInboxHref, routingHref, routingMeta, type InboxItem } from '@/components/documents/routing-wire';
-import { privateReportInboxHref } from '@/components/private-chats/private-chat-api';
+import { waitingHref } from '@/lib/waiting-href';
+import type { InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
 const MAX_ROWS = 6;
@@ -91,7 +89,6 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         }];
       }
       if (row.item === undefined) return [];
-      const meta = routingMeta(row.item);
       const text = itemText(row.item);
       return [{
         key: row.key,
@@ -100,16 +97,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         title: text.title,
         from: text.subtitle ?? '',
         waited: dates.relative(row.at, ageLabels),
-        href:
-          row.item.resource_type === 'conversation' && row.item.resource_id
-            ? `/chat?c=${encodeURIComponent(row.item.resource_id)}&k=customer`
-            : row.item.resource_type === 'crm_deal' && row.item.resource_id
-              ? `/sales/deals/${encodeURIComponent(row.item.resource_id)}`
-              : row.item.resource_type === 'contact' && row.item.resource_id
-                ? `/contacts/${encodeURIComponent(row.item.resource_id)}`
-                : row.item.meta?.text === 'stock_no_cost'
-                  ? '/money/settings'
-                  : (privateReportInboxHref(row.item) ?? proposalsInboxHref(row.item) ?? platformInboxHref(row.item) ?? opinionInboxHref(row.item) ?? (meta === null ? undefined : routingHref(meta))),
+        href: waitingHref(row.item),
       }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
