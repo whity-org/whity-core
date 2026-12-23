@@ -147,6 +147,7 @@ export function PhoneTabBar({
         href={item.href}
         aria-current={item.active ? "page" : undefined}
         data-testid={`phone-tab-${item.id}`}
+        data-slot="phone-tab"
         className={cn(
           "flex min-h-12 min-w-0 items-center justify-center rounded-lg text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
           item.active && "font-semibold text-primary"
@@ -154,7 +155,9 @@ export function PhoneTabBar({
       >
         {/* The count hangs off the icon, but is read after the label. */}
         <span className="relative flex max-w-full flex-col items-center gap-0.5">
-          <Icon name={item.icon} size={24} />
+          <span data-slot="nav-icon">
+            <Icon name={item.icon} size={24} />
+          </span>
           <span className="max-w-full truncate px-0.5">{item.label}</span>
           {count && (
             <b
@@ -185,6 +188,7 @@ export function PhoneTabBar({
           type="button"
           onClick={onCreate}
           aria-label={createLabel}
+          data-slot="phone-tab-create"
           data-testid="phone-tab-create"
           className="grid size-14 place-items-center justify-self-center rounded-2xl bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >

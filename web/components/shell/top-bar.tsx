@@ -63,6 +63,7 @@ export function TopBar() {
         onClick={() => openSearch()}
         aria-label={searchName}
         aria-keyshortcuts="Control+K Meta+K"
+        data-slot="top-bar-search"
         data-testid="top-bar-search"
         className="hidden h-11 min-w-0 w-full max-w-[360px] sm:flex items-center md:h-10 gap-2 rounded-control border border-input bg-background px-2.5 text-sm text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
