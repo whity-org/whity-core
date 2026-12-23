@@ -141,7 +141,7 @@ export default function SplashScreensPage() {
                         <Link href={`${SPLASHES_HREF}/${splash.id}`} className="font-medium text-link hover:underline">
                           <bdi>{words.name(splash)}</bdi>
                         </Link>
-                        <StateBadge state={splashState(splash, today)} startsOn={splash.starts_on} />
+                        <StateBadge state={splashState(splash, today)} splash={splash} />
                         {splash.kind === 'service' && <Badge variant="outline">{t('splashes.kind.service', 'Need to know')}</Badge>}
                       </span>
                     </td>
@@ -161,7 +161,7 @@ export default function SplashScreensPage() {
                   <span className="grid min-w-0 flex-1 gap-1">
                     <bdi className="truncate font-medium">{words.name(splash)}</bdi>
                     <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                      <StateBadge state={splashState(splash, today)} startsOn={splash.starts_on} />
+                      <StateBadge state={splashState(splash, today)} splash={splash} />
                       {t('splashes.shownTo', 'Shown to {count}', { count: String(splash.numbers.shown) })}
                     </span>
                   </span>
