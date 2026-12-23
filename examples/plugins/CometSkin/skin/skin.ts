@@ -4,7 +4,7 @@ export default defineSkin({
   id: 'comet.juniors',
   version: '1.0.0',
   name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' },
-  brand: { colour: '#ff5a1f', ink: '#1d1035', name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' } },
+  brand: { colour: '#ff5a1f', ink: '#1d1035', name: { en: 'Comet Juniors', ar: 'كوميت للناشئين' }, icon: { app: 'assets/icon.svg', maskable: 'assets/icon-maskable.svg', tab: 'assets/icon-tab.svg' }, loader: { light: 'assets/loader.svg' } },
   theme: {
     colour: {
       scheme: 'vibrant',
@@ -52,7 +52,7 @@ export default defineSkin({
     artwork: { light: 'assets/cover.svg', dark: 'assets/cover-dark.svg' },
     headline: { en: 'Boots on. Game on.', ar: 'جاهزون للمباراة' },
   },
-  art: { empty: 'assets/empty.svg' },
+  art: { empty: 'assets/empty.svg', error: 'assets/error.svg', home: 'assets/home.svg' },
   words: {
     strings: {
       'admin:contacts.title': { en: 'Players', ar: 'اللاعبون' },

@@ -21,7 +21,9 @@ const mockRouter = { replace: mockReplace, push: jest.fn() };
 jest.mock('next/navigation', () => ({ usePathname: () => '/admin/x/lab/7', useRouter: () => mockRouter }));
 jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ session: mockSession, memberships: mockMemberships, user: { tenant_id: 1 } }) }));
-jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard' }));
+let mockBranding: Record<string, unknown> = { siteName: 'Comet', skin: null };
+jest.mock('@/lib/branding-context', () => ({ useHomePath: () => '/dashboard', useBranding: () => mockBranding }));
+jest.mock('@/components/skin/skin-brand', () => ({ SkinBrand: () => <i data-testid="wordmark" /> }));
 jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => ({ items: mockItems, isLoading: false }) }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: mockToast }) }));
 jest.mock('@/components/shell/app-command-palette', () => ({ OPEN_COMMAND_PALETTE_EVENT: 'open' }));
@@ -96,6 +98,23 @@ describe('the top bar', () => {
     mockMemberships = [member(1), member(2)];
     rerender(<TopBar />);
     expect(screen.getByTestId('switcher')).toBeInTheDocument();
+  });
+});
+
+describe('the product’s logo in the phone’s top bar', () => {
+  afterEach(() => { mockBranding = { siteName: 'Comet', skin: null }; });
+
+  it('is the wordmark, and the square mark beside the switcher', () => {
+    mockMemberships = [member(1)];
+    const { rerender, container } = render(<TopBar />);
+    expect(screen.queryByTestId('top-bar-brand')).toBeNull();
+    mockBranding = { siteName: 'Comet', skin: {}, logoSquareUrl: '/mark.svg', logoSquareDarkUrl: null };
+    rerender(<TopBar />);
+    expect(screen.getByTestId('wordmark')).toBeInTheDocument();
+    mockMemberships = [member(1), member(2)];
+    rerender(<TopBar />);
+    expect(screen.queryByTestId('wordmark')).toBeNull();
+    expect(container.querySelector('[data-testid="top-bar-brand"] img')).toHaveAttribute('src', '/mark.svg');
   });
 });
 

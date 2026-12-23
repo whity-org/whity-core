@@ -53,7 +53,10 @@
           "ar": "عيادة فيرنلايت"
         },
         "logo": null,
-        "mark": null
+        "mark": null,
+        "standalone": null,
+        "icon": null,
+        "loader": null
       },
       "shell": {
         "layout": "sidebar",
@@ -106,7 +109,9 @@
         "empty": {
           "light": "/api/v1/skins/sample.fernlight/empty.svg?v=1.0.0",
           "dark": null
-        }
+        },
+        "error": null,
+        "home": null
       },
       "words": {
         "strings": {
@@ -294,7 +299,10 @@
           "ar": "ألدرمور للمحاماة"
         },
         "logo": null,
-        "mark": null
+        "mark": null,
+        "standalone": null,
+        "icon": null,
+        "loader": null
       },
       "shell": {
         "layout": "sidebar",
@@ -348,7 +356,9 @@
         "empty": {
           "light": "/api/v1/skins/sample.aldermoor/empty.svg?v=1.0.0",
           "dark": null
-        }
+        },
+        "error": null,
+        "home": null
       },
       "words": {
         "strings": {
@@ -542,7 +552,17 @@
           "ar": "كوميت للناشئين"
         },
         "logo": null,
-        "mark": null
+        "mark": null,
+        "standalone": null,
+        "icon": {
+          "app": "/api/v1/skins/comet.juniors/icon.svg?v=1.0.0",
+          "maskable": "/api/v1/skins/comet.juniors/icon-maskable.svg?v=1.0.0",
+          "tab": "/api/v1/skins/comet.juniors/icon-tab.svg?v=1.0.0"
+        },
+        "loader": {
+          "light": "/api/v1/skins/comet.juniors/loader.svg?v=1.0.0",
+          "dark": null
+        }
       },
       "shell": {
         "layout": "topbar",
@@ -597,6 +617,14 @@
       "art": {
         "empty": {
           "light": "/api/v1/skins/comet.juniors/empty.svg?v=1.0.0",
+          "dark": null
+        },
+        "error": {
+          "light": "/api/v1/skins/comet.juniors/error.svg?v=1.0.0",
+          "dark": null
+        },
+        "home": {
+          "light": "/api/v1/skins/comet.juniors/home.svg?v=1.0.0",
           "dark": null
         }
       },

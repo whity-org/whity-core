@@ -607,6 +607,7 @@
         "referral.status.reversed": "مستردّة",
         "referral.status.rewarded": "مُنحت المكافآت",
         "referral.status.waiting": "بانتظارك",
+        "roles.builtIn.accountant": "محاسب",
         "roles.builtIn.admin": "مسؤول",
         "roles.builtIn.user": "عضو",
         "roles.summary.all": "كل الأدوار: {roles}",

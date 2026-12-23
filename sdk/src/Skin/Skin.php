@@ -91,6 +91,37 @@ final class Skin
     }
 
     /**
+     * The logo where the product stands alone: signing in, an error, offline (SDK 1.256). Without it, the wide logo.
+     *
+     * @param 'en'|'ar'|null $language
+     */
+    public function standaloneLogo(string $light, ?string $dark = null, ?string $language = null): self
+    {
+        $brand = is_array($this->data['brand'] ?? null) ? $this->data['brand'] : [];
+
+        return $this->merge('brand', ['standalone' => self::picture($brand['standalone'] ?? null, $light, $dark, $language)]);
+    }
+
+    /**
+     * The app's icon with its own background, square and to the edges, as SVG or PNG (SDK 1.256).
+     *
+     * @param string|null $maskable The same with the symbol inside the central 80% circle, for phones that cut icons to a shape.
+     * @param string|null $tab For a browser tab, where 16 pixels must read.
+     */
+    public function icon(string $app, ?string $maskable = null, ?string $tab = null): self
+    {
+        return $this->merge('brand', ['icon' => self::given(compact('app', 'maskable', 'tab'))]);
+    }
+
+    /**
+     * Shown while something loads (SDK 1.256): an animated SVG, which slows down by itself under `prefers-reduced-motion`.
+     */
+    public function loader(string $light, ?string $dark = null): self
+    {
+        return $this->merge('brand', ['loader' => self::picture(null, $light, $dark, null)]);
+    }
+
+    /**
      * The theme v1 choices (schemas/theme/v1.json): colour, type, shape,
      * density, elevation, motion, documents.
      *
@@ -170,12 +201,37 @@ final class Skin
      */
     public function emptyArt(string $file, ?string $dark = null, ?string $language = null): self
     {
+        return $this->drawing('empty', $file, $dark, $language);
+    }
+
+    /**
+     * On error pages, a page that isn't there and the offline page (SDK 1.256). Without it, the empty-list picture.
+     *
+     * @param 'en'|'ar'|null $language
+     */
+    public function errorArt(string $file, ?string $dark = null, ?string $language = null): self
+    {
+        return $this->drawing('error', $file, $dark, $language);
+    }
+
+    /**
+     * Beside the greeting on Home (SDK 1.256).
+     *
+     * @param 'en'|'ar'|null $language
+     */
+    public function homeArt(string $file, ?string $dark = null, ?string $language = null): self
+    {
+        return $this->drawing('home', $file, $dark, $language);
+    }
+
+    private function drawing(string $name, string $file, ?string $dark, ?string $language): self
+    {
         $art = is_array($this->data['art'] ?? null) ? $this->data['art'] : [];
-        $now = $art['empty'] ?? null;
+        $now = $art[$name] ?? null;
         $picture = self::picture(is_string($now) ? ['light' => $now] : $now, $file, $dark, $language);
 
         // One file alone is written as it always was.
-        return $this->merge('art', ['empty' => array_keys($picture) === ['light'] ? $file : $picture]);
+        return $this->merge('art', [$name => array_keys($picture) === ['light'] ? $file : $picture]);
     }
 
     /** Your words for one interface string, by its key: `common:sidebar.item.contacts`. */
