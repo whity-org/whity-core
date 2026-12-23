@@ -14,6 +14,8 @@ import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banne
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
 import { EASY_PAGE_ID, EasyPhoneBar, EasyTopBar } from '@/components/easy/easy-frame';
 import { useEasyMode } from '@/lib/easy-mode';
+import { useDisplayPreferences } from '@whity/ui/display-preferences';
+import { useTranslation } from '@whity/features/i18n';
 import { cn } from '@whity/ui/utils';
 import { PhoneNav } from '@/components/shell/phone-nav';
 import { PageSearchHost } from '@/components/shell/page-search';
@@ -70,14 +72,24 @@ export default function ProtectedLayout({
  * In easy mode (WHIT-1800) the easy bars take the place of the sidebar, the top
  * bar and the tab bar, and the asks that can wait are left out. The page keeps
  * its place in the tree, so changing mode never opens it again and never loses
- * what was typed.
+ * what was typed. A browser that doesn't know the person yet waits for the answer,
+ * a few seconds at most, rather than showing the full app first.
  */
 function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
   // WHIT-1722: a skin may put the navigation across the top instead.
   const skinLayout = useBranding().skin?.shell.layout ?? 'sidebar';
   const easy = useEasyMode();
+  const known = useDisplayPreferences().appModeKnown !== false;
+  const t = useTranslation('common');
   const layout = easy ? 'topbar' : skinLayout;
   const topbar = layout === 'topbar';
+  if (!known) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p role="status" className="text-lg">{t('authGate.loading', 'Loading...')}</p>
+      </div>
+    );
+  }
   return (
     <PageSearchHost off={easy}>
     <div data-shell-root="" data-shell-layout={layout} className={cn(

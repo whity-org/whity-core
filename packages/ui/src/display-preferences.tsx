@@ -28,7 +28,7 @@ export const CONTRAST_STORAGE_KEY = "whity-contrast"
  */
 export type AppMode = "easy" | "full"
 
-/** The localStorage key: `<person's id>:<mode>`, so a shared computer never shows one person another's. */
+/** The localStorage key: `<person's id>:<mode>`, or `<person's id>:none` for somebody who hasn't chosen, so a shared computer never shows one person another's. */
 export const APP_MODE_STORAGE_KEY = "whity-app-mode"
 
 export interface DisplayPreferences {
@@ -43,6 +43,8 @@ export interface DisplayPreferences {
 }
 
 export interface DisplayPreferencesValue extends DisplayPreferences {
+  /** False while it isn't known yet which mode this person uses, so nobody sees the wrong frame first. */
+  appModeKnown?: boolean
   update: (patch: Partial<DisplayPreferences>) => void
 }
 
