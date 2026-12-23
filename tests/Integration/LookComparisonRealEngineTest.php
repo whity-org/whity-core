@@ -266,9 +266,9 @@ final class LookComparisonRealEngineTest extends TestCase
         self::assertSame(200, $this->mine('event', 12, ['event' => 'error'])->getStatusCode());
         self::assertSame(422, $this->mine('event', 12, ['event' => 'start', 'job' => 'Reem Haddad'])->getStatusCode());
         self::assertSame(422, $this->mine('event', 12, ['event' => 'other'])->getStatusCode());
-        self::assertSame(
+        self::assertEqualsCanonicalizing(
             ["Learnco:write-question|0|1", 'Learnco:write-question|' . LookCounts::band(100) . '|1', '~days|0|1', '~errors|0|1'],
-            $this->values("SELECT job || '|' || band || '|' || total FROM look_comparison_jobs WHERE look = '{$look}' ORDER BY job, band")
+            $this->values("SELECT job || '|' || band || '|' || total FROM look_comparison_jobs WHERE look = '{$look}'")
         );
         self::assertSame(105, LookCounts::usualSeconds([LookCounts::band(100) => 3]), 'the middle of its band');
     }
