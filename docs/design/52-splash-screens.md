@@ -1,0 +1,121 @@
+# 52 · Splash screens after sign-in
+
+**Status: proposed on 23 December 2026 (WHIT-1797). Waiting for the owner.** The register rows are SP.1–SP.16, marked as proposals. Nothing shows anywhere until an admin publishes a splash.
+
+The owner, 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later".
+
+A **splash** is one large card, shown once a person has signed in, over their home page: a picture, a heading, a short text, one main button, **Show me later** and **Dismiss**. Clickable card: [`components/TplSplash`](components/TplSplash/index.html).
+
+## 1. What a person sees
+
+| Computer | Phone | Phone, Arabic, dark | Easy mode |
+| --- | --- | --- | --- |
+| ![Splash on a computer](components/TplSplash/pictures/splash-computer-en-light.png) | ![Splash on a phone](components/TplSplash/pictures/splash-phone-en-light.png) | ![Splash on a phone in Arabic](components/TplSplash/pictures/splash-phone-ar-dark.png) | ![Splash in easy mode](components/TplSplash/pictures/splash-easy-phone-en-light.png) |
+
+- **Computer:** a card 920px wide, the picture on one side. **Phone:** the whole screen, the buttons at the bottom under the thumb. Heading 26px, text 17px, buttons 44px, 48px on a phone. In Arabic everything changes side.
+- It wears the workspace's skin and theme, light or dark. It says who speaks: "From Learnco", or the installation's name for one of the operator's.
+- An outside link opens a new tab, and the splash says where: "Opens learnco.example in a new tab".
+- It fades in and moves 8px (250 ms). With reduce motion it is simply there. A screen reader hears it as a dialog, with the heading as its name and the picture's text.
+
+| The person | What it means |
+| --- | --- |
+| Presses the main button | They go there, and never see this splash again |
+| **Dismiss** | They never see this splash again, on any device |
+| **Show me later**, Escape, or closes the browser | It comes back at their next sign-in: not on a reload, in a new tab, or when the session renews itself |
+
+**In easy mode** (section 53) it follows that mode's sizes: 20px text, a 60px button, one button and the link "Not now". There is no Dismiss to choose; the second "Not now" counts as one.
+
+## 2. When it shows
+
+One queue decides what may open after a sign-in ([`web/lib/after-sign-in.tsx`](../../web/lib/after-sign-in.tsx), WHIT-1798): **one short question (easy mode), then one of** a set-up or a plugin's own question, a splash, a tour. The rest wait for the next sign-in.
+
+A splash opens on the home page only. Password, two-step code, choosing a workspace, accepting an invitation and the operator's first set-up all come before the home page, so it can't cover them. Somebody who followed a link to a record goes to the record and sees no splash that time. If the call fails, takes over 3 seconds, or the person has already started to click or type, nothing opens.
+
+**Which one**, when several are waiting: the author's order (first, usual, last); then one the person hasn't seen before one they put off; then the workspace's before the operator's; then the newest.
+
+## 3. Who makes them, who sees them
+
+| Made by | Seen by | Who may |
+| --- | --- | --- |
+| A workspace | Its staff: all of them, or the roles chosen | People with the new permission **Make splash screens** (`splash:manage`). Roles that change the workspace's settings get it |
+| The operator of the installation | The staff of every workspace, or only the people who run each workspace | The same permission, in the operator's own workspace |
+| An app (plugin) | Nobody by itself. It brings a ready-made splash; an admin starts from it, checks it and publishes it | |
+
+**Private people and customers never see one.** Each splash has an audience, and `staff` is the only one there is. Customer-area splashes get their own value and their own page in the customer area later; the server refuses the value today.
+
+**The operator's splashes come in two kinds.** **News** is marketing. **Service** is something people need to know, such as a change of address or of price. The rule proposed:
+
+> A workspace may turn off the operator's **news** when its plan includes `splash.hide_news`. The operator gives it with a plan, like "remove Built on Whity" (BM.5). We put it in every paid plan, and a self-hosted installation without plans has it. **Service** can't be turned off. When the plan no longer includes it, news shows again and the choice is kept for later.
+
+## 4. The editor
+
+Settings → Splash screens: a list with the name, state, dates, who sees it and the numbers; then one page for each splash.
+
+| Computer | Phone |
+| --- | --- |
+| ![Editor on a computer](components/TplSplash/pictures/editor-computer-en-light.png) | ![Editor on a phone](components/TplSplash/pictures/editor-phone-en-light.png) |
+| ![Editor in Arabic with the phone preview](components/TplSplash/pictures/editor-computer-ar-light.png) | ![Editor on a phone in Arabic, dark](components/TplSplash/pictures/editor-phone-ar-dark.png) |
+
+- **Fields only**, no HTML and no scripts: heading (60 letters), text (240), button (30), what the picture shows (160), each in English and Arabic. One language is enough to publish; people who read the other then get the one there is, and the editor says so.
+- **Picture:** PNG, JPEG or WebP up to 5 MB, through the same path as a form's banner. It is stored with the workspace's brand pictures, at an address nobody can guess but which needs no sign-in. The editor says so: nothing confidential in the picture.
+- **Text for the picture is required** to publish.
+- **Opens:** a page in Whity (`/…`) or an `https` address. Nothing else is accepted.
+- **Live preview**: computer or phone, light or dark, in the language being written. On a phone the preview is a button.
+
+| State | What happens |
+| --- | --- |
+| Draft | Only its authors see it. Can be deleted |
+| Published | Shown from its first day to its last. Before the first day the list says "Starts 4 January" |
+| Ended | By its last day or by **End it now**. Can be copied into a new draft, or deleted |
+
+A change to a published splash shows at once, but not to people who dismissed it. To tell them again, copy it.
+
+**Numbers:** shown to, opened, dismissed, later. Each counts people, not times. Totals only: there is no list of names, in the screens or the API.
+
+## 5. Data
+
+Migration 484. All three carry `tenant_id`; the operator's rows are tenant 0's.
+
+| Table | Holds |
+| --- | --- |
+| `splashes` | State, kind, audience, reach (all, the people who run the workspace, or roles), order, dates, link, picture, the texts as JSON for each language, who made it |
+| `splash_roles` | The roles chosen |
+| `splash_answers` | One row for each person and splash: first shown, last answer, how often put off. Deleted with the account or the splash |
+
+`sessions.after_sign_in_at` (migration 482) keeps "once for each sign-in". Making, changing, publishing, ending and deleting a splash, and turning news off, are in the audit log. What a person answered is not.
+
+| Address | For |
+| --- | --- |
+| `GET /api/v1/me/splash` | The one splash waiting for me, or nothing |
+| `POST /api/v1/me/splash/{id}` | `shown`, `opened`, `dismissed` or `later` |
+| `/api/v1/splashes`, `/{id}`, `/{id}/picture`, `/{id}/publish`, `/{id}/end`, `/{id}/copy` | The authors, with `splash:manage` |
+| `/api/v1/splashes/settings` | The operator's news, on or off |
+
+AI apps connected to Whity are not offered any of these.
+
+## 6. For plugins
+
+**A place in the queue** (SDK 1.251). An overlay of a web extension asks with the same hook as core:
+
+```tsx
+import { useAfterSignIn } from '@whity/plugin-sdk/web';
+
+const place = useAfterSignIn({ id: 'level-question', kind: 'setup', wants: level === undefined ? null : level === null });
+if (!place.active) return null;
+return <LevelQuestion onAnswer={() => place.done()} />;
+```
+
+`kind` is `setup` or `tour`. `question` is core's alone: easy mode asks at every sign-in until the person ticks "Don't ask me again", so a second question beside it would never get its turn.
+
+**Ready-made splashes** (SDK 1.254). A plugin implements `PluginSplashesInterface` and returns `Splash` values: id, heading, text, button, link, picture file and its text, in English and Arabic. They appear under "Start from" in the editor. Nothing a plugin declares is shown to anybody until an admin publishes it.
+
+## 7. Left out
+
+Customer-area and private people's splashes; the phone and desktop apps; video, animation, more than one picture or button; choosing people by anything but role; reminders after some days; A/B tests; approval before publishing; translations by AI.
+
+## 8. Questions for the owner
+
+1. **May a workspace turn off the operator's news?** Yes on paid plans, as in section 3 *(our pick)*, or yes for everyone, or never.
+2. **What happens in easy mode, where there is no Dismiss?** The second "Not now" counts as Dismiss *(our pick)*, or it returns at every sign-in until the main button is pressed.
+3. **Does a plugin's splash need an admin to publish it?** Yes *(our pick)*, or it shows by itself once the plugin is on.
+4. **Is one language enough to publish?** Yes, with a warning *(our pick)*, or both are required.

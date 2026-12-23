@@ -35,6 +35,7 @@ The whole identity repeats one picture: **a blank sheet, on the platform beneath
 - **Roadmap.** Section 28: the near-term work (low-hanging fruit) and the long-term plan toward a full ERP, inventory and project tool with low-code customization.
 - **Mobile.** Section 26 and the Mobile cards: the Flutter app for phones and tablets: 17px text, 48px targets, everything frequent under the thumb, themed by each installation.
 - **Documents.** `Doc` and `DocPages` lay out printed pages for Whity Render. Section 16 and the 15 document cards.
+- **Splash screens (proposed).** Section 52 and the Splash card: one card after sign-in, with Show me later and Dismiss, and its editor.
 - **Handoff.** Web CSS variables, TypeScript tokens, a Tailwind v4 theme, the Flutter brand extension, icons and logos in `handoff/` (section 12).
 
 ## Never

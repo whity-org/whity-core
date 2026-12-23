@@ -1441,6 +1441,29 @@ The owner's direction: "accelerate this general use case of plugin devs using wh
 
 Every page before sign-in, every error page, the offline page and the operator's first steps (`/onboarding`) follow the skin (WHIT-1739, WHIT-1754).
 
+## Splash screens after sign-in (PROPOSED 23 December 2026, waiting for the owner)
+
+Asked for by the owner on 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later". Specified in section 52 (`52-splash-screens.md`, WHIT-1797). **These rows are proposals, not decisions**, until the owner answers section 52 §8.
+
+| # | Decision | Proposed |
+| --- | --- | --- |
+| SP.1 | What it is | One large card over the home page after signing in: a picture, a heading, a short text, one filled main button, Show me later (outline) and Dismiss (plain) |
+| SP.2 | Shape | 920px wide on a computer, picture on one side; the whole screen on a phone, buttons at the bottom. Heading 26px, text 17px, buttons 44px, 48px on a phone |
+| SP.3 | Answers | Dismiss: never again, on any device. The main button counts as Dismiss. Show me later and Escape: at the next sign-in |
+| SP.4 | Next sign-in | A new sign-in only: not a reload, a new tab or a session that renews itself |
+| SP.5 | The moment after sign-in | One queue. One short question (easy mode, EZ.12), then at most one of a set-up or a plugin's question, a splash, a tour. On the home page only, never for somebody who followed a link |
+| SP.6 | Never in the way | Nothing opens when the call fails, takes over 3 seconds, or the person has started to click or type |
+| SP.7 | Who makes them | People with "Make splash screens", for their workspace; the operator, for all workspaces |
+| SP.8 | Who sees them | Staff: all, or chosen roles; for the operator's, all or the people who run each workspace. Never private people or customers |
+| SP.9 | The operator's news | News or service. A workspace may turn news off when its plan includes it (every paid plan, and installations without plans). Service can't be turned off (Q1) |
+| SP.10 | Fields only | No HTML or scripts. English and Arabic; one language is enough to publish, with a warning (Q4). Text for the picture is required |
+| SP.11 | Links | A page in Whity, or https. The splash says where an outside link leads, and opens it in a new tab |
+| SP.12 | States | Draft, published, ended, with a first and last day. A change doesn't bring it back to people who dismissed it; a copy does |
+| SP.13 | Numbers | People shown to, opened, dismissed, later. Totals only, never names |
+| SP.14 | Plugins | A plugin brings a ready-made splash; an admin publishes it (Q3). A plugin can take a place in the queue |
+| SP.15 | Easy mode | Its sizes, one button and "Not now". The second "Not now" counts as Dismiss (Q2) |
+| SP.16 | Look and motion | The workspace's skin and theme, light and dark. Fades in and moves 8px in 250 ms; still with reduce motion |
+
 ## Carried forward, to be re-confirmed in their own stage
 
 - The name is "Whity", with a capital W, in Latin letters only. There is no Arabic name, logo or brand copy.
