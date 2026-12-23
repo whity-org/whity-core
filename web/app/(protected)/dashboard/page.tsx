@@ -30,6 +30,8 @@ import { useDashboard, type DashboardSetup } from './use-dashboard';
 import { WaitingForYou } from './waiting-for-you';
 import { localizedText } from '@whity/ui/localized-text';
 import { SkinSlot } from '@/lib/plugin-web-extensions';
+import { EasyHome } from '@/components/easy/easy-home';
+import { EasyOr } from '@/components/easy/easy-parts';
 
 /** No app setup points yet: one array, so the card doesn't refetch every render. */
 const NO_SETUP: DashboardSetup[] = [];
@@ -37,20 +39,22 @@ const NO_SETUP: DashboardSetup[] = [];
 /** The system tenant's id: its people are the platform's operators. */
 const SYSTEM_TENANT_ID = 0;
 
+/** In easy mode Home is one next step and a few large actions (docs/design/53-easy-mode.md section 4). */
 export default function DashboardPage() {
-  const t = useTranslation('common');
-  const dates = useDateDisplay();
-  const { memberships, user } = useAuth();
-  const capabilities = useCapabilitiesContext();
-  const homeArt = useBranding().skin?.art.home;
-  // Bumped when a decision is made so Agents today follows Waiting for you.
-  const [refreshKey, setRefreshKey] = useState(0);
-  // What apps add (SDK 1.115): setup points and widgets, shared by two parts.
-  const dashboard = useDashboard();
+  const greeting = useGreeting();
+  return (
+    <EasyOr easy={<EasyHome greeting={greeting} />}>
+      <FullHome greeting={greeting} />
+    </EasyOr>
+  );
+}
 
+function useGreeting(): string {
+  const t = useTranslation('common');
+  const { user } = useAuth();
   // The first name, as the card greets: "Good morning, Rana".
   const name = user?.display_name?.trim().split(/\s+/)[0];
-  const greeting = name
+  return name
     ? {
         morning: t('dashboard.greeting.morningName', 'Good morning, {name}', { name }),
         afternoon: t('dashboard.greeting.afternoonName', 'Good afternoon, {name}', { name }),
@@ -61,6 +65,17 @@ export default function DashboardPage() {
         afternoon: t('dashboard.greeting.afternoon', 'Good afternoon'),
         evening: t('dashboard.greeting.evening', 'Good evening'),
       }[partOfDay()];
+}
+
+function FullHome({ greeting }: { greeting: string }) {
+  const dates = useDateDisplay();
+  const { memberships, user } = useAuth();
+  const capabilities = useCapabilitiesContext();
+  const homeArt = useBranding().skin?.art.home;
+  // Bumped when a decision is made so Agents today follows Waiting for you.
+  const [refreshKey, setRefreshKey] = useState(0);
+  // What apps add (SDK 1.115): setup points and widgets, shared by two parts.
+  const dashboard = useDashboard();
 
   const currentLanguage = useLanguageCode();
   const membership = memberships.find((m) => m.tenant_id === user?.tenant_id);

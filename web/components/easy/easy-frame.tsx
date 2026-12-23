@@ -98,7 +98,7 @@ export function EasyTopBar() {
         {t('easy.skip', 'Skip to the page')}
       </a>
       {memberships.length > 1 ? (
-        <div className="max-w-72 min-w-0 max-sm:flex-1 [&_[data-slot=tenant-switcher]]:min-h-14">
+        <div className="max-w-72 min-w-0 max-sm:flex-1 [&_[data-slot=tenant-switcher]]:min-h-14 max-sm:[&_.truncate]:line-clamp-2 max-sm:[&_.truncate]:text-sm max-sm:[&_.truncate]:leading-tight max-sm:[&_.truncate]:whitespace-normal">
           <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed={false} />
         </div>
       ) : (

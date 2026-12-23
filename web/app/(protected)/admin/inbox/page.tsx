@@ -62,6 +62,8 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { EasyAnswer } from '@/components/easy/easy-answer';
+import { EasyOr } from '@/components/easy/easy-parts';
 import { Badge } from '@whity/ui/badge';
 import { Avatar } from '@whity/ui/avatar';
 import { Icon } from '@whity/ui/icon';
@@ -99,7 +101,16 @@ const PROPOSALS_SOURCE = 'agent_proposals';
 
 type InboxTab = 'waiting' | 'mentions' | 'updates';
 
+/** In easy mode, what waits comes as one question at a time (docs/design/53-easy-mode.md). */
 export default function InboxPage() {
+  return (
+    <EasyOr easy={<EasyAnswer />}>
+      <Inbox />
+    </EasyOr>
+  );
+}
+
+function Inbox() {
   const t = useTranslation('documents');
   const [tab, setTab] = useState<InboxTab>('waiting');
 
