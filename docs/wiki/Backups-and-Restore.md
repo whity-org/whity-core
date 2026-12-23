@@ -99,6 +99,12 @@ could not be noted, open that workspace again before the hourly job runs. As a
 last guard, a request whose date is more than two days past waits until you
 delete that workspace again on the Tenants page.
 
+**If the installation's files are in a bucket with versioning on,** deleting a
+file there only hides it: the bucket keeps the old version. Whity doesn't delete
+old versions. Give the bucket a lifecycle rule that removes them after as many
+days as you keep backups, so that a deleted workspace's files are really gone by
+then. A workspace's own bucket is never touched.
+
 ## Rehearsed drill (RTO/RPO)
 
 `.github/workflows/backup-restore-drill.yml` runs the real backup→restore

@@ -52,6 +52,9 @@ final class WorkspacePurge
     /** How often it tries before it says something won't go. */
     private const ROUNDS = 3;
 
+    /** So many files in a row that can't be deleted: the storage is down, and each more is only a wait. */
+    private const GIVE_UP = 5;
+
     /** Seconds between the two looks. */
     private const LOOK_AGAIN = 3600;
 
@@ -503,16 +506,27 @@ final class WorkspacePurge
     }
 
     /**
-     * Delete what is still there: files first, while the workspace's rows still
-     * say what they were.
+     * Delete what is still there. A file or a table that refuses doesn't keep
+     * the rest; the workspace isn't deleted until it is gone too.
      *
      * @return ?list<string> what refused to go; null when the time is up
      */
     private function empty(int $tenantId, DeletionProgress $progress): ?array
     {
         $failed = [];
+        $inARow = 0;
         foreach ($this->filesOf($tenantId) as $key) {
-            $this->files->delete($key);
+            try {
+                $this->files->delete($key);
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::failure("[workspace-purge] a file of workspace {$tenantId}", $e);
+                $failed = ["Files can't be deleted from the file storage."];
+                if (++$inARow === self::GIVE_UP || $this->timeIsUp()) {
+                    break;
+                }
+                continue;
+            }
+            $inARow = 0;
             $progress->files++;
             if ($this->timeIsUp()) {
                 return null;
