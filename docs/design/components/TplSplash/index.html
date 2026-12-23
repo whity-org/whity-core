@@ -1,0 +1,131 @@
+<!-- @dsCard group="Templates" height=900 width=1280 subtitle="Splash after sign-in and its editor, on a computer and a phone, English and Arabic (section 52, proposed)" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Splash after sign-in (proposed)</title>
+<link rel="stylesheet" href="../../tokens.css"><link rel="stylesheet" href="../bundle.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:15px;line-height:1.5}
+[dir=rtl]{font-family:var(--font-arabic)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px dashed var(--input);font-family:var(--font-sans)}
+.ctl select{height:32px;font:inherit;font-size:13px;background:var(--card);color:var(--foreground);border:1px solid var(--input);border-radius:8px;padding:0 8px}
+.bare .ctl{display:none}
+.stage{position:relative;overflow:hidden;background:var(--background);width:1280px;height:800px}
+.stage.phone{width:390px;height:844px}
+/* The page behind */
+.home{display:flex;height:100%}
+.side{width:216px;border-inline-end:1px solid var(--sidebar-border);background:var(--sidebar);padding:16px;display:grid;gap:8px;align-content:start}
+.logo{display:flex;gap:8px;align-items:center;font-weight:600}
+.logo i{width:28px;height:28px;border-radius:7px;background:var(--primary);color:var(--primary-foreground);display:grid;place-items:center;font-style:normal}
+.bar{height:14px;border-radius:7px;background:var(--muted)}
+.main{flex:1;padding:28px 32px;display:grid;gap:16px;align-content:start}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tile{height:120px;border-radius:12px;border:1px solid var(--border);background:var(--card)}
+.phone .side{display:none}.phone .main{padding:20px 16px}.phone .tiles{grid-template-columns:1fr}
+/* The splash */
+.scrim{position:absolute;inset:0;background:var(--overlay);display:grid;place-items:center;padding:32px}
+.splash{background:var(--card);color:var(--card-foreground);border-radius:16px;box-shadow:var(--shadow-float);width:920px;max-width:100%;display:grid;grid-template-columns:460px 1fr;overflow:hidden}
+.pic{min-height:440px;display:block;width:100%;height:100%;object-fit:cover}
+.words{padding:32px;display:flex;flex-direction:column;gap:12px}
+.from{font-size:13px;color:var(--muted-foreground)}
+.words h2{margin:0;font-size:26px;line-height:1.3;font-weight:600}
+.words p{margin:0;font-size:17px;color:var(--foreground)}
+.acts{margin-top:auto;display:grid;gap:10px;padding-top:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.goes{font-size:13px;color:var(--muted-foreground);display:flex;gap:6px;align-items:center}
+.wy-btn{justify-content:center;width:100%;font-family:inherit}
+.acts .wy-btn{min-height:44px;font-size:15px}
+.phone .scrim{padding:0;place-items:stretch}
+.phone .splash{border-radius:0;grid-template-columns:1fr;grid-template-rows:auto 1fr;width:100%;height:100%}
+.phone .pic{height:264px;min-height:0}
+.phone .words{padding:24px 20px 28px}
+.phone .words h2{font-size:26px}.phone .words p{font-size:17px}
+.phone .acts .wy-btn{min-height:48px;font-size:17px}
+.easy .words h2{font-size:30px}.easy .words p{font-size:20px}
+.easy .acts .wy-btn{min-height:60px;font-size:20px}
+.easy .from,.easy .goes{font-size:18px}
+/* The editor */
+.ed{display:grid;grid-template-columns:1fr 520px;height:100%}
+.form{padding:24px 32px 96px;overflow:auto;display:grid;gap:18px;align-content:start}
+.form h1{margin:0;font-size:22px;font-weight:600}
+.head{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.nums div{padding:12px 16px;border-inline-start:1px solid var(--divider)}.nums div:first-child{border:0}
+.nums b{display:block;font-size:22px;font-weight:600;font-family:var(--font-sans)}.nums span{font-size:13px;color:var(--muted-foreground)}
+.fld{display:grid;gap:6px}.fld>label,.fld>b{font-weight:500}
+.fld input,.fld textarea,.fld select,.box{font:inherit;width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--input);border-radius:10px;background:var(--card);color:var(--foreground)}
+.fld textarea{resize:none;height:72px}
+.fld small{font-size:13px;color:var(--muted-foreground)}
+.fld.bad small{color:var(--error-text)}.fld.bad input{border-color:var(--error)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.seg{display:inline-flex;border:1px solid var(--input);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{font:inherit;min-height:32px;border:0;background:none;color:var(--foreground);padding:0 14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--primary-tint);color:var(--primary-tint-foreground);font-weight:500}
+.imgrow{display:flex;gap:12px;align-items:center}.imgrow svg{width:128px;height:96px;min-height:0;border-radius:8px;flex:none}
+.imgrow .wy-btn,.head .wy-btn,.save .wy-btn{width:auto}
+.prev{border-inline-start:1px solid var(--border);background:var(--muted);padding:24px;display:grid;gap:16px;align-content:start;overflow:hidden}
+.frame{position:relative;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--background)}
+.frame>div{transform-origin:top left;position:absolute;left:0;top:0;pointer-events:none}
+.save{position:absolute;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--border);padding:12px 32px;display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.save span{margin-inline-end:auto;color:var(--muted-foreground)}
+.phone .ed{display:block}.phone .prev{display:none}
+.phone .form{height:100%;padding:16px 16px 170px;font-size:17px}
+.phone .pair{grid-template-columns:1fr}.phone .nums{grid-template-columns:1fr 1fr}
+.phone .fld input,.phone .fld textarea,.phone .fld select{min-height:48px}
+.phone .seg button{min-height:48px;flex:1}.phone .seg{display:flex}
+.phone .save{padding:12px 16px;flex-wrap:wrap}.phone .save span{width:100%}.phone .save .wy-btn{flex:1;min-height:48px;font-size:17px}
+</style>
+</head>
+<body>
+<div class="ctl" role="group" aria-label="Card controls, not part of the design"></div>
+<div id="app"></div>
+<script>
+var W = {
+  en: { dir:'ltr', org:'Learnco', from:'From Learnco', head:'The spring courses are open', body:'Forty new courses, from bookkeeping to first aid. Staff study for free until the end of March.', go:'See the courses', later:'Show me later', dismiss:'Dismiss', notnow:'Not now', opens:'Opens learnco.example in a new tab', alt:'Two people at a table with an open laptop and a notebook',
+    title:'Spring courses', live:'Published', shown:'Shown to', opened:'Opened', dismissed:'Dismissed', lat:'Later', lang:'Write in', fh:'Heading', fb:'Text', fimg:'Picture', change:'Change picture', rule:'PNG, JPEG or WebP, up to 5 MB. Best at 1200 × 900, without words in it.', falt:'What the picture shows', halt:'Read aloud to people who can’t see it. Needed to publish.', fbt:'Button', fto:'Opens', who:'Who sees it', all:'All staff', from2:'From', until:'Until', prio:'If there are several', usual:'Usual place', pc:'Computer', ph:'Phone', light:'Light', dark:'Dark', preview:'Preview', save:'Save changes', end:'End it now', note:'People who dismissed it don’t see changes.', left:'{n} of 60 letters', hto:'A page in Whity, or an https address.' },
+  ar: { dir:'rtl', org:'Learnco', from:'من Learnco', head:'فُتح التسجيل في دورات الربيع', body:'أربعون دورة جديدة، من مسك الدفاتر إلى الإسعافات الأولية. الدراسة مجانية للموظفين حتى نهاية مارس.', go:'عرض الدورات', later:'ذكّرني لاحقًا', dismiss:'إغلاق نهائي', notnow:'ليس الآن', opens:'يفتح learnco.example في علامة تبويب جديدة', alt:'شخصان إلى طاولة عليها حاسوب محمول ودفتر',
+    title:'دورات الربيع', live:'منشورة', shown:'ظهرت لـ', opened:'فتحوا الرابط', dismissed:'أغلقوها نهائيًا', lat:'لاحقًا', lang:'لغة الكتابة', fh:'العنوان', fb:'النص', fimg:'الصورة', change:'تغيير الصورة', rule:'PNG أو JPEG أو WebP، حتى 5 ميغابايت. الأفضل 1200 × 900 ومن دون كلمات داخلها.', falt:'ماذا تُظهر الصورة', halt:'يُقرأ لمن لا يرى الصورة. لا يمكن النشر من دونه.', fbt:'الزر', fto:'يفتح', who:'من يراها', all:'كل الموظفين', from2:'من', until:'حتى', prio:'عند وجود أكثر من شاشة', usual:'الترتيب المعتاد', pc:'حاسوب', ph:'هاتف', light:'فاتح', dark:'داكن', preview:'معاينة', save:'حفظ التغييرات', end:'إنهاء الآن', note:'من أغلقها نهائيًا لن يرى التغييرات.', left:'{n} من 60 حرفًا', hto:'صفحة في Whity، أو عنوان يبدأ بـ https.' }
+};
+var S = { view:'splash', lang:'en', theme:'light', device:'computer', easy:'0', pdev:'computer', plang:'en', ptheme:'light' };
+location.hash.slice(1).split('&').forEach(function(p){var k=p.split('=');if(k[1])S[k[0]]=k[1];});
+if(S.lang==='ar'&&!/plang/.test(location.hash))S.plang='ar';
+if(S.bare)document.body.className='bare';
+var picture = function(t){return '<svg class="pic" viewBox="0 0 460 440" preserveAspectRatio="xMidYMid slice" role="img" aria-label="'+t.alt+'"><rect width="460" height="440" fill="var(--primary-tint)"/><circle cx="360" cy="104" r="52" fill="var(--warning)"/><path d="M0 330h460v110H0z" fill="var(--primary)"/><rect x="138" y="232" width="150" height="96" rx="8" fill="var(--foreground)"/><rect x="147" y="241" width="132" height="78" rx="3" fill="var(--card)"/><path d="M160 260h70M160 276h100M160 292h54" stroke="var(--primary)" stroke-width="6" stroke-linecap="round"/><path d="M112 328h202l10 12H102z" fill="var(--muted-foreground)"/><rect x="330" y="318" width="84" height="16" rx="3" fill="var(--card)"/><circle cx="92" cy="196" r="32" fill="var(--foreground)"/><path d="M38 330c0-62 24-92 54-92s54 30 54 92z" fill="var(--warning)"/><circle cx="368" cy="212" r="30" fill="var(--foreground)"/><path d="M318 318c0-48 22-70 50-70s50 22 50 70z" fill="var(--card)"/></svg>';};
+function home(t){return '<div class="home"><aside class="side"><div class="logo"><i>L</i>'+t.org+'</div>'+'<div class="bar"></div>'.repeat(7)+'</aside><div class="main"><div class="bar" style="width:240px;height:24px"></div><div class="tiles">'+'<div class="tile"></div>'.repeat(6)+'</div></div></div>';}
+function splash(t, easy){
+  var acts = easy
+    ? '<button class="wy-btn wy-btn--default" data-close>'+t.go+'</button><button class="wy-btn wy-btn--link" data-close>'+t.notnow+'</button>'
+    : '<button class="wy-btn wy-btn--default" data-close>'+t.go+'</button><div class="goes">'+t.opens+'</div><div class="two"><button class="wy-btn wy-btn--outline" data-close>'+t.later+'</button><button class="wy-btn wy-btn--ghost" data-close>'+t.dismiss+'</button></div>';
+  return home(t)+'<div class="scrim"><section class="splash" role="dialog" aria-modal="true" aria-label="'+t.head+'">'+picture(t)+'<div class="words"><div class="from">'+t.from+'</div><h2>'+t.head+'</h2>'+'<p>'+t.body+'</p><div class="acts">'+acts+'</div></div></section></div>';}
+function seg(name, now, opts){return '<div class="seg" role="group">'+opts.map(function(o){return '<button data-set="'+name+'='+o[0]+'" aria-pressed="'+(o[0]===now)+'">'+o[1]+'</button>';}).join('')+'</div>';}
+function stage(cls, t, theme, html){return '<div class="stage '+cls+'" dir="'+t.dir+'" data-theme="'+theme+'" lang="'+(t===W.ar?'ar':'en')+'" style="color:var(--foreground)">'+html+'</div>';}
+function editor(t){
+  var w = W[S.plang], phone = S.pdev==='phone', sc = phone ? 0.72 : 472/1280;
+  var f = function(l, x, h, c){return '<div class="fld '+(c||'')+'"><label>'+l+'</label>'+x+(h?'<small>'+h+'</small>':'')+'</div>';};
+  var d = ' dir="'+w.dir+'" ';
+  return '<div class="ed"><div class="form"><div class="head"><h1>'+t.title+'</h1><span class="wy-badge wy-badge--success">'+t.live+'</span></div>'+
+   '<div class="nums"><div><b>184</b><span>'+t.shown+'</span></div><div><b>61</b><span>'+t.opened+'</span></div><div><b>97</b><span>'+t.dismissed+'</span></div><div><b>26</b><span>'+t.lat+'</span></div></div>'+
+   '<div class="fld"><b>'+t.lang+'</b><div>'+seg('plang',S.plang,[['en','English'],['ar','العربية']])+'</div></div>'+
+   f(t.fh,'<input'+d+'value="'+w.head+'">',t.left.replace('{n}',w.head.length))+f(t.fb,'<textarea'+d+'>'+w.body+'</textarea>')+
+   '<div class="fld"><b>'+t.fimg+'</b><div class="imgrow">'+picture(w)+'<div class="fld"><div><button class="wy-btn wy-btn--outline">'+t.change+'</button></div><small>'+t.rule+'</small></div></div></div>'+
+   f(t.falt,'<input'+d+'value="'+w.alt+'">',t.halt)+
+   '<div class="pair">'+f(t.fbt,'<input'+d+'value="'+w.go+'">')+f(t.fto,'<input dir="ltr" value="https://learnco.example/spring">',t.hto)+'</div>'+
+   '<div class="pair">'+f(t.who,'<select><option>'+t.all+'</option></select>')+f(t.prio,'<select><option>'+t.usual+'</option></select>')+'</div>'+
+   '<div class="pair">'+f(t.from2,'<input dir="ltr" value="2027-01-04">')+f(t.until,'<input dir="ltr" value="2027-03-31">')+'</div></div>'+
+   '<div class="prev"><div class="head"><b style="font-weight:600">'+t.preview+'</b>'+seg('pdev',S.pdev,[['computer',t.pc],['phone',t.ph]])+seg('ptheme',S.ptheme,[['light',t.light],['dark',t.dark]])+'</div>'+
+   '<div class="frame" dir="ltr" style="width:'+((phone?390:1280)*sc)+'px;height:'+((phone?844:800)*sc)+'px"><div inert style="transform:scale('+sc+')">'+stage(phone?'phone':'',w,S.ptheme,splash(w))+'</div></div></div></div>'+
+   '<div class="save"><span>'+t.note+'</span><button class="wy-btn wy-btn--outline">'+t.end+'</button><button class="wy-btn wy-btn--default">'+t.save+'</button></div>';}
+function draw(){
+  document.documentElement.setAttribute('data-theme',S.theme);
+  var t = W[S.lang];
+  document.querySelector('.ctl').innerHTML=[['view','splash','editor','home'],['device','computer','phone'],['lang','en','ar'],['theme','light','dark'],['easy','0','1']].map(function(o){return '<label>'+o[0]+' <select data-k="'+o[0]+'">'+o.slice(1).map(function(v){return '<option'+(S[o[0]]===v?' selected':'')+'>'+v+'</option>';}).join('')+'</select></label>';}).join('');
+  document.getElementById('app').innerHTML=stage((S.device==='phone'?'phone ':'')+(S.easy==='1'?'easy':''),t,S.theme,S.view==='editor'?editor(t):S.view==='home'?home(t):splash(t,S.easy==='1'));
+}
+document.addEventListener('change',function(e){var k=e.target.dataset.k;if(k){S[k]=e.target.value;if(k==='lang')S.plang=S.lang;draw();}});
+document.addEventListener('click',function(e){var s=e.target.closest('[data-set]');if(s){var p=s.dataset.set.split('=');S[p[0]]=p[1];draw();}if(e.target.closest('[data-close]')){S.view='home';draw();}});
+draw();
+</script>
+</body>
+</html>

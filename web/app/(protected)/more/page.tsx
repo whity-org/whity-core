@@ -7,7 +7,8 @@
  * Since WHIT-1083 (navigation proposal, owner-approved 15 Nov 2026) your own
  * settings come first and every one is labelled, so each is two taps from
  * anywhere: More, then the row. Before, they hid behind an unlabelled name
- * card and a Preferences tab. Then the workspace switcher, every group the
+ * card and a Preferences tab. The workspace switcher is in the bar above
+ * (WHIT-1801). Then every group the
  * sidebar has (in the same order), Workspace settings for people who can
  * change any, and Sign out. The quick Dark mode and language rows stay
  * (owner decision).
@@ -26,7 +27,7 @@ import { useNavigation } from '@/lib/navigation-context';
 import { useEasyMode } from '@/lib/easy-mode';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useShellNav } from '@/components/shell/use-shell-nav';
-import { TenantSwitcher } from '@/components/sidebar';
+import { SkinBrand } from '@/components/skin/skin-brand';
 import { InstallOffer } from '@/components/pwa/install-offer';
 import { useMembershipRoles, useRoleWords } from '@/hooks/useRoleWords';
 import { RoleSummary } from '@whity/ui/role-summary';
@@ -36,6 +37,7 @@ import { MY_SETTINGS_HREF, WORKSPACE_SETTINGS_MENU_HREF } from '@/lib/settings/m
 import { NOTIFICATIONS_HREF } from '@/lib/pwa/push';
 import { MY_WORKSPACES_HREF, useCanManageWorkspaces } from '@/lib/workspaces/my-workspaces';
 import { localizedText } from '@whity/ui/localized-text';
+import { PageTitle } from '@whity/ui/page-title';
 import { useBranding } from '@/lib/branding-context';
 
 /** Nav items the tab bar already holds, and the Settings entry, which More splits in two. */
@@ -85,7 +87,8 @@ export default function MorePage() {
   const t = useTranslation('common');
   const ta = useTranslation('auth');
   const router = useRouter();
-  const back = useBranding().backToProduct ?? null;
+  const { backToProduct, skin } = useBranding();
+  const back = backToProduct ?? null;
   const { user, memberships, logout } = useAuth();
   const { items: navItems, isHidden = NEVER_HIDDEN } = useNavigation();
   const { groups: allGroups } = useShellNav();
@@ -120,7 +123,9 @@ export default function MorePage() {
 
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5 pb-4">
-      <h1 className="text-2xl font-semibold">{easy ? t('easy.all', 'All of {product}') : t('phoneNav.more', 'More')}</h1>
+      {/* The whole logo: beside the switcher the bar above has room for the square mark only, and the easy bar for none. */}
+      {skin && memberships.length > 1 && <SkinBrand className="block self-start text-2xl md:hidden" />}
+      <h1 className="text-2xl font-semibold"><PageTitle>{easy ? t('easy.all', 'All of {product}') : t('phoneNav.more', 'More')}</PageTitle></h1>
 
       {/* #2386: the way back to the product Whity runs beside, as in the sidebar. */}
       {back && (
@@ -128,10 +133,6 @@ export default function MorePage() {
           <Icon name="chevron-left" size={20} mirror className="text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{back.label}</span>
         </a>
-      )}
-
-      {memberships.length > 1 && (
-        <TenantSwitcher memberships={memberships} activeTenantId={user?.tenant_id} collapsed={false} />
       )}
 
       <section aria-labelledby="more-mine" data-testid="more-my-settings">

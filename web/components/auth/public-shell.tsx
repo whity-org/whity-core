@@ -41,7 +41,7 @@ function ShellFrame({ children, wide }: { children: ReactNode; wide: boolean }) 
       <div className={`w-full ${width} flex-1 space-y-6`}>
         <div className="flex justify-center">
           {branding.skin ? (
-            <SkinBrand className="block text-2xl" />
+            <SkinBrand alone className="block text-2xl" />
           ) : (
             <TenantLogo
               name={branding.siteName}

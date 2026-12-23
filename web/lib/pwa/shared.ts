@@ -42,6 +42,8 @@ export type AppInstall = {
   logoSquareUrl: string | null;
   /** The skin's square logo for Arabic, when it has one (SDK 1.248). */
   arabicLogoSquareUrl?: string | null;
+  /** The skin's complete icons, background included, when it has them (SDK 1.256). */
+  icon?: { app: string; maskable: string | null } | null;
   /** Changes when the name, colour or logo does; busts cached icons. */
   version: string;
 };

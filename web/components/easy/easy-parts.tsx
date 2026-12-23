@@ -16,6 +16,7 @@ import { useSearchParams } from 'next/navigation';
 import { Button } from '@whity/ui/button';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { cn } from '@whity/ui/utils';
+import { PageTitle } from '@whity/ui/page-title';
 import { useTranslation } from '@whity/features/i18n';
 import { useEasyMode } from '@/lib/easy-mode';
 import { useHomePath } from '@/lib/branding-context';
@@ -71,7 +72,7 @@ export function EasyPage({
       <header className="grid gap-2">
         {above && <div className="flex items-center gap-2 text-sm font-medium">{above}</div>}
         <h1 ref={heading} tabIndex={-1} className="text-xl leading-snug font-semibold text-balance text-heading outline-none sm:text-2xl">
-          {title}
+          <PageTitle>{title}</PageTitle>
         </h1>
       </header>
       {children}

@@ -190,7 +190,8 @@ describe('the offline page in a skin (WHIT-1754)', () => {
     expect(html).toContain('--brand:#ff5a1f;--on:#171717;');
     expect(html).toContain('"skin-lalezar"');
     expect(html).toContain('كوميت للناشئين</span>');
-    expect(html).toContain('src="/api/v1/skins/comet.juniors/empty.svg?v=1.0.0"');
+    expect(html).toContain('src="/api/v1/skins/comet.juniors/error.svg?v=1.0.0"');
+    expect(html).not.toContain('undefined');
     expect(html).not.toContain('class="mark"');
     expect(res?.headers.get('Content-Security-Policy')).toContain("img-src 'self'; font-src 'self'");
   });
