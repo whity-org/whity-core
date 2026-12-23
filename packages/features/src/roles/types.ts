@@ -397,6 +397,8 @@ export interface RoleAccessPanelProps {
   permissions: readonly string[];
   /** The host gave the role this permission itself; the page shows its tick. */
   onGiven: (permission: string) => void;
+  /** The host put people in the role; the page reads who holds it again. */
+  onPeopleAdded: () => void;
 }
 
 export interface RoleRecordScreenProps {

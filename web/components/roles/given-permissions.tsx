@@ -31,6 +31,7 @@ import {
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
+import { AddVisitReaders } from '@/components/roles/add-visit-readers';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 
@@ -45,7 +46,7 @@ interface Pending {
   check: IdentityCheck;
 }
 
-export function GivenPermissions({ roleId, permissions, onGiven }: RoleAccessPanelProps) {
+export function GivenPermissions({ roleId, permissions, onGiven, onPeopleAdded }: RoleAccessPanelProps) {
   const t = useTranslation('admin');
   const { addToast } = useToast();
   const [answer, setAnswer] = useState<{ roleId: number; data: Given } | null>(null);
@@ -164,6 +165,7 @@ export function GivenPermissions({ roleId, permissions, onGiven }: RoleAccessPan
           {t('roles.visitRecords.allow', 'Allow visit records')}
         </Button>
       )}
+      {visitNotes.has && <AddVisitReaders roleId={roleId} onAdded={onPeopleAdded} />}
       <AlertDialog open={asking} onOpenChange={(open) => !open && !busy && setAsking(false)}>
         <AlertDialogContent>
           <AlertDialogHeader>

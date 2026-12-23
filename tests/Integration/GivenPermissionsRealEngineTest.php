@@ -483,7 +483,12 @@ final class GivenPermissionsRealEngineTest extends TestCase
     {
         $stmt = $this->pdo->query("SELECT metadata FROM audit_log WHERE action = 'role.visit_records_person_added' ORDER BY id");
 
-        return array_map(static fn (mixed $m): array => (array) json_decode((string) $m, true), $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $entries = [];
+        foreach ($stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_COLUMN) as $metadata) {
+            $entries[] = json_decode((string) $metadata, true);
+        }
+
+        return $entries;
     }
 
     private function invitations(RoleGrantGuard $guard): InvitationsApiHandler

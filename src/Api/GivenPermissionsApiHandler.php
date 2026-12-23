@@ -177,7 +177,8 @@ final class GivenPermissionsApiHandler
             return $asked;
         }
         [$tenantId, $me, $role, $people, $email] = $asked;
-        if ($this->users === null || $this->invitations === null) {
+        [$users, $invitations] = [$this->users, $this->invitations];
+        if ($users === null || $invitations === null) {
             return Response::error('Adding people is not available', 503);
         }
         $method = GatedApprovalHttp::confirm($this->gate, $tenantId, $me, GatedApproval::ROLE_PEOPLE, self::peopleSubject($role['id'], $people, $email), JsonBody::parsed($request));
@@ -191,7 +192,7 @@ final class GivenPermissionsApiHandler
             // The system workspace has to say it means itself.
             $here = $tenantId === 0 ? ['tenant_id' => 0] : [];
             foreach ($people as $profileId => $name) {
-                $added = $this->users->addMembership(self::as($request, ['role_id' => $role['id']] + $here), ['id' => (string) $profileId]);
+                $added = $users->addMembership(self::as($request, ['role_id' => $role['id']] + $here), ['id' => (string) $profileId]);
                 if ($added->getStatusCode() >= 400) {
                     $this->db->rollBack();
                     RoleChecker::clearCache();
@@ -205,7 +206,7 @@ final class GivenPermissionsApiHandler
             if ($email !== null) {
                 // Before the invitation, which sends the email.
                 $this->record(self::AUDIT_PERSON, $tenantId, $me, $role, ['invited' => $email, 'adder_held_it' => $held, 'themselves' => false, 'identity_check' => $method]);
-                $invited = $this->invitations->create(self::as($request, ['email' => $email, 'role_id' => $role['id']]));
+                $invited = $invitations->create(self::as($request, ['email' => $email, 'role_id' => $role['id']]));
                 if ($invited->getStatusCode() >= 400) {
                     $this->db->rollBack();
 

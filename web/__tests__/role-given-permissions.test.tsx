@@ -28,7 +28,7 @@ const answer = (over: { has?: boolean; yours?: boolean; private?: boolean } = {}
 
 async function show(props: Partial<React.ComponentProps<typeof GivenPermissions>> = {}) {
   await act(async () => {
-    render(<GivenPermissions roleId={7} permissions={[]} onGiven={jest.fn()} {...props} />);
+    render(<GivenPermissions roleId={7} permissions={[]} onGiven={jest.fn()} onPeopleAdded={jest.fn()} {...props} />);
   });
 }
 
@@ -89,7 +89,7 @@ it('offers nothing for a private role, one that has it, or somebody who may not'
   mockGet.mockResolvedValue(ok(answer({ has: true })));
   await show({ roleId: 8, permissions: [NOTES] });
   expect(screen.getByText(/untick it above and save/)).toBeInTheDocument();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Allow visit records' })).toBeNull();
 
   mockGet.mockResolvedValue({ error: {}, response: { ok: false } });
   await show({ roleId: 9 });
@@ -188,4 +188,46 @@ it('comes back to the code question after signing in again', async () => {
     })
   );
   expect(await screen.findByText(/You signed in again/)).toBeInTheDocument();
+});
+
+it('adds the chosen people with a code, after saying what they will read', async () => {
+  const onPeopleAdded = jest.fn();
+  mockGet.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/users'
+        ? {
+            data: {
+              data: [
+                { id: 3, name: 'Mona', email: 'mona@example.test', kind: 'member' },
+                { id: 4, name: 'Monir', email: 'm@example.test', kind: 'customer' },
+              ],
+              pagination: { page: 1, totalPages: 1, total: 2 },
+            },
+            response: { ok: true },
+          }
+        : ok(answer({ has: true }))
+    )
+  );
+  await show({ permissions: [NOTES], onPeopleAdded });
+  fireEvent.click(screen.getByRole('button', { name: 'Add people' }));
+  expect(screen.getByText(/will be able to read the visit notes, forms and files of every customer/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  fireEvent.change(await screen.findByPlaceholderText('Search by name'), { target: { value: 'mon' } });
+  expect(screen.queryByText('Monir')).toBeNull();
+  fireEvent.click(await screen.findByText('Mona'));
+
+  mockPost.mockResolvedValueOnce(ok({ method: 'totp', email_hint: null }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  });
+  mockPost.mockResolvedValueOnce(ok({ added: 1, invited: null }));
+  await screen.findByText('Enter the code from your authenticator app.');
+  await act(async () => {
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '222222' } });
+  });
+  expect(mockPost).toHaveBeenLastCalledWith('/api/v1/roles/{id}/given-permissions/people', {
+    params: { path: { id: 7 } },
+    body: { profile_ids: [3], code: '222222' },
+  });
+  expect(onPeopleAdded).toHaveBeenCalled();
 });
