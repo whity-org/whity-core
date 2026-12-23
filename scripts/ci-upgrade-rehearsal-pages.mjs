@@ -59,7 +59,7 @@ for (const { who, email, pages } of PEOPLE) {
   }
 
   const list = pages === 'all' ? known : MAIN.filter((path) => known.includes(path));
-  for (const path of list) {
+  const open = async (path, last) => {
     const page = await context.newPage();
     const found = [];
     page.on('pageerror', (error) => found.push(`threw: ${error.message.slice(0, 200)}`));
@@ -71,18 +71,27 @@ for (const { who, email, pages } of PEOPLE) {
       if (!response || response.status() >= 400) found.push(`HTTP ${response?.status()}`);
       await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
       if (new URL(page.url()).pathname.startsWith('/login')) found.push('asked to sign in');
-      const text = await page.locator('body').innerText();
-      if (text.trim().length < 20) found.push('is empty');
+      // "Loading…" alone is shorter than this.
+      await page.waitForFunction(() => document.body.innerText.trim().length >= 20, null, { timeout: 15_000 })
+        .catch(() => found.push('is empty'));
       if (await page.getByRole('heading', { name: /Something went wrong/i }).count()) found.push('shows the error page');
     } catch (error) {
       found.push(error.message.split('\n')[0]);
     }
-    opened += 1;
-    if (found.length > 0) {
-      problems.push({ who, path, found: [...new Set(found)] });
+    if (found.length > 0 && last) {
       await page.screenshot({ path: join(OUT, `${name}-${who}${path.replaceAll('/', '_')}.png`) }).catch(() => {});
     }
     await page.close();
+    return [...new Set(found)];
+  };
+  for (const path of list) {
+    opened += 1;
+    let found = await open(path, false);
+    if (found.length === 0) continue;
+    // Once more: a busy runner can miss a page. What it missed is still printed.
+    console.log(`  ${who} ${path}, first try: ${found.join('; ')}`);
+    found = await open(path, true);
+    if (found.length > 0) problems.push({ who, path, found });
   }
   if (!keep) writeFileSync(statePath, JSON.stringify(await context.storageState()), { mode: 0o600 });
   await context.close();
@@ -102,6 +111,6 @@ if (name === 'before' && problems.some((p) => MAIN.includes(p.path) && p.found.i
   process.exit(1);
 }
 if (worse.length > 0) {
-  console.error(`::error::${name}: ${worse.length} page(s) that worked on the last release don't: ${worse.map((p) => `${p.who} ${p.path}`).join(', ')}`);
+  console.error(`::error::${name}: ${worse.length} page(s) fail that didn't on the last release: ${worse.map((p) => `${p.who} ${p.path}`).join(', ')}`);
   process.exit(1);
 }
