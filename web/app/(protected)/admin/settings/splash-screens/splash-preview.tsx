@@ -14,7 +14,7 @@ const SCREENS = { computer: { width: 1280, height: 800 }, phone: { width: 390, h
 /** A whole phone, not a tall one filling the column. */
 const PHONE_WIDTH = 300;
 
-export function SplashPreview({ language, dark: startDark, startOn = 'computer', ...card }: Omit<SplashCardProps, 'easy'> & { language: 'en' | 'ar'; dark: boolean; startOn?: keyof typeof SCREENS }) {
+export function SplashPreview({ language, dark: startDark, startOn = 'computer', ...card }: Omit<SplashCardProps, 'easy' | 'pictureRoom'> & { language: 'en' | 'ar'; dark: boolean; startOn?: keyof typeof SCREENS }) {
   const t = useTranslation('admin');
   const [device, setDevice] = useState<keyof typeof SCREENS>(startOn);
   const [theme, setTheme] = useState<'light' | 'dark'>(startDark ? 'dark' : 'light');
@@ -72,7 +72,7 @@ export function SplashPreview({ language, dark: startDark, startOn = 'computer',
             <div className="absolute inset-0 bg-overlay" />
             <PreviewLanguage language={language}>
               <div dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language} className="@container-size absolute inset-0 overflow-hidden">
-                <SplashCard {...card} />
+                <SplashCard {...card} pictureRoom />
               </div>
             </PreviewLanguage>
           </div>
