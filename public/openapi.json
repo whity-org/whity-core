@@ -254354,10 +254354,16 @@
                                 ]
                             },
                             "owned": {
-                                "type": "integer"
+                                "type": "integer",
+                                "description": "Every workspace this person owns, paid or not."
+                            },
+                            "counted": {
+                                "type": "integer",
+                                "description": "The owned workspaces that count towards `limit`: free, trial, unpaid or being deleted. Paid ones don't count."
                             },
                             "limit": {
-                                "type": "integer"
+                                "type": "integer",
+                                "description": "The most of those one person may own here. 0 means no limit."
                             },
                             "next_plan": {
                                 "type": "object",
@@ -254405,6 +254411,7 @@
                             "allowed",
                             "reason",
                             "owned",
+                            "counted",
                             "limit",
                             "next_plan"
                         ]

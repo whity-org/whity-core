@@ -160,7 +160,7 @@ final class SubscriptionService
         }
 
         $status = (string) $sub['status'];
-        if ($this->isCurrent($status, $sub)) {
+        if (self::isCurrentAt($status, $sub, ($this->clock)())) {
             return SubscriptionDecision::allow($status, self::MODE_OFF);
         }
 
@@ -183,9 +183,12 @@ final class SubscriptionService
      * only while within its grace window (grace_until, or — when unset — leniently
      * still in grace). canceled/expired never.
      *
+     * Public for the count of paid workspaces (WHIT-1817), so "still paid" has
+     * one meaning: the wall's.
+     *
      * @param array<string, mixed> $sub
      */
-    private function isCurrent(string $status, array $sub): bool
+    public static function isCurrentAt(string $status, array $sub, int $now): bool
     {
         if ($status === self::STATUS_ACTIVE) {
             return true;
@@ -199,7 +202,7 @@ final class SubscriptionService
                 return true;
             }
             $deadline = strtotime($ends);
-            return $deadline !== false && ($this->clock)() <= $deadline;
+            return $deadline !== false && $now <= $deadline;
         }
         if ($status === self::STATUS_PAST_DUE) {
             $graceUntil = $sub['grace_until'] ?? null;
@@ -208,7 +211,7 @@ final class SubscriptionService
                 return true;
             }
             $deadline = strtotime($graceUntil);
-            return $deadline !== false && ($this->clock)() <= $deadline;
+            return $deadline !== false && $now <= $deadline;
         }
 
         // canceled / expired.

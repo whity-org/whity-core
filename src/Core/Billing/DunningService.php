@@ -105,7 +105,7 @@ final class DunningService
      * enough is worth spelling out because the first version of this method got
      * it exactly backwards.
      *
-     * {@see SubscriptionService::isCurrent()} treats a `past_due` tenant with
+     * {@see SubscriptionService::isCurrentAt()} treats a `past_due` tenant with
      * NO grace deadline as still current — deliberately lenient, so that
      * marking somebody past due does not instantly cut them off. So clearing
      * `grace_until`, which is the obvious way to express "no grace left",
