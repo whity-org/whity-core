@@ -193,4 +193,17 @@ describe('one field', () => {
     go('/b', table({ value: '', onSearchChange }));
     expect(onSearchChange).toHaveBeenCalledWith('flour');
   });
+
+  it('goes with a table that shows a message in place of its rows, and comes back', () => {
+    const table = (overrideContent?: React.ReactNode) => (
+      <DataTable data={[{ name: 'Awss' }]} columns={[{ accessorKey: 'name', header: 'Name' }]} enableGlobalFilter overrideContent={overrideContent} />
+    );
+    go('/a', table());
+    expect(field()).toBeInTheDocument();
+    go('/a', table(<p>Access denied</p>));
+    expect(screen.getByText('Access denied')).toBeInTheDocument();
+    expect(screen.queryByLabelText('app field')).toBeNull();
+    go('/a', table());
+    expect(field()).toBeInTheDocument();
+  });
 });
