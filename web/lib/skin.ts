@@ -6,13 +6,19 @@
 import {
   COMPONENT_VARIANTS,
   HEADING_CASES,
+  HEADING_MARKS,
   HEADING_SCALES,
+  HEADING_WEIGHTS,
+  ICON_CHOICES,
+  LABEL_WEIGHTS,
   NUMBER_FACES,
   SHELL_LAYOUTS,
   SHELL_TONES,
   SIGN_IN_LAYOUTS,
+  TEXT_LINES,
   artCss,
   artIn,
+  iconCss,
   skinFontCss,
   type Art,
   type ArtFiles,
@@ -30,8 +36,12 @@ const ATTRIBUTES: Record<string, readonly string[]> = {
   tone: SHELL_TONES,
   'heading-case': HEADING_CASES,
   'heading-scale': HEADING_SCALES,
-  'heading-weight': ['standard', 'bold'],
+  'heading-weight': ['standard', 'bold', ...HEADING_WEIGHTS.map(String)],
   numbers: NUMBER_FACES,
+  'label-weight': ['standard', ...LABEL_WEIGHTS.map(String)],
+  'heading-mark': HEADING_MARKS,
+  'text-line': TEXT_LINES,
+  ...Object.fromEntries(Object.entries(ICON_CHOICES).map(([name, values]) => [`icon-${name}`, values])),
 };
 
 type Raw = Record<string, unknown>;
@@ -99,6 +109,10 @@ export function parseSkin(raw: unknown): SkinPayload | null {
     },
     signIn: { layout: oneOf(SIGN_IN_LAYOUTS, signIn.layout), artwork: art(signIn.artwork), headline: words(signIn.headline), message: words(signIn.message) },
     art: { empty: art(object(skin.art).empty), error: art(object(skin.art).error), home: art(object(skin.art).home) },
+    icons: Object.fromEntries(Object.entries(object(skin.icons)).flatMap(([icon, file]) => {
+      const at = url(file);
+      return at === null ? [] : [[icon, at]];
+    })),
     words: {
       strings: Object.fromEntries(Object.entries(object(object(skin.words).strings)).flatMap(([key, value]) => {
         const text = words(value);
@@ -122,7 +136,7 @@ export function skinAttributes(skin: SkinPayload | null | undefined): Record<str
 /** The skin's own fonts and pictures as CSS. Every address passed {@link parseSkin}. */
 export function skinStyleCss(skin: SkinPayload | null): string {
   if (skin === null) return '';
-  return skinFontCss(skin.fonts) + artCss('empty-art', skin.art.empty) + artCss('loader', skin.brand.loader);
+  return skinFontCss(skin.fonts) + artCss('empty-art', skin.art.empty) + artCss('loader', skin.brand.loader) + iconCss(skin.icons);
 }
 
 /** The menu for a person's roles: one naming a role of theirs, else the `*` one. */

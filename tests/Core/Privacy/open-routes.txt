@@ -343,6 +343,7 @@ GET /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|
 POST /api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}/{id:\d+}/undo
 GET /api/imports/kinds
 POST /api/labels/resolve
+GET /api/me/easy-mode
 PATCH /api/me/workspaces/{workspaceId:\d+}
 DELETE /api/me/workspaces/{workspaceId:\d+}/deletion
 GET /api/me/workspaces/{workspaceId:\d+}/deletion

@@ -352,7 +352,7 @@ export default function DocumentTemplatesPage() {
           <p className="text-sm text-muted-foreground">
             {t(
               'documentTemplates.startersHint',
-              'Whity’s starters are under New template, and join this list once you publish or change one.'
+              '{product}’s starters are under New template, and join this list once you publish or change one.'
             )}
           </p>
         )}
@@ -398,7 +398,7 @@ export default function DocumentTemplatesPage() {
                   title: t('documentTemplates.empty.starters.title', 'No templates of your own yet'),
                   description: t(
                     'documentTemplates.empty.starters.description',
-                    'Start from one of Whity’s starters, such as an invoice or a receipt, and make it yours.'
+                    'Start from one of {product}’s starters, such as an invoice or a receipt, and make it yours.'
                   ),
                   action: (
                     <Button variant="outline" icon="plus" onClick={() => setStarting(true)}>

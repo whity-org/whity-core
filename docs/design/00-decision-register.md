@@ -1442,6 +1442,29 @@ The owner's direction: "accelerate this general use case of plugin devs using wh
 
 Every page before sign-in, every error page, the offline page and the operator's first steps (`/onboarding`) follow the skin (WHIT-1739, WHIT-1754).
 
+## Splash screens after sign-in (PROPOSED 23 December 2026; the kinds DECIDED the same day)
+
+Asked for by the owner on 23 December 2026: "we want whity to support marketing splash screens on login with dismiss and show later". Specified in section 52 (`52-splash-screens.md`, WHIT-1797). **SP.9 is the owner's decision; the other rows are proposals**, which the owner can still change.
+
+| # | Decision | Proposed |
+| --- | --- | --- |
+| SP.1 | What it is | One large card over the home page after signing in: a picture, a heading, a short text, one filled main button, Show me later (outline) and Dismiss (plain) |
+| SP.2 | Shape | 920px wide on a computer, picture on one side; the whole screen on a phone, buttons at the bottom. Heading 24px, text 18px, buttons 44px, 48px on a phone. A picture that is late or broken is left out, never an empty box |
+| SP.3 | Answers | Dismiss: never again, on any device. The main button counts as Dismiss. Show me later and Escape: at the next sign-in |
+| SP.4 | Next sign-in | A new sign-in only: not a reload, a new tab or a session that renews itself |
+| SP.5 | The moment after sign-in | One queue. One short question (easy mode, EZ.12), then at most one of a set-up or a plugin's question, a splash, a tour. On the home page only, never for somebody who followed a link |
+| SP.6 | Never in the way | Nothing opens when the call fails, takes over 3 seconds, or the person has started to click or type |
+| SP.7 | Who makes them | People with "Make splash screens", for their workspace; the operator, for all workspaces |
+| SP.8 | Who sees them | Staff: all, or chosen roles; for the operator's, all or the people who run each workspace. Never private people or customers |
+| SP.9 | The operator's kinds | Required notice, what's new, tips and training, offers and marketing. A required notice always shows, first, on every plan, with a reason in the audit log. A workspace on a paid plan turns each of the others off or on; on a free plan all show. **The owner, 23 Dec 2026:** "make it tiered… so they can keep what they want if paid". Names and details: coordinating agent |
+| SP.10 | Fields only | No HTML or scripts. English and Arabic; one language is enough to publish, with a warning (coordinating agent, 23 Dec 2026). Text for the picture is required |
+| SP.11 | Links | A page in Whity, or https. The splash says where an outside link leads, and opens it in a new tab |
+| SP.12 | States | Draft, published, ended, with a first and last day. A change doesn't bring it back to people who dismissed it; a copy does |
+| SP.13 | Numbers | People shown to, opened, dismissed, later. Totals only, never names |
+| SP.14 | Plugins | A plugin brings a ready-made splash; an admin publishes it (coordinating agent, 23 Dec 2026). A plugin can take a place in the queue |
+| SP.15 | Easy mode | Its sizes, one button and "Not now". The second "Not now" counts as Dismiss (coordinating agent, 23 Dec 2026) |
+| SP.16 | Look and motion | The workspace's skin and theme, light and dark. Fades in and moves 8px in 250 ms; still with reduce motion |
+
 ## Easy mode (owner, 23 December 2026)
 
 Asked for by the owner on 23 December 2026: easy mode "in whity native also", with "a toggle for dark mode/light mode", and to "ask people clearly about easy mode". Specified in section 53 (`53-easy-mode.md`, WHIT-1799). The owner saw the pictures and the clickable cards the same day and answered "Yes, build it".
@@ -1469,6 +1492,7 @@ Asked for by the owner on 23 December 2026: easy mode "in whity native also", wi
 | EZ.17 | A request's facts | The total first with its currency, then up to three main fields, only what the document prints. It says so when there is no amount | Decided |
 | EZ.18 | Numbers | Home and the lists count by one rule and in the same words | Decided |
 | EZ.19 | The product's logo | Always in the bar, beside the workspace's name when there is more than one; the square mark is enough on a phone. White-labeling and skins change it as in the full app | Decided |
+| EZ.20 | Apps' places on Home | Core's actions first; where core has enough to fill the four, two are for apps, in load order | Proposed |
 
 ## Carried forward, to be re-confirmed in their own stage
 

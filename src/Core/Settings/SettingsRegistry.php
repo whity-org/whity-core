@@ -774,6 +774,13 @@ final class SettingsRegistry
     // only adds an offer; the normal form stays, and both share one draft.
     public const FORMS_GUIDED_MODE = 'forms.guided_mode';
 
+    // WHIT-1812 (design section 53 §8). What people here start with until they
+    // choose: `full`, `easy`, or `roles:` and the role ids that start with easy
+    // mode; and whether they are asked after they sign in. Full and not asked,
+    // so an update changes nothing for anybody.
+    public const EASY_MODE_START = 'easy_mode.start';
+    public const EASY_MODE_ASK = 'easy_mode.ask';
+
     // #1730. At the `signed` level of `documents.qr_public_detail`, whether the
     // public check also names who signed. Off: a holder reads "Director, signed
     // 21 Nov 2026", not the director's name. Tenant-overridable: the workspace
@@ -1181,10 +1188,13 @@ final class SettingsRegistry
     public const CUSTOMER_AREA_WELCOME_AR = 'customer_area.welcome_ar';
     public const CUSTOMER_AREA_HOW_TO_PAY_EN = 'customer_area.how_to_pay_en';
     public const CUSTOMER_AREA_HOW_TO_PAY_AR = 'customer_area.how_to_pay_ar';
+    // WHIT-1804 (section 52 §3): the operator's splash screens this workspace
+    // shows; {@see \Whity\Core\Splash\OperatorKinds} decides with the plan.
+    public const SPLASH_SHOW_NEW = 'splash.show_new';
+    public const SPLASH_SHOW_TIPS = 'splash.show_tips';
+    public const SPLASH_SHOW_OFFERS = 'splash.show_offers';
     // WHIT-1744 (section 51 §8): who outside the workspace a person can turn to
     // when nobody inside can handle what they report.
-    /** The operator's news after sign-in is off (WHIT-1802); {@see \Whity\Core\Splash\OperatorNews} decides. */
-    public const SPLASH_HIDE_NEWS = 'splash.hide_news';
     public const PRIVATE_CHATS_OUTSIDE_CONTACT = 'private_chats.outside_contact';
     public const PRIVATE_CHATS_OUTSIDE_CONTACT_MAX = 200;
     // WHIT-1749 (section 51 §11): invitations from plugins' lists that the whole
@@ -1260,7 +1270,9 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR,
         self::CUSTOMER_AREA_HOW_TO_PAY_EN,
         self::CUSTOMER_AREA_HOW_TO_PAY_AR,
-        self::SPLASH_HIDE_NEWS,
+        self::SPLASH_SHOW_NEW,
+        self::SPLASH_SHOW_TIPS,
+        self::SPLASH_SHOW_OFFERS,
         self::PRIVATE_CHATS_OUTSIDE_CONTACT,
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY,
         self::PRIVATE_CHATS_EMAILS_PER_DAY,
@@ -1402,7 +1414,9 @@ final class SettingsRegistry
      */
     private const BOOL_KEYS = [
         self::SIGNUP_CUSTOMER_INVITES,
-        self::SPLASH_HIDE_NEWS,
+        self::SPLASH_SHOW_NEW,
+        self::SPLASH_SHOW_TIPS,
+        self::SPLASH_SHOW_OFFERS,
         self::CUSTOMER_AREA_ENABLED,
         self::MESSAGING_WEBCHAT_ENABLED,
         self::CHAT_CHANNELS_ADMINS_ONLY,
@@ -1439,6 +1453,7 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
         self::FORMS_GUIDED_MODE,
+        self::EASY_MODE_ASK,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
         self::UI_HIDE_DATES,
@@ -1778,6 +1793,8 @@ final class SettingsRegistry
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
         self::FORMS_GUIDED_MODE => 'false',
+        self::EASY_MODE_START => 'full',
+        self::EASY_MODE_ASK => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
         // Ten faces. Enough to recognise a group at a glance — "yes, those are
         // the instructors" — and small enough that nobody mistakes the sample
@@ -1891,7 +1908,9 @@ final class SettingsRegistry
         self::CUSTOMER_AREA_WELCOME_AR => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_EN => '',
         self::CUSTOMER_AREA_HOW_TO_PAY_AR => '',
-        self::SPLASH_HIDE_NEWS => 'false',
+        self::SPLASH_SHOW_NEW => 'true',
+        self::SPLASH_SHOW_TIPS => 'true',
+        self::SPLASH_SHOW_OFFERS => 'true',
         self::PRIVATE_CHATS_OUTSIDE_CONTACT => '',
         self::PRIVATE_CHATS_INVITATIONS_PER_DAY => '1000',
         self::PRIVATE_CHATS_EMAILS_PER_DAY => '500',
@@ -2358,6 +2377,10 @@ final class SettingsRegistry
             self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
+            self::EASY_MODE_START => preg_match('/^(full|easy|roles:[1-9][0-9]{0,17}(,[1-9][0-9]{0,17}){0,99})$/D', $value) === 1
+                ? null
+                : 'easy_mode.start must be full, easy, or roles: and at least one role.',
+            self::EASY_MODE_ASK => self::validateBoolean($value, self::EASY_MODE_ASK),
             self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => self::validateBoolean($value, self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES),
             self::GROUPS_PREVIEW_SAMPLE_SIZE => self::validateGroupsPreviewSampleSize($value),
             self::DATA_TYPES_BULK_MAX_IDS => self::validateBulkMaxIds($value),
@@ -2480,7 +2503,7 @@ final class SettingsRegistry
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
             self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
-            self::CUSTOMER_AREA_ENABLED, self::SPLASH_HIDE_NEWS => self::validateBoolean($value, $key),
+            self::CUSTOMER_AREA_ENABLED, self::SPLASH_SHOW_NEW, self::SPLASH_SHOW_TIPS, self::SPLASH_SHOW_OFFERS => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300
                 ? null

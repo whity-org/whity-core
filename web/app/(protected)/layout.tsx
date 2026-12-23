@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { AuthGate } from '@/components/auth-gate';
 import { Sidebar } from '@/components/sidebar';
 import { BrandBar } from '@/components/skin/brand-bar';
@@ -13,11 +14,13 @@ import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banne
 import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banner';
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
 import { EASY_PAGE_ID, EasyPhoneBar, EasyTopBar } from '@/components/easy/easy-frame';
+import { EasyPartsHost } from '@/components/easy/easy-parts';
+import { EasyQuestion } from '@/components/easy/easy-question';
 import { useEasyMode } from '@/lib/easy-mode';
 import { useDisplayPreferences } from '@whity/ui/display-preferences';
 import { useTranslation } from '@whity/features/i18n';
 import { cn } from '@whity/ui/utils';
-import { PhoneNav } from '@/components/shell/phone-nav';
+import { MORE_PATH, PhoneNav } from '@/components/shell/phone-nav';
 import { PageSearchHost } from '@/components/shell/page-search';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { LiveUpdates } from '@/components/shell/live-updates';
@@ -46,6 +49,8 @@ export default function ProtectedLayout({
       <CustomerAreaReturn />
       {/* WHIT-1495: hears when a chat changes, and says the person is here. */}
       <LiveUpdates />
+      {/* WHIT-1812: Easy or Full, first in the queue after sign-in, where a workspace asks. */}
+      <EasyQuestion />
       {/* WHIT-1619: a customer's form pages wear the customer area, not the staff menu. */}
       <CustomerPages staff={<StaffShell>{children}</StaffShell>}>{children}</CustomerPages>
     </AuthGate>
@@ -79,6 +84,7 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
   // WHIT-1722: a skin may put the navigation across the top instead.
   const skinLayout = useBranding().skin?.shell.layout ?? 'sidebar';
   const easy = useEasyMode();
+  const pathname = usePathname();
   const known = useDisplayPreferences().appModeKnown !== false;
   const t = useTranslation('common');
   const layout = easy ? 'topbar' : skinLayout;
@@ -134,8 +140,14 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
               (Chat) is sized to the screen, and the card would push it below the edge. */}
           {!easy && <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden print:hidden" />}
           {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
+          {/* Register EZ.10: a page without an easy version says so. globals.css hides it on an easy one. */}
+          {easy && pathname !== MORE_PATH && (
+            <p data-easy-ordinary="" className="mb-6 rounded-card border border-border bg-card px-4 py-3 text-sm print:hidden">
+              {t('easy.ordinary', 'This is the full page. Home takes you back to the large buttons.')}
+            </p>
+          )}
           <DataTableLabels>
-            <WorkspacePauseGate>{children}</WorkspacePauseGate>
+            <WorkspacePauseGate><EasyPartsHost>{children}</EasyPartsHost></WorkspacePauseGate>
           </DataTableLabels>
         </div>
       </main>

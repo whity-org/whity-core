@@ -617,7 +617,7 @@
    this is only CSS. Printing any page hides the same chrome and lets the
    content flow across pages, so window.print() prints just the screen. */
 body:has([data-whity-focus]) [data-shell-chrome],
-body:has([data-whity-focus]) [data-shell-root] > nav {
+body:has([data-whity-focus]) [data-shell-root] > nav:not([data-easy-bar]) {
   display: none !important;
 }
 body:has([data-whity-focus]) [data-shell-root] {
@@ -714,7 +714,8 @@ body:has([data-whity-focus]) [data-shell-content] {
     height: calc(100dvh - 12rem - env(safe-area-inset-bottom));
   }
 }
-body:has([data-whity-focus]) [data-easy-bar] {
+/* An ordinary page in the easy frame says so; an easy one, and Chat, which fills the screen, don't. */
+[data-shell-content]:has([data-easy-page], [data-fills-phone], [data-whity-focus]) > [data-easy-ordinary] {
   display: none;
 }
 

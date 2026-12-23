@@ -148,7 +148,7 @@ All of Whity is `/more`, the list the phone already has (PW.2), in large rows wi
 
 ![All of Whity](components/TplEasyMode/pictures/all-computer-en-light.png)
 
-A page without an easy version opens at its own address, unchanged apart from the sizes in section 3. One line above it says so. Wide tables scroll sideways inside their own box, never the whole page. The document editor keeps the whole screen and its own way out. A plugin's screen that asks for focus keeps the whole screen until SDK 1.252, and core's frame from then on (section 9).
+A page without an easy version opens at its own address, unchanged apart from the sizes in section 3. One line above it says so: "This is the full page. Home takes you back to the large buttons." Chat and a screen that asks for focus fill the window and have no line. Wide tables scroll sideways inside their own box, never the whole page. The document editor keeps the whole screen and its own way out. A plugin's screen that asks for focus keeps the whole screen until SDK 1.252, and core's frame from then on (section 9).
 
 ## 7. The question after sign-in
 
@@ -159,7 +159,8 @@ A page without an easy version opens at its own address, unchanged apart from th
 - **It is about the person.** The answer and the tick are kept with the account and hold in all their workspaces and on all their devices.
 - **It waits for Home.** Somebody who signs in from a link in an email gets their page first and is asked when they come to Home.
 - **Not asked:** customers in the customer area, private people (PV), and the people who run the platform, in its system workspace.
-- **Undoing the tick:** My settings, Language and display, "Ask me after I sign in".
+- **Undoing the tick:** My settings, Language and display, "Ask me after I sign in". The switch shows only where a workspace asks.
+- **Escape leaves everything as it was**, and asks again at the next sign-in.
 
 | The first time | The next time |
 | --- | --- |
@@ -211,8 +212,8 @@ interface PluginEasyModeInterface
 
 | Part | What it is |
 | --- | --- |
-| `actions` | Up to four big actions, each opening one of the plugin's own screens. Listed only to people with the permission. They compete with core's for the four places; a product's skin may name the four and their order |
-| `next` | One GET route of the plugin that answers what is next for this person: `{"data": [{"id", "title", "line", "action", "path", "kind": "waiting"\|"soon"\|"unanswered"\|"unfinished", "at", "count"?}]}`. Core puts the rows in its own four kinds, oldest first. A slow or failing route is left out |
+| `actions` | Up to four big actions, each opening one of the plugin's own screens. Listed only to people with the permission. Home's four places: core's own first, and where core has enough to fill them, two are for plugins, in load order. Letting a product's skin name the four is later |
+| `next` | One GET route of the plugin that answers what is next for this person: `{"data": [{"id", "title", "line", "action", "path", "kind": "waiting"\|"soon"\|"unanswered"\|"unfinished", "at"}]}`. Core puts the rows in its own four kinds, oldest first. A route that fails or takes over three seconds is left out |
 | `startsEasy` | The plugin's own roles whose people start in easy mode when the workspace hasn't said otherwise. The person's answer still wins |
 | `own` | True when the plugin brings an easy mode of its own, with its own question. In a workspace where it is on, core asks nothing, starts nobody in its easy mode, doesn't use its own frame, and leaves Easy or Full out of My settings, so nobody meets two easy modes or two questions. What a person chose stays with their account and holds in their other workspaces |
 
@@ -226,10 +227,11 @@ export default defineWebExtension({
 });
 ```
 
+- `useWhityHost().theme` reads and changes light and dark at once, without a reload: the same setting as core's own switch.
 - `useWhityHost().easy` says whether easy mode is on, for a screen that only needs small changes.
 - `@whity/ui/easy` has the parts core's own easy screens use: the page with its title and focus, the big choice, the step with Back and one filled button, the finished page with Undo, the page before what can't be undone. They bring the sizes and the tokens.
 - In easy mode `<ScreenLayout focus />` keeps core's frame, so a plugin never has to draw a Home or a Leave button.
-- `Easy\EasyMode::of($profileId)` reads a person's mode on the server. `Easy\EasyMode::adopt($profileId, 'easy' | 'full')` hands over an answer a person already gave the plugin; it is kept only when they have none in core yet.
+- `Easy\EasyMode::of($profileId)` reads a person's mode on the server. `Easy\EasyMode::adopt($profileId, 'easy' | 'full', dontAskAgain: true)` hands over an answer a person already gave the plugin, and that they asked not to be asked again; it is kept only when they have none in core yet.
 
 **A product that already has its own easy frame** says `own` at first, so core stays quiet. It moves in four steps, each safe alone: hand over people's answers with `adopt()`; declare `actions`, `next` and `startsEasy`; list its screens under `easyScreens`; remove its own bar, switch and question together with `own`.
 

@@ -10,10 +10,12 @@ const BACK_MESSAGE_MS = 12000;
 
 /**
  * Whether this person uses easy mode (WHIT-1800, docs/design/53-easy-mode.md).
- * Full until they choose.
+ * Until they choose, what their workspace starts people with (WHIT-1812): full,
+ * unless it says otherwise. Never where a plugin brings its own (WHIT-1820).
  */
 export function useEasyMode(): boolean {
-  return useDisplayPreferences().appMode === 'easy';
+  const { appMode, appModeStart, appModeOwn } = useDisplayPreferences();
+  return appModeOwn !== true && (appMode ?? appModeStart) === 'easy';
 }
 
 /** Leaving happens at once, on the same page, with a message that offers the way back. */

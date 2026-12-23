@@ -175,6 +175,7 @@ function blockLayout(block) {
 
   if (block.breakBefore === true) attrs.push(' data-break-before="1"');
   if (block.keepWithNext === true) attrs.push(' data-keep-with-next="1"');
+  if (block.keepChain === true) attrs.push(' data-keep-chain="1"');
   if (block.keepTogether === true) attrs.push(' data-keep-together="1"');
   if (block.type === 'divider' && block.onlyIfFits === true) attrs.push(' data-only-if-fits="1"');
 
@@ -426,7 +427,12 @@ function renderQuestion(block, direction) {
         .map(
           (item) =>
             `<span class="flow-choice" data-flow-item="1"><span class="flow-choice-mark">${item.label ? isolateForeignRuns(item.label, direction) : ''}</span>` +
-            `<span class="flow-choice-text" dir="auto">${isolateForeignRuns(item.text, direction)}</span></span>`
+            (item.image ? '<span class="flow-choice-body">' : '') +
+            `<span class="flow-choice-text" dir="auto">${isolateForeignRuns(item.text, direction)}</span>` +
+            (item.image
+              ? `<img src="${escapeHtml(item.image.src)}" alt="${escapeHtml(item.image.alt || '')}" style="height:${mm(item.image.heightMm)}"></span>`
+              : '') +
+            '</span>'
         )
         .join('') +
       '</div>';

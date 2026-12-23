@@ -14222,8 +14222,30 @@ final class CoreApiSchemas
                 'showTechnicalDetails' => self::bool(),
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
-                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows the full app."],
-            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode']),
+                'appMode' => ['type' => 'string', 'nullable' => true, 'enum' => ['easy', 'full', null], 'description' => "Easy mode or the full app (WHIT-1800), in every workspace. Null while the person hasn't chosen, which shows `appModeStart`."],
+                'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
+                'appModeStart' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => "What the workspace starts people with who haven't chosen (WHIT-1812). The person's own answer always wins."],
+                'appModeAsked' => self::bool() + ['description' => 'Whether a workspace of theirs asks its people after they sign in (WHIT-1812).'],
+                'appModeOwn' => self::bool() + ['description' => 'A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here.'],
+            ], ['textSize', 'showTechnicalDetails', 'animations', 'contrast', 'appMode', 'askAppMode', 'appModeStart', 'appModeAsked', 'appModeOwn']),
+            'EasyModeAction' => self::object([
+                'key' => self::str(),
+                'plugin' => self::str(),
+                'label' => self::str(),
+                'line' => ['type' => 'string', 'nullable' => true],
+                'icon' => ['type' => 'string', 'nullable' => true],
+                'href' => self::str(),
+            ], ['key', 'plugin', 'label', 'line', 'icon', 'href']),
+            'EasyModeNextSource' => self::object([
+                'plugin' => self::str(),
+                'source' => self::str(),
+            ], ['plugin', 'source']),
+            'EasyModeResponse' => self::object([
+                'data' => self::object([
+                    'actions' => ['type' => 'array', 'items' => SchemaBuilder::ref('EasyModeAction')],
+                    'next' => ['type' => 'array', 'items' => SchemaBuilder::ref('EasyModeNextSource')],
+                ], ['actions', 'next']),
+            ], ['data']),
             'DisplayPreferencesResponse' => self::object([
                 'data' => SchemaBuilder::ref('DisplayPreferences'),
             ], ['data']),
@@ -14233,6 +14255,7 @@ final class CoreApiSchemas
                 'animations' => ['type' => 'string', 'enum' => ['full', 'calm', 'off']],
                 'contrast' => ['type' => 'string', 'enum' => ['standard', 'high'], 'description' => 'Higher contrast (TH.12): text at 7:1 whatever the theme.'],
                 'appMode' => ['type' => 'string', 'enum' => ['easy', 'full'], 'description' => 'Easy mode or the full app (WHIT-1800), in every workspace.'],
+                'askAppMode' => self::bool() + ['description' => "The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again."],
             ], []),
             'NotificationPreferencesUpdateRequest' => self::object([
                 'preferences' => ['type' => 'array', 'items' => SchemaBuilder::ref('NotificationPreferenceEntry'), 'description' => 'Entries of `{type, channel, enabled}` to set for the signed-in user. Transactional notification types cannot be turned off.'],
@@ -21119,6 +21142,23 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('The card and its new state', 'HomeCardHiddenResponse'),
                         404 => self::errorResponse('No card by that name that the caller may see'),
                         422 => self::errorResponse('hidden is missing or not true or false'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-1820 (SDK 1.252): what apps add to easy mode's Home.
+            [
+                'method' => 'GET',
+                'path' => '/api/me/easy-mode',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => "The big actions the caller's apps add to easy mode's Home, and the routes that say what is next",
+                    'description' => "Only from plugins on in this workspace, and only what the caller holds the permission for, in the caller's language. It carries no data: each `next` source is the plugin's own route, which applies its own permission and the caller's scope.",
+                    'tags' => ['home'],
+                    // Buttons for a person's own page, with nothing in it an agent needs.
+                    'mcp' => ['expose' => false],
+                    'responses' => [
+                        200 => self::jsonResponse('The actions and the routes', 'EasyModeResponse'),
                     ] + self::authErrors(),
                 ],
             ],

@@ -38,7 +38,7 @@ test.describe('One search field on every page', () => {
         await page.goto(path);
         await expect(main(page).getByText(goes).filter({ visible: true }).first()).toBeVisible();
         await expect(field(page)).toHaveCount(1);
-        await expect(main(page).locator('input[type=search]').filter({ visible: true })).toHaveCount(0);
+        await expect(main(page).locator('input[type=search]:not([data-testid=page-search])').filter({ visible: true })).toHaveCount(0);
         await field(page).fill(words);
         await expect(main(page).getByText(goes).filter({ visible: true })).toHaveCount(0);
         await expect(main(page).getByText(stays).filter({ visible: true }).first()).toBeVisible();
@@ -74,6 +74,9 @@ test.describe('One search field on every page', () => {
       await expect(main(page).getByText('Awss Haddad')).toHaveCount(0);
       const found = await main(page).getByText('northwind.desk@example.com').filter({ visible: true }).first().boundingBox();
       const bar = await page.locator('[data-phone-search]').boundingBox();
+      const top = await page.locator('[data-top-bar]').boundingBox();
+      const note = await main(page).locator('[data-slot=page-search-note]').boundingBox();
+      expect(note!.y, 'what is searched for is not under the top bar').toBeGreaterThanOrEqual(top!.y + top!.height);
       expect(found!.y + found!.height, 'the result stands above the field').toBeLessThan(bar!.y);
     });
   });
@@ -125,6 +128,7 @@ test.describe('Pictures of the search field', { tag: '@pictures' }, () => {
         await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
         await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(language === 'ar' ? 'المستخدمون' : 'Users');
         await expect(main(page).getByText('Awss Haddad').filter({ visible: true }).first()).toBeVisible();
+        if (device === 'phone') await expect(page.locator('[data-slot=phone-tab-row]').getByText(language === 'ar' ? 'الوارد' : 'Inbox')).toBeVisible();
         await shot('1-at-rest');
 
         await field(page).click();
@@ -156,7 +160,8 @@ test.describe('Pictures of the search field', { tag: '@pictures' }, () => {
           await expect(field(page)).toBeFocused();
           await page.keyboard.type('north');
           await expect(main(page).getByText('Baker')).toHaveCount(0);
-          await expect(main(page).locator('[data-slot=page-search-note]')).toContainText('north');
+          await expect(main(page).locator('[data-slot=page-search-note]').getByRole('button')).toHaveCount(2);
+          await expect(main(page)).not.toContainText('zzz');
           await shot('7-ctrl-k-once');
           await page.keyboard.press('Control+k');
           await expect(page.getByTestId('command-palette').getByText('INV-2026-0142 · Northwind')).toBeVisible();

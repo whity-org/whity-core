@@ -193,6 +193,8 @@
 
     var queue = units.slice();
     var index = 0;
+    /* Units of a `keepChain` whose place is decided, with its first one. */
+    var settled = [];
     var guard = 0;
     var guardCeiling = queue.length * 40 + 20000;
 
@@ -261,6 +263,34 @@
             continue;
           }
         }
+        /* WHIT-1826: "these print together" (keepChain). keepWithNext below
+         * ties two units, so in a chain of three the first could stay behind.
+         * Here the first one asks for the whole chain: it goes on one page,
+         * or, when no page holds it, each unit falls back to the rules below. */
+        if (hint(node, 'data-keep-chain') && settled.indexOf(node) === -1) {
+          var chain = [];
+          for (var k = index; hint(queue[k], 'data-keep-chain') && k + 1 < queue.length; k += 1) {
+            if (queue[k + 1].getAttribute('data-flow-unit') === 'pageBreak') {
+              break;
+            }
+            chain.push(queue[k + 1]);
+          }
+          chain.forEach(function (el) {
+            current.content.appendChild(el);
+          });
+          var chainEnd = chain.length > 0 ? bottomOf(chain[chain.length - 1]) : bottomOf(node);
+          var chainHeight = chainEnd - node.getBoundingClientRect().top;
+          chain.forEach(function (el) {
+            current.content.removeChild(el);
+          });
+          if (chainEnd > limit + FIT_EPSILON && chainHeight <= heightPx(onCover()) + FIT_EPSILON && current.content.firstChild !== node) {
+            current.content.removeChild(node);
+            openPage();
+            continue;
+          }
+          settled = settled.concat(node, chain);
+        }
+
         /* "Keep this with what follows." The heading rule above is the fixed
          * version of this — two body lines of room — and this is the authored
          * one: the NEXT unit is measured for real rather than approximated,
