@@ -65,7 +65,7 @@ export async function showSampleLists(page: Page): Promise<void> {
     },
   );
   await page.route((url) => url.pathname === '/api/v1/search', (route) => route.fulfill({ json: { data: everywhere } }));
-  await page.route((url) => url.pathname === '/api/v1/document-templates', (route) => route.fulfill({ status: 403, json: { error: 'Forbidden' } }));
+  await page.route((url) => url.pathname === '/api/v1/document-sources', (route) => route.fulfill({ status: 403, json: { error: 'Forbidden' } }));
   await page.route((url) => url.pathname === '/api/v1/me/capabilities', async (route) => {
     const response = await route.fetch();
     const body = await response.json();

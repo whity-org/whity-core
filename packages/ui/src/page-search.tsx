@@ -333,7 +333,7 @@ export function PageSearchNote({ className }: { className?: string }) {
   if (!host || !view || view.words.trim() === "") return null
   const nothing = view.found === 0
   return (
-    <div data-slot="page-search-note" className={cn("flex min-w-0 scroll-mt-3 flex-wrap items-center gap-x-4 text-sm", className)}>
+    <div data-slot="page-search-note" className={cn("flex min-w-0 scroll-mt-[calc(var(--shell-top,0px)+0.5rem)] flex-wrap items-center gap-x-4 text-sm", className)}>
       <span className="min-w-0 break-words">{nothing ? host.labels.nothing(view.words, view) : host.labels.showing(view.words)}</span>
       <button type="button" className={NOTE_BUTTON} onClick={() => view.onWords("", true)}>
         {host.labels.clear}

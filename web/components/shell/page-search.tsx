@@ -255,7 +255,7 @@ export function PageSearchField({
               }
             }}
             className={cn(
-              'h-11 w-full min-w-0 rounded-control border border-input bg-background text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 [&::-webkit-search-cancel-button]:hidden',
+              'h-11 w-full min-w-0 text-ellipsis rounded-control border border-input bg-background text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 [&::-webkit-search-cancel-button]:hidden',
               phone ? cn('ps-10 text-base', open ? 'pe-22' : 'pe-11') : 'ps-9 pe-10 text-sm md:h-10 md:pe-36',
             )}
           />
