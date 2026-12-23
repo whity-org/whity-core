@@ -39586,10 +39586,7 @@ export interface components {
             chat_id: number;
             /** @enum {string} */
             type: "group" | "direct";
-            group: {
-                en?: string;
-                ar?: string | null;
-            } | null;
+            group: components["schemas"]["PrivateChatName"] | null;
             message_id: number;
             about: {
                 profile_id?: number | null;
@@ -39614,10 +39611,7 @@ export interface components {
             chat_id: number;
             /** @enum {string} */
             type: "group" | "direct";
-            group: {
-                en?: string;
-                ar?: string | null;
-            } | null;
+            group: components["schemas"]["PrivateChatName"] | null;
             message_id: number;
             about: {
                 profile_id?: number | null;

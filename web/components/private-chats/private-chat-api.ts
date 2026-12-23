@@ -23,6 +23,9 @@ export type PrivateFile = Schemas['PrivateChatFile'];
 export type PrivateLists = Schemas['PrivateChatListResponse']['data'];
 export type PrivateChatChange = Schemas['PrivateChatChangeRequest'];
 export type ReportReason = Schemas['PrivateChatReportRequest']['reason'];
+export type PrivateReport = Schemas['PrivateChatReport'];
+export type PrivateReportDetail = Schemas['PrivateChatReportDetail'];
+export type ReportAction = Schemas['PrivateChatDecideRequest']['actions'][number];
 export type StopFor = Schemas['PrivateChatStopRequest']['for'];
 /** A message of a group or of a one to one chat: each has a few things the other lacks. */
 export type PrivateMessage = Omit<Schemas['PrivateChatMessage'], 'kind' | 'event' | 'author' | 'seen_by'> &
@@ -32,6 +35,13 @@ export type PrivateMessage = Omit<Schemas['PrivateChatMessage'], 'kind' | 'event
   };
 export type PrivateRow = PrivateGroup | PrivateDirect;
 export type PrivateDetail = PrivateGroupDetail | PrivateDirectDetail;
+
+/** Where a row of the Inbox about a report leads; null for any other row. */
+export function privateReportInboxHref(item: { resource_type: string | null; resource_id: string | null }): string | null {
+  if (item.resource_type === 'private_chat_report' && item.resource_id) return `/private-chats/reports?r=${encodeURIComponent(item.resource_id)}`;
+  // Nobody can handle it: the answer is one more person who may, given in Roles.
+  return item.resource_type === 'private_chat_report_for_nobody' ? '/admin/roles' : null;
+}
 
 export const SESSION_BASE = '/api/v1/me/private-chats';
 export const areaBase = (handle: string) => `/api/v1/customer-area/${handle}/private-chats`;
@@ -84,6 +94,11 @@ export function privateChatApi(base: string) {
     report: (type: Kind, id: number, messageId: number, reason: ReportReason, note: string) =>
       call<unknown>(`${at(type, id)}/messages/${messageId}/report`, 'POST', { reason, ...(note === '' ? {} : { note }) }),
     myReports: () => call<{ message_id: number; chat_id: number; handled: boolean }[]>('/reports'),
+    reports: (handledToo: boolean) => call<PrivateReport[]>(`/reports/to-decide${handledToo ? '?decided=1' : ''}`),
+    reportDetail: (id: number) => call<PrivateReportDetail>(`/reports/${id}`),
+    decide: (id: number, actions: ReportAction[], stopFor?: StopFor) => call<PrivateReportDetail>(`/reports/${id}/decide`, 'POST', { actions, ...(stopFor === undefined ? {} : { stop_for: stopFor }) }),
+    openAfterReport: (id: number) => call<PrivateReportDetail>(`/reports/${id}/open-again`, 'POST'),
+    reportFileUrl: (id: number, fileId: number) => `${base}/reports/${id}/files/${fileId}`,
     read: (type: Kind, id: number, messageId: number) => call<unknown>(`${at(type, id)}/read`, 'POST', { message_id: messageId }),
     upload: (type: Kind, id: number, file: File) => {
       const form = new FormData();

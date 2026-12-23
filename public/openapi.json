@@ -224173,17 +224173,12 @@
                         ]
                     },
                     "group": {
-                        "type": "object",
                         "nullable": true,
-                        "properties": {
-                            "en": {
-                                "type": "string"
-                            },
-                            "ar": {
-                                "type": "string",
-                                "nullable": true
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PrivateChatName"
                             }
-                        }
+                        ]
                     },
                     "message_id": {
                         "type": "integer"
@@ -224292,17 +224287,12 @@
                         ]
                     },
                     "group": {
-                        "type": "object",
                         "nullable": true,
-                        "properties": {
-                            "en": {
-                                "type": "string"
-                            },
-                            "ar": {
-                                "type": "string",
-                                "nullable": true
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PrivateChatName"
                             }
-                        }
+                        ]
                     },
                     "message_id": {
                         "type": "integer"
