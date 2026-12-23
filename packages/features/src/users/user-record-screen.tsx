@@ -102,7 +102,7 @@
  *   users.record.was = Was {value}
  */
 
-import { roleLabel } from '../roles/role-label';
+import { useRoleLabel } from '../roles/use-role-label';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useLanguageCode } from '../i18n/useLanguageCode';
@@ -201,7 +201,7 @@ interface UserRecordFields {
  * record and the dictionary. There is no `can` in scope for it to reach for, and
  * the fields type it receives could not carry one if there were.
  */
-const userFacts: RecordFactsFn<UserRecordFields> = (user, t) => {
+const userFacts = (roleLabel: (name: string) => string): RecordFactsFn<UserRecordFields> => (user, t) => {
   const badges: RecordBadge[] = [];
   if (user.accountStatus === 'inactive') {
     badges.push({
@@ -262,7 +262,7 @@ function heldSince(entry: UserActivityEntry, t: UsersTranslate, dates: DateDispl
 }
 
 /** What an audit entry says in words; the code behind it is for Show technical details. */
-function historySentence(entry: UserActivityEntry, t: UsersTranslate): string {
+function historySentence(entry: UserActivityEntry, t: UsersTranslate, roleLabel: (name: string) => string): string {
   const role = roleLabel(metaString(entry.metadata, 'role_name') ?? '');
   switch (entry.action) {
     case 'user.created':
@@ -325,6 +325,8 @@ export function UserRecordScreen({
   className,
 }: UserRecordScreenProps) {
   const t: UsersTranslate = injectedT ?? identityTranslate;
+  const roleLabel = useRoleLabel();
+  const facts = useMemo(() => userFacts(roleLabel), [roleLabel]);
   // #1068: the only sanctioned way to put a date on a screen.
   const dates = useDateDisplay();
 
@@ -888,7 +890,7 @@ export function UserRecordScreen({
           {entries.map((entry) => (
             <RecordTimelineItem
               key={entry.id}
-              title={historySentence(entry, t)}
+              title={historySentence(entry, t, roleLabel)}
               detail={heldSince(entry, t, dates)}
               // The WHEN survives unless the workspace hides dates (#1068). The
               // WHO is an id, so it and the event code are technical details.
@@ -915,7 +917,7 @@ export function UserRecordScreen({
       <RecordPageShell
         testId="user-record"
         fields={fields}
-        facts={userFacts}
+        facts={facts}
         t={t}
         access={access}
         back={back}

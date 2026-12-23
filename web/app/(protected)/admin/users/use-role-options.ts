@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
-import { roleLabel } from '@whity/features/roles';
+import { useRoleLabel } from '@whity/features/roles';
 
 /**
  * A selectable role option for the user create/edit dropdowns.
@@ -17,12 +17,11 @@ export interface RoleOption {
 }
 
 /**
- * A role name for display: `admin` -> `Admin`, `hello_viewer` -> `Hello viewer`.
+ * A role name for display: `admin` -> `Admin`, `hello_viewer` -> `Hello viewer`, or the name its plugin gives.
  * The underlying value submitted to the API is always the raw role name, so the
  * server-side name resolution matches the seeded roles exactly.
  */
-function toLabel(name: string): string {
-  const words = roleLabel(name);
+function capitalised(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -46,7 +45,12 @@ export function useRoleOptions(enabled: boolean): {
   isLoadingRoles: boolean;
 } {
   const { addToast } = useToast();
-  const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
+  const roleLabel = useRoleLabel();
+  const [names, setNames] = useState<string[]>([]);
+  const roleOptions = useMemo<RoleOption[]>(
+    () => names.map((name) => ({ value: name, label: capitalised(roleLabel(name)) })),
+    [names, roleLabel]
+  );
   const [isLoadingRoles, setIsLoadingRoles] = useState(false);
 
   // The fetch is defined inside the effect (mirroring the Roles admin modals)
@@ -66,12 +70,7 @@ export function useRoleOptions(enabled: boolean): {
           throw new Error('Failed to fetch roles');
         }
 
-        setRoleOptions(
-          data.data.map((role) => ({
-            value: role.name,
-            label: toLabel(role.name),
-          }))
-        );
+        setNames(data.data.map((role) => role.name));
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Failed to fetch roles';

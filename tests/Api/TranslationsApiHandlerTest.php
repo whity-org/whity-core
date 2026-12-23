@@ -46,7 +46,12 @@ final class TranslationsApiHandlerTest extends TestCase
         TenantContext::reset();
 
         $this->pdo = I18nAdminTestSeed::make();
+        $this->handler = $this->handler();
+        $this->englishLanguageId = (int) $this->pdo->query("SELECT id FROM languages WHERE code = 'en'")->fetchColumn();
+    }
 
+    private function handler(?\Closure $roleNames = null): TranslationsApiHandler
+    {
         $languageRepository = new LanguageRepository($this->pdo);
         $this->translationRepository = new TranslationRepository($this->pdo);
         $languageRegistry = new LanguageRegistry(
@@ -58,21 +63,42 @@ final class TranslationsApiHandlerTest extends TestCase
 
         $roleChecker = new RoleChecker(I18nAdminTestSeed::wrap($this->pdo), new PermissionRegistry());
 
-        $this->handler = new TranslationsApiHandler(
+        return new TranslationsApiHandler(
             $languageRepository,
             $this->translationRepository,
             new StaticTenantContextAdapter(),
             $roleChecker,
-            $languageRegistry
+            $languageRegistry,
+            $roleNames
         );
-
-        $this->englishLanguageId = (int) $this->pdo->query("SELECT id FROM languages WHERE code = 'en'")->fetchColumn();
     }
 
     protected function tearDown(): void
     {
         TenantContext::reset();
         RoleChecker::clearCache();
+    }
+
+    // ==================== role names ====================
+
+    /** SDK 1.258: a plugin's names, a language it has no name for, and a workspace's own name over them. */
+    public function testTheRolesDomainAnswersThePluginsNamesUnderTheWorkspacesOwn(): void
+    {
+        $names = ['lab_manager' => ['en' => 'Lab manager', 'ar' => 'مدير المختبر'], 'lab_guest' => ['en' => 'Lab guest']];
+        $handler = $this->handler(static fn (?int $tenantId): array => $tenantId === 2 ? [] : $names);
+        $read = static function (int $tenantId, string $language) use ($handler): array {
+            TenantContext::setTenantId($tenantId);
+            $body = json_decode($handler->getTranslations(new Request('GET', "/api/translations/{$language}/roles"), ['language_code' => $language, 'domain' => 'roles'])->getBody(), true);
+
+            return $body['translations'];
+        };
+
+        self::assertSame(['lab_manager' => 'مدير المختبر', 'lab_guest' => 'Lab guest'], $read(1, 'ar'));
+        self::assertSame([], $read(2, 'ar'), 'the plugin is off there');
+
+        $this->handler->create($this->req(1, 910, 'POST', ['language_code' => 'ar', 'domain' => 'roles', 'key' => 'lab_manager', 'translation' => 'المشرف']));
+        self::assertSame('المشرف', $read(1, 'ar')['lab_manager']);
+        self::assertSame('Lab manager', $read(1, 'en')['lab_manager']);
     }
 
     // ==================== create ====================
