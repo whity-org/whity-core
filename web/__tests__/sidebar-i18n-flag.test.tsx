@@ -40,6 +40,7 @@ let mockHomePath = '/dashboard';
 let mockBack: { url: string; label: string } | null = null;
 jest.mock('@/lib/branding-context', () => ({
   useHomePath: () => mockHomePath,
+  useRefreshBranding: () => jest.fn(),
   useBranding: () => ({
     siteName: 'Test',
     logoWideUrl: null,
