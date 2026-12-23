@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "vocabulary": {
     "blockTypes": [
       "heading",
@@ -200,6 +200,7 @@
       "cell.wordCount",
       "cell.x",
       "cell.y",
+      "item.image",
       "item.label",
       "item.text",
       "item.value",

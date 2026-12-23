@@ -735,9 +735,17 @@ fit fails the render rather than overflowing:
 | `facts` | `items: [{label, value}]` (1–6) | one bordered row of key facts |
 | `fields` | `title?`, `fields: [{label, kind: line\|boxes, boxes?, span: full\|half}]` | a panel of hand-written fields: a writing line, or 1–40 character boxes laid out left to right |
 | `list` | `title?`, `tone: plain\|outline\|tint`, `ordered?`, `items: [string]` (1–30) | a list in a panel |
-| `question` | `number?`, `text`, `marks?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble), and its answer space |
+| `question` | `number?`, `text`, `marks?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text, image?: {src, heightMm, alt?}}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble; an `image` is an embedded picture, 5–100 mm high, under the choice's words, contract 2), and its answer space |
 | `divider` | `text?` | a rule, with words in the middle if given |
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
+
+**Blocks that print together** (contract 2, WHIT-1826). `keepWithNext` ties a
+block to the one after it. `keepChain: true` ties a whole run: the block, every
+following block that also has it, and the first one that hasn't, go on one page.
+The first of them moves to the next page when the run doesn't fit. A run taller
+than a page can't be kept, and its blocks then follow their own hints. A text
+and the question about it, or a question made of words, a table and its choices,
+are such runs.
 
 **Paper form blocks** (WHIT-1708), for a printout that follows an
 organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),

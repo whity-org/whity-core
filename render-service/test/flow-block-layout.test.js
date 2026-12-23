@@ -306,3 +306,39 @@ describe('a running band that shares its width by content (slotWidths)', () => {
     expect(doc.validateFlowPayload(withFooter({ start: 'x', slotWidths: 'content' }))).toBeNull();
   });
 });
+
+describe('blocks that print together (keepChain) and choices that are pictures (WHIT-1826)', () => {
+  const doc = require('../src/flow/document');
+  const { buildFlowHtml: html } = require('../src/flow/html');
+  const src = 'data:image/png;base64,iVBORw0KGgo=';
+  const question = (item, extra) => ({ content: [{ type: 'question', number: '1', text: 'Which?', choices: { columns: 2, items: [item] }, ...extra }] });
+  const body = (p) => stripSections(stripSections(html(doc.normaliseFlowDocument(p)), 'style'), 'script');
+
+  test('keepChain reaches the paginator, and only when asked for', () => {
+    expect(body(question({ text: 'a' }, { keepChain: true }))).toContain('data-keep-chain="1"');
+    expect(body(question({ text: 'a' }))).not.toContain('data-keep-chain');
+    expect(doc.validateFlowPayload(question({ text: 'a' }, { keepChain: 'yes' }))).toMatch(/keepChain/);
+  });
+
+  test('a choice without a picture is written as before', () => {
+    expect(body(question({ label: 'A', text: 'one' }))).toMatch(
+      /<span class="flow-choice" data-flow-item="1"><span class="flow-choice-mark">.*?<\/span><span class="flow-choice-text" dir="auto">.*?<\/span><\/span><\/div>/
+    );
+  });
+
+  test('a picture prints inside its choice', () => {
+    const out = body(question({ label: 'A', text: '', image: { src, heightMm: 30, alt: 'A "shape"' } }));
+    expect(out).toContain(`<img src="${src}" alt="A &quot;shape&quot;" style="height:30mm">`);
+  });
+
+  test.each([
+    [{ src: 'https://example.com/a.png', heightMm: 30 }, /src/],
+    [{ src: 'data:text/html;base64,AAAA', heightMm: 30 }, /src/],
+    [{ src }, /heightMm/],
+    [{ src, heightMm: 300 }, /heightMm/],
+    [{ src, heightMm: 30, alt: 5 }, /alt/],
+    ['a.png', /src/],
+  ])('refuses %j', (image, why) => {
+    expect(doc.validateFlowPayload(question({ text: 'a', image }))).toMatch(why);
+  });
+});
