@@ -185,6 +185,9 @@ final class SettingsRegistryCorePinTest extends TestCase
             'forms.show_reviewer_names',
             // WHIT-1688: whether people are offered the guided way (beta). Off.
             'forms.guided_mode',
+            // WHIT-1812: easy mode's start and question. Full, and not asked.
+            'easy_mode.start',
+            'easy_mode.ask',
             // #1730: whether the public check names who signed. Off.
             'documents.qr_public_signer_names',
             // #999 — how many people a USER GROUP preview SHOWS. Not a ceiling
@@ -515,6 +518,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'forms.show_reviewer_names' => 'false',
             // WHIT-1688: OFF. The guided way is a beta a workspace turns on.
             'forms.guided_mode' => 'false',
+            'easy_mode.start' => 'full',
+            'easy_mode.ask' => 'false',
             // #1730: OFF. The public check shows capacities, not names.
             'documents.qr_public_signer_names' => 'false',
             // Ten faces: enough to recognise a group at a glance, small enough
@@ -810,6 +815,11 @@ final class SettingsRegistryCorePinTest extends TestCase
             ['calendar.reminders', '169', false],
             ['calendar.reminders', '24h', false],
             ['calendar.payment_hold_minutes', '30', true],
+            ['easy_mode.start', 'easy', true],
+            ['easy_mode.start', 'roles:3,18', true],
+            ['easy_mode.start', 'roles:', false],
+            ['easy_mode.start', 'roles:3;', false],
+            ['easy_mode.ask', 'yes', false],
             ['calendar.week_start', 'sunday', true],
             ['calendar.week_start', 'Sunday', false],
             ['calendar.weekend_days', 'friday,saturday', true],

@@ -159,7 +159,8 @@ A page without an easy version opens at its own address, unchanged apart from th
 - **It is about the person.** The answer and the tick are kept with the account and hold in all their workspaces and on all their devices.
 - **It waits for Home.** Somebody who signs in from a link in an email gets their page first and is asked when they come to Home.
 - **Not asked:** customers in the customer area, private people (PV), and the people who run the platform, in its system workspace.
-- **Undoing the tick:** My settings, Language and display, "Ask me after I sign in".
+- **Undoing the tick:** My settings, Language and display, "Ask me after I sign in". The switch shows only where a workspace asks.
+- **Escape leaves everything as it was**, and asks again at the next sign-in.
 
 | The first time | The next time |
 | --- | --- |
