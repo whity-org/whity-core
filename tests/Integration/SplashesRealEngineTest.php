@@ -241,7 +241,7 @@ final class SplashesRealEngineTest extends TestCase
         $about = ['kind' => 'required', 'notice_for' => 'security', 'reason' => 'Passwords must be changed by Sunday.'];
         $notice = $this->published($about + ['place' => 'last']);
         [$action, $metadata] = $this->audited('splash.published', 0)[0];
-        self::assertSame($about, array_intersect_key($metadata, $about), $action);
+        self::assertEquals($about, array_intersect_key($metadata, $about), $action); // PostgreSQL keeps its own order of keys
 
         // An offer turned into a notice after publishing needs the reason too.
         $offer = $this->published(['kind' => 'offers']);
