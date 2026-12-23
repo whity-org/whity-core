@@ -51,6 +51,11 @@ export function PhoneSearch() {
       const left = main.scrollHeight - main.clientHeight - top;
       if ((top > last) !== (last > turn)) turn = last;
       last = top;
+      // The page moves to the results while somebody types; that isn't reading on.
+      if (field.current?.dataset.phoneSearch === 'open') {
+        turn = top;
+        return;
+      }
       if (top < 8 || left <= 1 || turn - top > BACK_AFTER) setAwayOn(null);
       else if (top - turn > AWAY_AFTER && left > NEAR_END) setAwayOn(pathname);
     };

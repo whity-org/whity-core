@@ -168,6 +168,11 @@ worlds — assert only on what the seed plus the suite's own setup guarantee.
 
 - **`workers: 1`** — the suite mutates one shared database; serialised writes
   keep runs deterministic and re-runnable.
+- **Pictures** for a person to look at are off by default. A test tagged
+  `@pictures` that uses `picture()` (`web/e2e/support/pictures.ts`) takes them
+  when the workflow is started with
+  `gh workflow run e2e.yml --ref <branch> -f pictures=true`; that run does only
+  those tests. `scripts/e2e-pictures.mjs` turns its reports into PNG files.
 - **`retries: 1`** (locally and in CI) with `trace: 'on-first-retry'` and
   screenshots on failure — a retry must be able to succeed, so every spec has
   to be **self-arranging** (set up its own preconditions; never depend on a

@@ -165,6 +165,30 @@ describe('a page with a list', () => {
     expect(within(bar).getByTestId('phone-search')).toHaveTextContent('Search everywhere');
   });
 
+  it('goes to the results while somebody types, and stays in its place', () => {
+    const { bar, container } = page();
+    const moved = jest.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = moved;
+    const field = screen.getByRole('searchbox');
+    act(() => field.focus());
+    expect(moved).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: 'awss' } });
+    expect(moved).toHaveBeenCalledTimes(1);
+    expect(moved.mock.instances[0]).toHaveAttribute('data-slot', 'page-search-note');
+    const main = container.querySelector('main') as HTMLElement;
+    Object.defineProperty(main, 'scrollHeight', { value: 3000 });
+    act(() => { main.scrollTop = 300; main.dispatchEvent(new Event('scroll')); });
+    act(() => field.blur());
+    expect(bar).toHaveAttribute('data-phone-search', 'here');
+    Element.prototype.scrollIntoView = before;
+  });
+
+  it('writes a command with its slash first in Arabic too', () => {
+    render(palette({ items: [{ id: 'new', label: '/new', group: 'Commands', onSelect: jest.fn() }] }));
+    expect(screen.getByText('/new')).toHaveAttribute('dir', 'ltr');
+  });
+
   it('opens the commands for a slash, typed or pressed, and never searches the list for it', () => {
     page();
     const field = screen.getByRole('searchbox');

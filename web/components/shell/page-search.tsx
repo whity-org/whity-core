@@ -184,6 +184,12 @@ export function PageSearchField({
     return () => window.removeEventListener(FOCUS_PAGE_SEARCH_EVENT, onFocus);
   }, [phone]);
 
+  // Over a keyboard little of the page is left: it goes to the results, past the page's heading.
+  const searching = phone && open && view.words.trim() !== '';
+  useEffect(() => {
+    if (searching) document.querySelector('main [data-slot=page-search-note]')?.scrollIntoView?.({ block: 'start' });
+  }, [searching]);
+
   const commands = (words = '/') => openSearch({ words, fromPage: true });
   const everywhere = () => {
     store?.setPlace('everywhere');
