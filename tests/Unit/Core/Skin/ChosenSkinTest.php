@@ -129,6 +129,32 @@ final class ChosenSkinTest extends TestCase
         self::assertNull($this->branding()->effective(1)->skin, 'an administrator can turn it off');
     }
 
+    /** SDK 1.256: the skin's icon is the browser tab's too, until the workspace sets a square logo or a favicon itself. */
+    public function test_an_icon_and_a_standalone_logo_follow_a_logo_set_by_hand(): void
+    {
+        $skin = Skin::make('orbit.one', 'Orbit')->logo('assets/a.svg', mark: 'assets/a.svg')->standaloneLogo('assets/a.svg')->icon('assets/icon.svg', tab: 'assets/tab.svg');
+        file_put_contents($this->temp . '/skin.json', json_encode($skin->toArray()));
+        foreach (['a', 'icon', 'tab'] as $file) {
+            file_put_contents($this->temp . "/assets/{$file}.svg", '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        }
+        $this->settings->setGlobal('branding_skin', 'orbit.one');
+        $folder = $this->temp;
+        $shown = fn (): array => self::shown($this->branding(static fn (?int $workspace): array => [$folder]), 1);
+
+        self::assertStringContainsString('/tab.svg', (string) $shown()['faviconUrl']);
+        self::assertStringContainsString('/icon.svg', (string) $shown()['skin']['brand']['icon']['app']);
+        self::assertNotNull($shown()['skin']['brand']['standalone']);
+
+        $this->settings->setTenantAsset(1, 'branding_favicon', 'tenants/1/branding/favicon-ab.png');
+        self::assertSame('/api/v1/branding/asset/1/favicon-ab.png', $shown()['faviconUrl']);
+        $this->settings->setTenantAsset(1, 'branding_logo_square', 'tenants/1/branding/logo_square-ab.png');
+        $this->settings->setTenantAsset(1, 'branding_logo_wide', 'tenants/1/branding/logo_wide-ab.png');
+        $brand = $shown()['skin']['brand'];
+        self::assertSame([null, null], [$brand['icon'], $brand['standalone']]);
+
+        array_map('unlink', glob($this->temp . '/assets/*.svg') ?: []);
+    }
+
     /**
      * WHIT-1808: the product's file turns the feature off for the workspaces that are already there,
      * with whatever they set and whatever plan they have, and a plan that sells it turns it on.

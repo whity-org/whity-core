@@ -13,6 +13,14 @@
     "name": {
       "en": "Comet Juniors",
       "ar": "كوميت للناشئين"
+    },
+    "icon": {
+      "app": "assets/icon.svg",
+      "maskable": "assets/icon-maskable.svg",
+      "tab": "assets/icon-tab.svg"
+    },
+    "loader": {
+      "light": "assets/loader.svg"
     }
   },
   "theme": {
@@ -134,7 +142,9 @@
     }
   },
   "art": {
-    "empty": "assets/empty.svg"
+    "empty": "assets/empty.svg",
+    "error": "assets/error.svg",
+    "home": "assets/home.svg"
   },
   "words": {
     "strings": {

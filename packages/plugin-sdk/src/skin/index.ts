@@ -12,7 +12,7 @@ import type { Skin, SkinInput } from '#skin/types';
 export * from '#skin/types';
 export { validateSkin, assetsOf, type SkinIssue, type SkinReport, type ValidateOptions } from '#skin/validate';
 export { artIn, compileSkin, resolveSkin, fullColours, type ResolvedSkin, type SkinPayload, type Art, type ArtFiles, type CompileOptions } from '#skin/compile';
-export { emptyArtCss, skinCss, skinFontCss, bridgeCss, KIT_BRIDGES } from '#skin/css';
+export { artCss, emptyArtCss, skinCss, skinFontCss, bridgeCss, KIT_BRIDGES } from '#skin/css';
 export { skinFromColour, skinFromLogo, coloursFromSvg, rankColours, canCarryText, PERSONALITIES, type Personality, type DeriveOptions } from '#skin/derive';
 export { themeFromCssVariables, themeFromDesignTokens, type Imported } from '#skin/import';
 export { contrast, bestLabel } from '#skin/colour';

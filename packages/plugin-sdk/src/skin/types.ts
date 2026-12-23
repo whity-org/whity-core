@@ -141,6 +141,15 @@ export interface Picture extends PictureFiles {
   ar?: PictureFiles;
 }
 
+export interface AppIcon {
+  /** The icon as a phone or computer shows it. */
+  app: AssetPath;
+  /** For a phone that cuts icons to its own shape: the same, with the symbol inside the central 80% circle. */
+  maskable?: AssetPath;
+  /** For a browser tab, where 16 pixels must read. Without it, `app`. */
+  tab?: AssetPath;
+}
+
 export interface SkinMenu {
   /** Role names this menu is for, or `*` for everyone else. */
   roles: readonly string[];
@@ -171,6 +180,12 @@ export interface Skin {
     /** The wide logo. Give an Arabic wordmark as `ar`. */
     logo?: Picture;
     mark?: Picture;
+    /** The logo where the product stands alone: signing in, an error, offline (SDK 1.256). Without it, `logo`. */
+    standalone?: Picture;
+    /** The app's icon with its own background, edge to edge and square, as SVG or PNG (SDK 1.256). Without it, `mark` on white. */
+    icon?: AppIcon;
+    /** Shown while something loads, in place of Whity's spinner (SDK 1.256). An animated SVG; slow it down itself under `prefers-reduced-motion`. */
+    loader?: Picture;
   };
   theme?: ThemeChoices;
   fonts?: readonly SkinFont[];
@@ -190,8 +205,15 @@ export interface Skin {
     headline?: Bilingual;
     message?: Bilingual;
   };
-  /** The drawing on empty lists and error pages: one file, or a picture. */
-  art?: { empty?: AssetPath | Picture };
+  /** Drawings, each one file or a picture. */
+  art?: {
+    /** On empty lists, and on error pages without `error`. */
+    empty?: AssetPath | Picture;
+    /** On error pages, a page that isn't there and the offline page (SDK 1.256). */
+    error?: AssetPath | Picture;
+    /** Beside the greeting on Home (SDK 1.256). */
+    home?: AssetPath | Picture;
+  };
   words?: { strings?: Readonly<Record<string, Bilingual>> };
 }
 
