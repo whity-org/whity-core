@@ -12,7 +12,7 @@ import { test, expect, type Page } from '@playwright/test';
 const LONG = 'A much longer line of text than any card has today, so that it needs several lines on a phone and on a computer too';
 
 /** Easy mode in this language, for this page only. */
-async function useEasyMode(page: Page, language: 'en' | 'ar') {
+async function inEasyMode(page: Page, language: 'en' | 'ar') {
   await page.route('**/api/v1/me/display-preferences', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
@@ -25,7 +25,7 @@ async function useEasyMode(page: Page, language: 'en' | 'ar') {
 }
 
 async function openEasyHome(page: Page, language: 'en' | 'ar') {
-  await useEasyMode(page, language);
+  await inEasyMode(page, language);
   await page.goto('/dashboard');
   await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
   await expect(page.locator('[data-easy-page] ul[data-easy-group] a').first()).toBeVisible();
@@ -82,7 +82,7 @@ for (const language of ['en', 'ar'] as const) {
     // Filled and outlined buttons are drawn differently, and a link isn't a button: all three are on this page.
     test(`a booking's buttons are the same size, ${language}, ${name}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await useEasyMode(page, language);
+      await inEasyMode(page, language);
       await page.route('**/api/v1/calendar/bookings?*', async (route) => {
         const start = Date.parse(new URL(route.request().url()).searchParams.get('from') ?? '');
         const booking = {
