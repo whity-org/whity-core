@@ -731,6 +731,9 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
   [data-slot="step"][data-state="current"] [data-slot="step-number"] { border: 4px solid Highlight !important; }
 }
 
+/* A brand's main colour can be too light to read as text: the open tab takes the link's, which is checked. */
+[data-skin] [data-slot="tabs-trigger"][data-state="active"] { color: var(--link, var(--primary)); }
+[data-skin] [data-slot="alert-description"] { opacity: 1; }
 [data-skin-tab="pill"] [data-slot="tabs-list"] { border: 0; gap: 0.25rem; }
 [data-skin-tab="pill"] [data-slot="tabs-trigger"] { border: 0; border-radius: 999px; }
 [data-skin-tab="pill"] [data-slot="tabs-trigger"][data-state="active"] { background: var(--primary); color: var(--primary-foreground); }
