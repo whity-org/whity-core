@@ -18,12 +18,18 @@
  *   loss, balance sheet, cash flow), and the aged reports count from the due
  *   date or from the invoice date (WHIT-1461).
  *
+ * One row of controls under Money's tabs (WHIT-1822): the report, its dates, what
+ * it is compared with, the branch, and Save. The report is in the address
+ * (`?report=bs`), so a link or a reload lands on the same one.
+ *
  * Every account opens its statement. Reading needs `accounting:read`.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { CHOICE_BUTTON, ChoiceMenu } from '@/components/choice-menu';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -34,11 +40,10 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
-import { Checkbox } from '@whity/ui/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { Popover, PopoverContent, PopoverTrigger } from '@whity/ui/popover';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
@@ -56,77 +61,142 @@ import {
   type ProfitAndLoss,
 } from '@/lib/accounting/api';
 
-type Report = 'pl' | 'bs' | 'cash' | 'owed' | 'owing';
+const REPORTS = ['pl', 'bs', 'cash', 'owed', 'owing'] as const;
+type Report = (typeof REPORTS)[number];
+const isReport = (value: string | null): value is Report => REPORTS.some((report) => report === value);
 type Compare = 'none' | 'previous_period' | 'previous_year';
 type Section = ProfitAndLoss['sections'][number];
 
 export default function ReportsPage() {
   const t = useTranslation('admin');
   const { has, loading: accessLoading } = useCapabilities();
-  const [report, setReport] = useState<Report>('pl');
+  const asked = useSearchParams().get('report');
+  const report: Report = isReport(asked) ? asked : 'pl';
   const [branch, setBranch] = useState<number | null>(null);
   const canRead = !accessLoading && has(ACCOUNTING_READ);
   const branches = useFetch(() => (canRead ? accountingApi.branches() : Promise.resolve([])), [canRead]);
   const branchList = branches.data ?? [];
-  const byBranch = report === 'pl' || report === 'bs' || report === 'cash';
-
   if (!accessLoading && !has(ACCOUNTING_READ)) {
     return <NoAccess area={t('money.reports.area', 'the money reports')} permission={ACCOUNTING_READ} />;
   }
 
+  const picker = <ReportPicker value={report} />;
+  const controls: Controls = {
+    picker,
+    branch:
+      branchList.length > 1 ? (
+        <ChoiceMenu
+          label={t('money.report.branch', 'Branch')}
+          value={branch === null ? 'all' : String(branch)}
+          options={[{ value: 'all', label: t('money.report.allBranches', 'All branches') }, ...branchList.map((b) => ({ value: String(b.id), label: b.name }))]}
+          onChange={(v) => setBranch(v === 'all' ? null : Number(v))}
+          narrowed={branch !== null}
+          testId="report-branch"
+        />
+      ) : null,
+  };
+
   return (
     <div className="space-y-6">
-      <AdminHeader
-        title={t('money.title', 'Money')}
-        description={t('money.reports.description', 'Profit and loss, what you own and owe, money in and out, and who is late. Always up to date.')}
-        action={
-          <Button variant="outline" asChild>
-            <Link href="/money/trial-balance">{t('money.trialBalance.title', 'Trial balance')}</Link>
-          </Button>
-        }
-      />
+      <AdminHeader title={t('money.title', 'Money')} />
       <MoneyTabs current="reports" />
-      <Tabs value={report} onValueChange={(v) => setReport(v as Report)}>
-        <TabsList data-testid="report-tabs">
-          <TabsTrigger value="pl">{t('money.report.pl', 'Profit and loss')}</TabsTrigger>
-          <TabsTrigger value="bs">{t('money.report.bs', 'Balance sheet')}</TabsTrigger>
-          <TabsTrigger value="cash">{t('money.report.cash', 'Cash flow')}</TabsTrigger>
-          <TabsTrigger value="owed">{t('money.report.owed', 'Who owes you')}</TabsTrigger>
-          <TabsTrigger value="owing">{t('money.report.owing', 'Whom you owe')}</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      {byBranch && branchList.length > 1 && (
-        <div className="w-full space-y-1.5 sm:w-72">
-          <label htmlFor="report-branch" className="text-sm font-medium">
-            {t('money.report.branch', 'Branch')}
-          </label>
-          <Select value={branch === null ? 'all' : String(branch)} onValueChange={(v) => setBranch(v === 'all' ? null : Number(v))}>
-            <SelectTrigger id="report-branch" className="w-full" data-testid="report-branch">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t('money.report.allBranches', 'All branches')}</SelectItem>
-              {branchList.map((b) => (
-                <SelectItem key={b.id} value={String(b.id)}>
-                  {b.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      {report === 'pl' && <ProfitAndLossReport ouId={branch} />}
-      {report === 'bs' && <BalanceSheetReport ouId={branch} />}
-      {report === 'cash' && <CashFlowReport ouId={branch} />}
-      {report === 'owed' && <AgedReport side="sale" />}
-      {report === 'owing' && <AgedReport side="purchase" />}
+      {report === 'pl' && <ProfitAndLossReport ouId={branch} controls={controls} />}
+      {report === 'bs' && <BalanceSheetReport ouId={branch} controls={controls} />}
+      {report === 'cash' && <CashFlowReport ouId={branch} controls={controls} />}
+      {report === 'owed' && <AgedReport side="sale" picker={picker} />}
+      {report === 'owing' && <AgedReport side="purchase" picker={picker} />}
     </div>
+  );
+}
+
+// ── the row of controls ────────────────────────────────────────────────────
+
+/** What the page gives every report's row: which report, and which branch. */
+interface Controls {
+  picker: ReactNode;
+  branch: ReactNode;
+}
+
+function ReportBar({ picker, children, save }: { picker: ReactNode; children: ReactNode; save: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="report-bar">
+      {picker}
+      {children}
+      {save}
+    </div>
+  );
+}
+
+/** Which report: the name on screen is the button that changes it. */
+function ReportPicker({ value }: { value: Report }) {
+  const t = useTranslation('admin');
+  const router = useRouter();
+  const label: Record<Report, string> = {
+    pl: t('money.report.pl', 'Profit and loss'),
+    bs: t('money.report.bs', 'Balance sheet'),
+    cash: t('money.report.cash', 'Cash flow'),
+    owed: t('money.report.owed', 'Who owes you'),
+    owing: t('money.report.owing', 'Whom you owe'),
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        className="inline-flex h-10 items-center gap-2 rounded-control pe-2 text-lg font-semibold outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-sm:h-11 max-sm:w-full"
+        aria-label={t('money.report.pick', 'Report: {name}', { name: label[value] })}
+        data-testid="report-picker"
+      >
+        {label[value]}
+        <Icon name="chevron-down" size={20} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-64">
+        <DropdownMenuRadioGroup value={value} onValueChange={(next) => router.replace(next === 'pl' ? '/money/reports' : `/money/reports?report=${next}`, { scroll: false })}>
+          {REPORTS.map((report) => (
+            <DropdownMenuRadioItem key={report} value={report} className="min-h-10 max-sm:min-h-11">
+              {label[report]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild className="min-h-10 max-sm:min-h-11">
+          <Link href="/money/trial-balance">{t('money.trialBalance.title', 'Trial balance')}</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The dates, written on a button that opens the date fields. */
+function DatesButton({ text, children }: { text: string | null; children: ReactNode }) {
+  const t = useTranslation('admin');
+  const name = t('money.report.dates', 'Dates');
+  return (
+    <Popover>
+      <PopoverTrigger className={CHOICE_BUTTON} aria-label={text === null ? name : `${name}: ${text}`} data-testid="report-dates">
+        <Icon name="calendar" size={16} />
+        <span className="truncate">{text ?? name}</span>
+        <Icon name="chevron-down" size={16} />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto max-w-[calc(100vw-2rem)]">
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function RangeButton({ range, onChange }: { range: { from: string; to: string }; onChange: (range: { from: string; to: string }) => void }) {
+  const dates = useDateDisplay();
+  const from = dates.date(range.from);
+  const to = dates.date(range.to);
+  return (
+    <DatesButton text={from !== null && to !== null ? `${from} – ${to}` : null}>
+      <DateRange from={range.from} to={range.to} onChange={onChange} />
+    </DatesButton>
   );
 }
 
 // ── profit and loss ────────────────────────────────────────────────────────
 
-function ProfitAndLossReport({ ouId }: { ouId: number | null }) {
+function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls: Controls }) {
   const t = useTranslation('admin');
   const [range, setRange] = useState(thisMonth);
   const [compare, setCompare] = useState<Compare>('previous_period');
@@ -141,26 +211,21 @@ function ProfitAndLossReport({ ouId }: { ouId: number | null }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <DateRange from={range.from} to={range.to} onChange={setRange} />
-        <div className="w-full space-y-1.5 sm:w-60">
-          <label htmlFor="pl-compare" className="text-sm font-medium">
-            {t('money.report.compareWith', 'Compare with')}
-          </label>
-          <Select value={compare} onValueChange={(v) => setCompare(v as Compare)}>
-            <SelectTrigger id="pl-compare" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="previous_period">{t('money.report.previousPeriod', 'The period before')}</SelectItem>
-              <SelectItem value="previous_year">{t('money.report.previousYear', 'A year earlier')}</SelectItem>
-              <SelectItem value="none">{t('money.report.noCompare', 'Nothing')}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <SaveButtons report="profit_and_loss" query={{ ...range, ouId }} />
-        <ExportButtons range={range} />
-      </div>
+      <ReportBar picker={controls.picker} save={<SaveMenu report="profit_and_loss" query={{ ...range, ouId }} books={range} />}>
+        <RangeButton range={range} onChange={setRange} />
+        <ChoiceMenu
+          label={t('money.report.compareWith', 'Compare with')}
+          value={compare}
+          options={[
+            { value: 'previous_period', label: t('money.report.previousPeriod', 'The period before') },
+            { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier') },
+            { value: 'none', label: t('money.report.noCompare', 'Nothing') },
+          ]}
+          onChange={(v) => setCompare(v as Compare)}
+          testId="report-compare"
+        />
+        {controls.branch}
+      </ReportBar>
       {pl.error ? (
         <LoadProblem forbidden={pl.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={pl.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
@@ -188,8 +253,9 @@ function ProfitAndLossReport({ ouId }: { ouId: number | null }) {
 
 // ── balance sheet ──────────────────────────────────────────────────────────
 
-function BalanceSheetReport({ ouId }: { ouId: number | null }) {
+function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls: Controls }) {
   const t = useTranslation('admin');
+  const dates = useDateDisplay();
   const [asOf, setAsOf] = useState(today());
   const [compare, setCompare] = useState(true);
   const bs = useFetch(() => accountingApi.balanceSheet({ asOf, compare, ouId }), [asOf, compare, ouId]);
@@ -202,16 +268,22 @@ function BalanceSheetReport({ ouId }: { ouId: number | null }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full sm:w-52">
+      <ReportBar picker={controls.picker} save={<SaveMenu report="balance_sheet" query={{ asOf, ouId }} />}>
+        <DatesButton text={dates.date(asOf)}>
           <DatePicker label={t('money.report.asOf', 'On')} value={asOf} onChange={(v) => v && setAsOf(isoDay(v))} />
-        </div>
-        <label className="flex items-center gap-2 pb-2 text-sm">
-          <Checkbox checked={compare} onCheckedChange={(v) => setCompare(v === true)} />
-          {t('money.report.besideYearEarlier', 'Beside a year earlier')}
-        </label>
-        <SaveButtons report="balance_sheet" query={{ asOf, ouId }} />
-      </div>
+        </DatesButton>
+        <ChoiceMenu
+          label={t('money.report.compareWith', 'Compare with')}
+          value={compare ? 'previous_year' : 'none'}
+          options={[
+            { value: 'previous_year', label: t('money.report.previousYear', 'A year earlier') },
+            { value: 'none', label: t('money.report.noCompare', 'Nothing') },
+          ]}
+          onChange={(v) => setCompare(v === 'previous_year')}
+          testId="report-compare"
+        />
+        {controls.branch}
+      </ReportBar>
       {bs.error ? (
         <LoadProblem forbidden={bs.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={bs.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
@@ -244,7 +316,7 @@ function BalanceSheetReport({ ouId }: { ouId: number | null }) {
 
 // ── cash flow ──────────────────────────────────────────────────────────────
 
-function CashFlowReport({ ouId }: { ouId: number | null }) {
+function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Controls }) {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
   const [range, setRange] = useState(() => {
@@ -257,10 +329,10 @@ function CashFlowReport({ ouId }: { ouId: number | null }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <DateRange from={range.from} to={range.to} onChange={setRange} />
-        <SaveButtons report="cash_flow" query={{ ...range, ouId }} />
-      </div>
+      <ReportBar picker={controls.picker} save={<SaveMenu report="cash_flow" query={{ ...range, ouId }} />}>
+        <RangeButton range={range} onChange={setRange} />
+        {controls.branch}
+      </ReportBar>
       {cf.error ? (
         <LoadProblem forbidden={cf.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={cf.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
@@ -322,7 +394,7 @@ function CashFlowReport({ ouId }: { ouId: number | null }) {
 
 // ── aged receivables and payables ──────────────────────────────────────────
 
-function AgedReport({ side }: { side: 'sale' | 'purchase' }) {
+function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: ReactNode }) {
   const t = useTranslation('admin');
   const { has } = useCapabilities();
   const allowed = has(side === 'sale' ? 'invoices:read' : 'bills:read');
@@ -333,7 +405,13 @@ function AgedReport({ side }: { side: 'sale' | 'purchase' }) {
   );
   const d: AgedReceivables | null = aged.data;
   if (!allowed) {
-    return <NoAccess area={side === 'sale' ? t('money.invoices.area', 'invoices') : t('money.bills.area', 'bills')} permission={side === 'sale' ? 'invoices:read' : 'bills:read'} />;
+    // The picker stays, or there would be no way back to a report this person may read.
+    return (
+      <div className="space-y-4">
+        {picker}
+        <NoAccess area={side === 'sale' ? t('money.invoices.area', 'invoices') : t('money.bills.area', 'bills')} permission={side === 'sale' ? 'invoices:read' : 'bills:read'} />
+      </div>
+    );
   }
   const byInvoiceDate = basis === 'invoice_date';
   const buckets: { key: keyof AgedReceivables['totals']; label: string }[] = [
@@ -346,23 +424,18 @@ function AgedReport({ side }: { side: 'sale' | 'purchase' }) {
   ];
 
   const controls = (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="w-full space-y-1.5 sm:w-60">
-        <label htmlFor={`aged-basis-${side}`} className="text-sm font-medium">
-          {t('money.aged.countFrom', 'Count from')}
-        </label>
-        <Select value={basis} onValueChange={(v) => setBasis(v as AgedBasis)}>
-          <SelectTrigger id={`aged-basis-${side}`} className="w-full" data-testid="aged-basis">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="due_date">{t('money.aged.fromDueDate', 'The due date')}</SelectItem>
-            <SelectItem value="invoice_date">{t('money.aged.fromInvoiceDate', 'The invoice date')}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <SaveButtons report={side === 'sale' ? 'aged_receivables' : 'aged_payables'} query={{ basis }} />
-    </div>
+    <ReportBar picker={picker} save={<SaveMenu report={side === 'sale' ? 'aged_receivables' : 'aged_payables'} query={{ basis }} />}>
+      <ChoiceMenu
+        label={t('money.aged.countFrom', 'Count from')}
+        value={basis}
+        options={[
+          { value: 'due_date', label: t('money.aged.fromDueDate', 'The due date') },
+          { value: 'invoice_date', label: t('money.aged.fromInvoiceDate', 'The invoice date') },
+        ]}
+        onChange={(v) => setBasis(v as AgedBasis)}
+        testId="aged-basis"
+      />
+    </ReportBar>
   );
 
   return aged.error ? (
@@ -370,9 +443,10 @@ function AgedReport({ side }: { side: 'sale' | 'purchase' }) {
       {controls}
       <LoadProblem forbidden={aged.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={aged.refetch} area={t('money.reports.area', 'the money reports')} />
     </div>
-  ) : d ? (
+  ) : (
     <div className="space-y-4">
       {controls}
+      {d && (
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm" data-testid={side === 'sale' ? 'aged-receivables' : 'aged-payables'}>
           <thead className="bg-muted/50">
@@ -424,8 +498,9 @@ function AgedReport({ side }: { side: 'sale' | 'purchase' }) {
           </tfoot>
         </table>
       </div>
+      )}
     </div>
-  ) : null;
+  );
 }
 
 // ── shared pieces ──────────────────────────────────────────────────────────
@@ -560,85 +635,82 @@ function Change({ now, then }: { now: number; then: number }) {
 }
 
 /**
- * Save the report on screen as PDF (the workspace's report layout) or Excel,
- * for the same choices. PDF prints through the documents, so it shows only to
- * people who may render documents; Excel needs nothing more than the report.
+ * One Save menu: the report on screen as PDF (the workspace's report layout) or
+ * Excel, for the same choices, and with `books` the accountant's two files for
+ * the same dates. PDF prints through the documents, so it shows only to people
+ * who may render documents; the rest needs nothing more than the report.
  */
-function SaveButtons({ report, query }: { report: MoneyReportKey; query: MoneyReportQuery }) {
+function SaveMenu({ report, query, books }: { report: MoneyReportKey; query: MoneyReportQuery; books?: { from: string; to: string } }) {
   const t = useTranslation('admin');
   const { has } = useCapabilities();
-  const [busy, setBusy] = useState<'pdf' | 'xlsx' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
   const name = `${report.replace(/_/g, '-')}-${query.to ?? query.asOf ?? today()}`;
-  const save = async (kind: 'pdf' | 'xlsx') => {
-    setBusy(kind);
+
+  const save = async (make: () => Promise<void>) => {
+    setBusy(true);
     setNote(null);
     try {
-      if (kind === 'xlsx') {
-        saveFile(await accountingApi.reportWorkbook(report, query), `${name}.xlsx`);
-      } else {
-        const pdf = await accountingApi.reportPdf(report, query);
-        if (pdf) {
-          saveFile(pdf, `${name}.pdf`);
-        } else {
-          setNote({ text: t('money.report.pdfLater', 'The PDF is being made. You’ll find it in Documents in a moment.'), problem: false });
-        }
-      }
+      await make();
     } catch (e) {
       setNote({ text: accountingErrorText(e), problem: true });
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {has('documents:render') && (
-        <Button variant="outline" loading={busy === 'pdf'} onClick={() => void save('pdf')} data-testid={`save-pdf-${report}`}>
-          <Icon name="download" />
-          {t('money.report.savePdf', 'PDF')}
-        </Button>
-      )}
-      <Button variant="outline" loading={busy === 'xlsx'} onClick={() => void save('xlsx')} data-testid={`save-xlsx-${report}`}>
-        <Icon name="download" />
-        {t('money.report.saveExcel', 'Excel')}
-      </Button>
-      {note && <p className={`text-sm ${note.problem ? 'text-destructive' : 'text-muted-foreground'}`}>{note.text}</p>}
-    </div>
-  );
-}
+  const pdf = async () => {
+    const file = await accountingApi.reportPdf(report, query);
+    if (file) saveFile(file, `${name}.pdf`);
+    else setNote({ text: t('money.report.pdfLater', 'The PDF is being made. You’ll find it in Documents in a moment.'), problem: false });
+  };
+  const item = 'min-h-10 max-sm:min-h-11';
 
-function ExportButtons({ range }: { range: { from: string; to: string } }) {
-  const t = useTranslation('admin');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = async (kind: 'entries' | 'trial-balance') => {
-    setBusy(kind);
-    setProblem(null);
-    try {
-      const blob = await accountingApi.exportCsv(kind, range);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${kind}-${range.from}-to-${range.to}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setProblem(accountingErrorText(e));
-    } finally {
-      setBusy(null);
-    }
-  };
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" loading={busy === 'entries'} onClick={() => void save('entries')} data-testid="export-entries">
-        <Icon name="download" />
-        {t('money.report.exportEntries', 'Entries for your accountant (CSV)')}
-      </Button>
-      <Button variant="outline" loading={busy === 'trial-balance'} onClick={() => void save('trial-balance')} data-testid="export-tb">
-        <Icon name="download" />
-        {t('money.report.exportTb', 'Trial balance (CSV)')}
-      </Button>
-      {problem && <p className="text-sm text-destructive">{problem}</p>}
-    </div>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" loading={busy} className="ms-auto max-sm:h-11" data-testid="report-save">
+            <Icon name="download" />
+            {t('money.report.save', 'Save')}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-64">
+          {has('documents:render') && (
+            <DropdownMenuItem className={item} onSelect={() => void save(pdf)} data-testid={`save-pdf-${report}`}>
+              {t('money.report.savePdf', 'PDF')}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            className={item}
+            onSelect={() => void save(async () => saveFile(await accountingApi.reportWorkbook(report, query), `${name}.xlsx`))}
+            data-testid={`save-xlsx-${report}`}
+          >
+            {t('money.report.saveExcel', 'Excel')}
+          </DropdownMenuItem>
+          {books && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className={item}
+                onSelect={() => void save(async () => saveFile(await accountingApi.exportCsv('entries', books), `entries-${books.from}-to-${books.to}.csv`))}
+                data-testid="export-entries"
+              >
+                {t('money.report.exportEntries', 'Entries for your accountant (CSV)')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className={item}
+                onSelect={() => void save(async () => saveFile(await accountingApi.exportCsv('trial-balance', books), `trial-balance-${books.from}-to-${books.to}.csv`))}
+                data-testid="export-tb"
+              >
+                {t('money.report.exportTb', 'Trial balance (CSV)')}
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <p role="status" className={note === null ? 'sr-only' : `w-full text-sm ${note.problem ? 'text-destructive' : 'text-muted-foreground'}`}>
+        {note?.text}
+      </p>
+    </>
   );
 }

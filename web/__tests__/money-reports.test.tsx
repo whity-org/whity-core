@@ -10,11 +10,13 @@
 
 import React, { Suspense } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const replace = jest.fn();
+let mockAddress = '';
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), replace }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(mockAddress),
 }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/lib/branding-context', () => ({ useWorkspaceCurrency: () => 'JOD' }));
@@ -66,6 +68,7 @@ async function renderAsync(node: React.ReactElement) {
 beforeEach(() => {
   GET.mockReset();
   replace.mockReset();
+  mockAddress = '';
   permissions = ['accounting:read', 'invoices:read', 'bills:read'];
 });
 
@@ -103,7 +106,8 @@ it('shows profit and loss by section, with net profit and the change on the peri
   await waitFor(() =>
     expect(GET).toHaveBeenCalledWith('/api/v1/accounting/reports/profit-and-loss', expect.objectContaining({ params: { query: expect.objectContaining({ compare: 'previous_period' }) } }))
   );
-  expect(screen.getByTestId('export-entries')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('report-save'));
+  expect(await screen.findByTestId('export-entries')).toBeInTheDocument();
 });
 
 it('refuses the reports to someone who does not read the books', () => {
@@ -138,11 +142,9 @@ it('shows the branch picker for two branches and saves the report as Excel for t
   await renderAsync(<ReportsPage />);
   await screen.findByTestId('pl');
   expect(await screen.findByTestId('report-branch')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('report-save'));
   expect(screen.queryByTestId('save-pdf-profit_and_loss')).not.toBeInTheDocument();
-
-  await act(async () => {
-    screen.getByTestId('save-xlsx-profit_and_loss').click();
-  });
+  await userEvent.click(await screen.findByTestId('save-xlsx-profit_and_loss'));
   expect(GET).toHaveBeenCalledWith(
     '/api/v1/reports/{source}/spreadsheet',
     expect.objectContaining({ params: expect.objectContaining({ path: { source: 'money_profit_and_loss' } }), parseAs: 'blob' })
@@ -155,5 +157,52 @@ it('shows PDF to someone who may render documents', async () => {
   GET.mockImplementation(byPath([]));
   await renderAsync(<ReportsPage />);
   await screen.findByTestId('pl');
-  expect(screen.getByTestId('save-pdf-profit_and_loss')).toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('report-save'));
+  expect(await screen.findByTestId('save-pdf-profit_and_loss')).toBeInTheDocument();
+});
+
+// ── WHIT-1822: one row of controls ─────────────────────────────────────────
+
+it('has one row of tabs, and changes the report from its name, in the address', async () => {
+  GET.mockImplementation(byPath([]));
+  await renderAsync(<ReportsPage />);
+  await screen.findByTestId('pl');
+  expect(screen.getAllByRole('tablist')).toHaveLength(1);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Report: Profit and loss' }));
+  expect(await screen.findByRole('menuitem', { name: 'Trial balance' })).toHaveAttribute('href', '/money/trial-balance');
+  await userEvent.click(screen.getByRole('menuitemradio', { name: 'Balance sheet' }));
+  expect(replace).toHaveBeenCalledWith('/money/reports?report=bs', { scroll: false });
+});
+
+it('opens the report the address names, and profit and loss for one it does not know', async () => {
+  GET.mockImplementation(byPath([]));
+  mockAddress = 'report=cash';
+  const { unmount } = render(<ReportsPage />);
+  expect(await screen.findByRole('button', { name: 'Report: Cash flow' })).toBeInTheDocument();
+  unmount();
+  mockAddress = 'report=nonsense';
+  await renderAsync(<ReportsPage />);
+  expect(await screen.findByRole('button', { name: 'Report: Profit and loss' })).toBeInTheDocument();
+});
+
+it('keeps the way back when a report is refused', async () => {
+  permissions = ['accounting:read'];
+  mockAddress = 'report=owing';
+  GET.mockImplementation(byPath([]));
+  await renderAsync(<ReportsPage />);
+  expect(screen.getByRole('button', { name: 'Report: Whom you owe' })).toBeInTheDocument();
+  expect(screen.getByText(/You don’t have access to bills/)).toBeInTheDocument();
+});
+
+it('compares with nothing when asked', async () => {
+  GET.mockImplementation(byPath([]));
+  await renderAsync(<ReportsPage />);
+  await screen.findByTestId('pl');
+  await userEvent.click(screen.getByTestId('report-compare'));
+  await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Nothing' }));
+  await waitFor(() => {
+    const last = GET.mock.calls.filter(([path]) => path === '/api/v1/accounting/reports/profit-and-loss').at(-1);
+    expect(last?.[1].params.query.compare ?? null).toBeNull();
+  });
 });
