@@ -228,8 +228,9 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
       nextMonthLabel={t('splashes.day.next', 'Next month')}
     />
   );
-  const preview = (
+  const preview = (startOn: 'computer' | 'phone') => (
     <SplashPreview
+      startOn={startOn}
       language={language}
       dark={isDark}
       texts={now.texts}
@@ -241,7 +242,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
   const who = say.who(now, settings.roles);
 
   return (
-    <div className="@container space-y-6 pb-16">
+    <div className="@container/page space-y-6 pb-16">
       <PageHeader
         title={<bdi>{say.name(splash)}</bdi>}
         badge={<StateBadge state={state} startsOn={splash.starts_on} />}
@@ -285,6 +286,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
       {splash.status !== 'draft' && (
         <div className="space-y-2">
           <KpiStrip
+            className="grid-cols-2 @min-[40rem]:grid-cols-4"
             items={[
               { label: t('splashes.col.shown', 'Shown to'), value: String(splash.numbers.shown) },
               { label: t('splashes.col.opened', 'Opened'), value: String(splash.numbers.opened) },
@@ -296,8 +298,8 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
         </div>
       )}
 
-      <div className="grid items-start gap-8 @min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <div className="grid min-w-0 gap-5">
+      <div className="grid items-start gap-8 @min-[44rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] @min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+        <div className="@container grid min-w-0 gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="grid gap-1.5">
               <span className="text-sm font-medium">{t('splashes.writeIn', 'Write in')}</span>
@@ -312,7 +314,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
                 ]}
               />
             </div>
-            <Button variant="outline" className="@min-[56rem]:hidden" onClick={() => setPreviewing(true)}>
+            <Button variant="outline" className="@min-[44rem]/page:hidden" onClick={() => setPreviewing(true)}>
               {t('splashes.preview', 'Preview')}
             </Button>
           </div>
@@ -329,6 +331,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
 
           <Field
             id="splash-picture"
+            group
             label={t('splashes.field.picture', 'Picture')}
             error={wrong.picture ?? wrong.file}
             hint={t(
@@ -355,7 +358,6 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
                 }}
               />
               <Button
-                id="splash-picture"
                 variant="outline"
                 loading={sending}
                 disabled={ended}
@@ -373,7 +375,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
             t('splashes.field.altHint', 'Read aloud to people who can’t see it. Needed to publish.')
           )}
 
-          <div className="grid gap-5 @min-[40rem]:grid-cols-2">
+          <div className="grid gap-5 @min-[32rem]:grid-cols-2">
             {textField('button', t('splashes.field.button', 'Button'))}
             <Field
               id="splash-link"
@@ -460,14 +462,14 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
               )}
             </fieldset>
           )}
-          <div className="grid gap-5 @min-[40rem]:grid-cols-2">
+          <div className="grid gap-5 @min-[32rem]:grid-cols-2">
             {day('starts_on', t('splashes.day.from', 'First day'), t('splashes.day.fromHint', 'As soon as it is published, when empty.'))}
             {day('ends_on', t('splashes.day.until', 'Last day'), t('splashes.day.untilHint', 'Until you end it, when empty.'))}
           </div>
         </div>
 
-        <section aria-label={t('splashes.preview', 'Preview')} className="sticky top-(--shell-top) hidden min-w-0 pt-2 @min-[56rem]:block">
-          {preview}
+        <section aria-label={t('splashes.preview', 'Preview')} className="sticky top-(--shell-top) hidden min-w-0 pt-2 @min-[44rem]:block">
+          {preview('computer')}
         </section>
       </div>
 
@@ -494,7 +496,7 @@ function Editor({ loaded, settings }: { loaded: Splash; settings: SplashSettings
           <DialogHeader>
             <DialogTitle>{t('splashes.preview', 'Preview')}</DialogTitle>
           </DialogHeader>
-          {preview}
+          {preview('phone')}
         </DialogContent>
       </Dialog>
 

@@ -4,13 +4,37 @@ import type { ReactNode } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { cn } from '@whity/ui/utils';
 
-/** A label, its control and one line under it: the hint, or what is wrong. */
-export function Field({ id, label, hint, error, children }: { id: string; label: string; hint: string; error?: string; children: ReactNode }) {
+/**
+ * A label, its control and one line under it: the hint, or what is wrong. A
+ * `group` has a button in it, which keeps its own words as its name.
+ */
+export function Field({
+  id,
+  label,
+  hint,
+  error,
+  group = false,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint: string;
+  error?: string;
+  group?: boolean;
+  children: ReactNode;
+}) {
+  const named = group ? { role: 'group', 'aria-labelledby': `${id}-label` } : {};
   return (
-    <div className="grid content-start gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
+    <div className="grid content-start gap-1.5" {...named}>
+      {group ? (
+        <span id={`${id}-label`} className="text-sm font-medium">
+          {label}
+        </span>
+      ) : (
+        <label htmlFor={id} className="text-sm font-medium">
+          {label}
+        </label>
+      )}
       {children}
       <p id={`${id}-hint`} className={cn('text-xs', error ? 'text-error-text' : 'text-muted-foreground')}>
         {error ?? hint}

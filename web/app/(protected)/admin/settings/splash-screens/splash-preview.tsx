@@ -14,9 +14,9 @@ const SCREENS = { computer: { width: 1280, height: 800 }, phone: { width: 390, h
 /** A whole phone, not a tall one filling the column. */
 const PHONE_WIDTH = 300;
 
-export function SplashPreview({ language, dark: startDark, ...card }: Omit<SplashCardProps, 'easy'> & { language: 'en' | 'ar'; dark: boolean }) {
+export function SplashPreview({ language, dark: startDark, startOn = 'computer', ...card }: Omit<SplashCardProps, 'easy'> & { language: 'en' | 'ar'; dark: boolean; startOn?: keyof typeof SCREENS }) {
   const t = useTranslation('admin');
-  const [device, setDevice] = useState<keyof typeof SCREENS>('computer');
+  const [device, setDevice] = useState<keyof typeof SCREENS>(startOn);
   const [theme, setTheme] = useState<'light' | 'dark'>(startDark ? 'dark' : 'light');
   const room = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
