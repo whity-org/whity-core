@@ -18,6 +18,12 @@ MORE OF A BRAND IN A SKIN (WHIT-1774): five things a skin couldn't say. `brand.i
 
 Additive: a skin that sets none of these looks as before, unless it set a readable `brand-foreground`, which now shows. An older host refuses a skin that uses them, so a plugin that ships one must require `^1.253`.
 
+## 1.252
+
+EASY MODE (WHIT-1820): a plugin can be part of the mode with large text and a few big buttons. `Contribute\PluginEasyModeInterface` adds up to four big actions to its Home, one GET route that says what is next for the person, names the plugin's roles that start in it, or says the plugin brings an easy mode of its own (`own`), and core's then stays out of the way in that workspace. In a web extension, `easyScreens` are easy versions of its screens at the same address, built from `@whity/ui/easy`, and the host has `easy` and `theme`, which reads and changes light and dark without a reload. `Easy\EasyMode` reads a person's mode on the server, and `adopt()` hands over an answer they already gave the plugin, with "don't ask me again". `Testing\FakeEasyMode` stands in for it. See docs/wiki/Plugin-Easy-Mode.md.
+
+Additive: a plugin without it works in easy mode as before, except that a screen with `<ScreenLayout focus />` now keeps core's bar there, with Home and Leave easy mode. An older host ignores the interface and `easyScreens`, and has neither `host.easy` nor `host.theme`, so a plugin that reads those must require `^1.252`.
+
 ## 1.250
 
 ASKING FIRST ABOUT A FILE (WHIT-1794): a list for private chats can have a question about a file its staff attach, such as one the plugin made that isn't meant for the people on the list yet. The source implements `Chat\ChatListFileQuestion`, whose `askBeforeAttaching()` gets the list and the file's SHA-256 and answers a sentence in English and Arabic, or null. The message box shows it with "Remove" and "Attach anyway". It asks and never refuses: a plugin that throws or answers something else is logged, and the file is attached as before. Private people are not asked.

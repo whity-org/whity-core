@@ -8,10 +8,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
 jest.mock('next/navigation', () => ({
-  usePathname: () => '/more',
+  usePathname: () => mockPath,
   useRouter: () => ({ push: jest.fn() }),
 }));
 
+let mockPath = '/more';
 let mockUser: { id: number; tenant_id: number } | null = { id: 7, tenant_id: 4 };
 let mockMemberships = [{ tenant_id: 4, tenant_name: 'Example Bakery', role: 'owner' }];
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: mockUser, memberships: mockMemberships }) }));
@@ -90,6 +91,7 @@ const leaveButtons = () => screen.queryAllByRole('button', { name: 'Leave easy m
 beforeEach(() => {
   window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
   localStorage.clear();
+  mockPath = '/more';
   document.documentElement.className = '';
   mockUser = { id: 7, tenant_id: 4 };
   mockMemberships = [{ tenant_id: 4, tenant_name: 'Example Bakery', role: 'owner' }];
@@ -122,6 +124,40 @@ it('puts the easy bars in place of the menu, and keeps notices about the workspa
   const [bar] = screen.getAllByRole('navigation', { name: 'Main' });
   expect(within(bar).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/dashboard');
   expect(within(bar).getByRole('link', { name: 'All of Whity' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('stays out of the way where a plugin brings its own easy mode, here only', async () => {
+  mockStored = { appMode: 'easy', appModeStart: 'easy', appModeOwn: true };
+  const { unmount } = render(app);
+  await act(async () => {});
+  expect(screen.getByText('Sidebar')).toBeInTheDocument();
+  expect(leaveButtons()).toHaveLength(0);
+  unmount();
+
+  // Another workspace of theirs, without that plugin.
+  mockUser = { id: 7, tenant_id: 5 };
+  mockStored = { appMode: 'easy' };
+  render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+});
+
+it('says so on a page without an easy version, but not on All of Whity or in the full app', async () => {
+  const line = /This is the full page/;
+  mockStored = { appMode: 'easy' };
+  let { unmount } = render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  expect(screen.queryByText(line)).toBeNull();
+  unmount();
+
+  mockPath = '/settings/display';
+  ({ unmount } = render(app));
+  await waitFor(() => expect(screen.getByText(line)).toBeInTheDocument());
+  unmount();
+
+  mockStored = { appMode: 'full' };
+  render(app);
+  await waitFor(() => expect(screen.getByText('Sidebar')).toBeInTheDocument());
+  expect(screen.queryByText(line)).toBeNull();
 });
 
 it('leaves at once without losing what was typed, and offers the way back', async () => {

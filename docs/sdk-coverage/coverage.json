@@ -1385,6 +1385,10 @@
             "rating": "full",
             "has": [
                 {
+                    "what": "Contribute\\PluginEasyModeInterface: up to four big actions on easy mode's Home, one route that says what is next for the person, the plugin's roles that start in easy mode, or an easy mode of the plugin's own",
+                    "since": "1.252"
+                },
+                {
                     "what": "One home card per plugin",
                     "since": "1.62"
                 },
@@ -1764,8 +1768,13 @@
             "id": "preferences",
             "group": "runtime",
             "name": "Personal preferences",
-            "rating": "none",
-            "has": [],
+            "rating": "partial",
+            "has": [
+                {
+                    "what": "Easy\\EasyMode: whether a person uses easy mode, and handing over an answer they already gave the plugin; Testing\\FakeEasyMode",
+                    "since": "1.252"
+                }
+            ],
             "missing": [
                 "Reading the person's language, calendar and density",
                 "Plugin preference keys"
@@ -1779,6 +1788,10 @@
             "name": "Plugin screens and blocks",
             "rating": "full",
             "has": [
+                {
+                    "what": "Easy versions of a plugin's web screens (easyScreens, @whity/ui/easy), whether the person uses easy mode and light or dark in the host (useWhityHost: easy, theme)",
+                    "since": "1.252"
+                },
                 {
                     "what": "Frontend features (crud, action, custom)",
                     "since": "1.2"

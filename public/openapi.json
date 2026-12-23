@@ -98725,6 +98725,78 @@
                 }
             }
         },
+        "/api/v1/me/easy-mode": {
+            "get": {
+                "operationId": "get_api_v1_me_easy_mode",
+                "summary": "The big actions the caller's apps add to easy mode's Home, and the routes that say what is next",
+                "tags": [
+                    "home"
+                ],
+                "description": "Only from plugins on in this workspace, and only what the caller holds the permission for, in the caller's language. It carries no data: each `next` source is the plugin's own route, which applies its own permission and the caller's scope.",
+                "responses": {
+                    "200": {
+                        "description": "The actions and the routes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EasyModeResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/dashboard": {
             "get": {
                 "operationId": "get_api_v1_me_dashboard",
@@ -199076,6 +199148,10 @@
                     "appModeAsked": {
                         "type": "boolean",
                         "description": "Whether a workspace of theirs asks its people after they sign in (WHIT-1812)."
+                    },
+                    "appModeOwn": {
+                        "type": "boolean",
+                        "description": "A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here."
                     }
                 },
                 "required": [
@@ -199086,7 +199162,85 @@
                     "appMode",
                     "askAppMode",
                     "appModeStart",
-                    "appModeAsked"
+                    "appModeAsked",
+                    "appModeOwn"
+                ]
+            },
+            "EasyModeAction": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "plugin": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "line": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "icon": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "href": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "key",
+                    "plugin",
+                    "label",
+                    "line",
+                    "icon",
+                    "href"
+                ]
+            },
+            "EasyModeNextSource": {
+                "type": "object",
+                "properties": {
+                    "plugin": {
+                        "type": "string"
+                    },
+                    "source": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "plugin",
+                    "source"
+                ]
+            },
+            "EasyModeResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "actions": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EasyModeAction"
+                                }
+                            },
+                            "next": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EasyModeNextSource"
+                                }
+                            }
+                        },
+                        "required": [
+                            "actions",
+                            "next"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             },
             "DisplayPreferencesResponse": {

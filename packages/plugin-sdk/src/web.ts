@@ -92,6 +92,26 @@ export interface WhityHost {
    * `@whity/ui` follow the skin on their own. Changes with light and dark.
    */
   skin: WhityHostSkin;
+  /**
+   * Whether the person uses easy mode here (SDK 1.252): larger text and
+   * controls, and core's own bar in place of the menu. For a screen that needs
+   * only small changes; a screen of its own is {@link WebExtension.easyScreens}.
+   */
+  easy: boolean;
+  /**
+   * Light or dark, and a way to change it at once, without a reload (SDK
+   * 1.252). It is the person's own setting, the one in My settings, so change
+   * it only when they press something that says so.
+   */
+  theme: WhityHostTheme;
+}
+
+export interface WhityHostTheme {
+  /** What shows now. The same as `skin.mode`. */
+  mode: 'light' | 'dark';
+  /** What the person chose; `system` follows their device. */
+  preference: 'light' | 'dark' | 'system';
+  set: (preference: 'light' | 'dark' | 'system') => void;
 }
 
 /** The live skin, resolved: every colour has a value. */
@@ -286,6 +306,12 @@ export interface WebExtension {
   plugin: string;
   /** Screens by the feature id they render. */
   screens: Readonly<Record<string, WebExtensionScreen>>;
+  /**
+   * What some of those screens show in easy mode, by the same feature id and at
+   * the same address (optional, SDK 1.252). Build them from `@whity/ui/easy`.
+   * `?whole=1` in the address shows the ordinary screen.
+   */
+  easyScreens?: Readonly<Record<string, WebExtensionScreen>>;
   /** Rows for Ctrl+K's Actions (optional). */
   actions?: readonly WebExtensionAction[];
   /** Things shown over every page, such as tours (optional). */
@@ -321,6 +347,14 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
     }
     if (typeof extension.screens[id] !== 'function' && typeof extension.screens[id] !== 'object') {
       throw new Error(`defineWebExtension(${extension.plugin}): screen '${id}' is not a component.`);
+    }
+  }
+  for (const [id, screen] of Object.entries(extension.easyScreens ?? {})) {
+    if (!ids.includes(id)) {
+      throw new Error(`defineWebExtension(${extension.plugin}): easy screen '${id}' has no ordinary screen in \`screens\`.`);
+    }
+    if (typeof screen !== 'function' && typeof screen !== 'object') {
+      throw new Error(`defineWebExtension(${extension.plugin}): easy screen '${id}' is not a component.`);
     }
   }
 
@@ -411,6 +445,7 @@ export function defineWebExtension(extension: WebExtension): WebExtension {
   return Object.freeze({
     plugin: extension.plugin,
     screens: Object.freeze({ ...extension.screens }),
+    easyScreens: Object.freeze({ ...extension.easyScreens }),
     actions: Object.freeze(actions.map((action) => Object.freeze({ ...action }))),
     overlays: Object.freeze(overlays.map((overlay) => Object.freeze({ ...overlay }))),
     recordTabs: Object.freeze(recordTabs.map((tab) => Object.freeze({ ...tab }))),
@@ -472,6 +507,7 @@ export interface ScreenLayoutProps {
    * showing, for work that needs the whole window: composing a paper,
    * scanning, a letter editor. Implies full width. The screen must give the
    * person its own way back (a Back or Done button), because the menu is gone.
+   * In easy mode core's own bar stays, with Home and Leave easy mode (SDK 1.252).
    */
   focus?: boolean;
 }

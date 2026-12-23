@@ -197,6 +197,7 @@ Implement the interface next to `PluginInterface`. Each one is optional, and the
 | `Contribute\PluginChatListLabelsInterface` (1.247) | The plugin's own words for "Private chats" and "People you can write to", in English and Arabic; Whity's own show without them |
 | `Contribute\PluginLiveTopicsInterface` (1.223) | Live-updates topics and the permission needed to hear each; blocks follow them with `liveTopic` | [Plugin-UI-Blocks](Plugin-UI-Blocks.md#live-data-livetopic-refreshseconds-and-how-old-the-data-is-sdk-1223-2862) |
 | `PluginDashboardInterface`, `PluginHomeCardInterface` | Dashboard setup points and widgets; the older single home card (deprecated 1.124, D5: use a `stat` widget) | [Plugin-Dashboard](Plugin-Dashboard.md) |
+| `Contribute\PluginEasyModeInterface` (1.252) | Big actions and what is next on easy mode's Home, roles that start in it, or an easy mode of the plugin's own; `Easy\EasyMode` reads a person's mode | [Plugin-Easy-Mode](Plugin-Easy-Mode.md) |
 | `PluginOnboardingInterface` | A guided setup | sdk/README |
 | `PluginWorkspaceTemplatesInterface` | Workspace templates | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
 | `Contribute\PluginWorkspaceTemplateExtensionsInterface` | Pieces added to another plugin's workspace template (1.170) | [Plugin-Workspace-Templates](Plugin-Workspace-Templates.md) |
