@@ -94,7 +94,7 @@ test('a customer reads and answers in the workspace of the address', async () =>
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   await waitFor(() => expect(asked(`POST ${AREA}/4/read`)).toHaveLength(1));
 
-  answers['GET /direct'] = { data: [direct] };
+  // The list leaves out a chat nobody has written in, as the server does.
   await userEvent.click(screen.getByRole('button', { name: 'Actions for this message' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: 'Reply privately' }));
 
@@ -220,4 +220,12 @@ test('whoever deletes or edits is told that a report still shows it, and a delet
 
   await userEvent.click(gone);
   expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Report']);
+});
+
+test('an address of a chat that is gone says so', async () => {
+  serve(AREA);
+  answers['GET /direct/77'] = { status: 404, error: 'Not found' };
+  answers['GET /direct/77/messages'] = { status: 404, error: 'Not found' };
+  render(<Home start={77} />);
+  expect(await screen.findByText('You can’t open this chat any more')).toBeInTheDocument();
 });

@@ -449,7 +449,7 @@ export function ChatScreen() {
   }
 
   return (
-    <div className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
+    <div className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
       <ChatList
         t={t}
         api={api}
@@ -478,12 +478,13 @@ export function ChatScreen() {
         below={<PrivateStaffSection api={privateApi} chats={privateChats} selected={privateId} onOpen={openPrivate} />}
       />
       <div className={cn('relative min-w-0 flex-1', selected === null && view === null && privateId === null ? 'hidden md:flex' : 'flex')}>
-        {privateRow !== null ? (
+        {privateId !== null && privateChats.rows !== null ? (
           <PrivateThread
-            key={privateRow.id}
+            key={privateId}
             api={privateApi}
-            type={privateRow.type}
-            id={privateRow.id}
+            // The list leaves out a one to one chat nobody has written in yet.
+            type={privateRow?.type ?? 'direct'}
+            id={privateId}
             onBack={() => open(null)}
             onOpen={(id) => void privateChats.reload().then(() => openPrivate(id))}
             onRead={privateChats.seen}
@@ -1326,7 +1327,7 @@ function OpenChat({
     <>
       <section aria-label={chatTitle(chat)} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
-          <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden rtl:rotate-180" onClick={onBack} />
+          <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden" onClick={onBack} />
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>

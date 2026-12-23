@@ -36,6 +36,7 @@ export default function CustomerHome() {
   const arabic = String(currentLanguage ?? '').startsWith('ar');
   const welcome = area ? (arabic ? area.welcome.ar || area.welcome.en : area.welcome.en || area.welcome.ar) : '';
   const name = area?.me?.name ?? '';
+  const unread = area?.tabs.find((tab) => tab.id === 'messages')?.count ?? 0;
   const routingLabel = useRoutingLabel();
   // WHIT-1617: absent from a server older than this page.
   const sentForms = state.kind === 'ready' ? (state.data.sent_forms ?? []) : [];
@@ -129,7 +130,19 @@ export default function CustomerHome() {
               </CardContent>
             </Card>
           )}
-          {state.data.cards.length === 0 && sentForms.length === 0 && state.data.waiting.length === 0 && !state.data.next_booking && !state.data.latest_message && (
+          {unread > 0 && !state.data.latest_message && (
+            <Card data-testid="customer-home-unread">
+              <CardHeader>
+                <CardTitle>{t('home.unread', 'You have new messages')}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Button asChild variant="outline">
+                  <Link href={areaHref(handle, 'messages')}>{t('home.openMessages', 'Open messages')}</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+          {unread === 0 && state.data.cards.length === 0 && sentForms.length === 0 && state.data.waiting.length === 0 && !state.data.next_booking && !state.data.latest_message && (
             <Outcome
               icon="success"
               tone="ok"
