@@ -68,7 +68,7 @@ final class EasyModeStart
     /** @return array<int, list<int>> The person's roles in each workspace they work in. */
     private function staffRoles(int $profileId): array
     {
-        // @tenant-guard-ignore: the signed-in person's own memberships, in every workspace they belong to.
+        // The signed-in person's own memberships, in every workspace they belong to.
         $stmt = $this->db->prepare(
             "SELECT tenant_id, role_id FROM memberships
               WHERE profile_id = :profile_id AND status = 'active' AND kind <> 'customer' AND tenant_id <> 0

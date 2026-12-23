@@ -158,9 +158,9 @@ final class DisplayPreferencesApiHandlerRealEngineTest extends TestCase
 
         // One setting on the installation asks everybody, and a workspace can still say no.
         $this->settings->setTenant(2, SettingsRegistry::EASY_MODE_ASK, 'false');
-        self::assertFalse($this->start(1)[1]);
+        self::assertSame(['full', false], $this->start(1));
         $this->settings->setGlobal(SettingsRegistry::EASY_MODE_ASK, 'true');
-        self::assertTrue($this->start(1)[1]);
+        self::assertSame(['full', true], $this->start(1));
     }
 
     public function testCustomersAndTheSystemWorkspaceAreNeverAsked(): void
