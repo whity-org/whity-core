@@ -78,7 +78,7 @@ export function InvoiceList({ side }: { side: Side }) {
       header: t('money.column.number', 'Number'),
       cell: (row) =>
         row.number ? (
-          <span className="flex flex-col">
+          <span className="flex flex-col items-start">
             <bdi dir="ltr" className="font-mono text-sm">
               {row.number}
             </bdi>
@@ -97,7 +97,7 @@ export function InvoiceList({ side }: { side: Side }) {
       phone: 'second',
       header: buying ? t('money.column.supplier', 'Supplier') : t('money.column.customer', 'Customer'),
       cell: (row) => (
-        <span className="flex flex-col">
+        <span className="flex flex-col items-start">
           <UserText>{row.contact_name ?? ''}</UserText>
           {isCredit(row) && (
             <span className="text-sm text-muted-foreground">

@@ -110,7 +110,7 @@ export default function DealsPage() {
       header: '',
       cell: (row) =>
         row.is_stale ? (
-          <span className="text-sm text-warning-foreground" data-testid="deal-stale">
+          <span className="text-sm text-warning-text" data-testid="deal-stale">
             {t('deals.quiet', 'Quiet for {days} days', { days: row.quiet_days ?? 0 })}
           </span>
         ) : null,
