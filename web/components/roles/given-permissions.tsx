@@ -148,7 +148,7 @@ export function GivenPermissions({ roleId, permissions, onGiven, onPeopleAdded }
         {visitNotes.has ? (
           <p className="text-sm text-foreground">
             {ticked
-              ? t('roles.visitRecords.on', 'Allowed. To stop it, untick it above and save.')
+              ? t('roles.visitRecords.on', 'Allowed. To stop it, untick it in the table above and save. That needs a computer.')
               : t('roles.visitRecords.inherited', 'Allowed, through the role this one builds on.')}
           </p>
         ) : given.private ? (

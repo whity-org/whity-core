@@ -88,7 +88,7 @@ it('offers nothing for a private role, one that has it, or somebody who may not'
 
   mockGet.mockResolvedValue(ok(answer({ has: true })));
   await show({ roleId: 8, permissions: [NOTES] });
-  expect(screen.getByText(/untick it above and save/)).toBeInTheDocument();
+  expect(screen.getByText(/untick it in the table above and save. That needs a computer/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Allow visit records' })).toBeNull();
 
   mockGet.mockResolvedValue({ error: {}, response: { ok: false } });

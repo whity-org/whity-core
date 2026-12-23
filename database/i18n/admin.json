@@ -6336,7 +6336,7 @@
         "roles.visitRecords.done": "This role can now read visit records.",
         "roles.visitRecords.failed": "That didn’t work. Nothing changed. Try again in a minute.",
         "roles.visitRecords.inherited": "Allowed, through the role this one builds on.",
-        "roles.visitRecords.on": "Allowed. To stop it, untick it above and save.",
+        "roles.visitRecords.on": "Allowed. To stop it, untick it in the table above and save. That needs a computer.",
         "roles.visitRecords.opens": "Whoever has this role can read visit notes, forms and files, and add to them.",
         "roles.visitRecords.private": "Not possible here: this role, or one that builds on it, is for people who don’t work in this workspace.",
         "roles.visitRecords.recorded": "You confirm it’s you first, and it is written in the audit log with your name.",

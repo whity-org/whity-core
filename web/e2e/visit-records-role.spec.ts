@@ -34,7 +34,7 @@ test.describe('A role that reads visit records', () => {
       test(`given and filled on a ${device} (${language})`, async ({ page }, testInfo) => {
         const words = WORDS[language];
         const shot = async (name: string) => {
-          await testInfo.attach(`${device}-${language}-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
+          await testInfo.attach(`${device}-${language}-${name}`, { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
           expect(await sideways(page), 'nothing sticks out sideways').toBeLessThanOrEqual(0);
         };
         await page.setViewportSize(size);
