@@ -5,7 +5,7 @@
  *
  * The parts go on a table's own elements: `phoneTable` on the table, `phoneHead`
  * on its head (the labels say the same), `phoneBody` on tbody and tfoot,
- * `phoneRow` on a row and `phoneName` on the cell that names it.
+ * `phoneRow` on a row, `phoneTotal` on a row with one figure and `phoneName` on the cell that names it.
  */
 
 import type { ReactNode } from 'react';
@@ -15,6 +15,8 @@ export const phoneTable = 'max-sm:block';
 export const phoneHead = 'max-sm:hidden';
 export const phoneBody = 'max-sm:block';
 export const phoneRow = 'max-sm:flex max-sm:h-auto max-sm:flex-col max-sm:gap-1 max-sm:px-4 max-sm:py-3';
+/** A row of one name and one figure, such as a total: the two ends of a line. */
+export const phoneTotal = 'max-sm:flex max-sm:h-auto max-sm:flex-wrap max-sm:items-baseline max-sm:justify-between max-sm:py-1';
 export const phoneName = 'max-sm:px-0 max-sm:pb-1 max-sm:font-medium max-sm:break-words';
 
 interface FigureCellProps {
