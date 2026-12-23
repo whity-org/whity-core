@@ -909,6 +909,10 @@
                 {
                     "what": "Workspace webhook addresses for outside services ('public' => 'webhook', PublicWebhook)",
                     "since": "1.213"
+                },
+                {
+                    "what": "Sign-in from a plugin's own app: a one-time code swapped for a token before there is a session ('public' => 'token')",
+                    "since": "1.255"
                 }
             ],
             "missing": [
