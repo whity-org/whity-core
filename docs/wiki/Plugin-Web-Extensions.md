@@ -117,6 +117,8 @@ await save();
 saved();
 ```
 
+On a screen that shows one record after another, give the record's id instead of true or false: `useWhityJob('mark-sheet', sheet?.id ?? null)`.
+
 ## Overlays (tours)
 
 An overlay is shown over every page of the app, core pages included, such as a guided tour's step card. It is mounted once in the shell, beside the page: it can point at what a page shows, but it never changes or replaces a core component.

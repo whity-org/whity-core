@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { WhityHostProvider, useWhityJob, type WhityHost } from '@whity/plugin-sdk/web';
 import { BrandingProvider, useRefreshBranding } from '@/lib/branding-context';
 import { useLookSwitch } from '@/lib/look';
 import { LOOK_COOKIE, parseLook } from '@/lib/look-cookie';
@@ -80,5 +81,24 @@ describe('the person’s look (WHIT-1819)', () => {
       { event: 'start', job: 'Learnco:write-question' },
       { event: 'finish', token: 'T' },
     ]);
+  });
+
+  it('starts a job once for each record, and a failed save is still the same job', () => {
+    const done = jest.fn();
+    const job = jest.fn(() => ({ done }));
+    const host = { job } as unknown as WhityHost;
+    const { result, rerender } = renderHook(({ of }: { of: boolean | number }) => useWhityJob('mark-sheet', of), {
+      initialProps: { of: false as boolean | number },
+      wrapper: ({ children }) => <WhityHostProvider host={host}>{children}</WhityHostProvider>,
+    });
+    expect(job).not.toHaveBeenCalled();
+    for (const of of [true, false, true]) rerender({ of });
+    expect(job).toHaveBeenCalledTimes(1);
+    act(() => result.current());
+    act(() => result.current());
+    expect(done).toHaveBeenCalledTimes(1);
+    rerender({ of: 7 });
+    rerender({ of: 8 });
+    expect(job).toHaveBeenCalledTimes(3);
   });
 });

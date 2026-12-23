@@ -537,25 +537,29 @@ export function ScreenLayout({ width, focus }: ScreenLayoutProps) {
 
 /**
  * Times one job on a screen (SDK 1.259): it starts when `started` turns true,
- * and the function it answers ends it. Call that when the work is saved.
+ * and the function it answers ends it. Call that when the work is saved. For
+ * one record after another on the same screen, give the record's id instead:
+ * another id starts another job.
  *
  *     const saved = useWhityJob('write-question', text !== '');
  *     // after the save succeeded:
  *     saved();
  */
-export function useWhityJob(id: string, started = true): () => void {
+export function useWhityJob(id: string, started: boolean | string | number | null = true): () => void {
   const host = useWhityHost();
-  const job = useRef<WhityJob | null>(null);
+  const job = useRef<{ of: boolean | string | number; running: WhityJob } | null>(null);
   const start = useRef(host.job);
   useEffect(() => {
     start.current = host.job;
   });
   useEffect(() => {
-    if (started && job.current === null) job.current = start.current(id);
+    // A failed save turns `started` off and on again: that is still the same job.
+    if (started === null || started === false || job.current?.of === started) return;
+    job.current = { of: started, running: start.current(id) };
   }, [id, started]);
 
   return useCallback(() => {
-    job.current?.done();
+    job.current?.running.done();
     job.current = null;
   }, []);
 }
