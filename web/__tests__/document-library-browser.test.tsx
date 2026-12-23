@@ -831,7 +831,7 @@ describe('the unit column: names (#821)', () => {
 // ── 7. the phone (PwLibrary) ────────────────────────────────────────────────
 
 describe('on a phone', () => {
-  it('opens the folders as a sheet from the Folder button, and a chip opens a collection', async () => {
+  it('opens the folders as a sheet from the Folder button, with the collections in it', async () => {
     render(<DocumentLibraryPage />);
     await waitFor(() => expect(screen.getByText('Invoice 42')).toBeInTheDocument());
 
@@ -844,8 +844,8 @@ describe('on a phone', () => {
     await waitFor(() => expect(lastListUrl()).toContain('view=created-by-me'));
     await waitFor(() => expect(screen.queryByTestId('folders-sheet')).toBeNull());
 
-    const chips = screen.getByRole('list', { name: 'Collections' });
-    await userEvent.click(within(chips).getByRole('button', { name: /Q3 audit/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Folder/ }));
+    await userEvent.click(within(await screen.findByTestId('folders-sheet')).getByRole('button', { name: /Q3 audit/ }));
     await waitFor(() => expect(lastListUrl()).toContain('collection_id=5'));
   });
 

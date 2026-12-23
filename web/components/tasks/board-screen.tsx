@@ -16,6 +16,7 @@ import { EmptyState } from '@whity/ui/empty-state';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { ColumnPicker } from '@/components/column-picker';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { api } from '@/lib/api/client';
@@ -76,6 +77,7 @@ export function BoardScreen({ board }: { board: string }) {
   const dates = useDateDisplay();
   const write = useActionPermission('tasks:write');
   const [open, setOpen] = useState<string | null>(null);
+  const [phoneColumn, setPhoneColumn] = useState<TaskColumn>('todo');
   const [creating, setCreating] = useState(false);
 
   const loaded = useTaskaat<TaskBoard>(async () =>
@@ -114,27 +116,19 @@ export function BoardScreen({ board }: { board: string }) {
 
       {value && (
         <>
-        {/* On a phone the board shows one column at a time (TmBoards): these
-            pills jump to a column, and swiping moves between them. */}
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:hidden" role="group" aria-label={t('board.columns', 'Columns')}>
-          {columns.map((column) => (
-            <Button
-              key={column}
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => document.querySelector(`[data-board-column="${column}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })}
-            >
-              {titles[column]}
-              <span className="text-muted-foreground tabular-nums">{value.tasks.filter((task) => task.column === column).length}</span>
-            </Button>
-          ))}
-        </div>
+        {/* On a phone the board shows one column at a time (TmBoards), chosen here. */}
+        <ColumnPicker
+          label={t('board.columns', 'Columns')}
+          columns={columns.map((column) => ({ value: column, label: titles[column], count: value.tasks.filter((task) => task.column === column).length }))}
+          value={phoneColumn}
+          onChange={(column) => setPhoneColumn(column as TaskColumn)}
+          testId="board-column-picker"
+        />
         <Board aria-label={value.project.name}>
           {columns.map((column) => {
             const tasks = value.tasks.filter((task) => task.column === column);
             return (
-              <BoardColumn key={column} data-board-column={column} title={titles[column]} count={tasks.length} gate={column === 'review'}>
+              <BoardColumn key={column} data-board-column={column} className={column === phoneColumn ? undefined : 'max-sm:hidden'} title={titles[column]} count={tasks.length} gate={column === 'review'}>
                 {tasks.map((task) => (
                   <BoardCard
                     key={task.id}
