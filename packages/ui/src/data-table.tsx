@@ -343,8 +343,12 @@ export function DataTablePhoneLabelsProvider({
 }
 
 export interface DataTablePhone {
-  /** The page's main action, the "+" at the end of the bottom bar. */
-  mainAction?: { label: string; onClick?: () => void; href?: string }
+  /**
+   * The page's main action, at the end of the bottom bar. `short` is one word to
+   * write on it ("Invite"), part of `label`; without it the button is a "+". It is
+   * an outline: the filled "+" on a phone is the app's own.
+   */
+  mainAction?: { label: string; short?: string; onClick?: () => void; href?: string }
   /** Filters in a bottom sheet, opened by Filter in the bottom bar. */
   filters?: {
     content: React.ReactNode
@@ -926,11 +930,14 @@ export function DataTable<TData>({
     stack && isPhone && !handedOver && (showSearchInput || phone?.filters != null || phone?.mainAction != null)
   // A page with a bar of its own at the bottom: the app's search field stays out of its way.
   const phoneDock = phoneBottomBar || (stack && isPhone && phoneSelecting) ? "" : undefined
-  const phoneToolbar = stack && isPhone && (sortableColumns.length > 0 || hasSelection)
+  // Searched and nothing found: the line above says it, with Clear and Search everywhere.
+  const saidAbove = handedOver && listWords.trim() !== "" && emptyState?.action === undefined && table.getRowModel().rows.length === 0
+  const phoneToolbar = stack && isPhone && !saidAbove && (sortableColumns.length > 0 || hasSelection)
   const chips = phone?.filters?.chips ?? []
   const pageIds = hasSelection ? pageRowIds(latestCells) : []
   const allOnPageChosen = pageIds.length > 0 && pageIds.every((id) => selection?.selected.has(id))
 
+  const mainActionClass = cn("h-11 shrink-0", phone?.mainAction?.short === undefined && "w-11 p-0")
   const phoneActions = (
     <>
       {phone?.filters && (
@@ -948,21 +955,14 @@ export function DataTable<TData>({
       )}
       {phone?.mainAction &&
         (phone.mainAction.href ? (
-          <a
-            href={phone.mainAction.href}
-            aria-label={phone.mainAction.label}
-            className="grid size-11 shrink-0 place-items-center rounded-control-lg bg-primary text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            <IconPlus className="size-5" />
-          </a>
+          <Button asChild variant="outline" className={mainActionClass}>
+            <a href={phone.mainAction.href} aria-label={phone.mainAction.label}>
+              {phone.mainAction.short ?? <IconPlus className="size-5" />}
+            </a>
+          </Button>
         ) : (
-          <Button
-            type="button"
-            aria-label={phone.mainAction.label}
-            onClick={phone.mainAction.onClick}
-            className="size-11 shrink-0 p-0"
-          >
-            <IconPlus className="size-5" />
+          <Button type="button" variant="outline" aria-label={phone.mainAction.label} onClick={phone.mainAction.onClick} className={mainActionClass}>
+            {phone.mainAction.short ?? <IconPlus className="size-5" />}
           </Button>
         ))}
     </>
@@ -1154,7 +1154,7 @@ export function DataTable<TData>({
 
       {errorState ? (
         <ErrorState {...errorState} />
-      ) : rows.length === 0 ? (
+      ) : saidAbove ? null : rows.length === 0 ? (
         <EmptyState title={emptyStateTitle} {...emptyState} />
       ) : (
         <div

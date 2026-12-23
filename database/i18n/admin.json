@@ -9223,6 +9223,7 @@
         "users.filter.twoStep": "Two-step",
         "users.filter.unit": "Unit",
         "users.invitations.table.label": "Pending invitations",
+        "users.invite": "Invite",
         "users.invitePeople": "Invite people",
         "users.lastReportHandler": "This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.",
         "users.makeStaff.cancel": "Cancel",

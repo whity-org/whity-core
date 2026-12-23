@@ -651,6 +651,7 @@
         "roles.summary.separator": "، ",
         "search.clear": "امسح",
         "search.everywhere": "في كل مكان",
+        "search.here": "ابحث هنا",
         "search.in": "البحث في",
         "search.inPage": "ابحث في «{name}»",
         "search.nothing": "لا شيء هنا يطابق «{words}»",

@@ -137,7 +137,7 @@ describe('a page with a list', () => {
       <PageSearchHost>
         <main>
           <h1>People</h1>
-          <DataTable data={[{ name: 'Awss Haddad' }, { name: 'Emad Nasser' }]} columns={[{ accessorKey: 'name', header: 'Name' }]} enableGlobalFilter globalFilterPlaceholder="Search by name" phone={{ mainAction: { label: 'Add', onClick: () => {} } }} />
+          <DataTable data={[{ name: 'Awss Haddad' }, { name: 'Emad Nasser' }]} columns={[{ accessorKey: 'name', header: 'Name' }]} enableGlobalFilter globalFilterPlaceholder="Search by name" phone={{ mainAction: { label: 'Add someone', short: 'Add', onClick: () => {} } }} />
         </main>
         <PhoneSearch />
       </PageSearchHost>,
@@ -149,7 +149,7 @@ describe('a page with a list', () => {
     const { bar, container } = page();
     expect(container.querySelector('[data-phone-dock]')).toBeNull();
     expect(screen.getAllByRole('searchbox')).toHaveLength(1);
-    expect(within(bar).getByRole('button', { name: 'Add' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Add someone' })).toHaveTextContent(/^Add$/);
     const field = screen.getByRole('searchbox', { name: 'Search in People' });
     expect(screen.queryByRole('group', { name: 'Search in' })).toBeNull();
     act(() => field.focus());
@@ -158,6 +158,11 @@ describe('a page with a list', () => {
     fireEvent.change(field, { target: { value: 'awss' } });
     expect(screen.queryByText('Emad Nasser')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('awss');
+    fireEvent.change(field, { target: { value: 'zzz' } });
+    // Said once, above the list.
+    expect(screen.getByText(/^Nothing in .*zzz/, { selector: 'main *' })).toBeInTheDocument();
+    expect(screen.queryByText('No data available')).toBeNull();
+    fireEvent.change(field, { target: { value: 'awss' } });
     fireEvent.click(screen.getByRole('button', { name: 'Everywhere' }));
     expect(opened).toHaveBeenCalledWith({ words: 'awss' });
     // It is remembered for this screen.

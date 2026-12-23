@@ -156,7 +156,8 @@ describe('on a phone', () => {
     expect(screen.queryByTestId('command-palette')).toBeNull();
     // A command typed in the page's field goes back there without its slash.
     openIt({ words: '/', fromPage: true });
-    expect(screen.getByRole('button', { name: 'This page' })).toHaveAttribute('aria-pressed', 'true');
+    // Commands aren't about this page, nor about everywhere: no choice.
+    expect(screen.queryByRole('button', { name: 'This page' })).toBeNull();
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } });
     expect(onWords).toHaveBeenLastCalledWith('', true);
     expect(screen.queryByTestId('command-palette')).toBeNull();
