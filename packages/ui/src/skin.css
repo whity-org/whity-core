@@ -65,6 +65,15 @@
   border-color: var(--foreground);
 }
 
+/* flat: one plain fill and a bold label; the corners are the theme's. */
+[data-skin-button="flat"] [data-slot="button"]:is([data-variant="default"], [data-variant="outline"], [data-variant="secondary"]) { font-weight: 600; }
+[data-skin-button="flat"] [data-slot="button"][data-variant="default"] {
+  margin: 0;
+  box-shadow: none;
+  translate: none;
+  padding-inline: 1.125rem;
+}
+
 /* ── Cards ───────────────────────────────────────────────────────────── */
 
 [data-skin-card="raised"] :is([data-slot="card"], [data-slot="data-table"]) {
@@ -235,6 +244,13 @@
   line-height: 1.02;
 }
 [data-skin-heading-scale="loud"] [data-shell-content] [data-slot="card-title"] { font-size: var(--text-xl); }
+/* The brand's own bold, only where its heading font has one (question 6 of the design). */
+[data-skin-heading-weight="bold"] :is(h1, h2, h3, [data-slot="card-title"], [data-slot="skin-sign-in-headline"], [data-slot="kpi-strip"] .tabular-nums) { font-weight: 700; }
+
+/* Figures in the text face stay in columns: only the face changes, never `tabular-nums`. */
+[data-skin-numbers="text"] .font-mono.tabular-nums { font-family: var(--font-sans); }
+[data-skin-numbers="text"] [data-slot="kpi-strip"] .tabular-nums { font-family: var(--font-heading); }
+
 /* Capitals are a Latin idea: Arabic has none, so an Arabic page is left alone. */
 [data-skin-heading-case="upper"]:lang(en) :is(h1, h2, [data-slot="card-title"], [data-slot="brand-bar-link"], [data-slot="skin-sign-in-headline"], [data-slot="skin-wordmark"]) {
   text-transform: uppercase;
@@ -247,7 +263,7 @@
   --shell-ink: var(--brand-foreground);
 }
 [data-skin-tone="ink"] :is([data-slot="app-sidebar"], [data-slot="brand-bar"]) {
-  --shell-ground: #171717;
+  --shell-ground: var(--ink, #171717);
   --shell-ink: #ffffff;
 }
 [data-skin-tone="page"] [data-slot="brand-bar"] {
@@ -304,6 +320,23 @@
   color: inherit;
   text-decoration: underline 3px;
   text-underline-offset: 6px;
+}
+
+/* raised: the open page stands on the card colour, with the highlight at its start (the kit draws the marker). */
+[data-skin-navigation="raised"] [data-slot="app-sidebar-link"][aria-current="page"] {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+}
+[data-skin-navigation="raised"] [data-slot="app-sidebar-link"][aria-current="page"]::before {
+  inset-block: 0.375rem;
+  width: 0.25rem;
+  background: var(--highlight, var(--primary));
+}
+/* On a toned menu the card is a step of the menu's own ground. */
+:is([data-skin-tone="brand"], [data-skin-tone="ink"])[data-skin-navigation="raised"] [data-slot="app-sidebar"] [data-slot="app-sidebar-link"][aria-current="page"] {
+  background: var(--sidebar-accent);
+  color: var(--shell-ink);
 }
 
 /* The page sits under the bar's own centred column. */

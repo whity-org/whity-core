@@ -204,6 +204,20 @@ class AuthHandler
         $this->lifecycle = $lifecycle;
     }
 
+    /** @var null|\Closure(int): array{0: ?string, 1: ?string} A workspace's square logo, light and dark (WHIT-1801). */
+    private ?\Closure $workspaceLogo = null;
+
+    /**
+     * Where `GET /me` finds each workspace's own logo. Set at boot, once
+     * branding is built; without it the switcher shows initials.
+     *
+     * @param \Closure(int): array{0: ?string, 1: ?string} $logo
+     */
+    public function useWorkspaceLogo(\Closure $logo): void
+    {
+        $this->workspaceLogo = $logo;
+    }
+
     /** Sends the confirmation link for a new address (WHIT-1246): set at boot once mail is wired. */
     private ?\Whity\Core\Identity\EmailVerificationProvider $emailVerificationProvider = null;
 
@@ -1611,7 +1625,7 @@ class AuthHandler
                 // WHIT-1617: they sign in with emailed codes and may create one.
                 'no_password' => (new AuthMethod($this->db))->hasNoWayIn($profileId),
             ],
-            'memberships' => $memberships,
+            'memberships' => $this->withLogoAndLastUse($profileId, $memberships),
             // The same grace-period reminder sign-in answers with (WC-525), so
             // the app can show it on every page until the authenticator is set
             // up: a Unix time, or null. Read only; sign-in already audits it.
@@ -1625,6 +1639,50 @@ class AuthHandler
                     false
                 ),
         ], 200);
+    }
+
+    /**
+     * What the workspace switcher shows beside each name (WHIT-1801): the
+     * workspace's own logo, and when this person last used it, so the ones in
+     * use come first on every device. Neither is worth failing `/me` for.
+     *
+     * @param list<array<string, mixed>> $memberships
+     * @return list<array<string, mixed>>
+     */
+    private function withLogoAndLastUse(int $profileId, array $memberships): array
+    {
+        $lastUse = [];
+        try {
+            // @tenant-guard-ignore: the person's own sessions across their workspaces, as at sign-in (ADR 0005 §6)
+            $stmt = $this->db->prepare('SELECT tenant_id, MAX(last_seen_at) AS last_used_at FROM sessions WHERE profile_id = ? GROUP BY tenant_id');
+            $stmt->execute([$profileId]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $at = strtotime($row['last_used_at'] . ' UTC');
+                if ($at !== false) {
+                    $lastUse[(int) $row['tenant_id']] = gmdate('Y-m-d\TH:i:s\Z', $at);
+                }
+            }
+        } catch (\Exception $e) {
+            $this->logger->warning('Could not read when each workspace was last used', ['profile_id' => $profileId, 'error' => $e->getMessage()]);
+        }
+
+        return array_map(function (array $membership) use ($lastUse): array {
+            $tenantId = (int) $membership['tenant_id'];
+            $logo = [null, null];
+            if ($this->workspaceLogo !== null) {
+                try {
+                    $logo = ($this->workspaceLogo)($tenantId);
+                } catch (\Exception $e) {
+                    $this->logger->warning('Could not read a workspace logo', ['tenant_id' => $tenantId, 'error' => $e->getMessage()]);
+                }
+            }
+
+            return $membership + [
+                'logo_url'      => $logo[0],
+                'logo_dark_url' => $logo[1],
+                'last_used_at'  => $lastUse[$tenantId] ?? null,
+            ];
+        }, $memberships);
     }
 
     private function profileDisplayName(int $profileId): ?string

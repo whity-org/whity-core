@@ -10,6 +10,7 @@ import { DirectionProvider } from "@/lib/direction-context";
 import { PluginFeaturesProvider } from "@/lib/plugin-features-context";
 import { CapabilitiesProvider } from "@/lib/capabilities-context";
 import { SessionScope } from "@/lib/session-scope";
+import { KeepPage } from "@/lib/workspaces/keep-page";
 import { ToastContainerMount } from "@/components/ui/toast-container-mount";
 import { PluginScreenRegistrations } from "@/lib/plugin-screens";
 import { PluginWebExtensionRegistrations } from "@/lib/generated/plugin-web-extensions";
@@ -326,6 +327,7 @@ export default async function RootLayout({
                       <SessionScope>
                         <CapabilitiesProvider>
                           <NavigationProvider>
+                            <KeepPage />
                             <PluginFeaturesProvider>
                               {children}
                             </PluginFeaturesProvider>

@@ -48,6 +48,7 @@ const schema = {
       brand: object({
         name: { ...ref('bilingual'), description: 'What the product is called until a workspace names itself.' },
         colour: { ...ref('hex'), description: 'Kept exactly as given wherever the brand colour is a surface: the sign-in panel, a brand-toned menu, the app icon.' },
+        ink: { ...ref('hex'), description: 'Your near-black (SDK 1.253): text on the brand colour where it reads, and an ink-toned menu.' },
         logo: art,
         mark: art,
       }),
@@ -58,11 +59,12 @@ const schema = {
         heading: faces,
         headingCase: { enum: [...T.HEADING_CASES], description: 'upper: Latin headings in capitals. Arabic has none, so it is unchanged.' },
         headingScale: { enum: [...T.HEADING_SCALES] },
+        numbers: { enum: [...T.NUMBER_FACES], description: 'Figures in tables and totals: mono is a fixed-width face, text is your own (SDK 1.253).' },
       }),
       components: variants,
       shell: object({
         layout: { enum: [...T.SHELL_LAYOUTS] },
-        tone: { enum: [...T.SHELL_TONES], description: 'page: the page\'s greys. ink: near-black in both modes. brand: the brand colour.' },
+        tone: { enum: [...T.SHELL_TONES], description: 'page: the page\'s greys. ink: near-black, or brand.ink, in both modes. brand: the brand colour.' },
         menus: { type: 'array', maxItems: 20, items: ref('menu') },
       }),
       signIn: object({ layout: { enum: [...T.SIGN_IN_LAYOUTS] }, artwork: art, headline: ref('bilingual'), message: ref('bilingual') }),
@@ -97,7 +99,7 @@ const schema = {
           type: 'array',
           minItems: 1,
           maxItems: 6,
-          items: object({ path: ref('asset'), weight: { enum: [400, 500, 600] }, script: { enum: ['latin', 'arabic'] } }, ['path', 'weight']),
+          items: object({ path: ref('asset'), weight: { enum: [400, 500, 600, 700] }, script: { enum: ['latin', 'arabic'] } }, ['path', 'weight']),
         },
         licence: object(
           { id: { enum: ['OFL-1.1', 'Apache-2.0', 'UFL-1.0', 'commercial'] }, file: ref('asset'), holder: ref('text'), webUse: { type: 'boolean' } },
