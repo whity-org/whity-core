@@ -51,6 +51,8 @@ final class BrandingApiHandler
         private readonly ?AppBrandingFields $appFields = null,
         /** WHIT-1722: the skins this installation has, for their public files. */
         private readonly ?\Whity\Core\Skin\SkinLibrary $skins = null,
+        /** WHIT-1819: the look each person has while looks are compared. */
+        private readonly ?\Whity\Core\Look\LookForPerson $looks = null,
     ) {}
 
     /**
@@ -71,11 +73,17 @@ final class BrandingApiHandler
      * old colour after a save. An anonymous answer depends only on the host or
      * the handle, so it is `public, no-cache`: it may be kept, but is checked
      * with the server every time, so a saved colour shows on the next request.
+     *
+     * LOOKS (WHIT-1819). While the operator compares looks, a signed-in person
+     * gets theirs, and `look` says which. The page itself is drawn before the
+     * browser says who is signed in, so it sends the look the browser had last
+     * as `X-Whity-Look`; it counts only while that look is being compared.
      */
     public function get(Request $request): Response
     {
         try {
             $handle = $this->handleParam($request);
+            $look = $remembered = null;
             if ($handle !== null) {
                 $tenantId = $this->hostRepo?->findIdBySlug($handle);
                 if ($tenantId === null) {
@@ -83,12 +91,18 @@ final class BrandingApiHandler
                 }
                 $anonymous = true;
             } else {
-                $tenantId = (new DisplayTenantResolver($this->hostResolver, $this->jwtParser))->resolve($request);
+                $who = new DisplayTenantResolver($this->hostResolver, $this->jwtParser);
+                $tenantId = $who->resolve($request);
                 $anonymous = TenantContext::getTenantId() === null && !$this->carriesCredentials($request);
+                if ($this->looks !== null) {
+                    $person = $who->person($request);
+                    $look = $person === null ? null : $this->looks->look($tenantId, $person);
+                    $remembered = $anonymous ? $this->looks->offered($request->getHeader('X-Whity-Look')) : null;
+                }
             }
 
-            $effective = $this->branding->effective($tenantId);
-            $data = $effective->toArray();
+            $effective = $this->branding->effective($tenantId, $look['shown'] ?? $remembered);
+            $data = $effective->toArray() + ($look === null ? [] : ['look' => $look]);
             if ($this->appFields !== null) {
                 $data += $this->appFields->for($tenantId, $effective);
             }
@@ -96,7 +110,7 @@ final class BrandingApiHandler
             $etag = '"' . substr(hash('sha256', (string) json_encode($data)), 0, 32) . '"';
             $headers = [
                 'ETag' => $etag,
-                'Cache-Control' => $anonymous ? 'public, no-cache' : 'no-store',
+                'Cache-Control' => $anonymous && $remembered === null ? 'public, no-cache' : 'no-store',
                 'Vary' => 'Cookie, Authorization, Host',
             ];
             if ($this->matches($request->getHeader('If-None-Match'), $etag)) {

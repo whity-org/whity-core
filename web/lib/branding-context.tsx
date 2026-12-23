@@ -30,6 +30,7 @@ import { api } from '@/lib/api/client';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-path';
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
+import { parseLook, rememberLook } from '@/lib/look-cookie';
 import { parseProductName } from '@/lib/product-name';
 import { brandingIn, parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
 
@@ -79,6 +80,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       productName: parseProductName(r.productName),
       skin,
       tokens: parseTokens(r.theme),
+      look: parseLook(r.look),
     },
     themeCss: skinStyleCss(skin) + brandThemeCss(r.theme, r.themeHigh),
   };
@@ -134,6 +136,7 @@ export function BrandingProvider({
       const parsed = parseBrandingResponse(data);
       if (parsed === null || ticket !== latest.current) return;
       setBranding(parsed.branding);
+      rememberLook(parsed.branding.look ?? null);
       setThemeCss(parsed.themeCss);
     } catch {
       // Keep what is showing: a failed refresh is no reason to drop the theme.

@@ -112,7 +112,7 @@ final class BrandingService
      * the square logo, then null. The main colour (2.8) resolves the same way,
      * and the light and dark token sets are derived from it (TenantTheme).
      */
-    public function effective(int $tenantId): Branding
+    public function effective(int $tenantId, ?string $look = null): Branding
     {
         $values = $this->settings->effective($tenantId);
         $productBrand = $this->keepsProductBrand($tenantId);
@@ -130,7 +130,7 @@ final class BrandingService
         // WHIT-1225: the chosen theme, the main colour as its primary seed and
         // the overrides, compiled with the guard rails (ThemeResolver).
         $library = new ThemeLibrary($this->themes, $this->pluginThemes);
-        $skin = $this->skins === null ? null : SkinResolver::resolve($tenantId, $values, $this->settings, $this->skins, $library, $productBrand);
+        $skin = $this->skins === null ? null : SkinResolver::resolve($tenantId, $values, $this->settings, $this->skins, $library, $productBrand, $look);
         $resolved = $skin ?? ThemeResolver::resolve($values, $library, $tenantId);
         $mainColor = $resolved['mainColor'];
         $theme = $resolved['theme'];
