@@ -65,6 +65,8 @@ final class StockBooksRealEngineTest extends TestCase
         $this->now = gmdate('Y-m-d H:i:s');
         if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $this->pdo->sqliteCreateFunction('current_timestamp', fn (): string => $this->now, 0);
+            // What a column that defaults to NOW() asks.
+            $this->pdo->sqliteCreateFunction('datetime', fn (string $when): string => $when === 'now' ? $this->now : gmdate('Y-m-d H:i:s', (int) strtotime($when . ' UTC')), 1);
         }
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
         $this->pdo->exec(
