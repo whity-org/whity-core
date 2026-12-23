@@ -104,7 +104,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{list ? t('private.start.who', 'Write to somebody in {list}', { list: list.name }) : t('private.start.title', 'New private chat')}</DialogTitle>
           <DialogDescription>
@@ -139,7 +139,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
                     <Icon name="user" size={18} />
                     <bdi className="min-w-0 flex-1 truncate">{nameOf(l.name)}</bdi>
                     <span className="text-muted-foreground">{t('private.group.count', '{count} people', { count: String(l.people) })}</span>
-                    <Icon name="chevron-right" size={16} className="rtl:rotate-180" />
+                    <Icon name="chevron-right" size={16} />
                   </button>
                 ))}
               </section>
@@ -220,7 +220,7 @@ export function PreferencesDialog({ api, onClose }: { api: PrivateChatApi; onClo
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent closeLabel={t('action.close', 'Close')}>
         <DialogHeader>
           <DialogTitle>{t('private.prefs.title', 'Private messages to you')}</DialogTitle>
           <DialogDescription>{t('private.prefs.body', 'What the people you look after see before they write to you.')}</DialogDescription>

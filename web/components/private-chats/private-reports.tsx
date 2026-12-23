@@ -168,7 +168,7 @@ function Report({ api, id, onBack, onChanged }: { api: PrivateChatApi; id: numbe
 
   const back = (
     <Button variant="ghost" size="sm" className="justify-self-start max-sm:min-h-12 md:hidden" onClick={onBack}>
-      <Icon name="chevron-left" size={18} className="rtl:rotate-180" />
+      <Icon name="chevron-left" size={18} />
       {t('private.reports.back', 'All reports')}
     </Button>
   );
