@@ -216248,6 +216248,19 @@
                                 },
                                 "is_owner": {
                                     "type": "boolean"
+                                },
+                                "logo_url": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "logo_dark_url": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "last_used_at": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "When you last used this workspace, on any device; null when never."
                                 }
                             },
                             "required": [

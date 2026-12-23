@@ -37153,6 +37153,10 @@ export interface components {
                 /** @enum {string} */
                 kind?: "member" | "customer";
                 is_owner?: boolean;
+                logo_url?: string | null;
+                logo_dark_url?: string | null;
+                /** @description When you last used this workspace, on any device; null when never. */
+                last_used_at?: string | null;
             }[];
         };
         MeIdentity: {
