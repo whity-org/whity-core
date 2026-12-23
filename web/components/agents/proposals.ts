@@ -223,7 +223,7 @@ export function proposalActivity(
       id: `${proposal.id}-asked`,
       kind: 'propose',
       actor: agent,
-      onBehalfOf: you,
+      onBehalfOf: true,
       text: words.asked.replace('{summary}', summary),
       timeLabel: time(proposal.createdAt),
       dateTime: proposal.createdAt,
@@ -263,17 +263,16 @@ export function actionActivity(
   actions: AgentAction[],
   options: {
     words: ProposalWords;
-    you: string;
     time: (value: string) => string;
     extra: (action: AgentAction) => AgentActivityItem['extra'];
   },
 ): AgentActivityItem[] {
-  const { words, you, time, extra } = options;
+  const { words, time, extra } = options;
   return actions.map((action) => ({
     id: `action-${action.id}`,
     kind: action.status === 'undone' ? 'undo' : 'act',
     actor: agentName(action, words),
-    onBehalfOf: you,
+    onBehalfOf: true,
     text: words.acted.replace('{summary}', plainSummary(action, words)),
     timeLabel: time(action.createdAt),
     dateTime: action.createdAt,
