@@ -2159,7 +2159,9 @@ jobs:
   web-tests:
     name: Frontend unit tests (Jest)
     needs: changes
-    if: needs.changes.outputs.frontend == 'true'
+    # Also for the render service: design-system-rules.test.ts reads render-service/src, and a pull
+    # request that changed only that reached the merge queue before this check saw it (WHIT-1827).
+    if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
 
     defaults:

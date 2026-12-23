@@ -153,12 +153,25 @@
       return doc.coverPages > 0 && host.id === 'flow-body-pages' && state.coverEnd === null;
     }
 
+    /** The first body page can start higher than the others (page.firstTopMm). */
+    function startsHigher() {
+      return doc.page.firstTop !== undefined && host.id === 'flow-body-pages' && pages.length === 1 && !(onCover() && doc.coverMargin);
+    }
+
+    function pageHeightPx() {
+      return startsHigher() ? mmToPx(doc.page.heightMm - doc.page.firstTop - doc.page.margin.bottom) : heightPx(onCover());
+    }
+
     function openPage() {
       current = createPage(onCover());
       host.appendChild(current.el);
       pages.push(current);
+      if (startsHigher()) {
+        current.content.style.top = doc.page.firstTop + 'mm';
+        current.content.style.height = pageHeightPx() + 'px';
+      }
       contentTop = current.content.getBoundingClientRect().top;
-      limit = contentTop + heightPx(onCover());
+      limit = contentTop + pageHeightPx();
     }
 
     /* A per-block layout hint (#1186), read off the unit the HTML emitted.
@@ -249,7 +262,7 @@
       /* Taller than a whole page (WHIT-1370): moving it to the next page
        * cannot help, so "keep together" gives way and it is split where it
        * stands. Measured now, while it is in a page box. */
-      var tallerThanPage = overflows && node.getBoundingClientRect().height > heightPx(onCover()) + FIT_EPSILON;
+      var tallerThanPage = overflows && node.getBoundingClientRect().height > pageHeightPx() + FIT_EPSILON;
 
       if (!overflows) {
         if (node.getAttribute && node.getAttribute('data-flow-unit') === 'heading') {
@@ -283,7 +296,7 @@
           chain.forEach(function (el) {
             current.content.removeChild(el);
           });
-          if (chainEnd > limit + FIT_EPSILON && chainHeight <= heightPx(onCover()) + FIT_EPSILON && current.content.firstChild !== node) {
+          if (chainEnd > limit + FIT_EPSILON && chainHeight <= pageHeightPx() + FIT_EPSILON && current.content.firstChild !== node) {
             current.content.removeChild(node);
             openPage();
             continue;
